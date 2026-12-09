@@ -80,7 +80,7 @@ cat > /etc/caddy/Caddyfile <<EOF
     auto_https disable_redirects
 }
 
-:${WS_PORT} {
+${DOMAIN}:${WS_PORT} {
     tls internal
     @tun path ${WS_PATH}
     handle @tun {
