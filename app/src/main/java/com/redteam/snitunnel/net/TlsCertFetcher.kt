@@ -40,10 +40,45 @@ object TlsCertFetcher {
             val chain = ssl.session.peerCertificates
             val leaf = chain.firstOrNull() as? X509Certificate
                 ?: throw IllegalStateException("السيرفر ما بعتش شهادة")
+            checkMatchesSni(leaf, sni)
             return Base64.encodeToString(leaf.encoded, Base64.NO_WRAP)
         } finally {
             try { ssl?.close() } catch (_: Exception) {}
             try { raw.close() } catch (_: Exception) {}
         }
+    }
+
+    /**
+     * v2ray-plugin (Go) بيتحقق إن الـ SNI موجود في subjectAltName بتاع الشهادة، ومش بيقبل CN لوحده.
+     * لو مش متطابق، الاتصال هيبان "متصل" بس مفيش أي بيانات هتعدّي — فبنكشفها هنا بدري برسالة واضحة.
+     * عدم التطابق غالبًا معناه حاجة من اتنين:
+     *  - الـ SNI ده مش متضاف في nginx على السيرفر، فالطلب راح لخدمة تانية (stunnel) والشهادة دي بتاعتها.
+     *  - شهادة السيرفر قديمة ومن غير subjectAltName.
+     */
+    private fun checkMatchesSni(cert: X509Certificate, sni: String) {
+        val dnsNames = try {
+            cert.subjectAlternativeNames
+                ?.filter { (it.getOrNull(0) as? Int) == 2 }
+                ?.mapNotNull { it.getOrNull(1) as? String }
+                ?: emptyList()
+        } catch (_: Exception) { emptyList() }
+
+        val target = sni.lowercase()
+        val ok = dnsNames.any { name ->
+            val n = name.lowercase()
+            n == target || (n.startsWith("*.") && target.endsWith(n.removePrefix("*")) &&
+                !target.removeSuffix(n.removePrefix("*")).contains('.'))
+        }
+        if (ok) return
+
+        if (dnsNames.isEmpty()) {
+            throw IllegalStateException(
+                "شهادة السيرفر مفيهاش subjectAltName — لازم تتعمل من جديد على السيرفر (شوف تعليمات الشات)"
+            )
+        }
+        throw IllegalStateException(
+            "الـ SNI \"$sni\" مش متطابق مع شهادة السيرفر (${dnsNames.joinToString()}). " +
+            "غالبًا الـ SNI ده مش متضاف في nginx — استخدم نفس الـ SNI اللي ظبطته على السيرفر"
+        )
     }
 }

@@ -39,13 +39,16 @@ tar -xzf /tmp/v2rayplugin.tar.gz -C /opt/shadowsocks
 mv /opt/shadowsocks/v2ray-plugin_linux_amd64 /opt/shadowsocks/v2ray-plugin
 chmod +x /opt/shadowsocks/v2ray-plugin
 
-echo "==> بنعمل شهادة TLS ذاتية التوقيع (نفس أسلوب stunnel)..."
+echo "==> بنعمل شهادة TLS ذاتية التوقيع..."
+# لازم الشهادة يبقى فيها subjectAltName بالـ SNI — v2ray-plugin مكتوب بـ Go، وGo بيرفض
+# أي شهادة معتمدة على CN بس ("tls: bad certificate") حتى لو العميل مثبّتها بـ certRaw.
 mkdir -p /opt/shadowsocks/cert
-if [ ! -f /opt/shadowsocks/cert/cert.pem ]; then
+if ! openssl x509 -in /opt/shadowsocks/cert/cert.pem -noout -ext subjectAltName 2>/dev/null | grep -q "DNS:${SNI}"; then
   openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout /opt/shadowsocks/cert/key.pem \
     -out /opt/shadowsocks/cert/cert.pem \
-    -days 36500 -subj "/CN=$SNI"
+    -days 36500 -subj "/CN=$SNI" \
+    -addext "subjectAltName=DNS:${SNI}"
 fi
 
 cat > /etc/systemd/system/snitunnel-ss.service <<SERVICE
@@ -67,7 +70,8 @@ WantedBy=multi-user.target
 SERVICE
 
 systemctl daemon-reload
-systemctl enable --now snitunnel-ss
+systemctl enable snitunnel-ss
+systemctl restart snitunnel-ss
 
 echo
 echo "✅ Shadowsocks شغّال داخليًا على 127.0.0.1:${INTERNAL_PORT}"
