@@ -147,7 +147,8 @@ class SshVpnService : VpnService() {
             socks5:
               address: 127.0.0.1
               port: $socksPort
-              udp: 'udp'
+              # UDP بيتغلّف جوه TCP (UDP-in-TCP) وبيوصل لـ hev-socks5-server على السيرفر
+              udp: 'tcp'
             mapdns:
               address: $MAPDNS_ADDR
               port: 53
