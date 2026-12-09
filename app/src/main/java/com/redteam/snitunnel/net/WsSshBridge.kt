@@ -8,6 +8,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -163,7 +164,7 @@ class WsSshBridge(
             // دفاعي: لو السيرفر بعت إطار نصي (مش المتوقع) نعامله كبايتات برضه
             override fun onMessage(webSocket: WebSocket, text: String) {
                 AppLog.w(TAG, "وصل إطار نصي (${text.length} حرف) — بنعامله كبايتات")
-                onMessage(webSocket, ByteString.encodeUtf8(text))
+                onMessage(webSocket, text.encodeUtf8())
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
