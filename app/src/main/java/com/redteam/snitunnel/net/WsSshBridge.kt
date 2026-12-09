@@ -2,6 +2,7 @@ package com.redteam.snitunnel.net
 
 import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.describe
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -21,6 +22,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.SocketFactory
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 /**
  * جسر محلي: SSHJ بيتصل بـ 127.0.0.1:<localPort> كاتصال TCP عادي تماماً،
@@ -114,10 +117,67 @@ class WsSshBridge(
         }
     }
 
+    /**
+     * تشخيص يدوي للمصافحة: DNS ← TCP ← TLS على نفس الدومين (بنفس سوكيت الـ protect).
+     * بيرجّع ملخص قصير بيتحط في رسالة الخطأ، وكل خطوة بتتسجّل في السجل.
+     */
+    private fun probeHandshake(): String {
+        val out = StringBuilder()
+        try {
+            val url = wsUrl.replaceFirst("wss://", "https://").toHttpUrl()
+            val host = url.host
+            val port = url.port
+            val t0 = System.nanoTime()
+            fun ms() = (System.nanoTime() - t0) / 1_000_000
+
+            val addrs = try { InetAddress.getAllByName(host).toList() } catch (e: Exception) {
+                AppLog.e(TAG, "تشخيص: DNS لـ $host فشل", e)
+                return "dns=FAIL ${e.javaClass.simpleName}"
+            }
+            AppLog.i(TAG, "تشخيص: DNS $host → ${addrs.joinToString { it.hostAddress ?: "?" }} (${ms()}ms)")
+            out.append("dns=ok(${addrs.size})")
+
+            // IPv4 الأول (الشبكات عندنا غالباً من غير IPv6)
+            val ordered = addrs.sortedBy { if (it.address.size == 4) 0 else 1 }.take(2)
+            for (a in ordered) {
+                val label = a.hostAddress ?: "?"
+                val sock = protectingSocketFactory.createSocket()
+                try {
+                    val t1 = System.nanoTime()
+                    sock.connect(InetSocketAddress(a, port), 4000)
+                    val tcpMs = (System.nanoTime() - t1) / 1_000_000
+                    AppLog.i(TAG, "تشخيص: TCP $label:$port اتصل في ${tcpMs}ms")
+                    out.append(" tcp=ok ${tcpMs}ms")
+
+                    val t2 = System.nanoTime()
+                    val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                        .createSocket(sock, host, port, true) as SSLSocket
+                    ssl.soTimeout = 4000
+                    ssl.startHandshake()
+                    val tlsMs = (System.nanoTime() - t2) / 1_000_000
+                    AppLog.i(TAG, "تشخيص: TLS مع $host تمام (${ssl.session.protocol}) في ${tlsMs}ms")
+                    out.append(" tls=ok ${tlsMs}ms")
+                    try { ssl.close() } catch (_: Exception) {}
+                    return out.toString()
+                } catch (e: Exception) {
+                    val stage = if (sock.isConnected) "tls" else "tcp"
+                    AppLog.w(TAG, "تشخيص: $stage مع $label فشل", e)
+                    out.append(" $stage=FAIL(${e.javaClass.simpleName})")
+                } finally {
+                    try { sock.close() } catch (_: Exception) {}
+                }
+            }
+        } catch (e: Exception) {
+            out.append(" probe-error=${e.javaClass.simpleName}")
+        }
+        return out.toString()
+    }
+
     private fun bridgeOne(local: Socket) {
         local.tcpNoDelay = true
         val closeLatch = CountDownLatch(1)
         val opened = AtomicBoolean(false)
+        val failed = AtomicBoolean(false)
         val t0 = System.nanoTime()
         fun ms() = (System.nanoTime() - t0) / 1_000_000
 
@@ -178,6 +238,7 @@ class WsSshBridge(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                failed.set(true)
                 val httpInfo = response?.let { " (HTTP ${it.code} ${it.message})" } ?: ""
                 lastError = t.describe() + httpInfo
                 if (opened.get()) {
@@ -190,6 +251,30 @@ class WsSshBridge(
         }
 
         val ws = http.newWebSocket(request, listener)
+
+        // مراقب: لو الـ WebSocket ما اتفتحش ولا فشل خلال 8 ثواني (معلّق)، بنشخّص
+        // DNS/TCP/TLS يدوياً وبنسجّل النتيجة، وبعد 15 ثانية بنلغيه بسبب واضح.
+        pool.execute {
+            try {
+                Thread.sleep(8000)
+                if (!opened.get() && !failed.get() && running.get()) {
+                    AppLog.w(TAG, "WebSocket لسه ما اتفتحش بعد 8s — بشخّص الشبكة...")
+                    val summary = probeHandshake()
+                    val waited = 15000 - (System.nanoTime() - t0) / 1_000_000
+                    if (waited > 0) Thread.sleep(waited)
+                    if (!opened.get() && !failed.get() && running.get()) {
+                        lastError = "WebSocket ما اتفتحش خلال 15s (معلّق) | تشخيص: $summary"
+                        AppLog.e(TAG, lastError!!)
+                        failed.set(true)
+                        ws.cancel()
+                    }
+                }
+            } catch (_: InterruptedException) {
+            } catch (e: Exception) {
+                AppLog.w(TAG, "المراقب فشل", e)
+            }
+        }
+
         try {
             // لو الاتصال نفسه فشل بدري، منستناش للأبد
             closeLatch.await(30, TimeUnit.SECONDS)

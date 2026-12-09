@@ -161,6 +161,11 @@ fun Throwable.hint(): String? {
     val s = sb.toString().lowercase()
     return when {
         "host key" in s || "hostkey" in s -> "بصمة السيرفر (Host Key) مش مطابقة"
+        "dns=fail" in s -> "تعذّر حل اسم الدومين (DNS) — مفيش نت أو DNS محجوب"
+        "tcp=fail" in s -> "مش قادر يوصل لـ Cloudflare على بورت 443 (الشبكة بتحجب أو مفيش نت)"
+        "tls=fail" in s -> "فشلت مصافحة TLS مع Cloudflare (الشبكة بتتدخل في الاتصال)"
+        "tls=ok" in s && "ما اتفتحش" in s ->
+            "TCP وTLS تمام بس الـ WebSocket معلّق — مشكلة عند Cloudflare أو السيرفر"
         "userauth" in s || "auth fail" in s || "exhausted available authentication" in s ->
             "اسم المستخدم أو الباسورد غلط"
         "http 525" in s || "http 526" in s || "was '525" in s || "was '526" in s ->
