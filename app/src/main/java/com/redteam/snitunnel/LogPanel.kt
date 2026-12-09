@@ -65,13 +65,15 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (showTitle) Text("السجل والاستقرار", style = MaterialTheme.typography.titleMedium) else Spacer(Modifier)
-                if (showTitle) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "إخفاء" else "إظهار") }
+            if (showTitle) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("السجل والاستقرار", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "إخفاء" else "إظهار") }
+                }
             }
 
             if (expanded) {

@@ -107,8 +107,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit) {
 
         // بطاقة السيرفر الحالي
         Card(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
             onClick = onOpenServers,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
             colors = CardDefaults.cardColors(containerColor = BrandSurface)
         ) {
             Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
