@@ -62,6 +62,9 @@ fun VpnScreen() {
     var pass by remember { mutableStateOf("") }
     var sni by remember { mutableStateOf(prefs.getString("sni", DEFAULT_SNI) ?: DEFAULT_SNI) }
     var fp by remember { mutableStateOf(prefs.getString("fp", DEFAULT_FP) ?: DEFAULT_FP) }
+    // false = SNI مباشر، true = WebSocket ورا CDN
+    var wsMode by remember { mutableStateOf(prefs.getBoolean("ws_mode", false)) }
+    var wsUrl by remember { mutableStateOf(prefs.getString("ws_url", "") ?: "") }
 
     fun buildConnectIntent() = Intent(ctx, SshVpnService::class.java).apply {
         action = SshVpnService.ACTION_CONNECT
@@ -71,6 +74,8 @@ fun VpnScreen() {
         putExtra("pass", pass)
         putExtra("sni", cleanSniCsv(sni))
         putExtra("fp", fp.trim())
+        putExtra("transport", if (wsMode) "ws" else "sni")
+        putExtra("wsUrl", wsUrl.trim())
     }
 
     fun launchService() {
@@ -78,6 +83,7 @@ fun VpnScreen() {
             .putString("ip", ip.trim()).putString("port", port.trim())
             .putString("user", user.trim()).putString("sni", cleanSniCsv(sni))
             .putString("fp", fp.trim())
+            .putBoolean("ws_mode", wsMode).putString("ws_url", wsUrl.trim())
             .apply()
         val i = buildConnectIntent()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i)
@@ -124,21 +130,39 @@ fun VpnScreen() {
             }
         }
 
-        OutlinedTextField(ip, { ip = it }, label = { Text("Server IP") },
-            singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
-        OutlinedTextField(port, { port = it }, label = { Text("Port") },
-            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(), enabled = editable)
+        // اختيار طريقة النقل
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !wsMode, onClick = { wsMode = false }, enabled = editable,
+                label = { Text("SNI مباشر") }, modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = wsMode, onClick = { wsMode = true }, enabled = editable,
+                label = { Text("WebSocket (CDN)") }, modifier = Modifier.weight(1f)
+            )
+        }
+
         OutlinedTextField(user, { user = it }, label = { Text("Username") },
             singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
         OutlinedTextField(pass, { pass = it }, label = { Text("Password") },
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(), enabled = editable)
-        OutlinedTextField(sni, { sni = it }, label = { Text("SNIs (مفصولة بفاصلة)") },
-            singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
         OutlinedTextField(fp, { fp = it }, label = { Text("Host Key (SHA256)") },
             singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+
+        if (!wsMode) {
+            OutlinedTextField(ip, { ip = it }, label = { Text("Server IP") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+            OutlinedTextField(port, { port = it }, label = { Text("Port") },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(), enabled = editable)
+            OutlinedTextField(sni, { sni = it }, label = { Text("SNIs (مفصولة بفاصلة)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+        } else {
+            OutlinedTextField(wsUrl, { wsUrl = it }, label = { Text("wss://vpn.domain.com:8443/tun") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+        }
 
         Spacer(Modifier.height(8.dp))
 
@@ -148,8 +172,9 @@ fun VpnScreen() {
                 Text(if (busy) "إلغاء" else "قطع الاتصال")
             }
         } else {
-            Button(onClick = { onConnect() }, modifier = Modifier.fillMaxWidth(),
-                enabled = ip.isNotBlank() && user.isNotBlank() && pass.isNotEmpty()) {
+            val ready = user.isNotBlank() && pass.isNotEmpty() &&
+                if (wsMode) wsUrl.trim().startsWith("wss://") else ip.isNotBlank()
+            Button(onClick = { onConnect() }, modifier = Modifier.fillMaxWidth(), enabled = ready) {
                 Text("اتصال")
             }
         }

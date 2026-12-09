@@ -11,6 +11,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.redteam.snitunnel.MainActivity
+import com.redteam.snitunnel.TransportMode
 import com.redteam.snitunnel.TunnelConfig
 import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.VpnStatus
@@ -47,7 +48,10 @@ class SshVpnService : VpnService() {
                     sniList = (intent.getStringExtra("sni") ?: "www.microsoft.com")
                         .split(",").map { it.trim() }.filter { it.isNotEmpty() }
                         .ifEmpty { listOf("www.microsoft.com") },
-                    hostKeyFingerprint = intent.getStringExtra("fp") ?: ""
+                    hostKeyFingerprint = intent.getStringExtra("fp") ?: "",
+                    transport = if (intent.getStringExtra("transport") == "ws")
+                        TransportMode.WEBSOCKET_CDN else TransportMode.DIRECT_SNI,
+                    wsUrl = intent.getStringExtra("wsUrl") ?: ""
                 )
                 startForegroundSafe()
                 startTunnel(cfg)
