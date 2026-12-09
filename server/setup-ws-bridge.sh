@@ -76,6 +76,8 @@ cat > /etc/caddy/Caddyfile <<EOF
     servers {
         protocols h1 h2
     }
+    # مش محتاجين سيرفر HTTP على بورت 80 لإعادة التوجيه — ده البورت مستخدم من حاجة تانية
+    auto_https disable_redirects
 }
 
 :${WS_PORT} {
