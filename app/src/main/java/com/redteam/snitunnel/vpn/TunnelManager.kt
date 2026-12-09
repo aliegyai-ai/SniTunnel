@@ -94,7 +94,8 @@ class TunnelManager(
             serverPort = cfg.ssPort,
             password = cfg.ssPassword,
             method = cfg.ssMethod,
-            sni = cfg.ssSni
+            sni = cfg.ssSni,
+            certRaw = cfg.ssCertRaw
         )
         try {
             bridge.start()

@@ -43,6 +43,9 @@ data class ServerProfile(
     val ssSni: String = "www.microsoft.com",
     val ssPassword: String = "",
     val ssMethod: String = "aes-256-gcm",
+    // شهادة TLS الذاتية التوقيع بتاعة السيرفر (base64 بدون PEM headers) — لازم تتجاب
+    // من زر "جيب شهادة TLS تلقائي"، وإلا v2ray-plugin هيرفض شهادة السيرفر ويفشل الاتصال فعليًا
+    val ssCertRaw: String = "",
 
     // VLESS/VMess (مرحلة قادمة)
     val vServer: String = "",
@@ -58,7 +61,7 @@ data class ServerProfile(
         put("wsUrl", wsUrl); put("wsIpOverride", wsIpOverride); put("wsCustomDns", wsCustomDns)
         put("wsFragmentTls", wsFragmentTls)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
-        put("ssPassword", ssPassword); put("ssMethod", ssMethod)
+        put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
     }
 
@@ -82,6 +85,7 @@ data class ServerProfile(
             ssSni = o.optString("ssSni", "www.microsoft.com"),
             ssPassword = o.optString("ssPassword", ""),
             ssMethod = o.optString("ssMethod", "aes-256-gcm"),
+            ssCertRaw = o.optString("ssCertRaw", ""),
             vServer = o.optString("vServer", ""),
             vPort = o.optInt("vPort", 443),
             vUuid = o.optString("vUuid", ""),

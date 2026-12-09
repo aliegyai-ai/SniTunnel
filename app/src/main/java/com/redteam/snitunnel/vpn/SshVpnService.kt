@@ -96,7 +96,8 @@ class SshVpnService : VpnService() {
                         ssPort = profile.ssPort,
                         ssSni = profile.ssSni,
                         ssPassword = profile.ssPassword,
-                        ssMethod = profile.ssMethod
+                        ssMethod = profile.ssMethod,
+                        ssCertRaw = profile.ssCertRaw
                     )
                 } else {
                     TunnelConfig(

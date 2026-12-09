@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.net.HostKeyFetcher
+import com.redteam.snitunnel.net.TlsCertFetcher
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ProtocolType
 import com.redteam.snitunnel.profile.ServerProfile
@@ -224,6 +225,48 @@ private fun ShadowsocksFields(p: ServerProfile, onChange: (ServerProfile) -> Uni
         singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.ssMethod, { onChange(p.copy(ssMethod = it)) }, label = { Text("Method (مثال: aes-256-gcm)") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
+
+    var certStatus by remember { mutableStateOf<String?>(null) }
+    var certLoading by remember { mutableStateOf(false) }
+    val certScope = rememberCoroutineScope()
+
+    TextButton(enabled = !certLoading, onClick = {
+        val host = p.ssServer.trim()
+        val port = p.ssPort
+        val sni = p.ssSni.trim()
+        if (host.isEmpty() || sni.isEmpty()) {
+            certStatus = "املأ Server IP والـ SNI الأول"
+            return@TextButton
+        }
+        certLoading = true
+        certStatus = null
+        certScope.launch {
+            val result = try {
+                val raw = withContext(Dispatchers.IO) { TlsCertFetcher.fetch(host, port, sni) }
+                Result.success(raw)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            certLoading = false
+            result.onSuccess { raw ->
+                onChange(p.copy(ssCertRaw = raw))
+                certStatus = "تم ✓ الشهادة اتسجلت"
+            }.onFailure { e ->
+                certStatus = "فشل: ${e.message ?: "خطأ غير معروف"}"
+            }
+        }
+    }) {
+        Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+        Text(if (certLoading) "بيتجلب..." else "جيب شهادة TLS تلقائي من السيرفر")
+    }
+    certStatus?.let {
+        Text(it, fontSize = 12.sp,
+            color = if (it.startsWith("تم")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+    }
+    if (p.ssCertRaw.isBlank()) {
+        Text("⚠️ لازم تجيب الشهادة قبل ما توصل، وإلا الاتصال هيفشل بصمت",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+    }
 }
 
 @Composable

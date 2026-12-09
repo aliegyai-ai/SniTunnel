@@ -26,7 +26,8 @@ class ShadowsocksBridge(
     private val serverPort: Int,
     private val password: String,
     private val method: String,
-    private val sni: String
+    private val sni: String,
+    private val certRaw: String
 ) {
     @Volatile private var process: Process? = null
     @Volatile var lastError: String? = null
@@ -38,7 +39,14 @@ class ShadowsocksBridge(
         val plugin = File(nativeLibDir, "libv2rayplugin.so")
         require(sslocal.exists()) { "libsslocal.so مش موجود — لازم تحديث التطبيق" }
         require(plugin.exists()) { "libv2rayplugin.so مش موجود — لازم تحديث التطبيق" }
+        require(certRaw.isNotBlank()) {
+            "لازم تجيب شهادة TLS السيرفر الأول (زر \"جيب شهادة TLS تلقائي\") — " +
+            "v2ray-plugin الرسمي معندوش خيار لتجاهل التحقق من الشهادة"
+        }
 
+        // ملحوظة: "skip-cert-verify" مش خيار حقيقي في v2ray-plugin الرسمي (ده كان سبب
+        // فشل كل الاتصالات بصمت بـ "tls: bad certificate") — الطريقة الصح هي certRaw
+        // اللي بيحمل شهادة السيرفر الذاتية التوقيع نفسها عشان العميل يثق بيها تحديدًا.
         val args = mutableListOf(
             sslocal.absolutePath,
             "-b", "127.0.0.1:$localPort",
@@ -48,7 +56,7 @@ class ShadowsocksBridge(
             "--plugin", plugin.absolutePath,
             // mux=8: يلمّ كل اتصالات الموقع الواحد في قناة TLS واحدة بدل ما يفتح handshake
             // جديد لكل اتصال فرعي — ده اللي بيبطّئ النت جدًا من غيره (كل صورة/سكريبت = اتصال جديد كامل)
-            "--plugin-opts", "tls;host=$sni;skip-cert-verify;mux=8"
+            "--plugin-opts", "tls;host=$sni;certRaw=$certRaw;mux=8"
         )
         AppLog.i(TAG, "تشغيل Shadowsocks → $serverIp:$serverPort (SNI=$sni, method=$method)")
 

@@ -33,7 +33,8 @@ data class TunnelConfig(
     val ssPort: Int = 443,
     val ssSni: String = "",
     val ssPassword: String = "",
-    val ssMethod: String = "aes-256-gcm"
+    val ssMethod: String = "aes-256-gcm",
+    val ssCertRaw: String = ""
 )
 
 /** إحصائيات الاستقرار — بتظهر في لوحة السجل */
