@@ -46,7 +46,9 @@ class ShadowsocksBridge(
             "-m", method,
             "-k", password,
             "--plugin", plugin.absolutePath,
-            "--plugin-opts", "tls;host=$sni;skip-cert-verify"
+            // mux=8: يلمّ كل اتصالات الموقع الواحد في قناة TLS واحدة بدل ما يفتح handshake
+            // جديد لكل اتصال فرعي — ده اللي بيبطّئ النت جدًا من غيره (كل صورة/سكريبت = اتصال جديد كامل)
+            "--plugin-opts", "tls;host=$sni;skip-cert-verify;mux=8"
         )
         AppLog.i(TAG, "تشغيل Shadowsocks → $serverIp:$serverPort (SNI=$sni, method=$method)")
 
