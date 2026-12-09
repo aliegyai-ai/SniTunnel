@@ -123,7 +123,7 @@ class WsSshBridge(
                 AppLog.w(TAG, "DNS المخصص ($customDns) فشل — بنرجع للنظام الافتراضي", e)
             }
         }
-        Dns.SYSTEM.lookup(host)
+        return Dns.SYSTEM.lookup(host)
         }
     }
 
