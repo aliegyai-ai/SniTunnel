@@ -42,7 +42,10 @@ class SshVpnService : VpnService() {
         private const val TAG = "Service"
         private const val NOTIF_CHANNEL = "sni_tunnel_vpn"
         private const val NOTIF_ID = 1001
-        private const val MTU = 8500
+        // 8500 كانت كبيرة جدًا وغير واقعية لأي شبكة حقيقية (موبايل داتا/واي فاي) —
+        // بتخلّي الحزم الكبيرة تتضرب بصمت (MTU black-hole) فيوصل بس حاجات صغيرة
+        // ("متصل" بس من غير تصفّح حقيقي). 1400 رقم آمن معتمد في أغلب تطبيقات الـ VPN.
+        private const val MTU = 1400
         private const val MAPDNS_ADDR = "198.18.0.2"
     }
 
