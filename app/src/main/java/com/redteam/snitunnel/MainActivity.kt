@@ -1,0 +1,152 @@
+package com.redteam.snitunnel
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.redteam.snitunnel.vpn.SshVpnService
+
+private const val DEFAULT_FP = "SHA256:5vhD/JbpdV7uoHf5hociI8nVSLpmZXsOBraJUy1ORec"
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
+        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Surface(Modifier.fillMaxSize()) { VpnScreen() }
+            }
+        }
+    }
+}
+
+@Composable
+fun VpnScreen() {
+    val ctx = LocalContext.current
+    // بنحفظ الإعدادات (ما عدا الباسورد) عشان ما تكتبهاش كل مرة
+    val prefs = remember { ctx.getSharedPreferences("tunnel", Context.MODE_PRIVATE) }
+    val status by VpnStateHolder.status.collectAsStateWithLifecycle()
+    val message by VpnStateHolder.message.collectAsStateWithLifecycle()
+
+    var ip by remember { mutableStateOf(prefs.getString("ip", "") ?: "") }
+    var port by remember { mutableStateOf(prefs.getString("port", "443") ?: "443") }
+    var user by remember { mutableStateOf(prefs.getString("user", "") ?: "") }
+    var pass by remember { mutableStateOf("") }
+    var sni by remember { mutableStateOf(prefs.getString("sni", "www.microsoft.com") ?: "www.microsoft.com") }
+    var fp by remember { mutableStateOf(prefs.getString("fp", DEFAULT_FP) ?: DEFAULT_FP) }
+
+    fun buildConnectIntent() = Intent(ctx, SshVpnService::class.java).apply {
+        action = SshVpnService.ACTION_CONNECT
+        putExtra("ip", ip.trim())
+        putExtra("port", port.trim().toIntOrNull() ?: 443)
+        putExtra("user", user.trim())
+        putExtra("pass", pass)
+        putExtra("sni", sni.trim())
+        putExtra("fp", fp.trim())
+    }
+
+    fun launchService() {
+        prefs.edit()
+            .putString("ip", ip.trim()).putString("port", port.trim())
+            .putString("user", user.trim()).putString("sni", sni.trim())
+            .putString("fp", fp.trim())
+            .apply()
+        val i = buildConnectIntent()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i)
+        else ctx.startService(i)
+    }
+
+    val vpnPrepareLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) launchService()
+    }
+
+    fun onConnect() {
+        val prep = VpnService.prepare(ctx)
+        if (prep != null) vpnPrepareLauncher.launch(prep) else launchService()
+    }
+
+    fun onDisconnect() {
+        ctx.startService(Intent(ctx, SshVpnService::class.java).apply {
+            action = SshVpnService.ACTION_DISCONNECT
+        })
+    }
+
+    val connected = status == VpnStatus.CONNECTED
+    val busy = status == VpnStatus.CONNECTING
+    val editable = !connected && !busy
+
+    Column(
+        Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("SNI Tunnel (SSH/TLS 443)", style = MaterialTheme.typography.headlineSmall)
+
+        val statusColor = when (status) {
+            VpnStatus.CONNECTED -> Color(0xFF4CAF50)
+            VpnStatus.ERROR -> Color(0xFFE53935)
+            VpnStatus.CONNECTING -> Color(0xFFFFB300)
+            else -> Color.Gray
+        }
+        Card {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("● ", color = statusColor)
+                Text(message)
+            }
+        }
+
+        OutlinedTextField(ip, { ip = it }, label = { Text("Server IP") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+        OutlinedTextField(port, { port = it }, label = { Text("Port") },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(), enabled = editable)
+        OutlinedTextField(user, { user = it }, label = { Text("Username") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+        OutlinedTextField(pass, { pass = it }, label = { Text("Password") },
+            singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(), enabled = editable)
+        OutlinedTextField(sni, { sni = it }, label = { Text("SNI") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+        OutlinedTextField(fp, { fp = it }, label = { Text("Host Key (SHA256)") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+
+        Spacer(Modifier.height(8.dp))
+
+        if (connected || busy) {
+            Button(onClick = { onDisconnect() }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935))) {
+                Text(if (busy) "إلغاء" else "قطع الاتصال")
+            }
+        } else {
+            Button(onClick = { onConnect() }, modifier = Modifier.fillMaxWidth(),
+                enabled = ip.isNotBlank() && user.isNotBlank() && pass.isNotEmpty()) {
+                Text("اتصال")
+            }
+        }
+    }
+}
