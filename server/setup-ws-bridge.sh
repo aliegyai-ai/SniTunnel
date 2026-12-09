@@ -60,8 +60,9 @@ EOF
 
 # ---- 2) Caddy (TLS حقيقي + reverse proxy للمسار) ----
 if ! command -v caddy >/dev/null; then
+  apt-get install -y gnupg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
-    -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
     > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y
