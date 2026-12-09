@@ -24,6 +24,9 @@ import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.VpnStatus
 import com.redteam.snitunnel.TunnelStats
 import com.redteam.snitunnel.net.Protector
+import com.redteam.snitunnel.profile.ProtocolType
+import com.redteam.snitunnel.profile.ServerProfile
+import org.json.JSONObject
 import com.redteam.snitunnel.describe
 import com.redteam.snitunnel.hint
 import com.redteam.snitunnel.tun2socks.TProxyService
@@ -70,26 +73,36 @@ class SshVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_CONNECT -> {
+                val profileJson = intent.getStringExtra("profileJson")
+                val profile = profileJson?.let { ServerProfile.fromJson(JSONObject(it)) }
+                if (profile == null) {
+                    AppLog.e(TAG, "طلب اتصال من غير بروفايل")
+                    return START_NOT_STICKY
+                }
+                if (!profile.protocol.implemented) {
+                    AppLog.w(TAG, "بروتوكول ${profile.protocol.label} لسه مش مفعّل")
+                    setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
+                    return START_NOT_STICKY
+                }
                 val cfg = TunnelConfig(
-                    serverIp = intent.getStringExtra("ip") ?: "",
-                    port = intent.getIntExtra("port", 443),
-                    username = intent.getStringExtra("user") ?: "",
-                    password = intent.getStringExtra("pass") ?: "",
-                    sniList = (intent.getStringExtra("sni") ?: "www.microsoft.com")
-                        .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    serverIp = profile.serverIp,
+                    port = profile.port,
+                    username = profile.username,
+                    password = profile.password,
+                    sniList = profile.sniList.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                         .ifEmpty { listOf("www.microsoft.com") },
-                    hostKeyFingerprint = intent.getStringExtra("fp") ?: "",
-                    transport = if (intent.getStringExtra("transport") == "ws")
+                    hostKeyFingerprint = profile.hostKeyFingerprint,
+                    transport = if (profile.protocol == ProtocolType.SSH_WS)
                         TransportMode.WEBSOCKET_CDN else TransportMode.DIRECT_SNI,
-                    wsUrl = intent.getStringExtra("wsUrl") ?: "",
-                    wsIpOverride = intent.getStringExtra("wsIp") ?: "",
-                    wsCustomDns = intent.getStringExtra("wsDns") ?: "",
-                    wsFragmentTls = intent.getBooleanExtra("wsFragment", false)
+                    wsUrl = profile.wsUrl,
+                    wsIpOverride = profile.wsIpOverride,
+                    wsCustomDns = profile.wsCustomDns,
+                    wsFragmentTls = profile.wsFragmentTls
                 )
                 // ملحوظة: الباسورد عمره ما بيتسجّل
                 val target = if (cfg.transport == TransportMode.WEBSOCKET_CDN) cfg.wsUrl
                 else "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
-                AppLog.i(TAG, "—— طلب اتصال: ${cfg.transport} → $target (user=${cfg.username})")
+                AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
                 startForegroundSafe()
                 startTunnel(cfg)
             }

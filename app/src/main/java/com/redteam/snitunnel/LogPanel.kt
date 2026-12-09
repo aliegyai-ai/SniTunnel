@@ -42,11 +42,11 @@ import java.util.Locale
 
 /** لوحة السجل والاستقرار: إحصائيات الاتصال + سجل الأحداث مع نسخ/مشاركة/مسح */
 @Composable
-fun LogPanel() {
+fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
     val ctx = LocalContext.current
     val entries by AppLog.entries.collectAsStateWithLifecycle()
     val stats by VpnStateHolder.stats.collectAsStateWithLifecycle()
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(startExpanded) }
     var onlyProblems by remember { mutableStateOf(false) }
 
     // عدّاد مدة الاتصال بيتحدّث كل ثانية وهو متصل بس
@@ -70,8 +70,8 @@ fun LogPanel() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("السجل والاستقرار", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "إخفاء" else "إظهار") }
+                if (showTitle) Text("السجل والاستقرار", style = MaterialTheme.typography.titleMedium) else Spacer(Modifier)
+                if (showTitle) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "إخفاء" else "إظهار") }
             }
 
             if (expanded) {
@@ -104,7 +104,7 @@ fun LogPanel() {
                     entries.asReversed().filter { !onlyProblems || it.level != LogLevel.INFO }
                 }
                 LazyColumn(
-                    Modifier.fillMaxWidth().height(320.dp)
+                    Modifier.fillMaxWidth().height(if (showTitle) 320.dp else 480.dp)
                         .background(Color(0xFF111114), RoundedCornerShape(8.dp)).padding(8.dp)
                 ) {
                     if (shown.isEmpty()) {
