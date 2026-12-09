@@ -99,7 +99,9 @@ class WsSshBridge(
     }
 
     /** الحل: IP ثابت (override) > DNS مخصص > حل النظام الافتراضي */
-    private val dns = Dns { host ->
+    private val dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+        val host = hostname
         val overrides = ipOverride.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         if (overrides.isNotEmpty()) {
             val ips = overrides.mapNotNull { ip ->
@@ -109,19 +111,20 @@ class WsSshBridge(
             }
             if (ips.isNotEmpty()) {
                 AppLog.i(TAG, "استخدام IP محدد يدوياً بدل DNS: ${ips.joinToString { it.hostAddress ?: "?" }}")
-                return@Dns ips
+                return ips
             }
         }
         if (customDns.isNotBlank()) {
             try {
                 val ips = SimpleDns.resolveA(customDns.trim(), host, protector)
-                if (ips.isNotEmpty()) return@Dns ips
+                if (ips.isNotEmpty()) return ips
                 AppLog.w(TAG, "DNS المخصص ($customDns) رجّع فاضي — بنرجع للنظام الافتراضي")
             } catch (e: Exception) {
                 AppLog.w(TAG, "DNS المخصص ($customDns) فشل — بنرجع للنظام الافتراضي", e)
             }
         }
         Dns.SYSTEM.lookup(host)
+        }
     }
 
     private val http: OkHttpClient = OkHttpClient.Builder()
