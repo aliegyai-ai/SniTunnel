@@ -37,6 +37,8 @@ private fun cleanSniCsv(raw: String): String =
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.init(this)
+        AppLog.i("App", "—— التطبيق اتفتح ——")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         }
@@ -160,7 +162,7 @@ fun VpnScreen() {
             OutlinedTextField(sni, { sni = it }, label = { Text("SNIs (مفصولة بفاصلة)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
         } else {
-            OutlinedTextField(wsUrl, { wsUrl = it }, label = { Text("wss://vpn.domain.com:8443/tun") },
+            OutlinedTextField(wsUrl, { wsUrl = it }, label = { Text("wss://vpn.domain.com/tun") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
         }
 
@@ -178,5 +180,7 @@ fun VpnScreen() {
                 Text("اتصال")
             }
         }
+
+        LogPanel()
     }
 }

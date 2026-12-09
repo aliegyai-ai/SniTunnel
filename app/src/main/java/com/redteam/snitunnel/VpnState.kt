@@ -1,6 +1,7 @@
 package com.redteam.snitunnel
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
@@ -18,12 +19,50 @@ data class TunnelConfig(
     /** بصمة SSH host key بتاعة السيرفر — بصيغة SHA256:... */
     val hostKeyFingerprint: String,
     val transport: TransportMode = TransportMode.DIRECT_SNI,
-    /** رابط الـ WebSocket، زي wss://vpn.domain.com:8443/tun — مستخدم بس في وضع WEBSOCKET_CDN */
+    /** رابط الـ WebSocket، زي wss://vpn.domain.com/tun — مستخدم بس في وضع WEBSOCKET_CDN */
     val wsUrl: String = ""
 )
+
+/** إحصائيات الاستقرار — بتظهر في لوحة السجل */
+data class TunnelStats(
+    /** وقت آخر اتصال ناجح (0 = مش متصل دلوقتي) */
+    val connectedSinceMs: Long = 0,
+    val sessions: Int = 0,
+    val reconnects: Int = 0,
+    val failures: Int = 0,
+    /** المدة اللي أخدها آخر اتصال ناجح (مصافحة + مصادقة) */
+    val lastConnectMs: Long = 0,
+    val lastError: String = "",
+    val lastErrorAt: Long = 0,
+    val txBytes: Long = 0,
+    val rxBytes: Long = 0
+) {
+    fun summary(now: Long): String {
+        val up = if (connectedSinceMs > 0) formatDuration(now - connectedSinceMs) else "—"
+        return "مدة الاتصال الحالي: $up | جلسات: $sessions | إعادة اتصال: $reconnects | فشل: $failures | " +
+            "آخر اتصال: ${if (lastConnectMs > 0) "${lastConnectMs} ms" else "—"} | " +
+            "↑${formatBytes(txBytes)} ↓${formatBytes(rxBytes)}" +
+            if (lastError.isNotEmpty()) " | آخر خطأ: $lastError" else ""
+    }
+}
+
+fun formatDuration(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%02d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60)
+}
+
+fun formatBytes(b: Long): String = when {
+    b < 1024 -> "$b B"
+    b < 1024 * 1024 -> "%.1f KB".format(b / 1024.0)
+    b < 1024L * 1024 * 1024 -> "%.1f MB".format(b / 1024.0 / 1024.0)
+    else -> "%.2f GB".format(b / 1024.0 / 1024.0 / 1024.0)
+}
 
 /** حالة مشتركة بين الـ Service والـ UI */
 object VpnStateHolder {
     val status = MutableStateFlow(VpnStatus.DISCONNECTED)
     val message = MutableStateFlow("غير متصل")
+    val stats = MutableStateFlow(TunnelStats())
+
+    fun updateStats(f: (TunnelStats) -> TunnelStats) = stats.update(f)
 }

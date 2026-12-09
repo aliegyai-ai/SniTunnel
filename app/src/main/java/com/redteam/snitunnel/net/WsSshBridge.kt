@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.net
 
+import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.describe
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -16,6 +18,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.SocketFactory
 
 /**
@@ -26,14 +29,30 @@ import javax.net.SocketFactory
  * التمويه هنا حقيقي مش مزيّف: مفيش trustAll ولا SNI مزوّر — الاتصال
  * الخارجي HTTPS/WebSocket شرعي بالكامل. الأمان الحقيقي لسه من تثبيت
  * بصمة SSH host key اللي بيحصل بعد كده في TunnelManager.
+ *
+ * v1.5: بيسجّل كل مرحلة في AppLog، وبيحتفظ بسبب الفشل الحقيقي (lastError)
+ * عشان TunnelManager يعرضه بدل رسالة "Read timed out" العامة.
  */
 class WsSshBridge(
     private val wsUrl: String,
     private val protector: (Socket) -> Boolean
 ) {
+    private companion object { const val TAG = "WS" }
+
     private var localServer: ServerSocket? = null
     private val running = AtomicBoolean(false)
     private val pool: ExecutorService = Executors.newCachedThreadPool()
+
+    /** آخر سبب فشل حقيقي جه من OkHttp (أو null) */
+    @Volatile var lastError: String? = null
+        private set
+    @Volatile var everOpened: Boolean = false
+        private set
+    val bytesUp = AtomicLong()
+    val bytesDown = AtomicLong()
+
+    /** ملخص حالة الجسر للتشخيص */
+    fun diag(): String = "opened=$everOpened up=${bytesUp.get()}B down=${bytesDown.get()}B err=${lastError ?: "-"}"
 
     private val protectingSocketFactory = object : SocketFactory() {
         override fun createSocket(): Socket {
@@ -62,7 +81,7 @@ class WsSshBridge(
     private val http: OkHttpClient = OkHttpClient.Builder()
         .socketFactory(protectingSocketFactory)
         .pingInterval(20, TimeUnit.SECONDS)
-        .connectTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
         .build()
 
@@ -74,6 +93,7 @@ class WsSshBridge(
         localServer = ss
         running.set(true)
         pool.execute { acceptLoop(ss) }
+        AppLog.i(TAG, "الجسر المحلي شغال على 127.0.0.1:${ss.localPort}")
         return ss.localPort
     }
 
@@ -96,12 +116,17 @@ class WsSshBridge(
     private fun bridgeOne(local: Socket) {
         local.tcpNoDelay = true
         val closeLatch = CountDownLatch(1)
-        var opened = false
+        val opened = AtomicBoolean(false)
+        val t0 = System.nanoTime()
+        fun ms() = (System.nanoTime() - t0) / 1_000_000
 
+        AppLog.i(TAG, "فتح WebSocket → $wsUrl")
         val request = Request.Builder().url(wsUrl).build()
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                opened = true
+                opened.set(true)
+                everOpened = true
+                AppLog.i(TAG, "WebSocket اتفتح خلال ${ms()}ms (HTTP ${response.code}, ${response.protocol})")
                 // اقرأ من السوكيت المحلي وابعته كإطارات WS
                 pool.execute {
                     try {
@@ -110,9 +135,14 @@ class WsSshBridge(
                         while (running.get()) {
                             val n = ins.read(buf)
                             if (n < 0) break
-                            webSocket.send(ByteString.of(*buf.copyOfRange(0, n)))
+                            if (!webSocket.send(ByteString.of(*buf.copyOfRange(0, n)))) {
+                                AppLog.w(TAG, "رفض إرسال إطار (الـ WebSocket مقفول أو الطابور ممتلئ)")
+                                break
+                            }
+                            bytesUp.addAndGet(n.toLong())
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        if (running.get()) AppLog.w(TAG, "قراءة من SSH المحلي وقفت", e)
                     } finally {
                         try { webSocket.close(1000, null) } catch (_: Exception) {}
                     }
@@ -123,16 +153,37 @@ class WsSshBridge(
                 try {
                     local.getOutputStream().write(bytes.toByteArray())
                     local.getOutputStream().flush()
-                } catch (_: Exception) {
+                    bytesDown.addAndGet(bytes.size.toLong())
+                } catch (e: Exception) {
+                    AppLog.w(TAG, "كتابة للـ SSH المحلي فشلت", e)
                     try { webSocket.close(1000, null) } catch (_: Exception) {}
                 }
             }
 
+            // دفاعي: لو السيرفر بعت إطار نصي (مش المتوقع) نعامله كبايتات برضه
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                AppLog.w(TAG, "وصل إطار نصي (${text.length} حرف) — بنعامله كبايتات")
+                onMessage(webSocket, ByteString.encodeUtf8(text))
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                AppLog.w(TAG, "السيرفر بيقفل الـ WebSocket: code=$code reason=${reason.ifEmpty { "-" }}")
+                try { webSocket.close(1000, null) } catch (_: Exception) {}
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                AppLog.i(TAG, "WebSocket اتقفل: code=$code")
                 closeLatch.countDown()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                val httpInfo = response?.let { " (HTTP ${it.code} ${it.message})" } ?: ""
+                lastError = t.describe() + httpInfo
+                if (opened.get()) {
+                    AppLog.e(TAG, "WebSocket وقع بعد ما اتفتح (بعد ${ms()}ms): $lastError")
+                } else {
+                    AppLog.e(TAG, "فشل فتح WebSocket بعد ${ms()}ms: $lastError")
+                }
                 closeLatch.countDown()
             }
         }
@@ -141,12 +192,9 @@ class WsSshBridge(
         try {
             // لو الاتصال نفسه فشل بدري، منستناش للأبد
             closeLatch.await(30, TimeUnit.SECONDS)
-            if (!opened) {
-                // ما اتفتحش أصلاً — سيب الاتصال المحلي يتقفل، TunnelManager هيلاقي
-                // المصافحة فوق فشلت ويرجع يحاول تاني
-            }
         } catch (_: InterruptedException) {
         } finally {
+            AppLog.i(TAG, "الجسر اتقفل بعد ${ms() / 1000}s — ↑${bytesUp.get()}B ↓${bytesDown.get()}B")
             try { ws.cancel() } catch (_: Exception) {}
             try { local.close() } catch (_: Exception) {}
         }

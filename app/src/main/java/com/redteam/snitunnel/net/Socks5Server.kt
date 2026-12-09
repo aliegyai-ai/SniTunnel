@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.net
 
+import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.describe
 import net.schmizz.sshj.SSHClient
 import java.io.InputStream
 import java.io.OutputStream
@@ -10,6 +12,7 @@ import java.net.Socket
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * ممر محلي على 127.0.0.1:1080.
@@ -27,6 +30,7 @@ class Socks5Server(
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private val pool: ExecutorService = Executors.newCachedThreadPool()
+    private val channelFailures = AtomicLong()
 
     fun start() {
         if (running.getAndSet(true)) return
@@ -57,6 +61,11 @@ class Socks5Server(
             val channel = try {
                 ssh.newDirectConnection(remoteHost, remotePort)
             } catch (e: Exception) {
+                // بنسجّل أول فشل وكل 20 فشل بس عشان السجل ما يغرقش
+                val n = channelFailures.incrementAndGet()
+                if (n == 1L || n % 20 == 0L) {
+                    AppLog.w("SOCKS", "فتح قناة SSH فشل (المرة $n)", e)
+                }
                 client.close(); return
             }
 
