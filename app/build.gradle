@@ -11,17 +11,28 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName "1.5"
+        versionCode 7
+        versionName "1.5.1"
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+
+    // مفتاح توقيع ثابت (التطبيق شخصي، فالمفتاح مش سر) — عشان كل الإصدارات تتثبّت فوق بعض
+    // من غير حذف، وتحتفظ بالإعدادات. لو غيّرته مرة، لازم تحذف التطبيق القديم مرة واحدة.
+    signingConfigs {
+        release {
+            storeFile file('snitunnel.keystore')
+            storePassword 'snitunnel-pass'
+            keyAlias 'snitunnel'
+            keyPassword 'snitunnel-pass'
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
         }
     }
 
