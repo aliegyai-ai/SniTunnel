@@ -12,6 +12,7 @@ object HostKeyFetcher {
 
     /** يرجّع نص البصمة بصيغة "SHA256:xxxx" أو يرمي استثناء لو فشل الاتصال. */
     fun fetch(host: String, port: Int, timeoutMs: Int = 8000): String {
+        CryptoInit.ensure()
         val client = SSHClient()
         client.connectTimeout = timeoutMs
         client.timeout = timeoutMs

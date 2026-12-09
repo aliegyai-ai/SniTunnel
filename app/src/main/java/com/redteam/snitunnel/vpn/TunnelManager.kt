@@ -33,9 +33,7 @@ class TunnelManager(
         private const val TAG = "Tunnel"
 
         init {
-            // أندرويد فيه نسخة BouncyCastle ناقصة باسم "BC" — بنستبدلها بالكاملة عشان SSHJ يشتغل
-            Security.removeProvider("BC")
-            Security.insertProviderAt(BouncyCastleProvider(), 1)
+            com.redteam.snitunnel.net.CryptoInit.ensure()
         }
     }
 
