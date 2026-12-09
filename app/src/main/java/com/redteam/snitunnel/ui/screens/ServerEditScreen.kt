@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,9 +19,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.redteam.snitunnel.net.HostKeyFetcher
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ProtocolType
 import com.redteam.snitunnel.profile.ServerProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URI
 
 private val ALT_CF_IPS = listOf(
     "104.16.0.1", "104.17.0.1", "104.18.0.1", "104.19.0.1", "104.20.0.1",
@@ -89,7 +95,7 @@ private fun SshSniFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.sniList, { onChange(p.copy(sniList = it)) }, label = { Text("SNIs (مفصولة بفاصلة)") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
-    CredFields(p, onChange)
+    CredFields(p, onChange, suggestedHost = p.serverIp)
 }
 
 @Composable
@@ -111,11 +117,15 @@ private fun SshWsFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         Text("تجزئة TLS (تجريبي)", fontSize = 12.sp)
         Switch(checked = p.wsFragmentTls, onCheckedChange = { onChange(p.copy(wsFragmentTls = it)) })
     }
-    CredFields(p, onChange)
+    CredFields(p, onChange, suggestedHost = wsHost(p.wsUrl))
 }
 
+private fun wsHost(wsUrl: String): String = try {
+    URI(wsUrl.replace("wss://", "https://").replace("ws://", "http://")).host ?: ""
+} catch (_: Exception) { "" }
+
 @Composable
-private fun CredFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+private fun CredFields(p: ServerProfile, onChange: (ServerProfile) -> Unit, suggestedHost: String = "") {
     OutlinedTextField(p.username, { onChange(p.copy(username = it)) }, label = { Text("Username") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.password, { onChange(p.copy(password = it)) }, label = { Text("Password") },
@@ -123,6 +133,81 @@ private fun CredFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it)) },
         label = { Text("Host Key (SHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+    var showDialog by remember { mutableStateOf(false) }
+    var dialogHost by remember(suggestedHost) { mutableStateOf(suggestedHost) }
+    var dialogPort by remember { mutableStateOf("22") }
+    var status by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    TextButton(onClick = {
+        dialogHost = suggestedHost
+        status = null
+        showDialog = true
+    }) {
+        Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+        Text("جيب الـ Host Key تلقائي من السيرفر")
+    }
+    status?.let {
+        Text(it, fontSize = 12.sp,
+            color = if (it.startsWith("تم")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!loading) showDialog = false },
+            title = { Text("جيب Host Key") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("هيتم الاتصال بالسيرفر على المنفذ ده مباشرة (عادةً 22) بس عشان نقرا بصمة المفتاح، من غير تسجيل دخول.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(dialogHost, { dialogHost = it }, label = { Text("Server Host/IP") },
+                        singleLine = true, enabled = !loading, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(dialogPort, { dialogPort = it }, label = { Text("Port") },
+                        singleLine = true, enabled = !loading,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth())
+                    if (loading) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text("بيتجلب...", fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !loading, onClick = {
+                    val host = dialogHost.trim()
+                    val port = dialogPort.trim().toIntOrNull() ?: 22
+                    if (host.isEmpty()) {
+                        status = "اكتب عنوان السيرفر الأول"
+                        return@TextButton
+                    }
+                    loading = true
+                    scope.launch {
+                        val result = try {
+                            val fp = withContext(Dispatchers.IO) { HostKeyFetcher.fetch(host, port) }
+                            Result.success(fp)
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
+                        loading = false
+                        result.onSuccess { fp ->
+                            onChange(p.copy(hostKeyFingerprint = fp))
+                            status = "تم ✓ اتسجلت في الخانة فوق"
+                            showDialog = false
+                        }.onFailure { e ->
+                            status = "فشل الاتصال: ${e.message ?: "خطأ غير معروف"}"
+                        }
+                    }
+                }) { Text("جيب") }
+            },
+            dismissButton = {
+                TextButton(enabled = !loading, onClick = { showDialog = false }) { Text("إلغاء") }
+            }
+        )
+    }
 }
 
 @Composable
