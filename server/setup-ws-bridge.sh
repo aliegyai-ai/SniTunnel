@@ -49,7 +49,7 @@ Description=websocat bridge (local WS -> SSH) for SNI Tunnel
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/websocat -t --binary ws-listen:127.0.0.1:${LOCAL_BRIDGE_PORT} tcp:${SSH_TARGET}
+ExecStart=/usr/local/bin/websocat --binary ws-listen:127.0.0.1:${LOCAL_BRIDGE_PORT} tcp:${SSH_TARGET}
 DynamicUser=yes
 Restart=on-failure
 RestartSec=2
@@ -71,6 +71,13 @@ fi
 
 mkdir -p /etc/caddy
 cat > /etc/caddy/Caddyfile <<EOF
+{
+    # مش محتاجين HTTP/3 (QUIC) هنا، وده بيمنع تعارض على بورت UDP ${WS_PORT}
+    servers {
+        protocols h1 h2
+    }
+}
+
 :${WS_PORT} {
     tls internal
     @tun path ${WS_PATH}
