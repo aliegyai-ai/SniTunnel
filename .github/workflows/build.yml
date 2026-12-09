@@ -36,12 +36,16 @@ jobs:
         run: |
           set -e
           rustup target add aarch64-linux-android
-          cargo install cargo-ndk --locked || true
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang"
+          export CXX_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang++"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
           git clone --depth 1 --branch v1.21.1 https://github.com/shadowsocks/shadowsocks-rust /tmp/ssrust
           cd /tmp/ssrust
-          cargo ndk -t arm64-v8a --platform 24 -o ./dist build --release --bin sslocal
+          cargo build --release --target aarch64-linux-android --bin sslocal
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
-          cp ./dist/arm64-v8a/sslocal "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsslocal.so"
+          cp target/aarch64-linux-android/release/sslocal "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsslocal.so"
 
       - name: Build v2ray-plugin for android/arm64
         run: |
