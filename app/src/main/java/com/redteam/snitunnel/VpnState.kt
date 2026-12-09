@@ -10,7 +10,8 @@ data class TunnelConfig(
     val port: Int,
     val username: String,
     val password: String,
-    val spoofedSni: String,
+    /** قايمة SNI بالترتيب — التطبيق بيجرّب واحد ورا التاني لحد ما واحد ينجح */
+    val sniList: List<String>,
     /** بصمة SSH host key بتاعة السيرفر — بصيغة SHA256:... */
     val hostKeyFingerprint: String
 )

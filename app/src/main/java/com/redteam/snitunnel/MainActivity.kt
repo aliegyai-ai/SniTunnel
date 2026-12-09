@@ -28,6 +28,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.redteam.snitunnel.vpn.SshVpnService
 
 private const val DEFAULT_FP = "SHA256:5vhD/JbpdV7uoHf5hociI8nVSLpmZXsOBraJUy1ORec"
+private const val DEFAULT_SNI = "www.microsoft.com, zero.facebook.com, m.twitter.com"
+
+/** بيقسّم نص الـ SNIs المفصولة بفاصلة، يشيل الفاضي والمسافات، ويرجّعه نص نضيف */
+private fun cleanSniCsv(raw: String): String =
+    raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,7 +60,7 @@ fun VpnScreen() {
     var port by remember { mutableStateOf(prefs.getString("port", "443") ?: "443") }
     var user by remember { mutableStateOf(prefs.getString("user", "") ?: "") }
     var pass by remember { mutableStateOf("") }
-    var sni by remember { mutableStateOf(prefs.getString("sni", "www.microsoft.com") ?: "www.microsoft.com") }
+    var sni by remember { mutableStateOf(prefs.getString("sni", DEFAULT_SNI) ?: DEFAULT_SNI) }
     var fp by remember { mutableStateOf(prefs.getString("fp", DEFAULT_FP) ?: DEFAULT_FP) }
 
     fun buildConnectIntent() = Intent(ctx, SshVpnService::class.java).apply {
@@ -64,14 +69,14 @@ fun VpnScreen() {
         putExtra("port", port.trim().toIntOrNull() ?: 443)
         putExtra("user", user.trim())
         putExtra("pass", pass)
-        putExtra("sni", sni.trim())
+        putExtra("sni", cleanSniCsv(sni))
         putExtra("fp", fp.trim())
     }
 
     fun launchService() {
         prefs.edit()
             .putString("ip", ip.trim()).putString("port", port.trim())
-            .putString("user", user.trim()).putString("sni", sni.trim())
+            .putString("user", user.trim()).putString("sni", cleanSniCsv(sni))
             .putString("fp", fp.trim())
             .apply()
         val i = buildConnectIntent()
@@ -130,7 +135,7 @@ fun VpnScreen() {
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(), enabled = editable)
-        OutlinedTextField(sni, { sni = it }, label = { Text("SNI") },
+        OutlinedTextField(sni, { sni = it }, label = { Text("SNIs (مفصولة بفاصلة)") },
             singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
         OutlinedTextField(fp, { fp = it }, label = { Text("Host Key (SHA256)") },
             singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)

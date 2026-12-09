@@ -26,48 +26,85 @@ class TunnelManager(
 
     val socksPort = 1080
 
+    /** مهلة صارمة لكل محاولة SNI (مصافحة TLS + SSH): 8 ثواني */
+    private val attemptTimeoutMs = 8000
+
     @Volatile private var ssh: SSHClient? = null
     @Volatile private var socks: Socks5Server? = null
 
+    /** آخر SNI نجح الاتصال من خلاله — للعرض في الواجهة */
+    @Volatile
+    var activeSni: String? = null
+        private set
+
+    /**
+     * Auto-SNI Failover:
+     * بنلفّ على كل SNI في cfg.sniList بالترتيب. كل محاولة ليها مهلة 8 ثواني.
+     * لو المصافحة أو الاتصال فشل/اتقطع (الـ DPI بيعمل blackhole أو بيحجب الـ SNI)،
+     * بنمسك الاستثناء بصمت وننتقل للـ SNI اللي بعده على طول.
+     * لو كل الـ SNIs فشلت، بنرمي آخر استثناء.
+     *
+     * ملحوظة Domain Fronting: السيرفر (cfg.serverIp) والـ SNI منفصلين خالص،
+     * فممكن serverIp يبقى IP بتاع Cloudflare Edge و الـ SNI دومين مخصص.
+     * التحقق من الـ SSH host key ثابت في كل الحالات، فأي وسيط غلط هيترفض.
+     */
     @Throws(Exception::class)
     fun connect(cfg: TunnelConfig) {
         require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
             "بصمة السيرفر (host key) مطلوبة"
         }
 
-        val sslFactory = SniSSLSocketFactory(spoofedSni = cfg.spoofedSni, trustAll = true)
+        val snis = cfg.sniList
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .ifEmpty { listOf("www.microsoft.com") }
 
-        val client = SSHClient(DefaultConfig())
-        client.connectTimeout = 15000
-        client.timeout = 0
-        client.socketFactory = sslFactory
+        var lastError: Exception? = null
 
-        // التحقق من هوية السيرفر الحقيقي — أي سيرفر تاني هيترفض
-        client.addHostKeyVerifier(cfg.hostKeyFingerprint)
+        for (sni in snis) {
+            val sslFactory = SniSSLSocketFactory(spoofedSni = sni, trustAll = true)
 
-        try {
-            // 1) اتصال TLS/443 بالـ SNI ثم مصافحة SSH
-            client.connect(cfg.serverIp, cfg.port)
+            val client = SSHClient(DefaultConfig())
+            client.connectTimeout = attemptTimeoutMs          // مهلة اتصال السوكيت
+            client.timeout = attemptTimeoutMs                 // مهلة المصافحة/المصادقة
+            client.socketFactory = sslFactory
 
-            // 2) protect للسوكيت عشان النفق ما يعملش loop
-            sslFactory.lastSocket?.let { protector(it) }
+            // التحقق من هوية السيرفر الحقيقي — أي سيرفر/وسيط تاني هيترفض
+            client.addHostKeyVerifier(cfg.hostKeyFingerprint)
 
-            // 3) مصادقة
-            client.authPassword(cfg.username, cfg.password)
+            try {
+                // 1) اتصال TLS/443 بالـ SNI ده ثم مصافحة SSH (خلال 8 ثواني)
+                client.connect(cfg.serverIp, cfg.port)
 
-            // keep-alive
-            client.connection.keepAlive.keepAliveInterval = 30
+                // 2) protect للسوكيت عشان النفق ما يعملش loop
+                sslFactory.lastSocket?.let { protector(it) }
 
-            // 4) SOCKS5 المحلي
-            val server = Socks5Server(client, socksPort)
-            server.start()
+                // 3) مصادقة
+                client.authPassword(cfg.username, cfg.password)
 
-            ssh = client
-            socks = server
-        } catch (e: Exception) {
-            try { client.disconnect() } catch (_: Exception) {}
-            throw e
+                // بعد نجاح الاتصال: نشيل المهلة الصارمة عشان القنوات طويلة العمر
+                client.timeout = 0
+
+                // keep-alive
+                client.connection.keepAlive.keepAliveInterval = 30
+
+                // 4) SOCKS5 المحلي
+                val server = Socks5Server(client, socksPort)
+                server.start()
+
+                ssh = client
+                socks = server
+                activeSni = sni
+                return  // نجح — بنوقف اللفّة
+            } catch (e: Exception) {
+                // فشل الـ SNI ده — بنقفل ونجرّب اللي بعده بصمت
+                lastError = e
+                try { client.disconnect() } catch (_: Exception) {}
+            }
         }
+
+        // كل الـ SNIs فشلت
+        throw lastError ?: IllegalStateException("فشل الاتصال بكل الـ SNIs")
     }
 
     fun isConnected(): Boolean {

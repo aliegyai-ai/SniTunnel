@@ -44,7 +44,9 @@ class SshVpnService : VpnService() {
                     port = intent.getIntExtra("port", 443),
                     username = intent.getStringExtra("user") ?: "",
                     password = intent.getStringExtra("pass") ?: "",
-                    spoofedSni = intent.getStringExtra("sni") ?: "www.microsoft.com",
+                    sniList = (intent.getStringExtra("sni") ?: "www.microsoft.com")
+                        .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        .ifEmpty { listOf("www.microsoft.com") },
                     hostKeyFingerprint = intent.getStringExtra("fp") ?: ""
                 )
                 startForegroundSafe()
@@ -90,7 +92,7 @@ class SshVpnService : VpnService() {
                 }
                 nativeRunning = true
 
-                setState(VpnStatus.CONNECTED, "متصل عبر ${cfg.spoofedSni}")
+                setState(VpnStatus.CONNECTED, "متصل عبر ${manager.activeSni ?: cfg.sniList.first()}")
 
                 // 5) مراقبة الاتصال وإعادته تلقائياً لو قطع
                 superviseConnection(cfg)
@@ -129,7 +131,7 @@ class SshVpnService : VpnService() {
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return }
                 tunnelManager = mgr
-                setState(VpnStatus.CONNECTED, "متصل عبر ${cfg.spoofedSni}")
+                setState(VpnStatus.CONNECTED, "متصل عبر ${mgr.activeSni ?: cfg.sniList.first()}")
                 return
             } catch (e: Exception) {
                 if (!shouldRun) return
