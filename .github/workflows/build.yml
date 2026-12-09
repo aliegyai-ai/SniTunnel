@@ -32,6 +32,31 @@ jobs:
             cp "libs/$abi/libhev-socks5-tunnel.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/"
           done
 
+      - name: Build sslocal (shadowsocks-rust) for arm64-v8a
+        run: |
+          set -e
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked || true
+          git clone --depth 1 --branch v1.21.1 https://github.com/shadowsocks/shadowsocks-rust /tmp/ssrust
+          cd /tmp/ssrust
+          cargo ndk -t arm64-v8a -p 24 -o ./dist build --release --bin sslocal
+          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+          cp ./dist/arm64-v8a/sslocal "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsslocal.so"
+
+      - name: Build v2ray-plugin for android/arm64
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/shadowsocks/v2ray-plugin /tmp/v2rayplugin
+          cd /tmp/v2rayplugin
+          export GOOS=android
+          export GOARCH=arm64
+          export CGO_ENABLED=1
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC="$NDK_BIN/aarch64-linux-android24-clang"
+          go build -ldflags "-s -w" -o v2ray-plugin-android ./
+          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+          cp v2ray-plugin-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libv2rayplugin.so"
+
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'

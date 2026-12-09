@@ -212,12 +212,14 @@ private fun CredFields(p: ServerProfile, onChange: (ServerProfile) -> Unit, sugg
 
 @Composable
 private fun ShadowsocksFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    Text("البروتوكول ده لسه قيد التفعيل — تقدر تحفظ الإعدادات دلوقتي.",
+    Text("Shadowsocks ملفوف جوه TLS (v2ray-plugin) — اتصال مباشر بالسيرفر مع اسم SNI تقدر تغيّره.",
         color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
-    OutlinedTextField(p.ssServer, { onChange(p.copy(ssServer = it)) }, label = { Text("Server") },
+    OutlinedTextField(p.ssServer, { onChange(p.copy(ssServer = it)) }, label = { Text("Server IP") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.ssPort.toString(), { onChange(p.copy(ssPort = it.toIntOrNull() ?: p.ssPort)) }, label = { Text("Port") },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(p.ssSni, { onChange(p.copy(ssSni = it)) }, label = { Text("SNI (اسم الدومين المزوّر)") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.ssPassword, { onChange(p.copy(ssPassword = it)) }, label = { Text("Password") },
         singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.ssMethod, { onChange(p.copy(ssMethod = it)) }, label = { Text("Method (مثال: aes-256-gcm)") },

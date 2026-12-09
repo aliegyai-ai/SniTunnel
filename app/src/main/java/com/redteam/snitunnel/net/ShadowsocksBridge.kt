@@ -1,0 +1,103 @@
+package com.redteam.snitunnel.net
+
+import com.redteam.snitunnel.AppLog
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.net.Socket
+
+private const val TAG = "SS"
+
+/**
+ * بيشغّل محرك Shadowsocks الحقيقي (sslocal من shadowsocks-rust) كعملية فرعية،
+ * وبيوصّله بـ v2ray-plugin (برضو عملية فرعية) عشان يلف حركة Shadowsocks جوه TLS
+ * حقيقي مع SNI قابل للتغيير. الاتنين اتبنوا من الكود المصدري الرسمي في CI
+ * ومتحطّين في jniLibs باسم libsslocal.so / libv2rayplugin.so (نفس حيلة
+ * libhev-socks5-tunnel.so) عشان أندرويد يدّيهم صلاحية تنفيذ تلقائي.
+ *
+ * sslocal بيفتح SOCKS5 محلي على نفس بورت التطبيق المعتاد (socksPort)، فبعد
+ * ما يشتغل، TUN (hev-socks5-tunnel) هيشتغل عادي زي أي وضع تاني من غير أي
+ * تغيير في باقي الكود.
+ */
+class ShadowsocksBridge(
+    private val nativeLibDir: String,
+    private val localPort: Int,
+    private val serverIp: String,
+    private val serverPort: Int,
+    private val password: String,
+    private val method: String,
+    private val sni: String
+) {
+    @Volatile private var process: Process? = null
+    @Volatile var lastError: String? = null
+        private set
+
+    /** بيشغّل sslocal، وبيستنى لحد ما البورت المحلي يبقى جاهز يستقبل اتصالات (أو يرمي استثناء). */
+    fun start(readyTimeoutMs: Int = 8000) {
+        val sslocal = File(nativeLibDir, "libsslocal.so")
+        val plugin = File(nativeLibDir, "libv2rayplugin.so")
+        require(sslocal.exists()) { "libsslocal.so مش موجود — لازم تحديث التطبيق" }
+        require(plugin.exists()) { "libv2rayplugin.so مش موجود — لازم تحديث التطبيق" }
+
+        val args = mutableListOf(
+            sslocal.absolutePath,
+            "-b", "127.0.0.1:$localPort",
+            "-s", "$serverIp:$serverPort",
+            "-m", method,
+            "-k", password,
+            "--plugin", plugin.absolutePath,
+            "--plugin-opts", "tls;host=$sni;skip-cert-verify"
+        )
+        AppLog.i(TAG, "تشغيل Shadowsocks → $serverIp:$serverPort (SNI=$sni, method=$method)")
+
+        val pb = ProcessBuilder(args)
+        pb.redirectErrorStream(true)
+        pb.environment()["HOME"] = nativeLibDir // بعض البلجنز بتدوّر على مجلد شخصي
+        val proc = pb.start()
+        process = proc
+
+        // نقرأ مخرجات العملية في ثريد منفصل ونسجّلها (مفيدة جدًا للتشخيص)
+        Thread {
+            try {
+                BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
+                    lines.forEach { line ->
+                        if (line.isNotBlank()) {
+                            AppLog.i(TAG, "sslocal: $line")
+                            lastError = line
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }.apply { isDaemon = true; start() }
+
+        // نستنى البورت المحلي يفتح فعلاً
+        val deadline = System.currentTimeMillis() + readyTimeoutMs
+        var ready = false
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                Socket("127.0.0.1", localPort).close()
+                ready = true
+                break
+            } catch (_: Exception) {
+                if (!proc.isAlive) break
+                Thread.sleep(150)
+            }
+        }
+        if (!proc.isAlive) {
+            throw java.io.IOException("sslocal وقفت فجأة — ${lastError ?: "بدون رسالة"}")
+        }
+        if (!ready) {
+            stop()
+            throw java.io.IOException("sslocal ماستجابتش خلال ${readyTimeoutMs}ms — ${lastError ?: "بدون رسالة"}")
+        }
+        AppLog.i(TAG, "sslocal جاهز على 127.0.0.1:$localPort")
+    }
+
+    fun isAlive(): Boolean = process?.isAlive == true
+
+    fun stop() {
+        try { process?.destroy() } catch (_: Exception) {}
+        process = null
+    }
+}

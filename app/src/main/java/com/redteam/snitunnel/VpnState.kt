@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, SHADOWSOCKS }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -26,7 +26,14 @@ data class TunnelConfig(
     /** سيرفر DNS يتسأل عليه مباشرة (زي 1.1.1.1) بدل DNS الشبكة */
     val wsCustomDns: String = "",
     /** تجزئة أول حزمة TLS (ClientHello) — تجريبي */
-    val wsFragmentTls: Boolean = false
+    val wsFragmentTls: Boolean = false,
+
+    // Shadowsocks + تمويه TLS (v2ray-plugin) — مستخدمة بس في وضع SHADOWSOCKS
+    val ssServer: String = "",
+    val ssPort: Int = 443,
+    val ssSni: String = "",
+    val ssPassword: String = "",
+    val ssMethod: String = "aes-256-gcm"
 )
 
 /** إحصائيات الاستقرار — بتظهر في لوحة السجل */

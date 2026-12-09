@@ -84,24 +84,40 @@ class SshVpnService : VpnService() {
                     setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
                     return START_NOT_STICKY
                 }
-                val cfg = TunnelConfig(
-                    serverIp = profile.serverIp,
-                    port = profile.port,
-                    username = profile.username,
-                    password = profile.password,
-                    sniList = profile.sniList.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                        .ifEmpty { listOf("www.microsoft.com") },
-                    hostKeyFingerprint = profile.hostKeyFingerprint,
-                    transport = if (profile.protocol == ProtocolType.SSH_WS)
-                        TransportMode.WEBSOCKET_CDN else TransportMode.DIRECT_SNI,
-                    wsUrl = profile.wsUrl,
-                    wsIpOverride = profile.wsIpOverride,
-                    wsCustomDns = profile.wsCustomDns,
-                    wsFragmentTls = profile.wsFragmentTls
-                )
+                val cfg = if (profile.protocol == ProtocolType.SHADOWSOCKS) {
+                    TunnelConfig(
+                        serverIp = "", port = 0, username = "", password = "",
+                        sniList = emptyList(), hostKeyFingerprint = "",
+                        transport = TransportMode.SHADOWSOCKS,
+                        ssServer = profile.ssServer,
+                        ssPort = profile.ssPort,
+                        ssSni = profile.ssSni,
+                        ssPassword = profile.ssPassword,
+                        ssMethod = profile.ssMethod
+                    )
+                } else {
+                    TunnelConfig(
+                        serverIp = profile.serverIp,
+                        port = profile.port,
+                        username = profile.username,
+                        password = profile.password,
+                        sniList = profile.sniList.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                            .ifEmpty { listOf("www.microsoft.com") },
+                        hostKeyFingerprint = profile.hostKeyFingerprint,
+                        transport = if (profile.protocol == ProtocolType.SSH_WS)
+                            TransportMode.WEBSOCKET_CDN else TransportMode.DIRECT_SNI,
+                        wsUrl = profile.wsUrl,
+                        wsIpOverride = profile.wsIpOverride,
+                        wsCustomDns = profile.wsCustomDns,
+                        wsFragmentTls = profile.wsFragmentTls
+                    )
+                }
                 // ملحوظة: الباسورد عمره ما بيتسجّل
-                val target = if (cfg.transport == TransportMode.WEBSOCKET_CDN) cfg.wsUrl
-                else "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
+                val target = when (cfg.transport) {
+                    TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
+                    TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
+                    TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
+                }
                 AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
                 startForegroundSafe()
                 startTunnel(cfg)
@@ -123,7 +139,7 @@ class SshVpnService : VpnService() {
         worker = thread(name = "tunnel-worker") {
             try {
                 // 1) اتصال SSH + SOCKS
-                val manager = TunnelManager(protector = serviceProtector)
+                val manager = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir)
                 manager.connect(cfg)
                 tunnelManager = manager
 
@@ -218,7 +234,7 @@ class SshVpnService : VpnService() {
                 tunnelManager?.disconnect()
                 tunnelManager = null
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
-                val mgr = TunnelManager(protector = serviceProtector)
+                val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir)
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return }
                 tunnelManager = mgr

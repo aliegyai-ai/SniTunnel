@@ -6,6 +6,7 @@ import com.redteam.snitunnel.TunnelConfig
 import com.redteam.snitunnel.describe
 import com.redteam.snitunnel.net.Protector
 import com.redteam.snitunnel.net.SniSSLSocketFactory
+import com.redteam.snitunnel.net.ShadowsocksBridge
 import com.redteam.snitunnel.net.Socks5Server
 import com.redteam.snitunnel.net.WsSshBridge
 import net.schmizz.sshj.DefaultConfig
@@ -27,7 +28,8 @@ import java.security.Security
  * وأي فشل في وضع WebSocket بيتعرض مع سبب الفشل الحقيقي من الجسر.
  */
 class TunnelManager(
-    private val protector: Protector
+    private val protector: Protector,
+    private val nativeLibDir: String = ""
 ) {
     companion object {
         private const val TAG = "Tunnel"
@@ -48,6 +50,7 @@ class TunnelManager(
     @Volatile private var ssh: SSHClient? = null
     @Volatile private var socks: Socks5Server? = null
     @Volatile private var wsBridge: WsSshBridge? = null
+    @Volatile private var ssBridge: ShadowsocksBridge? = null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -61,13 +64,49 @@ class TunnelManager(
 
     @Throws(Exception::class)
     fun connect(cfg: TunnelConfig) {
-        require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
-            "بصمة السيرفر (host key) مطلوبة"
+        when (cfg.transport) {
+            TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN ->
+                require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
+                    "بصمة السيرفر (host key) مطلوبة"
+                }
+            TransportMode.SHADOWSOCKS -> {}
         }
 
         when (cfg.transport) {
             TransportMode.DIRECT_SNI -> connectDirectSni(cfg)
             TransportMode.WEBSOCKET_CDN -> connectWebSocketCdn(cfg)
+            TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
+        }
+    }
+
+    /**
+     * Shadowsocks + تمويه TLS (v2ray-plugin، SNI قابل للتغيير):
+     * بنشغّل sslocal (+ v2ray-plugin كعملية فرعية منه) كمحرّك حقيقي، وبيفتح
+     * SOCKS5 محلي على نفس بورت التطبيق — من غير SSH خالص في الوضع ده.
+     */
+    private fun connectShadowsocks(cfg: TunnelConfig) {
+        val t0 = System.nanoTime()
+        AppLog.i(TAG, "وضع Shadowsocks → ${cfg.ssServer}:${cfg.ssPort} (SNI=${cfg.ssSni})")
+        val bridge = ShadowsocksBridge(
+            nativeLibDir = nativeLibDir,
+            localPort = socksPort,
+            serverIp = cfg.ssServer,
+            serverPort = cfg.ssPort,
+            password = cfg.ssPassword,
+            method = cfg.ssMethod,
+            sni = cfg.ssSni
+        )
+        try {
+            bridge.start()
+            ssBridge = bridge
+            activeSni = cfg.ssSni
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            AppLog.i(TAG, "نجح Shadowsocks خلال ${lastConnectMs}ms")
+        } catch (e: Exception) {
+            val took = (System.nanoTime() - t0) / 1_000_000
+            AppLog.e(TAG, "فشل وضع Shadowsocks بعد ${took}ms", e)
+            try { bridge.stop() } catch (_: Exception) {}
+            throw e
         }
     }
 
@@ -202,12 +241,14 @@ class TunnelManager(
     }
 
     fun isConnected(): Boolean {
+        ssBridge?.let { return it.isAlive() }
         val c = ssh ?: return false
         return c.isConnected && c.isAuthenticated
     }
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {
+        ssBridge?.let { return "shadowsocks alive=${it.isAlive()} lastError=${it.lastError}" }
         val c = ssh ?: return "ssh=null"
         val ws = wsBridge?.let { " ws[${it.diag()}]" } ?: ""
         return "connected=${c.isConnected} authenticated=${c.isAuthenticated}$ws"
@@ -217,8 +258,10 @@ class TunnelManager(
         try { socks?.stop() } catch (_: Exception) {}
         try { ssh?.disconnect() } catch (_: Exception) {}
         try { wsBridge?.stop() } catch (_: Exception) {}
+        try { ssBridge?.stop() } catch (_: Exception) {}
         socks = null
         ssh = null
         wsBridge = null
+        ssBridge = null
     }
 }

@@ -7,7 +7,7 @@ import java.util.UUID
 enum class ProtocolType(val label: String, val implemented: Boolean) {
     SSH_SNI("SSH مباشر (SNI)", true),
     SSH_WS("SSH عبر WebSocket (CDN)", true),
-    SHADOWSOCKS("Shadowsocks", false),
+    SHADOWSOCKS("Shadowsocks", true),
     VLESS("VLESS", false),
     VMESS("VMess", false);
 
@@ -37,9 +37,10 @@ data class ServerProfile(
     val wsCustomDns: String = "",
     val wsFragmentTls: Boolean = false,
 
-    // Shadowsocks (مرحلة قادمة)
+    // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
-    val ssPort: Int = 8388,
+    val ssPort: Int = 443,
+    val ssSni: String = "www.microsoft.com",
     val ssPassword: String = "",
     val ssMethod: String = "aes-256-gcm",
 
@@ -56,7 +57,8 @@ data class ServerProfile(
         put("sniList", sniList); put("hostKeyFingerprint", hostKeyFingerprint)
         put("wsUrl", wsUrl); put("wsIpOverride", wsIpOverride); put("wsCustomDns", wsCustomDns)
         put("wsFragmentTls", wsFragmentTls)
-        put("ssServer", ssServer); put("ssPort", ssPort); put("ssPassword", ssPassword); put("ssMethod", ssMethod)
+        put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
+        put("ssPassword", ssPassword); put("ssMethod", ssMethod)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
     }
 
@@ -76,7 +78,8 @@ data class ServerProfile(
             wsCustomDns = o.optString("wsCustomDns", ""),
             wsFragmentTls = o.optBoolean("wsFragmentTls", false),
             ssServer = o.optString("ssServer", ""),
-            ssPort = o.optInt("ssPort", 8388),
+            ssPort = o.optInt("ssPort", 443),
+            ssSni = o.optString("ssSni", "www.microsoft.com"),
             ssPassword = o.optString("ssPassword", ""),
             ssMethod = o.optString("ssMethod", "aes-256-gcm"),
             vServer = o.optString("vServer", ""),
