@@ -4,6 +4,7 @@ import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.TransportMode
 import com.redteam.snitunnel.TunnelConfig
 import com.redteam.snitunnel.describe
+import com.redteam.snitunnel.net.Protector
 import com.redteam.snitunnel.net.SniSSLSocketFactory
 import com.redteam.snitunnel.net.Socks5Server
 import com.redteam.snitunnel.net.WsSshBridge
@@ -11,7 +12,6 @@ import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.IOException
-import java.net.Socket
 import java.security.Security
 
 /**
@@ -27,7 +27,7 @@ import java.security.Security
  * وأي فشل في وضع WebSocket بيتعرض مع سبب الفشل الحقيقي من الجسر.
  */
 class TunnelManager(
-    private val protector: (Socket) -> Boolean
+    private val protector: Protector
 ) {
     companion object {
         private const val TAG = "Tunnel"
@@ -106,7 +106,7 @@ class TunnelManager(
                 val tConn = (System.nanoTime() - t0) / 1_000_000
 
                 // 2) protect للسوكيت عشان النفق ما يعملش loop
-                sslFactory.lastSocket?.let { protector(it) }
+                sslFactory.lastSocket?.let { protector.protect(it) }
 
                 // 3) مصادقة
                 client.authPassword(cfg.username, cfg.password)
@@ -158,7 +158,13 @@ class TunnelManager(
         val t0 = System.nanoTime()
         AppLog.i(TAG, "وضع WebSocket → ${cfg.wsUrl} (مهلة ${wsAttemptTimeoutMs / 1000}s)")
 
-        val bridge = WsSshBridge(cfg.wsUrl, protector)
+        val bridge = WsSshBridge(
+            wsUrl = cfg.wsUrl,
+            protector = protector,
+            ipOverride = cfg.wsIpOverride,
+            customDns = cfg.wsCustomDns,
+            fragmentTls = cfg.wsFragmentTls
+        )
         val localPort = bridge.start()
 
         val client = SSHClient(DefaultConfig())

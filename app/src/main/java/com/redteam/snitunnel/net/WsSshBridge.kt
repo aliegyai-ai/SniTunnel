@@ -2,6 +2,7 @@ package com.redteam.snitunnel.net
 
 import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.describe
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,7 +40,13 @@ import javax.net.ssl.SSLSocketFactory
  */
 class WsSshBridge(
     private val wsUrl: String,
-    private val protector: (Socket) -> Boolean
+    private val protector: Protector,
+    /** IP واحد أو أكتر (مفصولين بفاصلة) يتصل بيهم مباشرة بدل ما يعمل DNS — بيتخطى حجب/تسميم DNS */
+    private val ipOverride: String = "",
+    /** سيرفر DNS يتسأل عليه مباشرة (زي 1.1.1.1) بدل DNS الشبكة الافتراضي */
+    private val customDns: String = "",
+    /** تجزئة أول حزمة TLS (ClientHello) — تجريبي، لمواجهة DPI لو الـ IP وصل لكن اتقطع */
+    private val fragmentTls: Boolean = false
 ) {
     private companion object { const val TAG = "WS" }
 
@@ -56,16 +63,25 @@ class WsSshBridge(
     val bytesDown = AtomicLong()
 
     /** ملخص حالة الجسر للتشخيص */
-    fun diag(): String = "opened=$everOpened up=${bytesUp.get()}B down=${bytesDown.get()}B err=${lastError ?: "-"}"
+    fun diag(): String {
+        val cfg = buildList {
+            if (ipOverride.isNotBlank()) add("ip=$ipOverride")
+            if (customDns.isNotBlank()) add("dns=$customDns")
+            if (fragmentTls) add("fragment=on")
+        }.joinToString(" ")
+        return "opened=$everOpened up=${bytesUp.get()}B down=${bytesDown.get()}B err=${lastError ?: "-"}${if (cfg.isNotEmpty()) " [$cfg]" else ""}"
+    }
 
     private val protectingSocketFactory = object : SocketFactory() {
         override fun createSocket(): Socket {
             val s = Socket()
-            protector(s)
+            protector.protect(s)
             return s
         }
-        override fun createSocket(host: String?, port: Int): Socket = createSocket().apply {
-            connect(InetSocketAddress(host, port))
+        override fun createSocket(host: String?, port: Int): Socket {
+            val raw = createSocket()
+            raw.connect(InetSocketAddress(host, port))
+            return if (fragmentTls) FragmentingSocket(raw) else raw
         }
         override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
             createSocket().apply {
@@ -82,8 +98,35 @@ class WsSshBridge(
             }
     }
 
+    /** الحل: IP ثابت (override) > DNS مخصص > حل النظام الافتراضي */
+    private val dns = Dns { host ->
+        val overrides = ipOverride.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (overrides.isNotEmpty()) {
+            val ips = overrides.mapNotNull { ip ->
+                try { InetAddress.getByName(ip) } catch (e: Exception) {
+                    AppLog.w(TAG, "IP override غلط: $ip", e); null
+                }
+            }
+            if (ips.isNotEmpty()) {
+                AppLog.i(TAG, "استخدام IP محدد يدوياً بدل DNS: ${ips.joinToString { it.hostAddress ?: "?" }}")
+                return@Dns ips
+            }
+        }
+        if (customDns.isNotBlank()) {
+            try {
+                val ips = SimpleDns.resolveA(customDns.trim(), host, protector)
+                if (ips.isNotEmpty()) return@Dns ips
+                AppLog.w(TAG, "DNS المخصص ($customDns) رجّع فاضي — بنرجع للنظام الافتراضي")
+            } catch (e: Exception) {
+                AppLog.w(TAG, "DNS المخصص ($customDns) فشل — بنرجع للنظام الافتراضي", e)
+            }
+        }
+        Dns.SYSTEM.lookup(host)
+    }
+
     private val http: OkHttpClient = OkHttpClient.Builder()
         .socketFactory(protectingSocketFactory)
+        .dns(dns)
         .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)

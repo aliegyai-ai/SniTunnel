@@ -14,6 +14,8 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import java.net.DatagramSocket
+import java.net.Socket
 import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.MainActivity
 import com.redteam.snitunnel.TransportMode
@@ -21,6 +23,7 @@ import com.redteam.snitunnel.TunnelConfig
 import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.VpnStatus
 import com.redteam.snitunnel.TunnelStats
+import com.redteam.snitunnel.net.Protector
 import com.redteam.snitunnel.describe
 import com.redteam.snitunnel.hint
 import com.redteam.snitunnel.tun2socks.TProxyService
@@ -47,6 +50,12 @@ class SshVpnService : VpnService() {
     @Volatile private var shouldRun = false
     private var netCallback: ConnectivityManager.NetworkCallback? = null
 
+    /** VpnService.protect() بنوعيه، عشان WsSshBridge/SimpleDns يستخدموه برضه */
+    private val serviceProtector = object : Protector {
+        override fun protect(socket: Socket): Boolean = this@SshVpnService.protect(socket)
+        override fun protect(socket: DatagramSocket): Boolean = this@SshVpnService.protect(socket)
+    }
+
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)
@@ -72,7 +81,10 @@ class SshVpnService : VpnService() {
                     hostKeyFingerprint = intent.getStringExtra("fp") ?: "",
                     transport = if (intent.getStringExtra("transport") == "ws")
                         TransportMode.WEBSOCKET_CDN else TransportMode.DIRECT_SNI,
-                    wsUrl = intent.getStringExtra("wsUrl") ?: ""
+                    wsUrl = intent.getStringExtra("wsUrl") ?: "",
+                    wsIpOverride = intent.getStringExtra("wsIp") ?: "",
+                    wsCustomDns = intent.getStringExtra("wsDns") ?: "",
+                    wsFragmentTls = intent.getBooleanExtra("wsFragment", false)
                 )
                 // ملحوظة: الباسورد عمره ما بيتسجّل
                 val target = if (cfg.transport == TransportMode.WEBSOCKET_CDN) cfg.wsUrl
@@ -98,7 +110,7 @@ class SshVpnService : VpnService() {
         worker = thread(name = "tunnel-worker") {
             try {
                 // 1) اتصال SSH + SOCKS
-                val manager = TunnelManager(protector = { sock -> protect(sock) })
+                val manager = TunnelManager(protector = serviceProtector)
                 manager.connect(cfg)
                 tunnelManager = manager
 
@@ -193,7 +205,7 @@ class SshVpnService : VpnService() {
                 tunnelManager?.disconnect()
                 tunnelManager = null
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
-                val mgr = TunnelManager(protector = { sock -> protect(sock) })
+                val mgr = TunnelManager(protector = serviceProtector)
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return }
                 tunnelManager = mgr

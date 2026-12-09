@@ -20,7 +20,13 @@ data class TunnelConfig(
     val hostKeyFingerprint: String,
     val transport: TransportMode = TransportMode.DIRECT_SNI,
     /** رابط الـ WebSocket، زي wss://vpn.domain.com/tun — مستخدم بس في وضع WEBSOCKET_CDN */
-    val wsUrl: String = ""
+    val wsUrl: String = "",
+    /** IP واحد أو أكتر (مفصولين بفاصلة) يتصل بيهم مباشرة بدل حل الدومين — لتخطي حجب/تسميم DNS */
+    val wsIpOverride: String = "",
+    /** سيرفر DNS يتسأل عليه مباشرة (زي 1.1.1.1) بدل DNS الشبكة */
+    val wsCustomDns: String = "",
+    /** تجزئة أول حزمة TLS (ClientHello) — تجريبي */
+    val wsFragmentTls: Boolean = false
 )
 
 /** إحصائيات الاستقرار — بتظهر في لوحة السجل */
