@@ -323,7 +323,7 @@ class TunnelManager(
             val server: com.redteam.snitunnel.net.SocksFrontend = if (cfg.udpgwPort > 0) {
                 udpOverUdpgw = true
                 dnsViaUdpgw = cfg.udpgwDns
-                com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns)
+                com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite)
             } else Socks5Server(client, socksPort)
             server.start()
 
@@ -348,7 +348,7 @@ class TunnelManager(
         if (cfg.udpgwPort > 0) {
             udpOverUdpgw = true
             dnsViaUdpgw = cfg.udpgwDns
-            com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns)
+            com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite)
         } else Socks5Server(client, socksPort)
 
     /**
@@ -376,7 +376,7 @@ class TunnelManager(
         AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} tls=${cfg.vTls} mux=${cfg.vMux}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
             nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.xrayOuts, cfg.backupAddresses,
-            cfg.vHost, cfg.vTls, cfg.vSni, socksPort, cfg.vMux
+            cfg.vHost, cfg.vTls, cfg.vSni, socksPort, cfg.vMux, cfg.lite
         )
         try {
             bridge.start()

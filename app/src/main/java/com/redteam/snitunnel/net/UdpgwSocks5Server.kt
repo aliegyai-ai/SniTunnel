@@ -42,7 +42,9 @@ class UdpgwSocks5Server(
     private val listenPort: Int,
     private val udpgwPort: Int,
     /** لو شغال: أي UDP رايح لبورت 53 بيتعلّم بـ DNS flag، والسيرفر يحله بالـ resolver بتاعه */
-    private val transparentDns: Boolean
+    private val transparentDns: Boolean,
+    /** Lite: نرمي UDP 443 (QUIC) فالتطبيقات ترجع لـ TCP الأخف على الأنبوبة */
+    private val blockQuic: Boolean = false
 ) : SocksFrontend {
 
     private companion object {
@@ -237,6 +239,7 @@ class UdpgwSocks5Server(
                         else -> continue
                     }
                     val dport = ((d[p].toInt() and 0xFF) shl 8) or (d[p + 1].toInt() and 0xFF); p += 2
+                    if (blockQuic && dport == 443) continue
                     var flags = if (dst is Inet6Address) FLAG_IPV6 else 0
                     if (transparentDns && dport == 53) flags = flags or FLAG_DNS
                     sendGw(flags, dst, dport, d, p, end - p)

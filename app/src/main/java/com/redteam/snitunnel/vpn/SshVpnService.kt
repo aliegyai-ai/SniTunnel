@@ -48,6 +48,8 @@ class SshVpnService : VpnService() {
         private const val MTU = 1400
         private const val MAPDNS_ADDR = "198.18.0.2"
         private const val UDPGW_DNS_ADDR = "8.8.8.8"
+        /** AdGuard DNS — بيحجب الإعلانات والتتبع، فبيوفّر الأنبوبة في وضع Lite */
+        private const val LITE_DNS = "94.140.14.14"
         /** كل IPv4 ماعدا 10/8 و172.16/12 و192.168/16 و169.254/16 و224/3 */
         private val PUBLIC_V4 = listOf(
             "0.0.0.0" to 5, "8.0.0.0" to 7, "11.0.0.0" to 8, "12.0.0.0" to 6, "16.0.0.0" to 4, "32.0.0.0" to 3, "64.0.0.0" to 2, "128.0.0.0" to 3, "160.0.0.0" to 5, "168.0.0.0" to 8, "169.0.0.0" to 9, "169.128.0.0" to 10, "169.192.0.0" to 11, "169.224.0.0" to 12, "169.240.0.0" to 13, "169.248.0.0" to 14, "169.252.0.0" to 15, "169.255.0.0" to 16, "170.0.0.0" to 7, "172.0.0.0" to 12, "172.32.0.0" to 11, "172.64.0.0" to 10, "172.128.0.0" to 9, "173.0.0.0" to 8, "174.0.0.0" to 7, "176.0.0.0" to 4, "192.0.0.0" to 9, "192.128.0.0" to 11, "192.160.0.0" to 13, "192.169.0.0" to 16, "192.170.0.0" to 15, "192.172.0.0" to 14, "192.176.0.0" to 12, "192.192.0.0" to 10, "193.0.0.0" to 8, "194.0.0.0" to 7, "196.0.0.0" to 6, "200.0.0.0" to 5, "208.0.0.0" to 4
@@ -125,7 +127,9 @@ class SshVpnService : VpnService() {
                     return START_NOT_STICKY
                 }
                 val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
-                val cfg = ConfigBuilder.build(profile) { id -> store.get(id) }
+                val cfg0 = ConfigBuilder.build(profile) { id -> store.get(id) }
+                val lm = com.redteam.snitunnel.AppSettings(this).liteMode
+                val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT))
                 // ملحوظة: الباسورد عمره ما بيتسجّل
                 val target = when (cfg.transport) {
                     TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
@@ -179,6 +183,7 @@ class SshVpnService : VpnService() {
                 // DNS: لو udpgw DNS شغال → DNS حقيقي بيعدّي جوه udpgw ويتحل على السيرفر،
                 // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
                 val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
+                    .ifEmpty { if (cfg.lite) listOf(LITE_DNS) else emptyList() }
                 if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray)) {
                     // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
                     customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
@@ -189,7 +194,7 @@ class SshVpnService : VpnService() {
 
                 val fd = builder.establish() ?: throw IllegalStateException("فشل إنشاء واجهة TUN")
                 tunFd = fd
-                AppLog.i(TAG, "واجهة TUN اتعملت (MTU=$mtu lan=${st.bypassLan} ipv6Block=${st.blockIpv6} apps=${st.perAppMode}/${st.perAppList.size})")
+                AppLog.i(TAG, "واجهة TUN اتعملت (lite=${cfg.lite} MTU=$mtu lan=${st.bypassLan} ipv6Block=${st.blockIpv6} apps=${st.perAppMode}/${st.perAppList.size})")
 
                 // 3) config الخاص بـ hev-socks5-tunnel
                 val configPath = writeTproxyConfig(manager.socksPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)

@@ -39,7 +39,8 @@ class XrayBridge(
     private val tls: Boolean,
     private val sni: String,
     private val localPort: Int,
-    private val mux: Boolean = true
+    private val mux: Boolean = true,
+    private val blockQuic: Boolean = false
 ) {
     companion object {
         const val TAG = "XRAY"
@@ -151,11 +152,17 @@ class XrayBridge(
             .put("port", localPort)
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
-        val outbounds = JSONArray().apply { outs.forEach { put(outbound(it)) } }
+        val outbounds = JSONArray().apply {
+            outs.forEach { put(outbound(it)) }
+            if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
+        }
         val root = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
             .put("inbounds", JSONArray().put(inbound))
             .put("outbounds", outbounds)
+        val rules = JSONArray()
+        if (blockQuic) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
+        if (outs.size == 1 && blockQuic) root.put("routing", JSONObject().put("rules", rules))
         if (outs.size > 1) {
             // Auto: Xray بيقيس كل المخارج كل 30 ثانية ويوجّه للأسرع، ولو واحد وقع بيتنقل للتاني من غير قطع
             root.put("observatory", JSONObject()
@@ -169,7 +176,7 @@ class XrayBridge(
                     .put("selector", JSONArray().put("proxy-"))
                     .put("strategy", JSONObject().put("type", "leastPing"))
                     .put("fallbackTag", outs.first().tag)))
-                .put("rules", JSONArray().put(JSONObject()
+                .put("rules", rules.put(JSONObject()
                     .put("type", "field")
                     .put("inboundTag", JSONArray().put("socks-in"))
                     .put("balancerTag", "auto"))))

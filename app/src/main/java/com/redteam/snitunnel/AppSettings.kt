@@ -34,6 +34,11 @@ class AppSettings(context: Context) {
         get() = sp.getStringSet("per_app_list", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("per_app_list", v).apply()
 
+    /** وضع Lite: off | dnstt (تلقائي مع DNSTT) | always */
+    var liteMode: String
+        get() = sp.getString("lite_mode", "dnstt") ?: "dnstt"
+        set(v) = sp.edit().putString("lite_mode", v).apply()
+
     var confirmDelete: Boolean
         get() = sp.getBoolean("confirm_delete", true)
         set(v) = sp.edit().putBoolean("confirm_delete", v).apply()

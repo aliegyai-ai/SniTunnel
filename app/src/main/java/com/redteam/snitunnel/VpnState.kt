@@ -51,6 +51,8 @@ data class TunnelConfig(
     val vMux: Boolean = true,
     /** مخارج Xray (واحد أو أكتر لـ Auto) */
     val xrayOuts: List<com.redteam.snitunnel.net.XrayOut> = emptyList(),
+    /** وضع Lite: منع QUIC + DNS يحجب الإعلانات — لتوفير الأنبوبة الضيقة */
+    val lite: Boolean = false,
     /** Auto: سيرفر SSH احتياطي لو كل مخارج Xray فشلت */
     val sshFallback: TunnelConfig? = null,
     val vPayload: String = "",          // بيتبعت قبل اتصال Xray (اختياري)

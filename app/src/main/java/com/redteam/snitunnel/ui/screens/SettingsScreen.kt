@@ -57,6 +57,17 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             Toggle("استثني الشبكة المحلية (الراوتر والأجهزة في البيت)", lan) { lan = it; s.bypassLan = it }
 
             HorizontalDivider()
+            Text("Lite Mode", style = MaterialTheme.typography.titleMedium)
+            Text("يمنع QUIC ويستخدم DNS يحجب الإعلانات، فيوفّر الأنبوبة الضيقة للمراسلة والتصفح.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var lite by remember { mutableStateOf(s.liteMode) }
+            listOf("dnstt" to "Auto — مع DNSTT فقط", "always" to "Always — دائماً", "off" to "Off — متوقف").forEach { (k, label) ->
+                Row(Modifier.fillMaxWidth().clickable { lite = k; s.liteMode = k }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(lite == k, { lite = k; s.liteMode = k }); Text(label)
+                }
+            }
+
+            HorizontalDivider()
             Text("التطبيقات (Per-app proxy)", style = MaterialTheme.typography.titleMedium)
             listOf("off" to "كل التطبيقات تعدّي من النفق",
                 "include" to "التطبيقات المختارة بس",
