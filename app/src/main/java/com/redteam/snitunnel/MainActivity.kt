@@ -15,6 +15,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.material3.NavigationBarItem
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
@@ -73,7 +74,7 @@ fun AppNav() {
             if (TABS.any { it.route == route }) {
                 androidx.compose.material3.NavigationBar {
                     TABS.forEach { t ->
-                        androidx.compose.material3.NavigationBarItem(
+                        NavigationBarItem(
                             selected = route == t.route,
                             onClick = { go(t.route) },
                             icon = { androidx.compose.material3.Icon(t.icon, null) },
