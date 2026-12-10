@@ -1,6 +1,13 @@
 package com.redteam.snitunnel.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +35,9 @@ import com.redteam.snitunnel.net.ServerTester
 import com.redteam.snitunnel.net.TestResult
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ServerProfile
+import com.redteam.snitunnel.profile.ShareLink
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.redteam.snitunnel.ui.components.*
 import com.redteam.snitunnel.ui.theme.BrandError
 import com.redteam.snitunnel.ui.theme.BrandSuccess
@@ -44,6 +55,43 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
     val scope = rememberCoroutineScope()
     var testingIds by remember { mutableStateOf(setOf<String>()) }
     var pendingDelete by remember { mutableStateOf<ServerProfile?>(null) }
+    var shareTarget by remember { mutableStateOf<ServerProfile?>(null) }
+    var importMenu by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+
+    fun importText(text: String) {
+        val results = ShareLink.parseAll(text)
+        if (results.isEmpty()) {
+            scope.launch { snackbar.showSnackbar("No valid link found | لم يتم العثور على رابط صالح") }
+            return
+        }
+        val ok = results.mapNotNull { it.profile }
+        ok.forEach { store.upsert(it) }
+        val bad = results.mapNotNull { it.error }
+        scope.launch {
+            val msg = buildString {
+                if (ok.isNotEmpty()) append("Imported ${ok.size} server(s) | تم استيراد ${ok.size} سيرفر")
+                if (bad.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
+                    append(bad.first())
+                    if (bad.size > 1) append(" (+${bad.size - 1})")
+                }
+            }
+            snackbar.showSnackbar(msg)
+        }
+    }
+
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { r ->
+        r.contents?.let { importText(it) }
+    }
+    val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val text = com.redteam.snitunnel.ui.components.QrCode.decode(ctx, uri)
+            if (text == null) scope.launch { snackbar.showSnackbar("No QR code found in image | لا يوجد رمز QR في الصورة") }
+            else importText(text)
+        }
+    }
+
     LaunchedEffect(Unit) {
         ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir
         ServerTester.appContext = ctx.applicationContext
@@ -71,12 +119,35 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
         )
     }
 
+    shareTarget?.let { t -> ShareDialog(t) { shareTarget = null } }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Servers") },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
+                    Box {
+                        IconButton(onClick = { importMenu = true }) { Icon(Icons.Filled.Download, "Import") }
+                        DropdownMenu(importMenu, { importMenu = false }) {
+                            MenuItem("Import from Clipboard", Icons.Filled.ContentPaste) {
+                                importMenu = false
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                                if (text.isBlank()) scope.launch { snackbar.showSnackbar("Clipboard is empty | الحافظة فارغة") }
+                                else importText(text)
+                            }
+                            MenuItem("Scan QR Code", Icons.Filled.QrCodeScanner) {
+                                importMenu = false
+                                scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                    .setPrompt("Scan a server QR code").setBeepEnabled(false).setOrientationLocked(false))
+                            }
+                            MenuItem("Import QR from Image", Icons.Filled.Image) {
+                                importMenu = false; imageLauncher.launch("image/*")
+                            }
+                        }
+                    }
                     TextButton(enabled = profiles.isNotEmpty() && testingIds.isEmpty(), onClick = { test(profiles) }) {
                         Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("Test All")
                     }
@@ -117,6 +188,7 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
                         testing = p.id in testingIds,
                         onSelect = { store.setActive(p.id) },
                         onEdit = { onEdit(p.id) },
+                        onShare = { shareTarget = p },
                         onDuplicate = { store.upsert(p.copy(id = UUID.randomUUID().toString(), name = p.name + " (copy)")) },
                         onTest = { test(listOf(p)) },
                         onDelete = { if (AppSettings(ctx).confirmDelete) pendingDelete = p else store.delete(p.id) }
@@ -130,7 +202,7 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
 @Composable
 private fun ServerCard(
     p: ServerProfile, active: Boolean, result: TestResult?, testing: Boolean,
-    onSelect: () -> Unit, onEdit: () -> Unit, onDuplicate: () -> Unit, onTest: () -> Unit, onDelete: () -> Unit
+    onSelect: () -> Unit, onEdit: () -> Unit, onShare: () -> Unit, onDuplicate: () -> Unit, onTest: () -> Unit, onDelete: () -> Unit
 ) {
     val st = p.protocol.style()
     var menu by remember { mutableStateOf(false) }
@@ -170,6 +242,7 @@ private fun ServerCard(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
                 DropdownMenu(menu, { menu = false }) {
                     MenuItem("Edit", Icons.Filled.Edit) { menu = false; onEdit() }
+                    MenuItem("Share / QR", Icons.Filled.QrCode2) { menu = false; onShare() }
                     MenuItem("Duplicate", Icons.Filled.ContentCopy) { menu = false; onDuplicate() }
                     MenuItem("Test", Icons.Filled.NetworkCheck) { menu = false; onTest() }
                     HorizontalDivider()
@@ -193,4 +266,49 @@ private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.Ima
     DropdownMenuItem(text = { Text(text, color = tint) },
         leadingIcon = { Icon(icon, null, tint = if (tint == Color.Unspecified) LocalContentColor.current else tint) },
         onClick = onClick)
+}
+
+/** عرض QR + نسخ/مشاركة اللينك. اللينك بيحتوي أسرار السيرفر (UUID/كلمة مرور) فبنحذّر قبل المشاركة */
+@Composable
+private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var full by remember { mutableStateOf(false) }
+    val link = remember(p, full) { if (full) ShareLink.exportFull(p) else ShareLink.export(p) }
+    val standard = !link.startsWith(ShareLink.APP_SCHEME)
+    val qr = remember(link) { com.redteam.snitunnel.ui.components.QrCode.encode(link) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (qr != null) {
+                    Image(qr.asImageBitmap(), "QR", Modifier.size(240.dp).clip(RoundedCornerShape(8.dp)))
+                } else {
+                    Text("Link too long for a QR code — use Copy | الرابط أطول من سعة QR، استخدم النسخ.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(if (standard) "Standard link" else "SNI Tunnel full config", fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary)
+                Text("This link contains the server credentials. Share it only with people you trust. | يحتوي الرابط على بيانات الدخول للسيرفر، شاركه مع من تثق به فقط.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (standard) {
+                    TextButton(onClick = { full = true }) { Text("Use full SNI Tunnel config instead") }
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = {
+                    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("SNI Tunnel link", link))
+                    android.widget.Toast.makeText(ctx, "Copied | تم النسخ", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Copy") }
+                TextButton(onClick = {
+                    val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
+                    ctx.startActivity(Intent.createChooser(i, "Share server").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("Share") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
 }
