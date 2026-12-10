@@ -279,7 +279,10 @@ class TunnelManager(
         var proxy = cfg.plProxy
         if (cfg.plUseProxy && cfg.backupAddresses.isNotEmpty()) {
             val defPort = cfg.plProxy.substringAfterLast(':', "").toIntOrNull() ?: cfg.plPort
-            val pick = com.redteam.snitunnel.net.AddressPool.fastest((listOf(cfg.plProxy) + cfg.backupAddresses).filter { it.isNotBlank() }, defPort)
+            val entries = (listOf(cfg.plProxy) + cfg.backupAddresses).filter { it.isNotBlank() }
+            val pick = com.redteam.snitunnel.net.AddressPool.fastest(entries, defPort, 6000,
+                    com.redteam.snitunnel.net.AddressPool.wsProbe(cfg.plHost, "/", false, ""))
+                ?: com.redteam.snitunnel.net.AddressPool.fastest(entries, defPort)
                 ?: throw IOException("ولا عنوان من الـ Proxy والعناوين الاحتياطية بيوصل — جرّب «فحص العناوين»")
             AppLog.i(TAG, "Proxy المختار: $pick")
             proxy = pick

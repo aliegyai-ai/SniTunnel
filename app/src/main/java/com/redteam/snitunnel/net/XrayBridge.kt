@@ -122,37 +122,17 @@ class XrayBridge(
 
     /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على البورت */
     private fun pickReachableIp(): String {
-        // كل العناوين (الأساسي + الاحتياطي) ونحلّ كل واحد لـ IPs بتاعته
-        val hosts = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
-        val ips = LinkedHashSet<String>()
-        for (h in hosts) {
-            try {
-                InetAddress.getAllByName(h).sortedBy { if (it.address.size == 4) 0 else 1 }
-                    .forEach { it.hostAddress?.let { ip -> ips.add(ip) } }
-            } catch (_: Exception) { AppLog.w(TAG, "تعذّر حلّ $h") }
+        val entries = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        // لو مفيش payload: نختار أسرع عنوان يوصل فعلاً للسيرفر (رد 101)، مش أسرع اتصال TCP وخلاص
+        if (payload.isBlank()) {
+            AddressPool.fastest(entries, port, 6000, AddressPool.wsProbe(wsHost, wsPath, tls, sni))?.let {
+                AppLog.i(TAG, "عنوان متحقَّق منه: $it")
+                return it.substringBeforeLast(':')
+            }
+            AppLog.w(TAG, "لم يصل أي عنوان إلى السيرفر بطلب WebSocket — تجربة أسرع اتصال TCP")
         }
-        if (ips.isEmpty()) throw IOException("مفيش ولا عنوان اتحلّ — اتأكد من خانة Address")
-        AppLog.i(TAG, "بجرّب ${ips.size} IP بالتوازي على بورت $port")
-
-        // نجرّبهم كلهم في نفس الوقت، وأول واحد يتصل ناخده
-        val winner = java.util.concurrent.atomic.AtomicReference<String?>(null)
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val threads = ips.map { ip ->
-            Thread {
-                try {
-                    val t = System.nanoTime()
-                    Socket().use { it.connect(InetSocketAddress(InetAddress.getByName(ip), port), 6000) }
-                    if (winner.compareAndSet(null, ip)) {
-                        AppLog.i(TAG, "أسرع وصول: $ip:$port في ${(System.nanoTime() - t) / 1_000_000}ms")
-                        latch.countDown()
-                    }
-                } catch (_: Exception) {}
-            }.apply { isDaemon = true; start() }
-        }
-        latch.await(7, java.util.concurrent.TimeUnit.SECONDS)
-        threads.forEach { runCatching { it.interrupt() } }
-        return winner.get()
-            ?: throw IOException("مفيش ولا عنوان من العناوين دي بيوصل على بورت $port — جرّب «فحص العناوين» على شبكة تانية")
+        return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
+            ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port. استخدم Scan Addresses على هذه الشبكة.")
     }
 
     private fun buildConfig(ip: String): String {

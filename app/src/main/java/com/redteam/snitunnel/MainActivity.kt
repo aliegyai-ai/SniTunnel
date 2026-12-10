@@ -22,6 +22,7 @@ import com.redteam.snitunnel.ui.screens.ServerEditScreen
 import com.redteam.snitunnel.ui.screens.ServersScreen
 import com.redteam.snitunnel.ui.screens.SettingsScreen
 import com.redteam.snitunnel.ui.screens.AppPickerScreen
+import com.redteam.snitunnel.ui.screens.CredentialsScreen
 import com.redteam.snitunnel.ui.theme.SniTunnelTheme
 
 class MainActivity : ComponentActivity() {
@@ -58,15 +59,20 @@ fun AppNav() {
                 onEdit = { id -> nav.navigate("edit/$id") }
             )
         }
-        composable("edit") { ServerEditScreen(profileId = null, onBack = { nav.popBackStack() }) }
+        composable("edit") {
+            ServerEditScreen(profileId = null, onBack = { nav.popBackStack() }, onManageProfiles = { nav.navigate("credentials") })
+        }
         composable(
             "edit/{id}",
             arguments = listOf(navArgument("id") { type = NavType.StringType })
         ) { backStack ->
-            ServerEditScreen(profileId = backStack.arguments?.getString("id"), onBack = { nav.popBackStack() })
+            ServerEditScreen(profileId = backStack.arguments?.getString("id"), onBack = { nav.popBackStack() },
+                onManageProfiles = { nav.navigate("credentials") })
         }
         composable("logs") { LogsScreen(onBack = { nav.popBackStack() }) }
-        composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }) }
+        composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") },
+            onOpenProfiles = { nav.navigate("credentials") }) }
         composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
+        composable("credentials") { CredentialsScreen(onBack = { nav.popBackStack() }) }
     }
 }

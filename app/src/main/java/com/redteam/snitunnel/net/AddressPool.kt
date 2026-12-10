@@ -25,7 +25,30 @@ object AddressPool {
         else e to defaultPort
     }
 
-    fun fastest(entries: List<String>, defaultPort: Int, timeoutMs: Int = 6000): String? {
+    /**
+     * فحص يتأكد أن العنوان يوصل فعلاً إلى السيرفر: يرسل طلب WebSocket (مع TLS عند الحاجة)
+     * ويقبل العنوان فقط إذا جاء الرد 101.
+     */
+    fun wsProbe(wsHost: String, path: String, tls: Boolean, sni: String, timeoutMs: Int = 5000): (Socket) -> Boolean = { raw ->
+        raw.soTimeout = timeoutMs
+        val s: Socket = if (tls) {
+            val f = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
+            (f.createSocket(raw, sni.ifBlank { wsHost }, raw.port, true) as javax.net.ssl.SSLSocket).also { it.startHandshake() }
+        } else raw
+        val req = "GET ${path.ifBlank { "/" }} HTTP/1.1\r\nHost: $wsHost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        s.getOutputStream().apply { write(req.toByteArray()); flush() }
+        val line = StringBuilder()
+        val inp = s.getInputStream()
+        while (line.length < 200) {
+            val b = inp.read(); if (b < 0 || b == '\n'.code) break
+            line.append(b.toChar())
+        }
+        line.contains(" 101")
+    }
+
+    fun fastest(entries: List<String>, defaultPort: Int, timeoutMs: Int = 6000,
+                verify: ((Socket) -> Boolean)? = null): String? {
         val targets = LinkedHashSet<Pair<String, Int>>()
         for (en in entries) {
             val (h, p) = split(en, defaultPort)
@@ -42,15 +65,18 @@ object AddressPool {
             Thread {
                 try {
                     val t = System.nanoTime()
-                    Socket().use { it.connect(InetSocketAddress(InetAddress.getByName(ip), p), timeoutMs) }
-                    if (winner.compareAndSet(null, "$ip:$p")) {
+                    val ok = Socket().use { sock ->
+                        sock.connect(InetSocketAddress(InetAddress.getByName(ip), p), timeoutMs)
+                        verify?.invoke(sock) ?: true
+                    }
+                    if (ok && winner.compareAndSet(null, "$ip:$p")) {
                         AppLog.i(TAG, "الأسرع: $ip:$p في ${(System.nanoTime() - t) / 1_000_000}ms")
                         latch.countDown()
                     }
                 } catch (_: Exception) {}
             }.apply { isDaemon = true; start() }
         }
-        latch.await(timeoutMs + 1000L, TimeUnit.MILLISECONDS)
+        latch.await(timeoutMs + (if (verify != null) 6000L else 1000L), TimeUnit.MILLISECONDS)
         threads.forEach { runCatching { it.interrupt() } }
         return winner.get()
     }

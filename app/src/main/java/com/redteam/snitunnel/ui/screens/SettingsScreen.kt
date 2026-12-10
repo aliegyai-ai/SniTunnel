@@ -23,7 +23,7 @@ import com.redteam.snitunnel.AppSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenApps: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}) {
     val ctx = LocalContext.current
     val s = remember { AppSettings(ctx) }
     var mtu by remember { mutableStateOf(s.mtu.toString()) }
@@ -76,6 +76,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenApps: () -> Unit) {
 
             HorizontalDivider()
             Text("عام", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("Server Profiles") }
             Toggle("اسأل قبل مسح سيرفر", confirm) { confirm = it; s.confirmDelete = it }
             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 try {

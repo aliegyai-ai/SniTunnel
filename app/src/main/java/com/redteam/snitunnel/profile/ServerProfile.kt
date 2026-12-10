@@ -19,12 +19,12 @@ enum class ProtocolType(
     SSH_TLS_PAYLOAD("SSH-TLS-Payload", true, Triple(false, true, true)),
     SSH_TLS_PROXY_PAYLOAD("SSH-TLS-Proxy-Payload", true, Triple(true, true, true)),
     SSH_DNSTT("SSH-DNSTT", true),
-    SSH_SNI("SSH-SNI (قديم)", true),
-    SSH_WS("SSH عبر WebSocket (CDN)", true),
+    SSH_SNI("SSH-SNI (Legacy)", true),
+    SSH_WS("SSH over WebSocket (Legacy)", true),
     SHADOWSOCKS("Shadowsocks", true),
-    VLESS("VLESS (WebSocket)", true),
-    TROJAN("Trojan (WebSocket)", true),
-    SMART("ذكي: VLESS + Trojan + ssh80", true),
+    VLESS("VLESS", true),
+    TROJAN("Trojan", true),
+    SMART("Auto (VLESS → Trojan → SSH)", true),
     VMESS("VMess", false);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
@@ -106,6 +106,9 @@ data class ServerProfile(
     val vPayload: String = "",
     val vTrojanPath: String = "/trojan",
 
+    /** Server Profile المرتبط (بيانات السيرفر المحفوظة) */
+    val credId: String = "",
+
     /** عناوين احتياطية (سطر لكل عنوان) — تتجرّب بالتوازي مع العنوان الأساسي */
     val backupAddresses: String = ""
 ) {
@@ -125,7 +128,7 @@ data class ServerProfile(
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
         put("vHost", vHost); put("vSni", vSni); put("vPassword", vPassword)
         put("vMux", vMux); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
-        put("backupAddresses", backupAddresses)
+        put("backupAddresses", backupAddresses); put("credId", credId)
     }
 
     companion object {
@@ -180,7 +183,8 @@ data class ServerProfile(
             vMux = o.optBoolean("vMux", true),
             vPayload = o.optString("vPayload", ""),
             vTrojanPath = o.optString("vTrojanPath", "/trojan"),
-            backupAddresses = o.optString("backupAddresses", "")
+            backupAddresses = o.optString("backupAddresses", ""),
+            credId = o.optString("credId", "")
         )
     }
 }

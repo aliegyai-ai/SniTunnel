@@ -2,625 +2,547 @@ package com.redteam.snitunnel.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.redteam.snitunnel.net.HostKeyFetcher
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.redteam.snitunnel.AppSettings
+import com.redteam.snitunnel.net.AddressPool
 import com.redteam.snitunnel.net.ServerTester
 import com.redteam.snitunnel.net.TestResult
-import com.redteam.snitunnel.net.TlsCertFetcher
-import com.redteam.snitunnel.profile.ProfileStore
-import com.redteam.snitunnel.profile.ProtocolType
-import com.redteam.snitunnel.profile.ServerProfile
-import kotlinx.coroutines.Dispatchers
+import com.redteam.snitunnel.profile.*
+import com.redteam.snitunnel.ui.components.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.URI
 
-private val ALT_CF_IPS = listOf(
-    "104.16.0.1", "104.17.0.1", "104.18.0.1", "104.19.0.1", "104.20.0.1",
-    "104.21.0.1", "104.24.0.1", "172.64.0.1", "172.67.0.1", "188.114.96.1"
-)
+/** مجموعات البروتوكولات كما تظهر للمستخدم */
+private enum class Family(val title: String, val group: String, val note: String) {
+    SSH("SSH", "SSH", "اتصال SSH مع اختيار الوسيط والـ Payload والتشفير"),
+    DNSTT("SSH-DNSTT", "DNS", "نفق عبر DNS — بطيء، للطوارئ فقط"),
+    VLESS("VLESS", "Xray", "سريع، عبر WebSocket خلف Cloudflare"),
+    TROJAN("Trojan", "Xray", "بديل لـ VLESS بنفس الطريقة"),
+    AUTO("Auto", "Xray", "يجرّب VLESS ثم Trojan ثم SSH تلقائياً"),
+    SHADOWSOCKS("Shadowsocks", "Other", "Shadowsocks داخل TLS"),
+    SSH_SNI("SSH-SNI", "Legacy", "طريقة قديمة"),
+    SSH_WS("SSH over WebSocket", "Legacy", "طريقة قديمة");
+}
+
+private fun familyOf(t: ProtocolType): Family = when {
+    t.sshMode != null -> Family.SSH
+    t == ProtocolType.SSH_DNSTT -> Family.DNSTT
+    t == ProtocolType.VLESS -> Family.VLESS
+    t == ProtocolType.TROJAN -> Family.TROJAN
+    t == ProtocolType.SMART -> Family.AUTO
+    t == ProtocolType.SHADOWSOCKS -> Family.SHADOWSOCKS
+    t == ProtocolType.SSH_SNI -> Family.SSH_SNI
+    else -> Family.SSH_WS
+}
+
+private fun sshType(proxy: Boolean, payload: Boolean, tls: Boolean): ProtocolType =
+    ProtocolType.values().first { it.sshMode == Triple(proxy, payload, tls) }
+
+private fun Family.toType(current: ProtocolType): ProtocolType = when (this) {
+    Family.SSH -> if (current.sshMode != null) current else ProtocolType.SSH_PAYLOAD
+    Family.DNSTT -> ProtocolType.SSH_DNSTT
+    Family.VLESS -> ProtocolType.VLESS
+    Family.TROJAN -> ProtocolType.TROJAN
+    Family.AUTO -> ProtocolType.SMART
+    Family.SHADOWSOCKS -> ProtocolType.SHADOWSOCKS
+    Family.SSH_SNI -> ProtocolType.SSH_SNI
+    Family.SSH_WS -> ProtocolType.SSH_WS
+}
+
+private const val MANAGE = "__manage__"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
+fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: () -> Unit = {}) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
-    var p by remember { mutableStateOf(profileId?.let { store.get(it) } ?: ServerProfile()) }
+    val credRepo = remember { CredentialsRepository(ctx) }
+    val settings = remember { AppSettings(ctx) }
+    var creds by remember { mutableStateOf(emptyList<ServerCredentials>()) }
+    var working by remember { mutableStateOf(settings.workingAddresses) }
+    var payloadLib by remember { mutableStateOf(settings.savedPayloads) }
+
+    var p by remember {
+        mutableStateOf(profileId?.let { store.get(it) } ?: ServerProfile(name = "", protocol = ProtocolType.VLESS))
+    }
+
+    LifecycleResumeEffect(Unit) {
+        credRepo.seedFrom(store.profiles.value)
+        creds = credRepo.loadAll()
+        // إعداد جديد: نطبّق أول Server Profile تلقائياً
+        if (profileId == null && p.credId.isBlank()) creds.firstOrNull()?.let { p = p.applyCredentials(it) }
+        onPauseOrDispose { }
+    }
+
+    val family = familyOf(p.protocol)
+    val domains = (creds.map { it.domain } + listOf(p.vHost, p.plHost)).filter { it.isNotBlank() }.distinct()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (profileId == null) "سيرفر جديد" else "تعديل السيرفر") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null) } },
+                title = { Text(if (profileId == null) "New Server" else "Edit Server") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
                 actions = {
-                    TextButton(onClick = { store.upsert(p); onBack() }) { Text("حفظ") }
+                    TextButton(onClick = {
+                        val name = p.name.trim().ifBlank { autoName(p) }
+                        store.upsert(p.copy(name = name)); onBack()
+                    }) { Text("Save") }
                 }
             )
         }
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp, vertical = 12.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ProtocolDropdown(p.protocol) { np ->
-                // Trojan وVLESS ليهم مسار مختلف على السيرفر
-                val path = when {
-                    np == ProtocolType.TROJAN && p.vPath == "/vless" -> "/trojan"
-                    np == ProtocolType.VLESS && p.vPath == "/trojan" -> "/vless"
-                    else -> p.vPath
+            // ───────── General ─────────
+            SectionCard("General", Icons.Filled.Tune) {
+                ProtocolPicker(family) { f -> p = p.copy(protocol = f.toType(p.protocol)).fixPaths() }
+                if (family == Family.SSH) {
+                    val m = p.protocol.sshMode!!
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            ComboField("Proxy", if (m.first) "http" else "none",
+                                listOf(Opt("none", "None"), Opt("http", "HTTP")),
+                                { p = p.copy(protocol = sshType(it == "http", m.second, m.third)) }, allowCustom = false)
+                        }
+                        Box(Modifier.weight(1f)) {
+                            ComboField("Payload", if (m.second) "on" else "off",
+                                listOf(Opt("off", "Off"), Opt("on", "On")),
+                                { p = p.copy(protocol = sshType(m.first, it == "on", m.third)) }, allowCustom = false)
+                        }
+                    }
+                    ComboField("Security", if (m.third) "tls" else "none",
+                        listOf(Opt("none", "None"), Opt("tls", "TLS")),
+                        { p = p.copy(protocol = sshType(m.first, m.second, it == "tls")) }, allowCustom = false,
+                        hint = "Mode: ${p.protocol.label}")
                 }
-                p = p.copy(protocol = np, vPath = path)
+                OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Remarks") },
+                    placeholder = { Text(autoName(p)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+                if (family != Family.SHADOWSOCKS && family != Family.SSH_SNI && family != Family.SSH_WS) {
+                    ComboField(
+                        "Server Profile", p.credId,
+                        listOf(Opt("", "None", "إدخال البيانات يدوياً في قسم Advanced")) +
+                            creds.map { Opt(it.id, it.name, it.domain) } +
+                            Opt(MANAGE, "Manage Server Profiles…", "إضافة أو تعديل بيانات السيرفرات"),
+                        { id ->
+                            when (id) {
+                                MANAGE -> onManageProfiles()
+                                "" -> p = p.copy(credId = "")
+                                else -> creds.firstOrNull { it.id == id }?.let { p = p.applyCredentials(it) }
+                            }
+                        },
+                        allowCustom = false,
+                        hint = "بيانات السيرفر (الحسابات والمفاتيح) تُملأ تلقائياً من الملف المختار."
+                    )
+                }
             }
 
-            OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Remarks") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
-
-            HorizontalDivider()
-
-            when (p.protocol) {
-                ProtocolType.SSH_SNI -> SshSniFields(p) { p = it }
-                ProtocolType.SSH_WS -> SshWsFields(p) { p = it }
-                ProtocolType.SHADOWSOCKS -> ShadowsocksFields(p) { p = it }
-                ProtocolType.VLESS, ProtocolType.TROJAN, ProtocolType.SMART -> VlessFields(p) { p = it }
-                ProtocolType.VMESS -> VProtoFields(p) { p = it }
-                else -> if (p.protocol.isSshFamily) PayloadFields(p) { p = it }
+            // ───────── Connection + Advanced ─────────
+            when (family) {
+                Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads })
+                Family.DNSTT -> DnsttSections(p, creds) { p = it }
+                Family.VLESS, Family.TROJAN, Family.AUTO ->
+                    XraySections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads })
+                Family.SHADOWSOCKS -> SectionCard("Connection", Icons.Filled.Lan) { ShadowsocksFields(p) { p = it } }
+                Family.SSH_SNI -> SectionCard("Connection", Icons.Filled.Lan) { SshSniFields(p) { p = it } }
+                Family.SSH_WS -> SectionCard("Connection", Icons.Filled.Lan) { SshWsFields(p) { p = it } }
             }
 
-            HorizontalDivider()
-            TestSection(p)
-
+            // ───────── Diagnostics ─────────
+            SectionCard("Diagnostics", Icons.Filled.NetworkCheck,
+                subtitle = "فحص العناوين واختبار الاتصال قبل الحفظ") {
+                val scannable = (family == Family.SSH && p.protocol.usesProxy) ||
+                    family == Family.VLESS || family == Family.TROJAN || family == Family.AUTO
+                if (scannable) AddressScan(p, onPick = { p = it }) { ok ->
+                    settings.addWorking(ok); working = settings.workingAddresses
+                }
+                TestButton(p)
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-@Composable
-private fun SshSniFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    OutlinedTextField(p.serverIp, { onChange(p.copy(serverIp = it)) }, label = { Text("Server IP") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.port.toString(), { onChange(p.copy(port = it.toIntOrNull() ?: p.port)) }, label = { Text("Port") },
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.sniList, { onChange(p.copy(sniList = it)) }, label = { Text("SNIs (مفصولة بفاصلة)") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    CredFields(p, onChange, suggestedHost = p.serverIp)
+/** اسم تلقائي عند ترك Remarks فارغاً */
+private fun autoName(p: ServerProfile): String {
+    val addr = when {
+        p.protocol.isXray -> p.vServer
+        p.protocol.isDnstt -> p.dnsttNameserver
+        p.protocol.usesProxy -> p.plProxy.substringBefore(':')
+        p.protocol.sshMode != null -> p.plHost
+        else -> p.serverIp
+    }.ifBlank { "server" }
+    val proto = when (p.protocol) { ProtocolType.SMART -> "Auto"; else -> p.protocol.label.substringBefore(' ') }
+    return "$proto · $addr"
+}
+
+/** يضبط المسار حسب البروتوكول عند التبديل بين VLESS وTrojan */
+private fun ServerProfile.fixPaths(): ServerProfile = when {
+    protocol == ProtocolType.TROJAN && vPath == "/vless" -> copy(vPath = "/trojan")
+    protocol == ProtocolType.VLESS && vPath == "/trojan" -> copy(vPath = "/vless")
+    protocol == ProtocolType.SMART && vPath == "/trojan" -> copy(vPath = "/vless")
+    else -> this
 }
 
 @Composable
-private fun SshWsFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    OutlinedTextField(p.wsUrl, { onChange(p.copy(wsUrl = it)) }, label = { Text("wss://vpn.domain.com/tun") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.wsIpOverride, { onChange(p.copy(wsIpOverride = it)) },
-        label = { Text("IP ثابت بدل DNS (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    Text("جرّب IP بديل:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(ALT_CF_IPS) { ip ->
-            AssistChip(onClick = { onChange(p.copy(wsIpOverride = ip)) }, label = { Text(ip, fontSize = 11.sp) })
+private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = selected.title, onValueChange = {}, readOnly = true, label = { Text("Protocol") },
+            supportingText = { Text(selected.note, fontSize = 11.sp) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(Modifier.matchParentSize().padding(bottom = 20.dp).clickable { expanded = true })
+        DropdownMenu(expanded, { expanded = false }, Modifier.fillMaxWidth(0.9f)) {
+            Family.values().groupBy { it.group }.forEach { (group, items) ->
+                Text(group.uppercase(), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                items.forEach { f ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(f.title)
+                                Text(f.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        trailingIcon = if (f == selected) ({ Icon(Icons.Filled.Check, null) }) else null,
+                        onClick = { onSelect(f); expanded = false }
+                    )
+                }
+                if (group != "Legacy") HorizontalDivider()
+            }
         }
     }
-    OutlinedTextField(p.wsCustomDns, { onChange(p.copy(wsCustomDns = it)) },
-        label = { Text("DNS مخصص (اختياري، زي 1.1.1.1)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("تجزئة TLS (تجريبي)", fontSize = 12.sp)
-        Switch(checked = p.wsFragmentTls, onCheckedChange = { onChange(p.copy(wsFragmentTls = it)) })
-    }
-    CredFields(p, onChange, suggestedHost = wsHost(p.wsUrl))
 }
 
-/** زر "اختبار السيرفر" — نفس خطوات الاتصال الحقيقي من غير تسجيل دخول */
+// ───────────────────────── قوائم الخيارات ─────────────────────────
+
+private fun addressOpts(working: List<String>, current: String): List<Opt> =
+    (working.map { Opt(it, it, "نجح في آخر فحص") } +
+        listOf(Opt("www.payfort.com", "www.payfort.com", "Cloudflare"),
+            Opt("www.speedtest.net", "www.speedtest.net", "Cloudflare")))
+        .distinctBy { it.value }
+
+private fun portOpts(): List<Opt> = listOf(
+    Opt("80", "80", "HTTP"), Opt("443", "443", "HTTPS / TLS"),
+    Opt("8080", "8080", "HTTP (Cloudflare)"), Opt("8443", "8443", "HTTPS (Cloudflare)"),
+    Opt("2052", "2052", "HTTP (Cloudflare)"), Opt("2053", "2053", "HTTPS (Cloudflare)")
+)
+
+private fun domainOpts(domains: List<String>): List<Opt> = domains.map { Opt(it, it, "Server Profile domain") }
+
+private fun payloadOpts(lib: Map<String, String>, withNone: Boolean): List<Opt> =
+    (if (withNone) listOf(Opt("", "None", "بدون Payload — الوضع الافتراضي")) else emptyList()) +
+        (AppSettings.BUILTIN_PAYLOADS + lib).map { (name, body) -> Opt(body, name, body.take(48) + "…") }
+
+// ───────────────────────── SSH ─────────────────────────
+
 @Composable
-private fun TestSection(p: ServerProfile) {
+private fun SshSections(
+    p: ServerProfile, domains: List<String>, working: List<String>, lib: Map<String, String>,
+    onChange: (ServerProfile) -> Unit, onLibChanged: () -> Unit
+) {
+    SectionCard("Connection", Icons.Filled.Lan) {
+        ComboField("SSH Host", p.plHost, domainOpts(domains), { onChange(p.copy(plHost = it.trim())) },
+            hint = "النطاق الخاص بالسيرفر")
+        ComboField("SSH Port", p.plPort.toString(), portOpts() + Opt("22", "22", "SSH"),
+            { v -> v.toIntOrNull()?.let { onChange(p.copy(plPort = it)) } }, keyboard = KeyboardType.Number)
+        if (p.protocol.usesProxy) {
+            ComboField("HTTP Proxy", p.plProxy,
+                addressOpts(working, p.plProxy).map { it.copy(value = "${it.value}:80", title = "${it.title}:80") },
+                { onChange(p.copy(plProxy = it.trim())) },
+                hint = "عنوان Cloudflare يمر عبره الاتصال (host:port)")
+        }
+        if (p.protocol.usesPayload) PayloadCombo("Payload", p.plPayload, lib, false, { onChange(p.copy(plPayload = it)) }, onLibChanged)
+        if (p.protocol.usesTls) {
+            ComboField("SNI", p.plSni, domainOpts(domains), { onChange(p.copy(plSni = it.trim())) },
+                hint = "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
+        }
+    }
+    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+        UdpgwFields(p, onChange)
+        if (p.protocol.usesTls) {
+            ComboField("TLS Version", p.plTlsVersion,
+                listOf(Opt("DEFAULT", "Default"), Opt("TLSv1.2", "TLS 1.2"), Opt("TLSv1.3", "TLS 1.3")),
+                { onChange(p.copy(plTlsVersion = it)) }, allowCustom = false)
+        }
+        if (p.protocol.usesProxy) {
+            SwitchRow("Proxy Authentication", p.plProxyAuth) { onChange(p.copy(plProxyAuth = it)) }
+            if (p.plProxyAuth) {
+                OutlinedTextField(p.plProxyUser, { onChange(p.copy(plProxyUser = it)) }, label = { Text("Proxy Username") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                SecretField("Proxy Password", p.plProxyPass, { onChange(p.copy(plProxyPass = it)) })
+            }
+            FallbackField(p, working, onChange)
+        }
+        SshCredentialFields(p, onChange)
+    }
+}
+
+@Composable
+private fun UdpgwFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    ComboField("UDPGW Port", p.plUdpgwPort.toString(),
+        listOf(Opt("7300", "7300", "badvpn-udpgw — مكالمات وألعاب"), Opt("0", "Off", "الطريقة القديمة لنقل UDP")),
+        { v -> v.toIntOrNull()?.let { onChange(p.copy(plUdpgwPort = it)) } }, keyboard = KeyboardType.Number)
+    if (p.plUdpgwPort > 0) {
+        SwitchRow("UDPGW Transparent DNS", p.plUdpgwDns, "تمرير استعلامات DNS عبر UDPGW على السيرفر") {
+            onChange(p.copy(plUdpgwDns = it))
+        }
+    }
+}
+
+@Composable
+private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    HorizontalDivider()
+    Hint("Credentials — تُملأ تلقائياً من Server Profile، ويمكن تعديلها هنا.")
+    OutlinedTextField(p.username, { onChange(p.copy(username = it.trim())) }, label = { Text("SSH Username") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    SecretField("SSH Password", p.password, { onChange(p.copy(password = it)) })
+    OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it.trim())) },
+        label = { Text("Host Key (SHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        supportingText = { Text("يمكن جلبه تلقائياً من شاشة Server Profiles", fontSize = 11.sp) })
+}
+
+// ───────────────────────── DNSTT ─────────────────────────
+
+@Composable
+private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onChange: (ServerProfile) -> Unit) {
+    SectionCard("Connection", Icons.Filled.Lan) {
+        val resolverOpts = listOf(
+            Opt("UDP|auto", "Auto", "DNS الشبكة، ثم البدائل تلقائياً"),
+            Opt("DoH|https://dns.google/dns-query", "Google DoH"),
+            Opt("DoH|https://cloudflare-dns.com/dns-query", "Cloudflare DoH"),
+            Opt("DoH|https://dns.quad9.net/dns-query", "Quad9 DoH"),
+            Opt("DoT|dns.google:853", "Google DoT"),
+            Opt("UDP|8.8.8.8:53", "Google UDP")
+        )
+        ComboField("Resolver", "${p.dnsttMode}|${p.dnsttResolver}", resolverOpts, { v ->
+            val (mode, r) = if ('|' in v) v.substringBefore('|') to v.substringAfter('|') else when {
+                v.startsWith("https://") -> "DoH" to v
+                v.endsWith(":853") -> "DoT" to v
+                else -> "UDP" to v
+            }
+            onChange(p.copy(dnsttMode = mode, dnsttResolver = r.trim()))
+        }, hint = "إذا فشل الخادم المختار يجرّب التطبيق البدائل تلقائياً")
+        val ns = (creds.map { it.dnsttNameserver } + creds.map { "t.${it.domain}" } + p.dnsttNameserver)
+            .filter { it.isNotBlank() && it != "t." }.distinct()
+        ComboField("Nameserver", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
+        Hint("DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى.")
+    }
+    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+        UdpgwFields(p, onChange)
+        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) }, label = { Text("Public Key") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        SshCredentialFields(p, onChange)
+    }
+}
+
+// ───────────────────────── Xray: VLESS / Trojan / Auto ─────────────────────────
+
+@Composable
+private fun XraySections(
+    p: ServerProfile, domains: List<String>, working: List<String>, lib: Map<String, String>,
+    onChange: (ServerProfile) -> Unit, onLibChanged: () -> Unit
+) {
+    val tls = p.vSecurity.equals("tls", true)
+    val auto = p.protocol == ProtocolType.SMART
+    SectionCard("Connection", Icons.Filled.Lan) {
+        ComboField("Address", p.vServer, addressOpts(working, p.vServer), { onChange(p.copy(vServer = it.trim())) },
+            hint = "عنوان Cloudflare. استخدم Scan Addresses لمعرفة العناوين التي تعمل على شبكتك.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                ComboField("Port", p.vPort.toString(), portOpts(),
+                    { v -> v.toIntOrNull()?.let { onChange(p.copy(vPort = it)) } }, keyboard = KeyboardType.Number)
+            }
+            Box(Modifier.weight(1f)) {
+                ComboField("Security", if (tls) "tls" else "none", listOf(Opt("none", "None"), Opt("tls", "TLS")), { sec ->
+                    val port = when {
+                        sec == "tls" && p.vPort == 80 -> 443
+                        sec == "none" && p.vPort == 443 -> 80
+                        else -> p.vPort
+                    }
+                    onChange(p.copy(vSecurity = sec, vPort = port))
+                }, allowCustom = false)
+            }
+        }
+        ComboField("Host", p.vHost, domainOpts(domains), { onChange(p.copy(vHost = it.trim())) })
+        if (tls) {
+            ComboField("SNI", p.vSni, domainOpts(domains), { onChange(p.copy(vSni = it.trim())) },
+                hint = "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
+        }
+    }
+    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+        val paths = listOf(Opt("/vless", "/vless"), Opt("/trojan", "/trojan"), Opt("/ws", "/ws"), Opt("/", "/"))
+        if (p.protocol != ProtocolType.TROJAN) {
+            ComboField(if (auto) "Path (VLESS)" else "Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+        }
+        if (auto) ComboField("Path (Trojan)", p.vTrojanPath, paths, { onChange(p.copy(vTrojanPath = it.trim())) })
+        if (p.protocol == ProtocolType.TROJAN) ComboField("Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+        SwitchRow("Mux", p.vMux, "تجميع الاتصالات في خطوط قليلة لتسريع فتح الصفحات") { onChange(p.copy(vMux = it)) }
+        PayloadCombo("Pre-connect Payload", p.vPayload, lib, true, { onChange(p.copy(vPayload = it)) }, onLibChanged)
+        FallbackField(p, working, onChange)
+        HorizontalDivider()
+        Hint("Credentials — تُملأ تلقائياً من Server Profile، ويمكن تعديلها هنا.")
+        if (p.protocol != ProtocolType.TROJAN) SecretField("UUID (VLESS)", p.vUuid, { onChange(p.copy(vUuid = it.trim())) })
+        if (p.protocol != ProtocolType.VLESS) SecretField("Password (Trojan)", p.vPassword, { onChange(p.copy(vPassword = it.trim())) })
+    }
+}
+
+// ───────────────────────── عناصر مشتركة ─────────────────────────
+
+@Composable
+private fun PayloadCombo(
+    label: String, value: String, lib: Map<String, String>, withNone: Boolean,
+    onChange: (String) -> Unit, onLibChanged: () -> Unit
+) {
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) { ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir; ServerTester.appContext = ctx.applicationContext }
+    val opts = payloadOpts(lib, withNone)
+    ComboField(label, value, opts, onChange, multiline = true,
+        hint = "[host] [port] [sni] [crlf] [cr] [lf] [split]")
+    val inLib = opts.any { it.value == value }
+    if (value.isNotBlank() && !inLib) {
+        var dialog by remember { mutableStateOf(false) }
+        var name by remember { mutableStateOf("") }
+        TextButton(onClick = { dialog = true }) {
+            Icon(Icons.Filled.BookmarkAdd, null); Spacer(Modifier.width(6.dp)); Text("Save to Library")
+        }
+        if (dialog) {
+            AlertDialog(
+                onDismissRequest = { dialog = false },
+                title = { Text("Save Payload") },
+                text = {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
+                },
+                confirmButton = {
+                    TextButton(enabled = name.isNotBlank(), onClick = {
+                        val s = AppSettings(ctx); s.savedPayloads = s.savedPayloads + (name.trim() to value)
+                        onLibChanged(); dialog = false
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FallbackField(p: ServerProfile, working: List<String>, onChange: (ServerProfile) -> Unit) {
+    val list = AddressPool.parse(p.backupAddresses)
+    HorizontalDivider()
+    Text("Fallback Addresses (${list.size})", style = MaterialTheme.typography.titleSmall)
+    Hint("تُجرَّب مع العنوان الأساسي في نفس الوقت، ويُستخدم أسرع عنوان يصل فعلاً إلى السيرفر.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(enabled = working.isNotEmpty(), onClick = {
+            onChange(p.copy(backupAddresses = (list + working).distinct().joinToString("\n")))
+        }) { Text("Add working (${working.size})") }
+        OutlinedButton(enabled = list.isNotEmpty(), onClick = { onChange(p.copy(backupAddresses = "")) }) { Text("Clear") }
+    }
+    if (list.isNotEmpty()) {
+        Text(list.joinToString("  ·  "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Scan Addresses: يفحص كل العناوين، ويعرض الناجحة فقط مرتبة بالأسرع */
+@Composable
+private fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWorking: (List<String>) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<Pair<String, TestResult>>?>(null) }
+    val xray = p.protocol.isXray
+    val total = ServerTester.scanList(p).size
+
+    OutlinedButton(enabled = !running, modifier = Modifier.fillMaxWidth(), onClick = {
+        running = true; results = null
+        scope.launch {
+            val r = if (xray) ServerTester.scanCloudflareVless(p) else ServerTester.scanCloudflare(p)
+            results = r.filter { it.second.ok }
+            onWorking(results!!.map { it.first.substringBefore(':') })
+            running = false
+        }
+    }) {
+        if (running) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp)); Text("Scanning $total addresses…")
+        } else {
+            Icon(Icons.Filled.Radar, null); Spacer(Modifier.width(8.dp)); Text("Scan Addresses ($total)")
+        }
+    }
+    results?.let { list ->
+        if (list.isEmpty()) Hint("لم ينجح أي عنوان على هذه الشبكة.", error = true)
+        else Hint("نجح ${list.size} عنواناً. اضغط على عنوان لاستخدامه، وقد أُضيفت كلها إلى قائمة العناوين.")
+        list.forEach { (addr, r) ->
+            val host = addr.substringBefore(':')
+            val selected = if (xray) p.vServer == host else p.plProxy.substringBefore(':') == host
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    onPick(if (xray) p.copy(vServer = host) else p.copy(plProxy = "$host:${p.plProxy.substringAfterLast(':', "80")}"))
+                }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (selected) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null,
+                    tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Text(host, Modifier.weight(1f))
+                Text("${r.totalMs} ms", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TestButton(p: ServerProfile) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir
+        ServerTester.appContext = ctx.applicationContext
+    }
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TestResult?>(null) }
-
     Button(enabled = !running && p.protocol.implemented, modifier = Modifier.fillMaxWidth(), onClick = {
         running = true; result = null
         scope.launch { result = ServerTester.test(p); running = false }
     }) {
         if (running) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onPrimary)
-            Spacer(Modifier.width(8.dp))
-            Text("جاري الاختبار...")
-        } else Text("اختبار السيرفر")
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.width(8.dp)); Text("Testing…")
+        } else {
+            Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Test Server")
+        }
     }
     result?.let { r ->
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                r.steps.forEach { st ->
-                    Text((if (st.ok) "✅ " else "❌ ") + st.text, fontSize = 13.sp,
-                        color = if (st.ok) Color.Unspecified else MaterialTheme.colorScheme.error)
-                }
-                if (r.ok) Text("السيرفر جاهز — ${r.totalMs}ms", fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.tertiary)
-            }
-        }
-    }
-}
-
-/** مسح عناوين Cloudflare كلها في نفس الوقت — وتختار الأسرع بضغطة */
-@Composable
-private fun CloudflareScan(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<Pair<String, TestResult>>>(emptyList()) }
-
-    OutlinedButton(enabled = !running, modifier = Modifier.fillMaxWidth(), onClick = {
-        running = true; results = emptyList()
-        scope.launch { results = ServerTester.scanCloudflare(p); running = false }
-    }) {
-        if (running) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-            Text("بجرّب ${ServerTester.scanList(p).size} عنوان في نفس الوقت...")
-        } else Text("فحص العناوين (${ServerTester.scanList(p).size})")
-    }
-    if (results.isNotEmpty()) {
-        val okCount = results.count { it.second.ok }
-        Text(if (okCount > 0) "شغال $okCount من ${results.size} — اضغط على عنوان عشان يتحط في HTTP Proxy"
-             else "ولا عنوان اشتغل على الشبكة دي",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SaveWorkingButton(results.filter { it.second.ok }.map { it.first.substringBefore(':') }, p, onChange)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            results.filter { it.second.ok }.forEach { (proxy, r) ->
-                val selected = p.plProxy == proxy
-                Row(
-                    Modifier.fillMaxWidth()
-                        .then(if (r.ok) Modifier.clickable { onChange(p.copy(plProxy = proxy)) } else Modifier)
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text((if (r.ok) "✅ " else "❌ ") + proxy, fontSize = 13.sp, modifier = Modifier.weight(1f),
-                        color = if (r.ok) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (r.ok) "${r.totalMs}ms" else "فشل", fontSize = 12.sp,
-                        color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
-                    if (selected) Text("  ✓", color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ProtocolDropdown(selected: ProtocolType, onSelect: (ProtocolType) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = selected.label + if (!selected.implemented) "  (قريباً)" else "",
-            onValueChange = {}, readOnly = true, label = { Text("Protocol") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth()
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ProtocolType.values().forEach { proto ->
-                DropdownMenuItem(
-                    text = {
-                        Text(proto.label + if (!proto.implemented) "  (قريباً)" else "",
-                            color = if (!proto.implemented) MaterialTheme.colorScheme.secondary else Color.Unspecified)
-                    },
-                    onClick = { onSelect(proto); expanded = false }
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SimpleDropdown(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = value, onValueChange = {}, readOnly = true, label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth()
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { o ->
-                DropdownMenuItem(text = { Text(o) }, onClick = { onSelect(o); expanded = false })
-            }
-        }
-    }
-}
-
-@Composable
-private fun CheckRow(checked: Boolean, text: String, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
-        Text(text, modifier = Modifier.weight(1f))
-    }
-}
-
-/** SSH-Proxy-Payload / SSH-TLS-Payload — نفس خانات وترتيب NPV Tunnel */
-@Composable
-private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    val isTls = p.protocol.usesTls
-    val isProxy = p.protocol.usesProxy
-    val isPayload = p.protocol.usesPayload
-
-    val isDnstt = p.protocol.isDnstt
-    if (!isDnstt) {
-        OutlinedTextField(p.plHost, { onChange(p.copy(plHost = it.trim())) }, label = { Text("SSH Host") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(p.plPort.toString(), { onChange(p.copy(plPort = it.toIntOrNull() ?: p.plPort)) },
-            label = { Text("SSH Port") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    }
-    OutlinedTextField(p.plUdpgwPort.toString(), { onChange(p.copy(plUdpgwPort = it.toIntOrNull() ?: p.plUdpgwPort)) },
-        label = { Text("Udpgw Port") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    Text("UDP (مكالمات واتساب والألعاب) بيعدّي عبر badvpn-udpgw على السيرفر — اكتب 0 للطريقة القديمة",
-        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    CheckRow(p.plUdpgwDns, "Enable UDPGW transparent DNS. This may override any set custom DNS server.") {
-        onChange(p.copy(plUdpgwDns = it))
-    }
-
-    OutlinedTextField(p.username, { onChange(p.copy(username = it)) }, label = { Text("SSH Username") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    SimpleDropdown("Authentication", "Password", listOf("Password")) {}
-    OutlinedTextField(p.password, { onChange(p.copy(password = it)) }, label = { Text("SSH Password") },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-
-    if (isDnstt) {
-        SimpleDropdown("DNSTT Mode", p.dnsttMode, listOf("UDP", "DoH", "DoT")) { m ->
-            // نحط resolver افتراضي مناسب للوضع الجديد
-            val r = when (m) { "DoH" -> "https://dns.google/dns-query"; "DoT" -> "dns.google:853"; else -> "auto" }
-            onChange(p.copy(dnsttMode = m, dnsttResolver = r))
-        }
-        OutlinedTextField(p.dnsttResolver, { onChange(p.copy(dnsttResolver = it.trim())) },
-            label = { Text("Resolver (e.g 8.8.8.8:53 أو auto)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "UDP", dnsttResolver = "auto")) },
-                label = { Text("DNS الشبكة (تلقائي)", fontSize = 11.sp) }) }
-            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "DoH", dnsttResolver = "https://dns.google/dns-query")) },
-                label = { Text("Google DoH", fontSize = 11.sp) }) }
-            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "DoH", dnsttResolver = "https://cloudflare-dns.com/dns-query")) },
-                label = { Text("Cloudflare DoH", fontSize = 11.sp) }) }
-            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "DoH", dnsttResolver = "https://dns.quad9.net/dns-query")) },
-                label = { Text("Quad9 DoH", fontSize = 11.sp) }) }
-        }
-        Text("لو الـ Resolver ده ماشتغلش، التطبيق بيجرّب لوحده DNS الشبكة وبعدين Google وCloudflare وQuad9",
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(p.dnsttNameserver, { onChange(p.copy(dnsttNameserver = it.trim())) },
-            label = { Text("Nameserver") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) },
-            label = { Text("Public Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Text("DNSTT بطيء (عشرات الكيلوبايت/ث) — للطوارئ لما كل حاجة تانية تبقى مقفولة",
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    if (isProxy) CheckRow(p.plProxyAuth, "Authenticate Proxy") { onChange(p.copy(plProxyAuth = it)) }
-    if (isProxy && p.plProxyAuth) {
-        OutlinedTextField(p.plProxyUser, { onChange(p.copy(plProxyUser = it)) }, label = { Text("Proxy Username") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(p.plProxyPass, { onChange(p.copy(plProxyPass = it)) }, label = { Text("Proxy Password") },
-            singleLine = true, visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-    }
-    if (isProxy) {
-        OutlinedTextField(p.plProxy, { onChange(p.copy(plProxy = it.trim())) },
-            label = { Text("HTTP Proxy (ip:port or host:port)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        BackupAddressesField(p, onChange)
-        CloudflareScan(p, onChange)
-    }
-
-    if (isPayload) {
-        HorizontalDivider()
-        Text("Payload", style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        OutlinedTextField(p.plPayload, { onChange(p.copy(plPayload = it)) }, label = { Text("Payload") },
-            minLines = 4, modifier = Modifier.fillMaxWidth())
-        Text("[host] [port] [host_port] [sni] [crlf] [cr] [lf] [split] [ua]",
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    if (isTls) {
-        SimpleDropdown("TLS Version", p.plTlsVersion, listOf("DEFAULT", "TLSv1.2", "TLSv1.3")) {
-            onChange(p.copy(plTlsVersion = it))
-        }
-        OutlinedTextField(p.plSni, { onChange(p.copy(plSni = it.trim())) }, label = { Text("SNI") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-    }
-
-    HorizontalDivider()
-    HostKeySection(p, onChange, suggestedHost = "")
-}
-
-private fun wsHost(wsUrl: String): String = try {
-    URI(wsUrl.replace("wss://", "https://").replace("ws://", "http://")).host ?: ""
-} catch (_: Exception) { "" }
-
-@Composable
-private fun CredFields(p: ServerProfile, onChange: (ServerProfile) -> Unit, suggestedHost: String = "") {
-    OutlinedTextField(p.username, { onChange(p.copy(username = it)) }, label = { Text("Username") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.password, { onChange(p.copy(password = it)) }, label = { Text("Password") },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-    HostKeySection(p, onChange, suggestedHost)
-}
-
-/** خانة بصمة السيرفر + زر الجلب التلقائي (من السيرفر نفسه على بورت 22، مش من Cloudflare) */
-@Composable
-private fun HostKeySection(p: ServerProfile, onChange: (ServerProfile) -> Unit, suggestedHost: String) {
-    OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it.trim())) },
-        label = { Text("Host Key (SHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-
-    var showDialog by remember { mutableStateOf(false) }
-    var dialogHost by remember(suggestedHost) { mutableStateOf(suggestedHost) }
-    var dialogPort by remember { mutableStateOf("22") }
-    var status by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    TextButton(onClick = {
-        dialogHost = suggestedHost
-        status = null
-        showDialog = true
-    }) {
-        Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-        Text("جيب الـ Host Key تلقائي من السيرفر")
-    }
-    status?.let {
-        Text(it, fontSize = 12.sp,
-            color = if (it.startsWith("تم")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
-    }
-
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!loading) showDialog = false },
-            title = { Text("جيب Host Key") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("هيتم الاتصال بالسيرفر على المنفذ ده مباشرة (عادةً 22) بس عشان نقرا بصمة المفتاح، من غير تسجيل دخول.",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(dialogHost, { dialogHost = it }, label = { Text("Server Host/IP") },
-                        singleLine = true, enabled = !loading, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(dialogPort, { dialogPort = it }, label = { Text("Port") },
-                        singleLine = true, enabled = !loading,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth())
-                    if (loading) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Text("بيتجلب...", fontSize = 12.sp)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !loading, onClick = {
-                    val host = dialogHost.trim()
-                    val port = dialogPort.trim().toIntOrNull() ?: 22
-                    if (host.isEmpty()) {
-                        status = "اكتب عنوان السيرفر الأول"
-                        return@TextButton
-                    }
-                    loading = true
-                    scope.launch {
-                        val result = try {
-                            val fp = withContext(Dispatchers.IO) { HostKeyFetcher.fetch(host, port) }
-                            Result.success(fp)
-                        } catch (e: Exception) {
-                            Result.failure(e)
-                        }
-                        loading = false
-                        result.onSuccess { fp ->
-                            onChange(p.copy(hostKeyFingerprint = fp))
-                            status = "تم ✓ اتسجلت في الخانة فوق"
-                            showDialog = false
-                        }.onFailure { e ->
-                            status = "فشل الاتصال: ${e.message ?: "خطأ غير معروف"}"
-                        }
-                    }
-                }) { Text("جيب") }
-            },
-            dismissButton = {
-                TextButton(enabled = !loading, onClick = { showDialog = false }) { Text("إلغاء") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun ShadowsocksFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    Text("Shadowsocks ملفوف جوه TLS (v2ray-plugin) — اتصال مباشر بالسيرفر مع اسم SNI تقدر تغيّره.",
-        color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
-    OutlinedTextField(p.ssServer, { onChange(p.copy(ssServer = it)) }, label = { Text("Server IP") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.ssPort.toString(), { onChange(p.copy(ssPort = it.toIntOrNull() ?: p.ssPort)) }, label = { Text("Port") },
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.ssSni, { onChange(p.copy(ssSni = it)) }, label = { Text("SNI (اسم الدومين المزوّر)") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.ssPassword, { onChange(p.copy(ssPassword = it)) }, label = { Text("Password") },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.ssMethod, { onChange(p.copy(ssMethod = it)) }, label = { Text("Method (مثال: aes-256-gcm)") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-
-    var certStatus by remember { mutableStateOf<String?>(null) }
-    var certLoading by remember { mutableStateOf(false) }
-    val certScope = rememberCoroutineScope()
-
-    TextButton(enabled = !certLoading, onClick = {
-        val host = p.ssServer.trim()
-        val port = p.ssPort
-        val sni = p.ssSni.trim()
-        if (host.isEmpty() || sni.isEmpty()) {
-            certStatus = "املأ Server IP والـ SNI الأول"
-            return@TextButton
-        }
-        certLoading = true
-        certStatus = null
-        certScope.launch {
-            val result = try {
-                val raw = withContext(Dispatchers.IO) { TlsCertFetcher.fetch(host, port, sni) }
-                Result.success(raw)
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-            certLoading = false
-            result.onSuccess { raw ->
-                onChange(p.copy(ssCertRaw = raw))
-                certStatus = "تم ✓ الشهادة اتسجلت"
-            }.onFailure { e ->
-                certStatus = "فشل: ${e.message ?: "خطأ غير معروف"}"
-            }
-        }
-    }) {
-        Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-        Text(if (certLoading) "بيتجلب..." else "جيب شهادة TLS تلقائي من السيرفر")
-    }
-    certStatus?.let {
-        Text(it, fontSize = 12.sp,
-            color = if (it.startsWith("تم")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
-    }
-    if (p.ssCertRaw.isBlank()) {
-        Text("⚠️ لازم تجيب الشهادة قبل ما توصل، وإلا الاتصال هيفشل بصمت",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-    }
-}
-
-/** VLESS + WebSocket — نفس سكة SSH-Proxy-Payload (payfort/Cloudflare) بس بمحرّك Xray */
-@Composable
-private fun VlessFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    val tls = p.vSecurity.equals("tls", true)
-    OutlinedTextField(p.vServer, { onChange(p.copy(vServer = it.trim())) },
-        label = { Text("Address (زي www.payfort.com أو IP Cloudflare)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vPort.toString(), { onChange(p.copy(vPort = it.toIntOrNull() ?: p.vPort)) }, label = { Text("Port") },
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    val smart = p.protocol == ProtocolType.SMART
-    if (p.protocol == ProtocolType.VLESS || smart) {
-        OutlinedTextField(p.vUuid, { onChange(p.copy(vUuid = it.trim())) }, label = { Text("UUID (VLESS)") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-    }
-    if (p.protocol == ProtocolType.TROJAN || smart) {
-        OutlinedTextField(p.vPassword, { onChange(p.copy(vPassword = it.trim())) }, label = { Text("Password (Trojan)") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-    }
-    SimpleDropdown("Transport", "ws", listOf("ws")) {}
-    OutlinedTextField(p.vHost, { onChange(p.copy(vHost = it.trim())) }, label = { Text("Host (e.g. snitunnel.site)") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vPath, { onChange(p.copy(vPath = it.trim())) },
-        label = { Text(if (smart) "Path (VLESS)" else "Path") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    if (smart) {
-        OutlinedTextField(p.vTrojanPath, { onChange(p.copy(vTrojanPath = it.trim())) }, label = { Text("Path (Trojan)") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-    }
-    SimpleDropdown("Security", if (tls) "tls" else "none", listOf("none", "tls")) { sec ->
-        val newPort = when {
-            sec == "tls" && p.vPort == 80 -> 443
-            sec == "none" && p.vPort == 443 -> 80
-            else -> p.vPort
-        }
-        onChange(p.copy(vSecurity = sec, vPort = newPort))
-    }
-    if (tls) {
-        OutlinedTextField(p.vSni, { onChange(p.copy(vSni = it.trim())) }, label = { Text("SNI") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-    }
-    CheckRow(p.vMux, "Mux (تجميع الاتصالات — أسرع في فتح الصفحات)") { onChange(p.copy(vMux = it)) }
-    OutlinedTextField(p.vPayload, { onChange(p.copy(vPayload = it)) },
-        label = { Text("Payload قبل الاتصال (اختياري)") },
-        supportingText = { Text("سيبها فاضية عادةً. لو الشبكة بتقفل، حط نفس payload بتاع ssh80 — بيتبعت قبل Xray") },
-        minLines = 1, maxLines = 3, modifier = Modifier.fillMaxWidth())
-    BackupAddressesField(p, onChange)
-    VlessCloudflareScan(p, onChange)
-}
-
-/** عناوين احتياطية — تتجرّب كلها بالتوازي مع العنوان الأساسي، والأسرع هو اللي بيتوصل */
-@Composable
-private fun BackupAddressesField(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    val n = com.redteam.snitunnel.net.AddressPool.parse(p.backupAddresses).size
-    OutlinedTextField(p.backupAddresses, { onChange(p.copy(backupAddresses = it)) },
-        label = { Text("عناوين احتياطية (سطر لكل عنوان)") },
-        supportingText = { Text(if (n == 0) "اختياري — لو فيه عناوين بتتجرّب كلها مع بعض وبيتوصل بالأسرع"
-                                else "$n عنوان احتياطي — بيتجرّبوا بالتوازي مع العنوان الأساسي") },
-        minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth())
-}
-
-/** زرار: حط كل العناوين اللي اشتغلت في الفحص في خانة العناوين الاحتياطية */
-@Composable
-private fun SaveWorkingButton(working: List<String>, p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    if (working.isEmpty()) return
-    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-        val merged = (com.redteam.snitunnel.net.AddressPool.parse(p.backupAddresses) + working).distinct()
-        onChange(p.copy(backupAddresses = merged.joinToString("\n")))
-    }) { Text("حط الـ ${working.size} الشغالين في العناوين الاحتياطية") }
-}
-
-@Composable
-private fun VlessCloudflareScan(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<Pair<String, TestResult>>>(emptyList()) }
-    OutlinedButton(enabled = !running, modifier = Modifier.fillMaxWidth(), onClick = {
-        running = true; results = emptyList()
-        scope.launch { results = ServerTester.scanCloudflareVless(p); running = false }
-    }) {
-        if (running) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-            Text("بجرّب ${ServerTester.scanList(p).size} عنوان في نفس الوقت...")
-        } else Text("فحص العناوين (${ServerTester.scanList(p).size})")
-    }
-    if (results.isNotEmpty()) {
-        val okCount = results.count { it.second.ok }
-        Text(if (okCount > 0) "شغال $okCount من ${results.size} — اضغط على عنوان عشان يتحط في Address"
-             else "ولا عنوان اشتغل على الشبكة دي",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SaveWorkingButton(results.filter { it.second.ok }.map { it.first }, p, onChange)
-        results.filter { it.second.ok }.forEach { (ip, r) ->
-            Row(
-                Modifier.fillMaxWidth()
-                    .then(if (r.ok) Modifier.clickable { onChange(p.copy(vServer = ip)) } else Modifier)
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text((if (r.ok) "✅ " else "❌ ") + ip, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text(if (r.ok) "${r.totalMs}ms" else "فشل", fontSize = 12.sp,
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (r.ok) "Online · ${r.totalMs} ms" else "Failed",
+                    style = MaterialTheme.typography.titleSmall,
                     color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
-                if (p.vServer == ip) Text("  ✓", color = MaterialTheme.colorScheme.primary)
+                r.steps.forEach { st ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(if (st.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, Modifier.size(16.dp),
+                            tint = if (st.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(6.dp))
+                        Text(st.text, fontSize = 12.sp)
+                    }
+                }
             }
         }
     }
-}
-
-@Composable
-private fun VProtoFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    Text("البروتوكول ده لسه قيد التفعيل — تقدر تحفظ الإعدادات دلوقتي.",
-        color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
-    OutlinedTextField(p.vServer, { onChange(p.copy(vServer = it)) }, label = { Text("Server") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vPort.toString(), { onChange(p.copy(vPort = it.toIntOrNull() ?: p.vPort)) }, label = { Text("Port") },
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vUuid, { onChange(p.copy(vUuid = it)) }, label = { Text("UUID") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vPath, { onChange(p.copy(vPath = it)) }, label = { Text("Path") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vSecurity, { onChange(p.copy(vSecurity = it)) }, label = { Text("Security (tls/none)") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
 }

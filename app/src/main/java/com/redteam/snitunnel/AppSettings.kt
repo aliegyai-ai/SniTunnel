@@ -37,4 +37,26 @@ class AppSettings(context: Context) {
     var confirmDelete: Boolean
         get() = sp.getBoolean("confirm_delete", true)
         set(v) = sp.edit().putBoolean("confirm_delete", v).apply()
+
+    /** العناوين التي نجحت في آخر فحص — تظهر في قوائم Address/Proxy */
+    var workingAddresses: List<String>
+        get() = (sp.getString("working_addrs", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("working_addrs", v.distinct().take(40).joinToString("\n")).apply()
+
+    fun addWorking(list: List<String>) { if (list.isNotEmpty()) workingAddresses = list + workingAddresses }
+
+    /** مكتبة Payload: الاسم ← النص (المحفوظة من المستخدم) */
+    var savedPayloads: Map<String, String>
+        get() = try {
+            val o = org.json.JSONObject(sp.getString("payloads", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { o.getString(it) }
+        } catch (_: Exception) { emptyMap() }
+        set(v) = sp.edit().putString("payloads", org.json.JSONObject(v).toString()).apply()
+
+    companion object {
+        val BUILTIN_PAYLOADS = linkedMapOf(
+            "WebSocket" to "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
+            "Speedtest" to "GET /cdn-cgi/trace HTTP/1.1[crlf]Host: Www.speedtest.net[crlf]Connection: Keep-Alive[crlf][crlf]GET-RAY / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]"
+        )
+    }
 }
