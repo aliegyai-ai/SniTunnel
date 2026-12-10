@@ -21,7 +21,7 @@ enum class ProtocolType(
     SSH_DNSTT("SSH-DNSTT", true),
     SSH_SNI("SSH-SNI (Legacy)", true),
     SSH_WS("SSH over WebSocket (Legacy)", true),
-    SHADOWSOCKS("Shadowsocks", true),
+    SHADOWSOCKS("Shadowsocks 2022", true),
     VLESS("VLESS", true),
     TROJAN("Trojan", true),
     SMART("Auto (VLESS → Trojan → SSH)", true),
@@ -31,13 +31,13 @@ enum class ProtocolType(
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
     val isDnstt get() = this == SSH_DNSTT
     /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/Trojan) بنفس خانات الـ WebSocket */
-    val isXray get() = this == VLESS || this == TROJAN || this == SMART
+    val isXray get() = this == VLESS || this == TROJAN || this == SMART || this == SHADOWSOCKS
     val usesProxy get() = sshMode?.first == true
     val usesPayload get() = sshMode?.second == true
     val usesTls get() = sshMode?.third == true
 
     companion object {
-        fun from(name: String): ProtocolType = values().firstOrNull { it.name == name } ?: SSH_SNI
+        fun from(name: String): ProtocolType = values().firstOrNull { it.name == name } ?: SSH_PAYLOAD
     }
 }
 
@@ -105,6 +105,9 @@ data class ServerProfile(
     /** payload بيتبعت قبل اتصال Xray — نفس فكرة ssh80 (اختياري) */
     val vPayload: String = "",
     val vTrojanPath: String = "/trojan",
+    val vSsPath: String = "/ss",
+    /** Auto: معرّف سيرفر SSH محفوظ يُستخدم لو فشل Xray */
+    val smartSshId: String = "",
 
     /** Server Profile المرتبط (بيانات السيرفر المحفوظة) */
     val credId: String = "",
@@ -128,11 +131,14 @@ data class ServerProfile(
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
         put("vHost", vHost); put("vSni", vSni); put("vPassword", vPassword)
         put("vMux", vMux); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
+        put("vSsPath", vSsPath); put("smartSshId", smartSshId)
         put("backupAddresses", backupAddresses); put("credId", credId)
     }
 
     companion object {
-        fun fromJson(o: JSONObject): ServerProfile = ServerProfile(
+        fun fromJson(o: JSONObject): ServerProfile = fromJsonRaw(o).migrated()
+
+        private fun fromJsonRaw(o: JSONObject): ServerProfile = ServerProfile(
             id = o.optString("id", UUID.randomUUID().toString()),
             name = o.optString("name", "سيرفر"),
             protocol = ProtocolType.from(o.optString("protocol", ProtocolType.SSH_WS.name)).let {
@@ -183,8 +189,35 @@ data class ServerProfile(
             vMux = o.optBoolean("vMux", true),
             vPayload = o.optString("vPayload", ""),
             vTrojanPath = o.optString("vTrojanPath", "/trojan"),
+            vSsPath = o.optString("vSsPath", "/ss"),
+            smartSshId = o.optString("smartSshId", ""),
             backupAddresses = o.optString("backupAddresses", ""),
             credId = o.optString("credId", "")
         )
     }
+}
+
+/**
+ * تحويل الأنواع القديمة المحذوفة إلى ما يعادلها:
+ * SSH-SNI → SSH-TLS، وSSH over WebSocket → SSH-TLS-Payload، وVMess → VLESS.
+ */
+fun ServerProfile.migrated(): ServerProfile = when (protocol) {
+    ProtocolType.SSH_SNI -> copy(
+        protocol = ProtocolType.SSH_TLS,
+        plHost = serverIp.ifBlank { plHost }, plPort = port,
+        plSni = sniList.split(",").map { it.trim() }.firstOrNull { it.isNotBlank() } ?: plSni
+    )
+    ProtocolType.SSH_WS -> {
+        val uri = try { java.net.URI(wsUrl.replace("wss://", "https://").replace("ws://", "http://")) } catch (_: Exception) { null }
+        val host = uri?.host ?: plHost
+        val path = uri?.rawPath?.ifBlank { "/" } ?: "/"
+        copy(
+            protocol = ProtocolType.SSH_TLS_PAYLOAD,
+            plHost = wsIpOverride.ifBlank { host }, plPort = if ((uri?.port ?: -1) > 0) uri!!.port else 443,
+            plSni = host,
+            plPayload = "GET $path HTTP/1.1[crlf]Host: $host[crlf]Upgrade: websocket[crlf][crlf]"
+        )
+    }
+    ProtocolType.VMESS -> copy(protocol = ProtocolType.VLESS)
+    else -> this
 }

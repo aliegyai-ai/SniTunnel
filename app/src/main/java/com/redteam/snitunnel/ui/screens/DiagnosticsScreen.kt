@@ -1,0 +1,211 @@
+package com.redteam.snitunnel.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.telephony.TelephonyManager
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.redteam.snitunnel.AppSettings
+import com.redteam.snitunnel.net.ServerTester
+import com.redteam.snitunnel.net.TestResult
+import com.redteam.snitunnel.profile.*
+import com.redteam.snitunnel.ui.components.Hint
+import com.redteam.snitunnel.ui.components.style
+import com.redteam.snitunnel.ui.theme.BrandError
+import com.redteam.snitunnel.ui.theme.BrandSuccess
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class DiagItem(val title: String, val profile: ServerProfile, val speed: Boolean, var result: TestResult? = null)
+
+/**
+ * Diagnostics Report: يختبر كل البروتوكولات على بورت 80 و443 ببيانات Server Profile،
+ * ومعاها السيرفرات المحفوظة، ويطلع تقرير نصي يمكن نسخه أو مشاركته.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiagnosticsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val store = remember { ProfileStore.get(ctx) }
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<DiagItem>>(emptyList()) }
+    var running by remember { mutableStateOf(false) }
+    var current by remember { mutableStateOf(-1) }
+    var header by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir
+        ServerTester.appContext = ctx.applicationContext
+    }
+
+    fun run() {
+        val list = buildMatrix(ctx, store)
+        items = list; running = true
+        header = networkHeader(ctx)
+        scope.launch {
+            list.forEachIndexed { i, it ->
+                current = i
+                it.result = ServerTester.test(it.profile, measureSpeed = it.speed)
+                items = list.toList()
+            }
+            current = -1; running = false
+        }
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Diagnostics") },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+            actions = {
+                if (items.isNotEmpty() && !running) {
+                    IconButton(onClick = {
+                        val cm = ctx.getSystemService(ClipboardManager::class.java)
+                        cm.setPrimaryClip(ClipData.newPlainText("SNI Tunnel report", report(header, items)))
+                    }) { Icon(Icons.Filled.ContentCopy, "Copy") }
+                    IconButton(onClick = {
+                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report(header, items))
+                        }, "Share report"))
+                    }) { Icon(Icons.Filled.Share, "Share") }
+                }
+            }
+        )
+    }) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Hint("يختبر كل البروتوكولات على هذه الشبكة بنفس طريقة الاتصال الفعلي، ويقيس الزمن والسرعة. " +
+                "يستغرق دقيقة إلى ثلاث دقائق. أعد الاختبار على الواي فاي وعلى بيانات الهاتف.")
+            Button(enabled = !running, onClick = { run() }, modifier = Modifier.fillMaxWidth()) {
+                if (running) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(Modifier.width(8.dp)); Text("Running ${current + 1} / ${items.size}…")
+                } else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Run Diagnostics") }
+            }
+            if (header.isNotBlank()) Text(header, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(items) { it -> DiagRow(it, items.indexOf(it) == current) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagRow(d: DiagItem, active: Boolean) {
+    val st = d.profile.protocol.style()
+    val r = d.result
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(st.icon, null, tint = st.color)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(d.title, style = MaterialTheme.typography.titleSmall)
+                val line = when {
+                    active -> "Testing…"
+                    r == null -> "Waiting"
+                    r.ok -> "Online · ${r.latencyMs} ms" + (r.mbps?.let { " · ${"%.1f".format(it)} Mbps" } ?: "")
+                    else -> r.steps.lastOrNull()?.text ?: "Failed"
+                }
+                Text(line, fontSize = 12.sp, maxLines = 3,
+                    color = when { r == null -> MaterialTheme.colorScheme.onSurfaceVariant; r.ok -> BrandSuccess; else -> BrandError })
+            }
+            when {
+                active -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                r?.ok == true -> Icon(Icons.Filled.CheckCircle, null, tint = BrandSuccess)
+                r != null -> Icon(Icons.Filled.Cancel, null, tint = BrandError)
+            }
+        }
+    }
+}
+
+/** مصفوفة الاختبار: كل بروتوكول على 80 و443 + السيرفرات المحفوظة */
+private fun buildMatrix(ctx: Context, store: ProfileStore): List<DiagItem> {
+    val creds = CredentialsRepository(ctx).let { r -> r.seedFrom(store.profiles.value); r.loadAll() }
+    val active = store.active
+    val c = creds.firstOrNull { it.id == active?.credId } ?: creds.firstOrNull() ?: ServerCredentials()
+    val d = c.domain.ifBlank { "snitunnel.site" }
+    val addr = active?.takeIf { it.protocol.isXray }?.vServer?.takeIf { it.isNotBlank() }
+        ?: AppSettings(ctx).workingAddresses.firstOrNull() ?: "www.payfort.com"
+    val base = ServerProfile(name = "", vServer = addr, vHost = d, vSni = d).applyCredentials(c)
+    fun x(proto: ProtocolType, tls: Boolean, path: String) = base.copy(
+        protocol = proto, vPort = if (tls) 443 else 80, vSecurity = if (tls) "tls" else "none", vPath = path)
+
+    val out = mutableListOf<DiagItem>()
+    if (c.vlessUuid.isNotBlank()) {
+        out += DiagItem("VLESS · 80 · $addr", x(ProtocolType.VLESS, false, "/vless"), true)
+        out += DiagItem("VLESS · 443 TLS · $addr", x(ProtocolType.VLESS, true, "/vless"), true)
+    }
+    if (c.trojanPass.isNotBlank()) {
+        out += DiagItem("Trojan · 80 · $addr", x(ProtocolType.TROJAN, false, "/trojan"), true)
+        out += DiagItem("Trojan · 443 TLS · $addr", x(ProtocolType.TROJAN, true, "/trojan"), true)
+    }
+    if (c.ssKey.isNotBlank()) {
+        out += DiagItem("Shadowsocks · 80 · $addr", x(ProtocolType.SHADOWSOCKS, false, "/vless"), true)
+        out += DiagItem("Shadowsocks · 443 TLS · $addr", x(ProtocolType.SHADOWSOCKS, true, "/vless"), true)
+    }
+    if (c.sshUser.isNotBlank() && c.hostKey.isNotBlank()) {
+        val sshTemplate = store.profiles.value.firstOrNull { it.protocol.usesProxy && it.protocol.usesPayload }
+        val payload = sshTemplate?.plPayload ?: AppSettings.BUILTIN_PAYLOADS.getValue("WebSocket")
+        out += DiagItem("SSH-Proxy-Payload · 80 · $addr", base.copy(
+            protocol = ProtocolType.SSH_PAYLOAD, plHost = d, plPort = 80, plProxy = "$addr:80", plPayload = payload), true)
+        out += DiagItem("SSH-TLS-Payload · 443 · $addr", base.copy(
+            protocol = ProtocolType.SSH_TLS_PAYLOAD, plHost = addr, plPort = 443, plSni = d,
+            plPayload = AppSettings.BUILTIN_PAYLOADS.getValue("WebSocket")), true)
+    }
+    if (c.dnsttPubkey.isNotBlank()) {
+        out += DiagItem("SSH-DNSTT · auto", base.copy(protocol = ProtocolType.SSH_DNSTT,
+            dnsttMode = "UDP", dnsttResolver = "auto", dnsttNameserver = c.dnsttNameserver.ifBlank { "t.$d" }), false)
+    }
+    store.profiles.value.forEach { p ->
+        out += DiagItem("Saved · ${p.name}", p, false)
+    }
+    return out
+}
+
+private fun networkHeader(ctx: Context): String {
+    val cm = ctx.getSystemService(ConnectivityManager::class.java)
+    val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+    val type = when {
+        caps == null -> "No network"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi (VPN on)"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+        else -> "Other"
+    }
+    val op = try { ctx.getSystemService(TelephonyManager::class.java).networkOperatorName } catch (_: Exception) { "" }
+    val time = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+    return "$time · $type" + (if (op.isNotBlank()) " · $op" else "")
+}
+
+private fun report(header: String, items: List<DiagItem>): String = buildString {
+    val ver = "SNI Tunnel ${com.redteam.snitunnel.BuildConfig.VERSION_NAME}"
+    appendLine("$ver — Diagnostics")
+    appendLine(header)
+    appendLine("────────────────")
+    items.forEach { d ->
+        val r = d.result
+        val line = when {
+            r == null -> "⏸ ${d.title} — not run"
+            r.ok -> "✅ ${d.title} — ${r.latencyMs} ms" + (r.mbps?.let { " · ${"%.1f".format(it)} Mbps" } ?: "") +
+                (if (r.via.isNotBlank()) " · ${r.via}" else "")
+            else -> "❌ ${d.title} — ${r.steps.lastOrNull()?.text ?: "Failed"}"
+        }
+        appendLine(line)
+    }
+}

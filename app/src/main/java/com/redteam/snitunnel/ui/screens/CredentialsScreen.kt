@@ -79,6 +79,7 @@ fun CredentialsScreen(onBack: () -> Unit) {
                                 "Host Key".takeIf { c.hostKey.isNotBlank() },
                                 "VLESS".takeIf { c.vlessUuid.isNotBlank() },
                                 "Trojan".takeIf { c.trojanPass.isNotBlank() },
+                                "Shadowsocks".takeIf { c.ssKey.isNotBlank() },
                                 "DNSTT".takeIf { c.dnsttPubkey.isNotBlank() }
                             ).joinToString(" · ").ifBlank { "Empty" }, fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.tertiary)
@@ -136,6 +137,8 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
                     hint = "على السيرفر: cat /etc/vless-ws-uuid.txt")
                 SecretField("Trojan Password", c.trojanPass, { c = c.copy(trojanPass = it.trim()) },
                     hint = "على السيرفر: cat /etc/trojan-ws-pass.txt")
+                SecretField("Shadowsocks 2022 Key", c.ssKey, { c = c.copy(ssKey = it.trim()) },
+                    hint = "على السيرفر: cat /etc/ss-ws-key.txt")
             }
             SectionCard("DNSTT", Icons.Filled.Public, collapsible = true, initiallyExpanded = false) {
                 Field("Nameserver", c.dnsttNameserver, "مثل t.snitunnel.site") { c = c.copy(dnsttNameserver = it.trim()) }

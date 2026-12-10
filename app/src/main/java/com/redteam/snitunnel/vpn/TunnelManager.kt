@@ -35,7 +35,9 @@ class TunnelManager(
     /** سيرفرات DNS بتاعة الشبكة الحالية (لـ DNSTT) — بتتجاب وقت الاتصال */
     private val networkDns: () -> List<String> = { emptyList() },
     /** مجلد قابل للكتابة (config بتاع xray) */
-    private val workDir: String = ""
+    private val workDir: String = "",
+    /** بورت SOCKS المحلي — 1080 للاتصال، وبورت حر لكل اختبار */
+    val socksPort: Int = 1080
 ) {
     companion object {
         private const val TAG = "Tunnel"
@@ -45,7 +47,6 @@ class TunnelManager(
         }
     }
 
-    val socksPort = 1080
 
     /** مهلة كل محاولة SNI مباشر (مصافحة TLS + SSH): 8 ثواني */
     private val sniAttemptTimeoutMs = 8000
@@ -87,7 +88,8 @@ class TunnelManager(
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
                     "بصمة السيرفر (host key) مطلوبة"
                 }
-            TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART -> {}
+            TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
+            TransportMode.XRAY -> {}
         }
 
         when (cfg.transport) {
@@ -98,6 +100,7 @@ class TunnelManager(
             TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
             TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
             TransportMode.SMART -> connectSmart(cfg)
+            TransportMode.XRAY -> connectXray(cfg)
         }
     }
 
@@ -356,17 +359,20 @@ class TunnelManager(
      * VLESS + WebSocket عبر Xray: xray نفسه بيفتح SOCKS5 (TCP+UDP) على socksPort،
      * فمفيش SSH ولا udpgw — hev بيكلّمه بـ UDP ASSOCIATE عادي.
      */
-    private fun connectVless(cfg: TunnelConfig) {
-        startXray(cfg, cfg.vProto, cfg.vUuid, cfg.vPath, cfg.vPayload)
-    }
+    /** الأنواع القديمة (VLESS/TROJAN/SMART مباشرة) — بتتحول لـ XRAY */
+    private fun connectVless(cfg: TunnelConfig) = connectXray(cfg)
+    private fun connectSmart(cfg: TunnelConfig) = connectXray(cfg)
 
-    /** بيشغّل Xray لبروتوكول معيّن (vless/trojan) ويتحقق إنه شغال — بيرمي لو فشل */
-    private fun startXray(cfg: TunnelConfig, proto: String, uuid: String, path: String, payload: String) {
+    /**
+     * Xray: مخرج واحد أو أكتر (Auto). في Auto بيقيس Xray كل المخارج ويستخدم الأسرع،
+     * ولو واحد وقع بيتنقل للتاني من غير قطع. لو كله فشل ومعانا SSH احتياطي نستخدمه.
+     */
+    private fun connectXray(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
-        AppLog.i(TAG, "وضع ${proto.uppercase()} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=$path tls=${cfg.vTls} mux=${cfg.vMux} payload=${payload.isNotBlank()}")
+        AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} tls=${cfg.vTls} mux=${cfg.vMux}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
-            nativeLibDir, workDir, cfg.vServer, cfg.vPort, uuid, proto, cfg.backupAddresses,
-            cfg.vHost, path, cfg.vTls, cfg.vSni, socksPort, cfg.vMux, payload
+            nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.xrayOuts, cfg.backupAddresses,
+            cfg.vHost, cfg.vTls, cfg.vSni, socksPort, cfg.vMux
         )
         try {
             bridge.start()
@@ -374,39 +380,22 @@ class TunnelManager(
             xray = bridge
             udpOverUdpgw = true
             dnsViaUdpgw = false
-            activeSni = "${proto.uppercase()} (${bridge.connectedIp})"
+            activeSni = "${cfg.vProto.uppercase()} (${bridge.connectedIp})"
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
-            AppLog.i(TAG, "نجح ${proto.uppercase()} — أول طلب عبر النفق خد ${ms}ms")
+            AppLog.i(TAG, "نجح Xray — أول طلب عبر النفق خد ${ms}ms")
         } catch (e: Exception) {
-            AppLog.e(TAG, "فشل ${proto.uppercase()} — ${bridge.diag()}", e)
+            AppLog.e(TAG, "فشل Xray — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
-            throw IOException("${e.describe()} | ${proto.uppercase()}[${bridge.diag()}]", e)
+            val fb = cfg.sshFallback
+            if (fb != null) {
+                AppLog.w(TAG, "Auto: Xray فشل — تجربة SSH الاحتياطي")
+                try { connect(fb); activeSni = "SSH fallback · ${activeSni ?: ""}"; return }
+                catch (e2: Exception) {
+                    throw IOException("Xray: ${e.describe()} | SSH fallback: ${e2.describe()}", e2)
+                }
+            }
+            throw IOException("${e.describe()} | Xray[${bridge.diag()}]", e)
         }
-    }
-
-    /**
-     * الوضع الذكي: بيجرّب المحرّكات بالترتيب لحد ما واحد يشتغل، والنت بيمشي عليه.
-     * لو وقع، المراقبة في SshVpnService بتعيد الاتصال وتجرّب من الأول فتتنقل تلقائياً.
-     * الترتيب: VLESS → Trojan → (ssh80 لو بياناته متوفرة).
-     */
-    private fun connectSmart(cfg: TunnelConfig) {
-        val errors = StringBuilder()
-        // 1) VLESS
-        if (cfg.vUuid.isNotBlank()) {
-            try { startXray(cfg, "vless", cfg.vUuid, cfg.smartVlessPath, cfg.vPayload); return }
-            catch (e: Exception) { errors.append("VLESS: ${e.hint() ?: e.describe().take(60)}\n") }
-        }
-        // 2) Trojan
-        if (cfg.vPassword.isNotBlank()) {
-            try { startXray(cfg, "trojan", cfg.vPassword, cfg.smartTrojanPath, cfg.vPayload); return }
-            catch (e: Exception) { errors.append("Trojan: ${e.hint() ?: e.describe().take(60)}\n") }
-        }
-        // 3) ssh80 (لو فيه بصمة واسم مستخدم وباسورد)
-        if (cfg.hostKeyFingerprint.startsWith("SHA256:") && cfg.username.isNotBlank()) {
-            try { connectPayload(cfg); return }
-            catch (e: Exception) { errors.append("ssh80: ${e.hint() ?: e.describe().take(60)}\n") }
-        }
-        throw IOException("كل المحركات فشلت —\n$errors")
     }
 
     private fun connectDnstt(cfg: TunnelConfig) {

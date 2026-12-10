@@ -30,10 +30,8 @@ private enum class Family(val title: String, val group: String, val note: String
     DNSTT("SSH-DNSTT", "DNS", "نفق عبر DNS — بطيء، للطوارئ فقط"),
     VLESS("VLESS", "Xray", "سريع، عبر WebSocket خلف Cloudflare"),
     TROJAN("Trojan", "Xray", "بديل لـ VLESS بنفس الطريقة"),
-    AUTO("Auto", "Xray", "يجرّب VLESS ثم Trojan ثم SSH تلقائياً"),
-    SHADOWSOCKS("Shadowsocks", "Other", "Shadowsocks داخل TLS"),
-    SSH_SNI("SSH-SNI", "Legacy", "طريقة قديمة"),
-    SSH_WS("SSH over WebSocket", "Legacy", "طريقة قديمة");
+    AUTO("Auto", "Xray", "يقيس كل البروتوكولات ويستخدم الأسرع، وينتقل تلقائياً عند التعطل"),
+    SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare");
 }
 
 private fun familyOf(t: ProtocolType): Family = when {
@@ -42,9 +40,7 @@ private fun familyOf(t: ProtocolType): Family = when {
     t == ProtocolType.VLESS -> Family.VLESS
     t == ProtocolType.TROJAN -> Family.TROJAN
     t == ProtocolType.SMART -> Family.AUTO
-    t == ProtocolType.SHADOWSOCKS -> Family.SHADOWSOCKS
-    t == ProtocolType.SSH_SNI -> Family.SSH_SNI
-    else -> Family.SSH_WS
+    else -> Family.SHADOWSOCKS
 }
 
 private fun sshType(proxy: Boolean, payload: Boolean, tls: Boolean): ProtocolType =
@@ -57,8 +53,6 @@ private fun Family.toType(current: ProtocolType): ProtocolType = when (this) {
     Family.TROJAN -> ProtocolType.TROJAN
     Family.AUTO -> ProtocolType.SMART
     Family.SHADOWSOCKS -> ProtocolType.SHADOWSOCKS
-    Family.SSH_SNI -> ProtocolType.SSH_SNI
-    Family.SSH_WS -> ProtocolType.SSH_WS
 }
 
 private const val MANAGE = "__manage__"
@@ -133,7 +127,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                 OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Remarks") },
                     placeholder = { Text(autoName(p)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-                if (family != Family.SHADOWSOCKS && family != Family.SSH_SNI && family != Family.SSH_WS) {
+                run {
                     ComboField(
                         "Server Profile", p.credId,
                         listOf(Opt("", "None", "إدخال البيانات يدوياً في قسم Advanced")) +
@@ -156,18 +150,16 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             when (family) {
                 Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads })
                 Family.DNSTT -> DnsttSections(p, creds) { p = it }
-                Family.VLESS, Family.TROJAN, Family.AUTO ->
-                    XraySections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads })
-                Family.SHADOWSOCKS -> SectionCard("Connection", Icons.Filled.Lan) { ShadowsocksFields(p) { p = it } }
-                Family.SSH_SNI -> SectionCard("Connection", Icons.Filled.Lan) { SshSniFields(p) { p = it } }
-                Family.SSH_WS -> SectionCard("Connection", Icons.Filled.Lan) { SshWsFields(p) { p = it } }
+                Family.VLESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
+                    val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
+                    XraySections(p, domains, working, sshServers) { p = it }
+                }
             }
 
             // ───────── Diagnostics ─────────
             SectionCard("Diagnostics", Icons.Filled.NetworkCheck,
                 subtitle = "فحص العناوين واختبار الاتصال قبل الحفظ") {
-                val scannable = (family == Family.SSH && p.protocol.usesProxy) ||
-                    family == Family.VLESS || family == Family.TROJAN || family == Family.AUTO
+                val scannable = (family == Family.SSH && p.protocol.usesProxy) || p.protocol.isXray
                 if (scannable) AddressScan(p, onPick = { p = it }) { ok ->
                     settings.addWorking(ok); working = settings.workingAddresses
                 }
@@ -226,7 +218,7 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
                         onClick = { onSelect(f); expanded = false }
                     )
                 }
-                if (group != "Legacy") HorizontalDivider()
+                HorizontalDivider()
             }
         }
     }
@@ -358,8 +350,8 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
 
 @Composable
 private fun XraySections(
-    p: ServerProfile, domains: List<String>, working: List<String>, lib: Map<String, String>,
-    onChange: (ServerProfile) -> Unit, onLibChanged: () -> Unit
+    p: ServerProfile, domains: List<String>, working: List<String>, sshServers: List<ServerProfile>,
+    onChange: (ServerProfile) -> Unit
 ) {
     val tls = p.vSecurity.equals("tls", true)
     val auto = p.protocol == ProtocolType.SMART
@@ -389,19 +381,39 @@ private fun XraySections(
         }
     }
     SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
-        val paths = listOf(Opt("/vless", "/vless"), Opt("/trojan", "/trojan"), Opt("/ws", "/ws"), Opt("/", "/"))
-        if (p.protocol != ProtocolType.TROJAN) {
-            ComboField(if (auto) "Path (VLESS)" else "Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+        val paths = listOf(Opt("/vless", "/vless"), Opt("/trojan", "/trojan"), Opt("/ss", "/ss"), Opt("/", "/"))
+        when (p.protocol) {
+            ProtocolType.VLESS, ProtocolType.TROJAN ->
+                ComboField("Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+            ProtocolType.SHADOWSOCKS ->
+                ComboField("Path", p.vSsPath, paths, { onChange(p.copy(vSsPath = it.trim())) })
+            else -> {
+                ComboField("Path (VLESS)", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+                ComboField("Path (Trojan)", p.vTrojanPath, paths, { onChange(p.copy(vTrojanPath = it.trim())) })
+                ComboField("Path (Shadowsocks)", p.vSsPath, paths, { onChange(p.copy(vSsPath = it.trim())) })
+            }
         }
-        if (auto) ComboField("Path (Trojan)", p.vTrojanPath, paths, { onChange(p.copy(vTrojanPath = it.trim())) })
-        if (p.protocol == ProtocolType.TROJAN) ComboField("Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
-        SwitchRow("Mux", p.vMux, "تجميع الاتصالات في خطوط قليلة لتسريع فتح الصفحات") { onChange(p.copy(vMux = it)) }
-        PayloadCombo("Pre-connect Payload", p.vPayload, lib, true, { onChange(p.copy(vPayload = it)) }, onLibChanged)
+        if (p.protocol != ProtocolType.SHADOWSOCKS) {
+            SwitchRow("Mux", p.vMux, "تجميع الاتصالات في خطوط قليلة لتسريع فتح الصفحات") { onChange(p.copy(vMux = it)) }
+        }
         FallbackField(p, working, onChange)
         HorizontalDivider()
         Hint("Credentials — تُملأ تلقائياً من Server Profile، ويمكن تعديلها هنا.")
-        if (p.protocol != ProtocolType.TROJAN) SecretField("UUID (VLESS)", p.vUuid, { onChange(p.copy(vUuid = it.trim())) })
-        if (p.protocol != ProtocolType.VLESS) SecretField("Password (Trojan)", p.vPassword, { onChange(p.copy(vPassword = it.trim())) })
+        if (p.protocol == ProtocolType.VLESS || auto)
+            SecretField("UUID (VLESS)", p.vUuid, { onChange(p.copy(vUuid = it.trim())) })
+        if (p.protocol == ProtocolType.TROJAN || auto)
+            SecretField("Password (Trojan)", p.vPassword, { onChange(p.copy(vPassword = it.trim())) })
+        if (p.protocol == ProtocolType.SHADOWSOCKS || auto)
+            SecretField("Key (Shadowsocks 2022)", p.ssPassword, { onChange(p.copy(ssPassword = it.trim())) },
+                hint = "على السيرفر: cat /etc/ss-ws-key.txt")
+    }
+    if (p.protocol == ProtocolType.SMART) {
+        SectionCard("Fallback", Icons.Filled.SwapHoriz, subtitle = "عند فشل كل بروتوكولات Xray") {
+            ComboField("SSH Fallback", p.smartSshId,
+                listOf(Opt("", "None", "بدون بديل")) + sshServers.map { Opt(it.id, it.name, it.protocol.label) },
+                { onChange(p.copy(smartSshId = it)) }, allowCustom = false,
+                hint = "يُستخدم سيرفر SSH المختار تلقائياً إذا تعذّر الاتصال عبر Xray.")
+        }
     }
 }
 

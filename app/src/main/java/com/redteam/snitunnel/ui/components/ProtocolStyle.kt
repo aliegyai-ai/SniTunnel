@@ -20,7 +20,7 @@ fun ProtocolType.style(): ProtoStyle = when {
     this == ProtocolType.SMART -> ProtoStyle("Xray", "Auto", Icons.Filled.AutoAwesome, Color(0xFFA78BFA))
     sshMode != null -> ProtoStyle("SSH", "SSH", Icons.Filled.Terminal, Color(0xFF4ADE80))
     this == ProtocolType.SSH_DNSTT -> ProtoStyle("DNS", "DNSTT", Icons.Filled.Public, Color(0xFFFBBF24))
-    this == ProtocolType.SHADOWSOCKS -> ProtoStyle("Other", "Shadowsocks", Icons.Filled.Lock, Color(0xFF22D3EE))
+    this == ProtocolType.SHADOWSOCKS -> ProtoStyle("Xray", "Shadowsocks", Icons.Filled.Lock, Color(0xFF22D3EE))
     else -> ProtoStyle("Legacy", label.substringBefore(' '), Icons.Filled.History, Color(0xFF9CA3AF))
 }
 
@@ -30,7 +30,6 @@ fun ServerProfile.displayAddress(): String = when {
     protocol.isDnstt -> dnsttNameserver
     protocol.usesProxy -> plProxy.ifBlank { "$plHost:$plPort" }
     protocol.sshMode != null -> "$plHost:$plPort"
-    protocol == ProtocolType.SHADOWSOCKS -> "$ssServer:$ssPort"
     protocol == ProtocolType.SSH_WS -> wsUrl
     else -> "$serverIp:$port"
 }

@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -49,6 +49,10 @@ data class TunnelConfig(
     val vPassword: String = "",       // Trojan
     val backupAddresses: List<String> = emptyList(),
     val vMux: Boolean = true,
+    /** مخارج Xray (واحد أو أكتر لـ Auto) */
+    val xrayOuts: List<com.redteam.snitunnel.net.XrayOut> = emptyList(),
+    /** Auto: سيرفر SSH احتياطي لو كل مخارج Xray فشلت */
+    val sshFallback: TunnelConfig? = null,
     val vPayload: String = "",          // بيتبعت قبل اتصال Xray (اختياري)
     val smartVlessPath: String = "/vless",
     val smartTrojanPath: String = "/trojan",

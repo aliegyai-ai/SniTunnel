@@ -124,92 +124,8 @@ class SshVpnService : VpnService() {
                     setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
                     return START_NOT_STICKY
                 }
-                val cfg = if (profile.protocol.isXray) {
-                    val trojan = profile.protocol == ProtocolType.TROJAN
-                    val smart = profile.protocol == ProtocolType.SMART
-                    val backups = com.redteam.snitunnel.net.AddressPool.parse(profile.backupAddresses)
-                    TunnelConfig(
-                        // بيانات ssh80 — بتستخدم في الوضع الذكي كآخر محاولة
-                        serverIp = profile.serverIp, port = profile.port,
-                        username = if (smart) profile.username.trim() else "",
-                        password = if (smart) profile.password.trim() else "",
-                        sniList = emptyList(),
-                        hostKeyFingerprint = if (smart) profile.hostKeyFingerprint.trim() else "",
-                        transport = when {
-                            smart -> TransportMode.SMART
-                            trojan -> TransportMode.TROJAN
-                            else -> TransportMode.VLESS
-                        },
-                        vServer = profile.vServer.trim(), vPort = profile.vPort,
-                        vUuid = if (trojan) profile.vPassword.trim() else profile.vUuid.trim(),
-                        vProto = if (trojan) "trojan" else "vless",
-                        vPassword = profile.vPassword.trim(),
-                        vPath = profile.vPath.trim(), vTls = profile.vSecurity.equals("tls", true),
-                        vHost = profile.vHost.trim(), vSni = profile.vSni.trim(),
-                        vMux = profile.vMux,
-                        vPayload = profile.vPayload,
-                        smartVlessPath = profile.vPath.trim().ifBlank { "/vless" },
-                        smartTrojanPath = profile.vTrojanPath.trim().ifBlank { "/trojan" },
-                        backupAddresses = backups,
-                        plHost = profile.plHost.trim(), plPort = profile.plPort,
-                        plTls = false, plUseProxy = true, plUsePayload = true,
-                        plPayload = profile.plPayload, plSni = profile.plSni.trim(),
-                        plTlsVersion = profile.plTlsVersion,
-                        plProxy = profile.plProxy.trim(),
-                        udpgwPort = profile.plUdpgwPort.coerceIn(0, 65535),
-                        udpgwDns = profile.plUdpgwPort > 0 && profile.plUdpgwDns
-                    )
-                } else if (profile.protocol == ProtocolType.SHADOWSOCKS) {
-                    TunnelConfig(
-                        serverIp = "", port = 0, username = "", password = "",
-                        sniList = emptyList(), hostKeyFingerprint = "",
-                        transport = TransportMode.SHADOWSOCKS,
-                        ssServer = profile.ssServer,
-                        ssPort = profile.ssPort,
-                        ssSni = profile.ssSni,
-                        ssPassword = profile.ssPassword,
-                        ssMethod = profile.ssMethod,
-                        ssCertRaw = profile.ssCertRaw
-                    )
-                } else {
-                    TunnelConfig(
-                        serverIp = profile.serverIp,
-                        port = profile.port,
-                        username = profile.username.trim(),
-                        password = profile.password.trim(),
-                        sniList = profile.sniList.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                            .ifEmpty { listOf("www.microsoft.com") },
-                        hostKeyFingerprint = profile.hostKeyFingerprint,
-                        transport = when (profile.protocol) {
-                            ProtocolType.SSH_WS -> TransportMode.WEBSOCKET_CDN
-                            ProtocolType.SSH_DNSTT -> TransportMode.DNSTT
-                            else -> if (profile.protocol.isSshFamily) TransportMode.HTTP_PAYLOAD else TransportMode.DIRECT_SNI
-                        },
-                        wsUrl = profile.wsUrl,
-                        wsIpOverride = profile.wsIpOverride,
-                        wsCustomDns = profile.wsCustomDns,
-                        wsFragmentTls = profile.wsFragmentTls,
-                        plHost = profile.plHost.trim(),
-                        plPort = profile.plPort,
-                        plTls = profile.protocol.usesTls,
-                        plUseProxy = profile.protocol.usesProxy,
-                        plUsePayload = profile.protocol.usesPayload,
-                        udpgwPort = if (profile.protocol.isSshFamily) profile.plUdpgwPort.coerceIn(0, 65535) else 0,
-                        udpgwDns = profile.protocol.isSshFamily && profile.plUdpgwPort > 0 && profile.plUdpgwDns,
-                        plSni = profile.plSni.trim(),
-                        plTlsVersion = profile.plTlsVersion,
-                        plPayload = profile.plPayload,
-                        dnsttMode = profile.dnsttMode,
-                        dnsttResolver = profile.dnsttResolver.trim(),
-                        dnsttNameserver = profile.dnsttNameserver.trim(),
-                        dnsttPubkey = profile.dnsttPubkey.trim(),
-                        plProxy = if (profile.protocol.usesProxy) profile.plProxy.trim() else "",
-                        plProxyUser = if (profile.plProxyAuth) profile.plProxyUser.trim() else "",
-                        plProxyPass = if (profile.plProxyAuth) profile.plProxyPass.trim() else "",
-                        backupAddresses = if (profile.protocol.usesProxy)
-                            com.redteam.snitunnel.net.AddressPool.parse(profile.backupAddresses) else emptyList()
-                    )
-                }
+                val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+                val cfg = ConfigBuilder.build(profile) { id -> store.get(id) }
                 // ملحوظة: الباسورد عمره ما بيتسجّل
                 val target = when (cfg.transport) {
                     TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
@@ -220,6 +136,8 @@ class SshVpnService : VpnService() {
                         " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
                     TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
                     TransportMode.VLESS, TransportMode.TROJAN -> "${cfg.vProto} ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls} mux=${cfg.vMux}"
+                    TransportMode.XRAY -> "XRAY ${cfg.vProto} ${cfg.vServer}:${cfg.vPort} tls=${cfg.vTls} mux=${cfg.vMux}" +
+                        (if (cfg.sshFallback != null) " +ssh-fallback" else "")
                     TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
                     TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
                 }

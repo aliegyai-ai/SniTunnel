@@ -100,7 +100,8 @@ fun AppNav() {
                 ServerEditScreen(profileId = b.arguments?.getString("id"), onBack = { nav.popBackStack() },
                     onManageProfiles = { nav.navigate("credentials") })
             }
-            composable("logs") { LogsScreen() }
+            composable("logs") { LogsScreen(onOpenDiagnostics = { nav.navigate("diagnostics") }) }
+            composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             composable("settings") {
                 SettingsScreen(onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") })
             }

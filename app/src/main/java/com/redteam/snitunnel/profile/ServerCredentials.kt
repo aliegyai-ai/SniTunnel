@@ -21,13 +21,15 @@ data class ServerCredentials(
     val vlessUuid: String = "",
     val trojanPass: String = "",
     val dnsttNameserver: String = "",
-    val dnsttPubkey: String = ""
+    val dnsttPubkey: String = "",
+    /** مفتاح Shadowsocks 2022 (base64) */
+    val ssKey: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("domain", domain); put("serverIp", serverIp)
         put("sshUser", sshUser); put("sshPass", sshPass); put("hostKey", hostKey)
         put("vlessUuid", vlessUuid); put("trojanPass", trojanPass)
-        put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey)
+        put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey); put("ssKey", ssKey)
     }
 
     companion object {
@@ -42,7 +44,8 @@ data class ServerCredentials(
             vlessUuid = o.optString("vlessUuid", ""),
             trojanPass = o.optString("trojanPass", ""),
             dnsttNameserver = o.optString("dnsttNameserver", ""),
-            dnsttPubkey = o.optString("dnsttPubkey", "")
+            dnsttPubkey = o.optString("dnsttPubkey", ""),
+            ssKey = o.optString("ssKey", "")
         )
     }
 }
@@ -64,7 +67,8 @@ fun ServerProfile.applyCredentials(c: ServerCredentials): ServerProfile {
         vUuid = pick(c.vlessUuid, vUuid),
         vPassword = pick(c.trojanPass, vPassword),
         dnsttNameserver = pick(c.dnsttNameserver, dnsttNameserver),
-        dnsttPubkey = pick(c.dnsttPubkey, dnsttPubkey)
+        dnsttPubkey = pick(c.dnsttPubkey, dnsttPubkey),
+        ssPassword = pick(c.ssKey, ssPassword)
     )
 }
 

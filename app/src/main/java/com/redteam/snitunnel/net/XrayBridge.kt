@@ -22,23 +22,30 @@ import java.net.Socket
  *
  * التطبيق مستثنى من الـ VPN، وxray بنفس الـ UID، فمش محتاجين protect.
  */
+/** مخرج Xray واحد (بروتوكول + سر + مسار WebSocket) */
+data class XrayOut(val proto: String, val secret: String, val path: String) {
+    val tag get() = "proxy-$proto"
+}
+
 class XrayBridge(
     private val nativeLibDir: String,
     private val workDir: String,
     private val address: String,
     private val port: Int,
-    private val uuid: String,            // لـ VLESS (أو الباسورد لـ Trojan)
-    private val proto: String,           // "vless" أو "trojan"
-    private val extraAddresses: List<String>,  // عناوين احتياطية تتجرّب بالتوازي
+    /** مخرج واحد = بروتوكول عادي. أكتر من واحد = Auto: Xray يقيس الكل ويستخدم الأسرع ويتنقل تلقائياً */
+    private val outs: List<XrayOut>,
+    private val extraAddresses: List<String>,
     private val wsHost: String,
-    private val wsPath: String,
     private val tls: Boolean,
     private val sni: String,
     private val localPort: Int,
-    private val mux: Boolean = true,
-    private val payload: String = ""   // لو فيه payload بيتبعت قبل اتصال Xray (زي ssh80)
+    private val mux: Boolean = true
 ) {
-    private companion object { const val TAG = "XRAY" }
+    companion object {
+        const val TAG = "XRAY"
+        const val SS_METHOD = "2022-blake3-aes-128-gcm"
+    }
+    private val wsPath get() = outs.first().path
 
     @Volatile private var process: Process? = null
     @Volatile var lastError: String? = null
@@ -74,7 +81,6 @@ class XrayBridge(
             c.tcpNoDelay = true
             r.tcpNoDelay = true
             r.connect(target, 8000)
-            if (payload.isNotBlank()) sendPayloadAndConsume(r)
             val t = Thread({ pipe(r.getInputStream(), c.getOutputStream()); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
             pipe(c.getInputStream(), r.getOutputStream()); runCatching { r.shutdownOutput() }
@@ -84,27 +90,6 @@ class XrayBridge(
         } finally {
             runCatching { c.close() }; runCatching { r.close() }
         }
-    }
-
-    /** بيبعت الـ payload (بعد استبدال الرموز) ويبلع أول رد HTTP (لحد \r\n\r\n) قبل ما يبدأ Xray */
-    private fun sendPayloadAndConsume(r: Socket) {
-        val body = payload
-            .replace("[crlf]", "\r\n").replace("[cr]", "\r").replace("[lf]", "\n")
-            .replace("[host_port]", "$wsHost:$port").replace("[host]", wsHost)
-            .replace("[sni]", sni.ifBlank { wsHost }).replace("[port]", port.toString())
-        r.getOutputStream().apply { write(body.toByteArray(Charsets.ISO_8859_1)); flush() }
-        // نبلع أول رد (رؤوس HTTP) لحد السطر الفاضي
-        val inp = r.getInputStream()
-        val buf = StringBuilder()
-        val b = ByteArray(1)
-        val t0 = System.nanoTime()
-        while ((System.nanoTime() - t0) < 10_000_000_000L) {
-            val n = inp.read(b); if (n < 0) break
-            buf.append(b[0].toInt().toChar())
-            if (buf.length >= 4 && buf.endsWith("\r\n\r\n")) break
-            if (buf.length > 8192) break
-        }
-        AppLog.i(TAG, "payload rد: ${buf.toString().lineSequence().firstOrNull()?.take(40)}")
     }
 
     private fun pipe(i: java.io.InputStream, o: java.io.OutputStream) {
@@ -123,67 +108,95 @@ class XrayBridge(
     /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على البورت */
     private fun pickReachableIp(): String {
         val entries = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
-        // لو مفيش payload: نختار أسرع عنوان يوصل فعلاً للسيرفر (رد 101)، مش أسرع اتصال TCP وخلاص
-        if (payload.isBlank()) {
-            AddressPool.fastest(entries, port, 6000, AddressPool.wsProbe(wsHost, wsPath, tls, sni))?.let {
-                AppLog.i(TAG, "عنوان متحقَّق منه: $it")
-                return it.substringBeforeLast(':')
-            }
-            AppLog.w(TAG, "لم يصل أي عنوان إلى السيرفر بطلب WebSocket — تجربة أسرع اتصال TCP")
+        // نختار أسرع عنوان يوصل فعلاً للسيرفر (رد 101)، مش أسرع اتصال TCP وخلاص
+        AddressPool.fastest(entries, port, 6000, AddressPool.wsProbe(wsHost, wsPath, tls, sni))?.let {
+            AppLog.i(TAG, "عنوان متحقَّق منه: $it")
+            return it.substringBeforeLast(':')
         }
+        AppLog.w(TAG, "لم يصل أي عنوان إلى السيرفر بطلب WebSocket — تجربة أسرع اتصال TCP")
         return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
             ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port. استخدم Scan Addresses على هذه الشبكة.")
     }
 
-    private fun buildConfig(ip: String): String {
+    private fun outbound(o: XrayOut): JSONObject {
         val stream = JSONObject()
             .put("network", "ws")
             .put("security", if (tls) "tls" else "none")
-            .put("wsSettings", JSONObject().put("path", wsPath.ifBlank { "/" }).put("host", wsHost))
+            .put("wsSettings", JSONObject().put("path", o.path.ifBlank { "/" }).put("host", wsHost))
         if (tls) {
             stream.put("tlsSettings", JSONObject()
                 .put("serverName", sni.ifBlank { wsHost })
                 .put("fingerprint", "chrome")
                 .put("alpn", JSONArray().put("http/1.1")))
         }
-        // settings مسطّحة (Xray الجديد شال vnext). العنوان 127.0.0.1 = الوسيط المحلي،
-        // وهو اللي بيطلع لـ Cloudflare — عشان Xray بيرفض بروتوكول من غير TLS على عنوان عام.
+        // العنوان 127.0.0.1 = الوسيط المحلي اللي بيطلع لـ Cloudflare
         val settings = JSONObject().put("address", "127.0.0.1").put("port", relayPort)
-        if (proto == "trojan") settings.put("password", uuid.trim())
-        else settings.put("id", uuid.trim()).put("encryption", "none")
-        val outbound = JSONObject()
-            .put("tag", "proxy")
-            .put("protocol", proto)
-            .put("settings", settings)
-            .put("streamSettings", stream)
-        if (mux) outbound.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
+        when (o.proto) {
+            "trojan" -> settings.put("password", o.secret.trim())
+            "shadowsocks" -> settings.put("method", SS_METHOD).put("password", o.secret.trim())
+                .put("uot", true).put("UoTVersion", 2)
+            else -> settings.put("id", o.secret.trim()).put("encryption", "none")
+        }
+        val ob = JSONObject().put("tag", o.tag).put("protocol", o.proto)
+            .put("settings", settings).put("streamSettings", stream)
+        if (mux && o.proto != "shadowsocks") ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
+        return ob
+    }
+
+    private fun buildConfig(): String {
         val inbound = JSONObject()
             .put("tag", "socks-in")
             .put("listen", "127.0.0.1")
             .put("port", localPort)
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
-        return JSONObject()
+        val outbounds = JSONArray().apply { outs.forEach { put(outbound(it)) } }
+        val root = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
             .put("inbounds", JSONArray().put(inbound))
-            .put("outbounds", JSONArray().put(outbound))
-            .toString(2)
+            .put("outbounds", outbounds)
+        if (outs.size > 1) {
+            // Auto: Xray بيقيس كل المخارج كل 30 ثانية ويوجّه للأسرع، ولو واحد وقع بيتنقل للتاني من غير قطع
+            root.put("observatory", JSONObject()
+                .put("subjectSelector", JSONArray().put("proxy-"))
+                .put("probeURL", "http://www.gstatic.com/generate_204")
+                .put("probeInterval", "30s")
+                .put("enableConcurrency", true))
+            root.put("routing", JSONObject()
+                .put("balancers", JSONArray().put(JSONObject()
+                    .put("tag", "auto")
+                    .put("selector", JSONArray().put("proxy-"))
+                    .put("strategy", JSONObject().put("type", "leastPing"))
+                    .put("fallbackTag", outs.first().tag)))
+                .put("rules", JSONArray().put(JSONObject()
+                    .put("type", "field")
+                    .put("inboundTag", JSONArray().put("socks-in"))
+                    .put("balancerTag", "auto"))))
+        }
+        return root.toString(2)
     }
 
     fun start(readyTimeoutMs: Int = 8000) {
         val bin = File(nativeLibDir, "libxray.so")
         require(bin.exists()) { "libxray.so مش موجود — لازم تحديث التطبيق" }
-        if (proto == "vless") require(uuid.trim().matches(Regex("[0-9a-fA-F-]{32,36}"))) { "الـ UUID شكله غلط" }
-        else require(uuid.trim().isNotBlank()) { "الباسورد مطلوب" }
-        require(address.isNotBlank()) { "خانة Address فاضية" }
+        require(outs.isNotEmpty()) { "No protocol configured | لا يوجد بروتوكول مُعدّ" }
+        outs.forEach { o ->
+            when (o.proto) {
+                "vless" -> require(o.secret.trim().matches(Regex("[0-9a-fA-F-]{32,36}"))) {
+                    "Invalid UUID | معرّف UUID غير صالح. اختر Server Profile صحيحاً." }
+                else -> require(o.secret.isNotBlank()) {
+                    "Missing ${o.proto} password | كلمة مرور ${o.proto} غير موجودة. اختر Server Profile." }
+            }
+        }
+        require(address.isNotBlank()) { "Address is empty | حقل Address فارغ" }
 
         val ip = pickReachableIp()
         connectedIp = ip
         startRelay(ip)
         val cfgFile = File(workDir, "xray-$localPort.json")
-        cfgFile.writeText(buildConfig(ip))
+        cfgFile.writeText(buildConfig())
 
-        AppLog.i(TAG, "تشغيل xray → $ip:$port ws host=$wsHost path=$wsPath tls=$tls")
+        AppLog.i(TAG, "تشغيل xray → $ip:$port host=$wsHost tls=$tls outs=${outs.joinToString { it.proto + it.path }}")
         val pb = ProcessBuilder(bin.absolutePath, "run", "-c", cfgFile.absolutePath)
         pb.redirectErrorStream(true)
         pb.environment()["XRAY_LOCATION_ASSET"] = workDir
@@ -230,7 +243,7 @@ class XrayBridge(
             s.getOutputStream().write("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n".toByteArray())
             s.getOutputStream().flush()
             val line = BufferedReader(InputStreamReader(s.getInputStream())).readLine()
-                ?: throw IOException("النفق ماردّش (VLESS مش شغال — اتأكد من UUID والـ Host والـ Path)")
+                ?: throw IOException("No response through tunnel | لم يصل رد عبر النفق. تحقق من بيانات Server Profile والمسار (Path).")
             if (!line.contains(" 204") && !line.contains(" 200")) throw IOException("رد غير متوقع: $line")
         }
         return (System.nanoTime() - t0) / 1_000_000

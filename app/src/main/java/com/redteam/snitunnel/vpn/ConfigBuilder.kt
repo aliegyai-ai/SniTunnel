@@ -1,0 +1,86 @@
+package com.redteam.snitunnel.vpn
+
+import com.redteam.snitunnel.TransportMode
+import com.redteam.snitunnel.TunnelConfig
+import com.redteam.snitunnel.net.AddressPool
+import com.redteam.snitunnel.net.XrayOut
+import com.redteam.snitunnel.profile.ProtocolType
+import com.redteam.snitunnel.profile.ServerProfile
+
+/**
+ * تحويل إعداد السيرفر (ServerProfile) إلى إعداد اتصال (TunnelConfig).
+ * مصدر واحد للاتصال الحقيقي ولـ Test Server وللتشخيص — فالنتيجة واحدة في الحالتين.
+ */
+object ConfigBuilder {
+
+    /** @param lookup يجيب سيرفر محفوظ بالمعرّف (لـ SSH الاحتياطي في Auto) */
+    fun build(p: ServerProfile, lookup: (String) -> ServerProfile? = { null }): TunnelConfig = when {
+        p.protocol.isXray -> xray(p, lookup)
+        else -> ssh(p)
+    }
+
+    private fun xray(p: ServerProfile, lookup: (String) -> ServerProfile?): TunnelConfig {
+        val outs = when (p.protocol) {
+            ProtocolType.VLESS -> listOf(XrayOut("vless", p.vUuid, p.vPath.ifBlank { "/vless" }))
+            ProtocolType.TROJAN -> listOf(XrayOut("trojan", p.vPassword, p.vPath.ifBlank { "/trojan" }))
+            ProtocolType.SHADOWSOCKS -> listOf(XrayOut("shadowsocks", p.ssPassword, p.vSsPath.ifBlank { "/ss" }))
+            else -> listOfNotNull( // Auto: كل اللي بياناته موجودة
+                XrayOut("vless", p.vUuid, p.vPath.ifBlank { "/vless" }).takeIf { p.vUuid.isNotBlank() },
+                XrayOut("trojan", p.vPassword, p.vTrojanPath.ifBlank { "/trojan" }).takeIf { p.vPassword.isNotBlank() },
+                XrayOut("shadowsocks", p.ssPassword, p.vSsPath.ifBlank { "/ss" })
+                    .takeIf { p.ssPassword.isNotBlank() && p.ssPassword.length >= 22 }
+            )
+        }
+        val fallback = if (p.protocol == ProtocolType.SMART && p.smartSshId.isNotBlank())
+            lookup(p.smartSshId)?.takeIf { it.protocol.isSshFamily }?.let { ssh(it) } else null
+        return TunnelConfig(
+            serverIp = "", port = 0, username = "", password = "",
+            sniList = emptyList(), hostKeyFingerprint = "",
+            transport = TransportMode.XRAY,
+            vServer = p.vServer.trim(), vPort = p.vPort,
+            vTls = p.vSecurity.equals("tls", true),
+            vHost = p.vHost.trim(), vSni = p.vSni.trim(),
+            vMux = p.vMux,
+            vProto = outs.joinToString("+") { it.proto },
+            xrayOuts = outs,
+            sshFallback = fallback,
+            backupAddresses = AddressPool.parse(p.backupAddresses)
+        )
+    }
+
+    private fun ssh(p: ServerProfile): TunnelConfig = TunnelConfig(
+        serverIp = p.serverIp,
+        port = p.port,
+        username = p.username.trim(),
+        password = p.password.trim(),
+        sniList = p.sniList.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("www.microsoft.com") },
+        hostKeyFingerprint = p.hostKeyFingerprint.trim(),
+        transport = when (p.protocol) {
+            ProtocolType.SSH_WS -> TransportMode.WEBSOCKET_CDN
+            ProtocolType.SSH_DNSTT -> TransportMode.DNSTT
+            else -> if (p.protocol.isSshFamily) TransportMode.HTTP_PAYLOAD else TransportMode.DIRECT_SNI
+        },
+        wsUrl = p.wsUrl,
+        wsIpOverride = p.wsIpOverride,
+        wsCustomDns = p.wsCustomDns,
+        wsFragmentTls = p.wsFragmentTls,
+        plHost = p.plHost.trim(),
+        plPort = p.plPort,
+        plTls = p.protocol.usesTls,
+        plUseProxy = p.protocol.usesProxy,
+        plUsePayload = p.protocol.usesPayload,
+        udpgwPort = if (p.protocol.isSshFamily) p.plUdpgwPort.coerceIn(0, 65535) else 0,
+        udpgwDns = p.protocol.isSshFamily && p.plUdpgwPort > 0 && p.plUdpgwDns,
+        plSni = p.plSni.trim(),
+        plTlsVersion = p.plTlsVersion,
+        plPayload = p.plPayload,
+        dnsttMode = p.dnsttMode,
+        dnsttResolver = p.dnsttResolver.trim(),
+        dnsttNameserver = p.dnsttNameserver.trim(),
+        dnsttPubkey = p.dnsttPubkey.trim(),
+        plProxy = if (p.protocol.usesProxy) p.plProxy.trim() else "",
+        plProxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
+        plProxyPass = if (p.plProxyAuth) p.plProxyPass.trim() else "",
+        backupAddresses = if (p.protocol.usesProxy) AddressPool.parse(p.backupAddresses) else emptyList()
+    )
+}
