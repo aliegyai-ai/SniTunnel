@@ -44,8 +44,55 @@ class XrayBridge(
 
     fun isAlive(): Boolean = process?.isAlive == true
 
+    // ── وسيط TCP محلي: 127.0.0.1:relayPort → ip:port ──
+    @Volatile private var relayServer: java.net.ServerSocket? = null
+    @Volatile private var relayPort: Int = 0
+    @Volatile private var relayTarget: InetSocketAddress? = null
+
+    private fun startRelay(ip: String) {
+        val target = InetSocketAddress(InetAddress.getByName(ip), port)
+        relayTarget = target
+        val ss = java.net.ServerSocket(0, 128, InetAddress.getByName("127.0.0.1"))
+        relayServer = ss
+        relayPort = ss.localPort
+        Thread({
+            while (!ss.isClosed) {
+                val c = try { ss.accept() } catch (_: Exception) { break }
+                Thread({ relayOne(c, target) }, "xray-relay").apply { isDaemon = true }.start()
+            }
+        }, "xray-relay-accept").apply { isDaemon = true }.start()
+        AppLog.i(TAG, "وسيط محلي 127.0.0.1:$relayPort → $ip:$port")
+    }
+
+    private fun relayOne(c: Socket, target: InetSocketAddress) {
+        val r = Socket()
+        try {
+            c.tcpNoDelay = true
+            r.tcpNoDelay = true
+            r.connect(target, 8000)
+            val t = Thread({ pipe(r.getInputStream(), c.getOutputStream()); runCatching { c.shutdownOutput() } },
+                "xray-relay-down").apply { isDaemon = true; start() }
+            pipe(c.getInputStream(), r.getOutputStream()); runCatching { r.shutdownOutput() }
+            t.join()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "وسيط: ${e.javaClass.simpleName}: ${e.message}")
+        } finally {
+            runCatching { c.close() }; runCatching { r.close() }
+        }
+    }
+
+    private fun pipe(i: java.io.InputStream, o: java.io.OutputStream) {
+        val buf = ByteArray(32 * 1024)
+        try {
+            while (true) {
+                val n = i.read(buf); if (n < 0) break
+                o.write(buf, 0, n); o.flush()
+            }
+        } catch (_: Exception) {}
+    }
+
     fun diag(): String =
-        "addr=$address:$port ip=${connectedIp ?: "-"} host=$wsHost path=$wsPath tls=$tls alive=${isAlive()} err=${lastError ?: "-"}"
+        "addr=$address:$port ip=${connectedIp ?: "-"} relay=$relayPort host=$wsHost path=$wsPath tls=$tls alive=${isAlive()} err=${lastError ?: "-"}"
 
     /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على البورت */
     private fun pickReachableIp(): String {
@@ -80,10 +127,13 @@ class XrayBridge(
         val outbound = JSONObject()
             .put("tag", "proxy")
             .put("protocol", "vless")
-            .put("settings", JSONObject().put("vnext", JSONArray().put(JSONObject()
-                .put("address", ip)
-                .put("port", port)
-                .put("users", JSONArray().put(JSONObject().put("id", uuid.trim()).put("encryption", "none"))))))
+            // Xray الجديد: settings مسطّحة (vnext اتشالت). العنوان 127.0.0.1 = الوسيط المحلي
+            // (Xray بيرفض VLESS من غير TLS على عنوان عام، والوسيط هو اللي بيوصل لـ Cloudflare)
+            .put("settings", JSONObject()
+                .put("address", "127.0.0.1")
+                .put("port", relayPort)
+                .put("id", uuid.trim())
+                .put("encryption", "none"))
             .put("streamSettings", stream)
         val inbound = JSONObject()
             .put("tag", "socks-in")
@@ -106,6 +156,7 @@ class XrayBridge(
 
         val ip = pickReachableIp()
         connectedIp = ip
+        startRelay(ip)
         val cfgFile = File(workDir, "xray-$localPort.json")
         cfgFile.writeText(buildConfig(ip))
 
@@ -165,5 +216,7 @@ class XrayBridge(
     fun stop() {
         try { process?.destroy() } catch (_: Exception) {}
         process = null
+        try { relayServer?.close() } catch (_: Exception) {}
+        relayServer = null
     }
 }
