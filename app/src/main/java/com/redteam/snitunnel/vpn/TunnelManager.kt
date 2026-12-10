@@ -72,10 +72,11 @@ class TunnelManager(
             TransportMode.SHADOWSOCKS -> {}
         }
 
-        when (cfg.transport) {
+                when (cfg.transport) {
             TransportMode.DIRECT_SNI -> connectDirectSni(cfg)
             TransportMode.WEBSOCKET_CDN -> connectWebSocketCdn(cfg)
-            TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
+            TransportMode.HTTP_PAYLOAD -> connectHttpPayload(cfg) // السطر الجديد اللي هتضيفه
+        }
         }
     }
 
@@ -264,5 +265,70 @@ class TunnelManager(
         ssh = null
         wsBridge = null
         ssBridge = null
+    }
+
+        private fun connectHttpPayload(cfg: TunnelConfig) {
+        try {
+            // 1. فتح سوكيت عادي على بورت 80
+            val rawSocket = java.net.Socket()
+            rawSocket.connect(java.net.InetSocketAddress(cfg.serverIp, cfg.customPort), 15000)
+            rawSocket.soTimeout = 15000
+
+            // 2. تجهيز البايلود
+            val payloadStr = cfg.httpPayload
+                .replace("[host_port]", "${cfg.serverIp}:${cfg.customPort}")
+                .replace("[custom_host]", cfg.customHost)
+                .replace("[crlf]", "\r\n")
+
+            // 3. إرسال البايلود
+            val out = rawSocket.getOutputStream()
+            out.write(payloadStr.toByteArray())
+            out.flush()
+
+            // 4. قراءة الرد (لازم يكون 200 OK)
+            val reader = rawSocket.getInputStream().bufferedReader()
+            val responseLine = reader.readLine()
+            if (responseLine == null || !responseLine.contains("200")) {
+                throw Exception("HTTP Proxy Error: $responseLine")
+            }
+            // قراءة باقي الهيدرز لحد ما نوصل لسطر فاضي
+            while (true) {
+                val line = reader.readLine()
+                if (line == null || line.isEmpty()) break
+            }
+
+            // 5. تغليف السوكيت بـ TLS باستخدام الـ SNI المزيف
+            val sslFactory = SniSSLSocketFactory(spoofedSni = cfg.customSni, trustAll = true)
+            val sslSocket = sslFactory.createSocket(rawSocket, cfg.serverIp, cfg.customPort, true) as javax.net.ssl.SSLSocket
+            sslSocket.startHandshake()
+            sslFactory.lastSocket?.let { protector(it) }
+
+            // 6. تمرير السوكيت المشفر لـ SSHJ
+            val client = net.schmizz.sshj.SSHClient(net.schmizz.sshj.DefaultConfig())
+            client.addHostKeyVerifier(cfg.hostKeyFingerprint)
+            
+            // هنا بنستخدم SocketFactory مخصصة بترجع السوكيت اللي إحنا فتحناه
+            client.socketFactory = object : javax.net.SocketFactory() {
+                override fun createSocket(): Socket = sslSocket
+                override fun createSocket(host: String?, port: Int): Socket = sslSocket
+                override fun createSocket(host: String?, port: Int, localHost: java.net.InetAddress?, localPort: Int): Socket = sslSocket
+                override fun createSocket(host: java.net.InetAddress?, port: Int): Socket = sslSocket
+                override fun createSocket(address: java.net.InetAddress?, port: Int, localAddress: java.net.InetAddress?, localPort: Int): Socket = sslSocket
+            }
+
+            client.connect(cfg.serverIp, cfg.customPort)
+            client.authPassword(cfg.username, cfg.password)
+            client.timeout = 0
+            client.connection.keepAlive.keepAliveInterval = 30
+
+            val server = Socks5Server(client, socksPort)
+            server.start()
+
+            ssh = client
+            socks = server
+            activeSni = cfg.customSni
+        } catch (e: Exception) {
+            throw e
+        }
     }
 }
