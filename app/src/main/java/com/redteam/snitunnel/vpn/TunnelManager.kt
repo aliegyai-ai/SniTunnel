@@ -368,6 +368,10 @@ class TunnelManager(
      * ولو واحد وقع بيتنقل للتاني من غير قطع. لو كله فشل ومعانا SSH احتياطي نستخدمه.
      */
     private fun connectXray(cfg: TunnelConfig) {
+        if (cfg.xrayOuts.isEmpty()) {
+            cfg.sshFallback?.let { connect(it); return }
+            throw IOException("No credentials | لا توجد بيانات اتصال لأي بروتوكول. اختر Server Profile في إعداد السيرفر.")
+        }
         val t0 = System.nanoTime()
         AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} tls=${cfg.vTls} mux=${cfg.vMux}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(

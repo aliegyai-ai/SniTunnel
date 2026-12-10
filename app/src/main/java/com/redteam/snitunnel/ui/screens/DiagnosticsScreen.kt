@@ -56,10 +56,12 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     }
 
     fun run() {
-        val list = buildMatrix(ctx, store)
-        items = list; running = true
-        header = networkHeader(ctx)
+        running = true; items = emptyList()
+        header = networkHeader(ctx) + " · selecting address…"
         scope.launch {
+            val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { buildMatrix(ctx, store) }
+            items = list
+            header = networkHeader(ctx) + " · address " + (list.firstOrNull()?.profile?.vServer ?: "-")
             list.forEachIndexed { i, it ->
                 current = i
                 it.result = ServerTester.test(it.profile, measureSpeed = it.speed)
@@ -139,9 +141,14 @@ private fun buildMatrix(ctx: Context, store: ProfileStore): List<DiagItem> {
     val active = store.active
     val c = creds.firstOrNull { it.id == active?.credId } ?: creds.firstOrNull() ?: ServerCredentials()
     val d = c.domain.ifBlank { "snitunnel.site" }
-    val addr = active?.takeIf { it.protocol.isXray }?.vServer?.takeIf { it.isNotBlank() }
-        ?: AppSettings(ctx).workingAddresses.firstOrNull() ?: "www.payfort.com"
-    val base = ServerProfile(name = "", vServer = addr, vHost = d, vSni = d).applyCredentials(c)
+    // نختار عنوان يوصل فعلاً للسيرفر على الشبكة الحالية (طلب WebSocket يرجع 101)
+    val pool = (AppSettings(ctx).workingAddresses + listOfNotNull(active?.vServer) +
+        listOf("www.payfort.com", "www.speedtest.net") + ServerTester.CF_IPS).filter { it.isNotBlank() }.distinct()
+    val addr = com.redteam.snitunnel.net.AddressPool.fastest(pool, 80, 6000,
+        com.redteam.snitunnel.net.AddressPool.wsProbe(d, "/", false, ""))?.substringBeforeLast(':')
+        ?: pool.first()
+    val base = ServerProfile(name = "", vServer = addr, vHost = d, vSni = d,
+        backupAddresses = pool.joinToString("\n")).applyCredentials(c)
     fun x(proto: ProtocolType, tls: Boolean, path: String) = base.copy(
         protocol = proto, vPort = if (tls) 443 else 80, vSecurity = if (tls) "tls" else "none", vPath = path)
 
@@ -165,7 +172,7 @@ private fun buildMatrix(ctx: Context, store: ProfileStore): List<DiagItem> {
             protocol = ProtocolType.SSH_PAYLOAD, plHost = d, plPort = 80, plProxy = "$addr:80", plPayload = payload), true)
         out += DiagItem("SSH-TLS-Payload · 443 · $addr", base.copy(
             protocol = ProtocolType.SSH_TLS_PAYLOAD, plHost = addr, plPort = 443, plSni = d,
-            plPayload = AppSettings.BUILTIN_PAYLOADS.getValue("WebSocket")), true)
+            plPayload = "GET / HTTP/1.1[crlf]Host: $d[crlf]Upgrade: websocket[crlf][crlf]"), true)
     }
     if (c.dnsttPubkey.isNotBlank()) {
         out += DiagItem("SSH-DNSTT · auto", base.copy(protocol = ProtocolType.SSH_DNSTT,

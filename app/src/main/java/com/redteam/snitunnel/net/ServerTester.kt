@@ -137,17 +137,21 @@ object ServerTester {
 
     private fun socksProxy(port: Int) = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
 
-    /** زمن طلب صغير عبر النفق (أفضل من 2 محاولات) */
+    /** زمن طلب صغير عبر النفق (أفضل من محاولتين) — Socket مباشر عبر SOCKS */
     private fun httpLatency(port: Int): Long {
         var best = Long.MAX_VALUE
         repeat(2) {
             val t = System.nanoTime()
-            val c = java.net.URL("http://www.gstatic.com/generate_204").openConnection(socksProxy(port)) as java.net.HttpURLConnection
-            c.connectTimeout = 10_000; c.readTimeout = 10_000; c.useCaches = false
-            try {
-                val code = c.responseCode
-                if (code != 204 && code != 200) throw java.io.IOException("HTTP $code")
-            } finally { c.disconnect() }
+            Socket(socksProxy(port)).use { s ->
+                s.soTimeout = 10_000
+                s.connect(InetSocketAddress.createUnresolved("www.gstatic.com", 80), 10_000)
+                s.getOutputStream().apply {
+                    write("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n".toByteArray()); flush()
+                }
+                val line = java.io.BufferedReader(java.io.InputStreamReader(s.getInputStream())).readLine()
+                    ?: throw java.io.IOException("empty response")
+                if (!line.contains(" 204") && !line.contains(" 200")) throw java.io.IOException(line)
+            }
             best = minOf(best, (System.nanoTime() - t) / 1_000_000)
         }
         return best

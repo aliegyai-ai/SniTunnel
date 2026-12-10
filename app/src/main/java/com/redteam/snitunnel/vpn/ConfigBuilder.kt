@@ -21,8 +21,10 @@ object ConfigBuilder {
 
     private fun xray(p: ServerProfile, lookup: (String) -> ServerProfile?): TunnelConfig {
         val outs = when (p.protocol) {
-            ProtocolType.VLESS -> listOf(XrayOut("vless", p.vUuid, p.vPath.ifBlank { "/vless" }))
-            ProtocolType.TROJAN -> listOf(XrayOut("trojan", p.vPassword, p.vPath.ifBlank { "/trojan" }))
+            ProtocolType.VLESS -> listOf(XrayOut("vless", p.vUuid,
+                p.vPath.takeIf { it.isNotBlank() && it != "/trojan" && it != "/ss" } ?: "/vless"))
+            ProtocolType.TROJAN -> listOf(XrayOut("trojan", p.vPassword,
+                p.vPath.takeIf { it.isNotBlank() && it != "/vless" && it != "/ss" } ?: "/trojan"))
             ProtocolType.SHADOWSOCKS -> listOf(XrayOut("shadowsocks", p.ssPassword, p.vSsPath.ifBlank { "/ss" }))
             else -> listOfNotNull( // Auto: كل اللي بياناته موجودة
                 XrayOut("vless", p.vUuid, p.vPath.ifBlank { "/vless" }).takeIf { p.vUuid.isNotBlank() },

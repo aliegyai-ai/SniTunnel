@@ -45,7 +45,7 @@ class XrayBridge(
         const val TAG = "XRAY"
         const val SS_METHOD = "2022-blake3-aes-128-gcm"
     }
-    private val wsPath get() = outs.first().path
+    private val wsPath get() = outs.firstOrNull()?.path ?: "/"
 
     @Volatile private var process: Process? = null
     @Volatile var lastError: String? = null
