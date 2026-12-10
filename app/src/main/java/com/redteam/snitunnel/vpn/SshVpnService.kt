@@ -7,30 +7,15 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import java.net.DatagramSocket
-import java.net.Socket
-import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.MainActivity
 import com.redteam.snitunnel.TransportMode
 import com.redteam.snitunnel.TunnelConfig
 import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.VpnStatus
-import com.redteam.snitunnel.TunnelStats
-import com.redteam.snitunnel.net.Protector
-import com.redteam.snitunnel.profile.ProtocolType
-import com.redteam.snitunnel.profile.ServerProfile
-import org.json.JSONObject
-import com.redteam.snitunnel.describe
-import com.redteam.snitunnel.hint
 import com.redteam.snitunnel.tun2socks.TProxyService
-import com.redteam.snitunnel.userMessage
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -39,13 +24,9 @@ class SshVpnService : VpnService() {
     companion object {
         const val ACTION_CONNECT = "com.redteam.snitunnel.CONNECT"
         const val ACTION_DISCONNECT = "com.redteam.snitunnel.DISCONNECT"
-        private const val TAG = "Service"
         private const val NOTIF_CHANNEL = "sni_tunnel_vpn"
         private const val NOTIF_ID = 1001
-        // 8500 كانت كبيرة جدًا وغير واقعية لأي شبكة حقيقية (موبايل داتا/واي فاي) —
-        // بتخلّي الحزم الكبيرة تتضرب بصمت (MTU black-hole) فيوصل بس حاجات صغيرة
-        // ("متصل" بس من غير تصفّح حقيقي). 1400 رقم آمن معتمد في أغلب تطبيقات الـ VPN.
-        private const val MTU = 1400
+        private const val MTU = 8500
         private const val MAPDNS_ADDR = "198.18.0.2"
     }
 
@@ -54,40 +35,12 @@ class SshVpnService : VpnService() {
     @Volatile private var worker: Thread? = null
     @Volatile private var nativeRunning = false
     @Volatile private var shouldRun = false
-    private var netCallback: ConnectivityManager.NetworkCallback? = null
-
-    /** VpnService.protect() بنوعيه، عشان WsSshBridge/SimpleDns يستخدموه برضه */
-    private val serviceProtector = object : Protector {
-        override fun protect(socket: Socket): Boolean = this@SshVpnService.protect(socket)
-        override fun protect(socket: DatagramSocket): Boolean = this@SshVpnService.protect(socket)
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        AppLog.init(this)
-    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        AppLog.init(this)
         when (intent?.action) {
-            ACTION_DISCONNECT -> {
-                AppLog.i(TAG, "المستخدم طلب قطع الاتصال")
-                stopTunnel()
-                return START_NOT_STICKY
-            }
+            ACTION_DISCONNECT -> { stopTunnel(); return START_NOT_STICKY }
             ACTION_CONNECT -> {
-                val profileJson = intent.getStringExtra("profileJson")
-                val profile = profileJson?.let { ServerProfile.fromJson(JSONObject(it)) }
-                if (profile == null) {
-                    AppLog.e(TAG, "طلب اتصال من غير بروفايل")
-                    return START_NOT_STICKY
-                }
-                if (!profile.protocol.implemented) {
-                    AppLog.w(TAG, "بروتوكول ${profile.protocol.label} لسه مش مفعّل")
-                    setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
-                    return START_NOT_STICKY
-                }
-                                val cfg = TunnelConfig(
+                val cfg = TunnelConfig(
                     serverIp = intent.getStringExtra("ip") ?: "",
                     port = intent.getIntExtra("port", 443),
                     username = intent.getStringExtra("user") ?: "",
@@ -105,31 +58,6 @@ class SshVpnService : VpnService() {
                     customSni = intent.getStringExtra("customSni") ?: "",
                     customPort = intent.getIntExtra("customPort", 80)
                 )
-                    )
-                } else {
-                    TunnelConfig(
-                        serverIp = profile.serverIp,
-                        port = profile.port,
-                        username = profile.username,
-                        password = profile.password,
-                        sniList = profile.sniList.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                            .ifEmpty { listOf("www.microsoft.com") },
-                        hostKeyFingerprint = profile.hostKeyFingerprint,
-                        transport = if (profile.protocol == ProtocolType.SSH_WS)
-                            TransportMode.WEBSOCKET_CDN else TransportMode.DIRECT_SNI,
-                        wsUrl = profile.wsUrl,
-                        wsIpOverride = profile.wsIpOverride,
-                        wsCustomDns = profile.wsCustomDns,
-                        wsFragmentTls = profile.wsFragmentTls
-                    )
-                }
-                // ملحوظة: الباسورد عمره ما بيتسجّل
-                val target = when (cfg.transport) {
-                    TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
-                    TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
-                    TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
-                }
-                AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
                 startForegroundSafe()
                 startTunnel(cfg)
             }
@@ -138,29 +66,21 @@ class SshVpnService : VpnService() {
     }
 
     private fun startTunnel(cfg: TunnelConfig) {
-        if (worker != null) {
-            AppLog.w(TAG, "في اتصال شغال أو جاري — تجاهلت الطلب")
-            return
-        }
+        if (worker != null) return
         setState(VpnStatus.CONNECTING, "جاري الاتصال...")
         shouldRun = true
-        VpnStateHolder.stats.value = TunnelStats()   // إحصائيات جلسة جديدة
-        registerNetworkLogger()
 
         worker = thread(name = "tunnel-worker") {
             try {
-                // 1) اتصال SSH + SOCKS
-                val manager = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir)
+                val manager = TunnelManager(protector = { sock -> protect(sock) })
                 manager.connect(cfg)
                 tunnelManager = manager
 
-                // 2) واجهة TUN
                 val builder = Builder()
                     .setSession("SNI Tunnel")
                     .setMtu(MTU)
                     .addAddress("10.0.0.2", 32)
                     .addRoute("0.0.0.0", 0)
-                    // DNS بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
                     .addDnsServer(MAPDNS_ADDR)
 
                 try { builder.addDisallowedApplication(packageName) } catch (_: Exception) {}
@@ -168,98 +88,56 @@ class SshVpnService : VpnService() {
 
                 val fd = builder.establish() ?: throw IllegalStateException("فشل إنشاء واجهة TUN")
                 tunFd = fd
-                AppLog.i(TAG, "واجهة TUN اتعملت (MTU=$MTU)")
 
-                // 3) config الخاص بـ hev-socks5-tunnel
                 val configPath = writeTproxyConfig(manager.socksPort)
 
-                // 4) تشغيل tun2socks
                 if (!TProxyService.TProxyStartService(configPath, fd.fd)) {
                     throw IllegalStateException("فشل تشغيل tun2socks")
                 }
                 nativeRunning = true
-                AppLog.i(TAG, "tun2socks اشتغل")
 
-                val now = System.currentTimeMillis()
-                VpnStateHolder.updateStats {
-                    it.copy(connectedSinceMs = now, sessions = it.sessions + 1, lastConnectMs = manager.lastConnectMs)
-                }
-                setState(VpnStatus.CONNECTED, "متصل عبر ${manager.activeSni ?: cfg.sniList.first()}")
-                AppLog.i(TAG, "✔ متصل عبر ${manager.activeSni ?: cfg.sniList.first()} (اتصال خد ${manager.lastConnectMs}ms)")
+                val active = manager.activeSni ?: cfg.sniList.first()
+                setState(VpnStatus.CONNECTED, "متصل عبر $active")
 
-                // 5) مراقبة الاتصال وإعادته تلقائياً لو قطع
                 superviseConnection(cfg)
             } catch (e: InterruptedException) {
-                // اتقفل بإيد المستخدم
             } catch (e: Exception) {
                 if (shouldRun) {
-                    AppLog.e(TAG, "فشل الاتصال", e)
-                    recordFailure(e)
-                    setState(VpnStatus.ERROR, "خطأ: ${e.userMessage()}")
+                    setState(VpnStatus.ERROR, "خطأ: ${e.message}")
                     stopTunnel(keepErrorState = true)
                 }
             }
         }
     }
 
-    private fun recordFailure(e: Throwable) {
-        val reason = e.hint() ?: e.describe().take(120)
-        VpnStateHolder.updateStats {
-            it.copy(failures = it.failures + 1, lastError = reason, lastErrorAt = System.currentTimeMillis())
-        }
-    }
-
-    /** بيشيك كل 5 ثواني؛ لو الـ SSH وقع بيعيده من غير ما يلمس الـ TUN */
     private fun superviseConnection(cfg: TunnelConfig) {
         while (shouldRun) {
             try { Thread.sleep(5000) } catch (_: InterruptedException) { return }
             if (!shouldRun) return
-            sampleTraffic()
             val mgr = tunnelManager
             if (mgr == null || !mgr.isConnected()) {
-                AppLog.w(TAG, "النفق وقع — ${mgr?.diag() ?: "manager=null"}")
-                VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
                 reconnect(cfg)
             }
         }
     }
 
-    /** بيقرا عدّاد البيانات من tun2socks (إجمالي الجلسة) */
-    private fun sampleTraffic() {
-        try {
-            val st = TProxyService.TProxyGetStats() ?: return
-            if (st.size >= 4) {
-                VpnStateHolder.updateStats { it.copy(txBytes = st[1], rxBytes = st[3]) }
-            }
-        } catch (_: Throwable) {}
-    }
-
-    /** إعادة المحاولة بانتظار متزايد: 2 → 4 → 8 ... لحد 30 ثانية */
     private fun reconnect(cfg: TunnelConfig) {
         var delayMs = 2000L
-        var attempt = 0
         while (shouldRun) {
-            attempt++
             try {
                 tunnelManager?.disconnect()
                 tunnelManager = null
-                AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
-                val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir)
+                val mgr = TunnelManager(protector = { sock -> protect(sock) })
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return }
                 tunnelManager = mgr
-                VpnStateHolder.updateStats {
-                    it.copy(connectedSinceMs = System.currentTimeMillis(), lastConnectMs = mgr.lastConnectMs)
-                }
-                setState(VpnStatus.CONNECTED, "متصل عبر ${mgr.activeSni ?: cfg.sniList.first()}")
-                AppLog.i(TAG, "✔ رجع الاتصال بعد $attempt محاولة (${mgr.lastConnectMs}ms)")
+                val active = mgr.activeSni ?: cfg.sniList.first()
+                setState(VpnStatus.CONNECTED, "متصل عبر $active")
                 return
             } catch (e: Exception) {
                 if (!shouldRun) return
-                AppLog.w(TAG, "محاولة إعادة الاتصال $attempt فشلت", e)
-                recordFailure(e)
-                setState(VpnStatus.CONNECTING, "إعادة المحاولة بعد ${delayMs / 1000} ث... (${e.hint() ?: "فشل"})")
+                setState(VpnStatus.CONNECTING, "إعادة المحاولة بعد ${delayMs / 1000} ث...")
                 try { Thread.sleep(delayMs) } catch (_: InterruptedException) { return }
                 delayMs = (delayMs * 2).coerceAtMost(30000L)
             }
@@ -273,8 +151,7 @@ class SshVpnService : VpnService() {
             socks5:
               address: 127.0.0.1
               port: $socksPort
-              # UDP بيتغلّف جوه TCP (UDP-in-TCP) وبيوصل لـ hev-socks5-server على السيرفر
-              udp: 'tcp'
+              udp: 'udp'
             mapdns:
               address: $MAPDNS_ADDR
               port: 53
@@ -290,58 +167,13 @@ class SshVpnService : VpnService() {
         return f.absolutePath
     }
 
-    // ---------- تسجيل تغيّرات الشبكة الأصلية (واي فاي/بيانات) لتفسير الانقطاعات ----------
-    private fun registerNetworkLogger() {
-        if (netCallback != null) return
-        try {
-            val cm = getSystemService(ConnectivityManager::class.java) ?: return
-            val req = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()   // الافتراضي بيستبعد شبكات الـ VPN، فبنشوف الشبكات الحقيقية بس
-            val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    AppLog.i("Net", "شبكة متاحة: ${describeNet(cm, network)}")
-                }
-                override fun onLost(network: Network) {
-                    AppLog.w("Net", "شبكة اتفقدت: ${describeNet(cm, network)}")
-                }
-            }
-            cm.registerNetworkCallback(req, cb)
-            netCallback = cb
-        } catch (e: Exception) {
-            AppLog.w("Net", "تعذّر تسجيل مراقب الشبكة", e)
-        }
-    }
-
-    private fun describeNet(cm: ConnectivityManager, n: Network): String {
-        val caps = try { cm.getNetworkCapabilities(n) } catch (_: Exception) { null }
-        val type = when {
-            caps == null -> "غير معروف"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "بيانات الموبايل"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
-            else -> "أخرى"
-        }
-        return "$type ($n)"
-    }
-
-    private fun unregisterNetworkLogger() {
-        val cb = netCallback ?: return
-        netCallback = null
-        try {
-            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
-        } catch (_: Exception) {}
-    }
-
     @Synchronized
     private fun stopTunnel(keepErrorState: Boolean = false) {
-        AppLog.i(TAG, "إيقاف النفق${if (keepErrorState) " (بسبب خطأ)" else ""}")
         shouldRun = false
         val w = worker
         worker = null
         if (w != null && w != Thread.currentThread()) w.interrupt()
 
-        sampleTraffic()
         try {
             if (nativeRunning) {
                 TProxyService.TProxyStopService()
@@ -352,8 +184,6 @@ class SshVpnService : VpnService() {
         tunFd = null
         try { tunnelManager?.disconnect() } catch (_: Exception) {}
         tunnelManager = null
-        unregisterNetworkLogger()
-        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0) }
 
         if (!keepErrorState) setState(VpnStatus.DISCONNECTED, "غير متصل")
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -361,7 +191,6 @@ class SshVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        AppLog.w(TAG, "النظام سحب صلاحية الـ VPN (onRevoke) — غالباً تطبيق VPN تاني اشتغل")
         stopTunnel()
         super.onRevoke()
     }
