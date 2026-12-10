@@ -32,6 +32,11 @@ data class TunnelConfig(
     val plHost: String = "",
     val plPort: Int = 80,
     val plTls: Boolean = false,
+    val plUseProxy: Boolean = true,
+    val plUsePayload: Boolean = true,
+    /** بورت badvpn-udpgw على السيرفر — 0 = UDP بالطريقة القديمة (hev-socks5-server) */
+    val udpgwPort: Int = 0,
+    val udpgwDns: Boolean = false,
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",

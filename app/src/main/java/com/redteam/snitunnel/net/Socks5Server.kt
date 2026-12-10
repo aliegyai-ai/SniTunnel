@@ -26,13 +26,13 @@ class Socks5Server(
     private val listenPort: Int = 1080,
     private val remoteHost: String = "127.0.0.1",
     private val remotePort: Int = 1080
-) {
+) : SocksFrontend {
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private val pool: ExecutorService = Executors.newCachedThreadPool()
     private val channelFailures = AtomicLong()
 
-    fun start() {
+    override fun start() {
         if (running.getAndSet(true)) return
         val ss = ServerSocket()
         ss.reuseAddress = true
@@ -41,7 +41,7 @@ class Socks5Server(
         pool.execute { acceptLoop(ss) }
     }
 
-    fun stop() {
+    override fun stop() {
         running.set(false)
         try { serverSocket?.close() } catch (_: Exception) {}
         pool.shutdownNow()

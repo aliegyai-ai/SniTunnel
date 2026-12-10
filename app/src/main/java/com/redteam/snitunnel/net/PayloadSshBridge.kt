@@ -32,6 +32,10 @@ class PayloadSshBridge(
     private val port: Int,
     /** HTTP Proxy بصيغة host:port — لو فاضي بنتصل بـ host:port مباشرة (زي NPV) */
     private val proxy: String,
+    /** وضع Proxy: نتصل بالبروكسي ونعمل CONNECT (أو نبعت الـ payload للبروكسي) */
+    private val useProxy: Boolean = true,
+    /** وضع Payload: نبعت الـ payload ونستنى 101/200 */
+    private val usePayload: Boolean = true,
     private val useTls: Boolean,
     private val sni: String,
     /** DEFAULT أو TLSv1.2 أو TLSv1.3 */
@@ -73,7 +77,7 @@ class PayloadSshBridge(
 
     private fun parseTarget(): Pair<String, Int> {
         val p = proxy.trim()
-        if (p.isEmpty()) return host to port
+        if (!useProxy || p.isEmpty()) return host to port
         val idx = p.lastIndexOf(':')
         if (idx > 0) {
             val pPort = p.substring(idx + 1).toIntOrNull()
@@ -84,7 +88,7 @@ class PayloadSshBridge(
 
     fun diag(): String =
         "target=${target.first}:${target.second}${if (proxy.isNotBlank()) " (proxy)" else ""} " +
-            "tls=$useTls${if (useTls) " sni=$sni" else ""} status=${lastStatus ?: "-"} " +
+            "proxy=$useProxy payload=$usePayload tls=$useTls${if (useTls) " sni=$sni" else ""} status=${lastStatus ?: "-"} " +
             "up=${bytesUp.get()}B down=${bytesDown.get()}B err=${lastError ?: "-"}"
 
     fun start(): Int {
@@ -135,16 +139,18 @@ class PayloadSshBridge(
             .replace("[cr]", "\r")
             .replace("[lf]", "\n")
             .replace("[ua]", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
-        if (proxyUser.isNotEmpty()) {
-            // Authenticate Proxy: بنضيف Proxy-Authorization بعد أول سطر في الطلب
-            val token = android.util.Base64.encodeToString(
-                "$proxyUser:$proxyPass".toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-            val firstEol = s.indexOf("\r\n")
-            if (firstEol > 0) {
-                s = s.substring(0, firstEol + 2) + "Proxy-Authorization: Basic $token\r\n" + s.substring(firstEol + 2)
-            }
-        }
+        if (useProxy && proxy.isNotBlank()) s = withProxyAuth(s)
         return s.split("[split]").filter { it.isNotEmpty() }.map { it.toByteArray(Charsets.ISO_8859_1) }
+    }
+
+    /** Authenticate Proxy: بنضيف Proxy-Authorization بعد أول سطر في الطلب */
+    private fun withProxyAuth(req: String): String {
+        if (proxyUser.isEmpty()) return req
+        val token = android.util.Base64.encodeToString(
+            "$proxyUser:$proxyPass".toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+        val firstEol = req.indexOf("\r\n")
+        return if (firstEol > 0) req.substring(0, firstEol + 2) + "Proxy-Authorization: Basic $token\r\n" + req.substring(firstEol + 2)
+        else req
     }
 
     /** بيجرّب كل عناوين الهوست (IPv4 الأول) لحد ما واحد يتصل */
@@ -176,17 +182,30 @@ class PayloadSshBridge(
         val t0 = System.nanoTime()
         fun ms() = (System.nanoTime() - t0) / 1_000_000
 
+        val viaProxy = useProxy && proxy.isNotBlank()
         val (tHost, tPort) = target
-        AppLog.i(TAG, "اتصال → $tHost:$tPort${if (proxy.isNotBlank()) " (HTTP Proxy)" else ""} " +
-            if (useTls) "TLS sni=$sni ver=$tlsVersion" else "بدون TLS")
+        AppLog.i(TAG, "اتصال → $tHost:$tPort${if (viaProxy) " (HTTP Proxy)" else ""} " +
+            (if (useTls) "TLS sni=$sni ver=$tlsVersion" else "بدون TLS") +
+            (if (usePayload) " + Payload" else ""))
 
         val raw = connectAny(tHost, tPort)
         tcpMs = ms()
         raw.soTimeout = HANDSHAKE_TIMEOUT_MS
+        var sock: Socket = raw
+        var extra = ByteArray(0)
 
-        val sock: Socket = if (useTls) {
+        // 1) مرحلة البروكسي (نص عادي): الـ payload لو موجود، وإلا CONNECT عادي للـ SSH Host
+        if (viaProxy) {
+            val parts = if (usePayload) buildPayloadParts()
+                else listOf(withProxyAuth("CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n\r\n")
+                    .toByteArray(Charsets.ISO_8859_1))
+            extra = sendAndAwait(sock, parts, ::ms)
+        }
+
+        // 2) TLS بالـ SNI (فوق البروكسي لو موجود)
+        if (useTls) {
             val f = SniSSLSocketFactory(spoofedSni = sni.ifBlank { host }, trustAll = true)
-            val ssl = f.createSocket(raw, tHost, tPort, true) as javax.net.ssl.SSLSocket
+            val ssl = f.createSocket(sock, tHost, tPort, true) as javax.net.ssl.SSLSocket
             when (tlsVersion) {
                 "TLSv1.2", "TLSv1.3" -> try { ssl.enabledProtocols = arrayOf(tlsVersion) } catch (e: Exception) {
                     AppLog.w(TAG, "نسخة TLS $tlsVersion مش مدعومة — بنستخدم الافتراضي", e)
@@ -196,21 +215,27 @@ class PayloadSshBridge(
             ssl.startHandshake()
             tlsMs = ms()
             AppLog.i(TAG, "TLS تمام (${ssl.session.protocol}) في ${tlsMs}ms")
-            ssl
-        } else raw
+            sock = ssl
+        }
 
+        // 3) الـ payload مباشرة (من غير بروكسي) — جوه الـ TLS لو شغال
+        if (usePayload && !viaProxy) {
+            extra = sendAndAwait(sock, buildPayloadParts(), ::ms)
+        }
+
+        sock.soTimeout = 0
+        return sock to extra
+    }
+
+    /** بيبعت الأجزاء ويقرا رد/ردود HTTP — بيقبل 101 أو 200 (أو أي 2xx) — وبيرجّع البايتات الزيادة */
+    private fun sendAndAwait(sock: Socket, parts: List<ByteArray>, ms: () -> Long): ByteArray {
         val out = sock.getOutputStream()
-        val parts = buildPayloadParts()
         parts.forEachIndexed { i, part ->
             out.write(part)
             out.flush()
             if (i < parts.size - 1) Thread.sleep(200)
         }
-
         val ins = sock.getInputStream()
-        var extra = ByteArray(0)
-        // ممكن السيرفر يرد بأكتر من رد ورا بعض (مثلاً 200 ثم 101) — بنقرا كل رد HTTP لحد ما ييجي غيره
-        var accepted = false
         var pending = ByteArray(0)
         while (true) {
             val (headers, rest) = readHeaders(ins, pending)
@@ -219,20 +244,16 @@ class PayloadSshBridge(
             if (respMs < 0) respMs = ms()
             AppLog.i(TAG, "رد السيرفر بعد ${ms()}ms: $statusLine")
             val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull()
-            if (code == 101 || code == 200) accepted = true
-            else throw IOException("السيرفر رفض الـ payload: ${statusLine.ifEmpty { "(رد فاضي)" }}")
-
-            // لو اللي بعده رد HTTP تاني، نقراه هو كمان
+            if (code == null || !(code == 101 || code in 200..299)) {
+                throw IOException("السيرفر رفض الطلب: ${statusLine.ifEmpty { "(رد فاضي)" }}")
+            }
+            // لو اللي بعده رد HTTP تاني (split)، نقراه هو كمان
             if (rest.size >= 5 && String(rest, 0, 5, Charsets.ISO_8859_1) == "HTTP/") {
                 pending = rest
                 continue
             }
-            extra = rest
-            break
+            return rest
         }
-        if (!accepted) throw IOException("ما وصلش رد مقبول")
-        sock.soTimeout = 0
-        return sock to extra
     }
 
     /** بيقرا لحد \r\n\r\n — بيرجّع نص الـ headers والبايتات اللي جت بعدها */

@@ -69,9 +69,9 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
             when (p.protocol) {
                 ProtocolType.SSH_SNI -> SshSniFields(p) { p = it }
                 ProtocolType.SSH_WS -> SshWsFields(p) { p = it }
-                ProtocolType.SSH_PAYLOAD, ProtocolType.SSH_TLS_PAYLOAD -> PayloadFields(p) { p = it }
                 ProtocolType.SHADOWSOCKS -> ShadowsocksFields(p) { p = it }
                 ProtocolType.VLESS, ProtocolType.VMESS -> VProtoFields(p) { p = it }
+                else -> if (p.protocol.isSshFamily) PayloadFields(p) { p = it }
             }
 
             HorizontalDivider()
@@ -244,7 +244,9 @@ private fun CheckRow(checked: Boolean, text: String, onChange: (Boolean) -> Unit
 /** SSH-Proxy-Payload / SSH-TLS-Payload — نفس خانات وترتيب NPV Tunnel */
 @Composable
 private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    val isTls = p.protocol == ProtocolType.SSH_TLS_PAYLOAD
+    val isTls = p.protocol.usesTls
+    val isProxy = p.protocol.usesProxy
+    val isPayload = p.protocol.usesPayload
 
     OutlinedTextField(p.plHost, { onChange(p.copy(plHost = it.trim())) }, label = { Text("SSH Host") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -254,6 +256,8 @@ private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     OutlinedTextField(p.plUdpgwPort.toString(), { onChange(p.copy(plUdpgwPort = it.toIntOrNull() ?: p.plUdpgwPort)) },
         label = { Text("Udpgw Port") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    Text("UDP (مكالمات واتساب والألعاب) بيعدّي عبر badvpn-udpgw على السيرفر — اكتب 0 للطريقة القديمة",
+        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     CheckRow(p.plUdpgwDns, "Enable UDPGW transparent DNS. This may override any set custom DNS server.") {
         onChange(p.copy(plUdpgwDns = it))
     }
@@ -265,27 +269,29 @@ private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         singleLine = true, visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
 
-    CheckRow(p.plProxyAuth, "Authenticate Proxy") { onChange(p.copy(plProxyAuth = it)) }
-    if (p.plProxyAuth) {
+    if (isProxy) CheckRow(p.plProxyAuth, "Authenticate Proxy") { onChange(p.copy(plProxyAuth = it)) }
+    if (isProxy && p.plProxyAuth) {
         OutlinedTextField(p.plProxyUser, { onChange(p.copy(plProxyUser = it)) }, label = { Text("Proxy Username") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(p.plProxyPass, { onChange(p.copy(plProxyPass = it)) }, label = { Text("Proxy Password") },
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
     }
-    if (!isTls) {
+    if (isProxy) {
         OutlinedTextField(p.plProxy, { onChange(p.copy(plProxy = it.trim())) },
             label = { Text("HTTP Proxy (ip:port or host:port)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         CloudflareScan(p, onChange)
     }
 
-    HorizontalDivider()
-    Text("Payload", style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    OutlinedTextField(p.plPayload, { onChange(p.copy(plPayload = it)) }, label = { Text("Payload") },
-        minLines = 4, modifier = Modifier.fillMaxWidth())
-    Text("[host] [port] [host_port] [sni] [crlf] [cr] [lf] [split] [ua]",
-        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (isPayload) {
+        HorizontalDivider()
+        Text("Payload", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        OutlinedTextField(p.plPayload, { onChange(p.copy(plPayload = it)) }, label = { Text("Payload") },
+            minLines = 4, modifier = Modifier.fillMaxWidth())
+        Text("[host] [port] [host_port] [sni] [crlf] [cr] [lf] [split] [ua]",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 
     if (isTls) {
         SimpleDropdown("TLS Version", p.plTlsVersion, listOf("DEFAULT", "TLSv1.2", "TLSv1.3")) {

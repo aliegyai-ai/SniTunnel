@@ -49,7 +49,14 @@ class TunnelManager(
     private val wsAttemptTimeoutMs = 20000
 
     @Volatile private var ssh: SSHClient? = null
-    @Volatile private var socks: Socks5Server? = null
+    @Volatile private var socks: com.redteam.snitunnel.net.SocksFrontend? = null
+
+    /** UDP بيعدّي عبر badvpn-udpgw (hev لازم يشتغل بـ udp: 'udp') */
+    @Volatile var udpOverUdpgw: Boolean = false
+        private set
+    /** DNS بيعدّي جوه udpgw بعلامة DNS ويتحل على السيرفر */
+    @Volatile var dnsViaUdpgw: Boolean = false
+        private set
     @Volatile private var wsBridge: WsSshBridge? = null
     @Volatile private var ssBridge: ShadowsocksBridge? = null
     @Volatile private var plBridge: PayloadSshBridge? = null
@@ -251,15 +258,17 @@ class TunnelManager(
      */
     private fun connectPayload(cfg: TunnelConfig) {
         require(cfg.plHost.isNotBlank()) { "الهوست مطلوب" }
-        require(cfg.plPayload.isNotBlank()) { "الـ Payload مطلوب" }
+        if (cfg.plUsePayload) require(cfg.plPayload.isNotBlank()) { "الـ Payload مطلوب" }
 
         val t0 = System.nanoTime()
-        AppLog.i(TAG, "وضع Payload → ${cfg.plHost}:${cfg.plPort} tls=${cfg.plTls}")
+        AppLog.i(TAG, "وضع SSH → ${cfg.plHost}:${cfg.plPort} proxy=${cfg.plUseProxy} payload=${cfg.plUsePayload} tls=${cfg.plTls} udpgw=${cfg.udpgwPort}")
 
         val bridge = PayloadSshBridge(
             host = cfg.plHost,
             port = cfg.plPort,
             proxy = cfg.plProxy,
+            useProxy = cfg.plUseProxy,
+            usePayload = cfg.plUsePayload,
             useTls = cfg.plTls,
             sni = cfg.plSni,
             tlsVersion = cfg.plTlsVersion,
@@ -284,7 +293,11 @@ class TunnelManager(
             client.timeout = 0
             client.connection.keepAlive.keepAliveInterval = 30
 
-            val server = Socks5Server(client, socksPort)
+            val server: com.redteam.snitunnel.net.SocksFrontend = if (cfg.udpgwPort > 0) {
+                udpOverUdpgw = true
+                dnsViaUdpgw = cfg.udpgwDns
+                com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns)
+            } else Socks5Server(client, socksPort)
             server.start()
 
             ssh = client

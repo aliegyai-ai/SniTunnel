@@ -4,14 +4,30 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** أنواع البروتوكولات المدعومة. SHADOWSOCKS وVLESS وVMESS لسه قيد التفعيل (المرحلة ٢/٣). */
-enum class ProtocolType(val label: String, val implemented: Boolean) {
-    SSH_PAYLOAD("SSH-Proxy-Payload", true),
-    SSH_TLS_PAYLOAD("SSH-TLS-Payload", true),
-    SSH_SNI("SSH مباشر (SNI)", true),
+enum class ProtocolType(
+    val label: String,
+    val implemented: Boolean,
+    /** عيلة SSH بتاعة NPV: (Proxy؟ Payload؟ TLS؟) — null للبروتوكولات التانية */
+    val sshMode: Triple<Boolean, Boolean, Boolean>? = null
+) {
+    SSH_DIRECT("SSH-Direct", true, Triple(false, false, false)),
+    SSH_PROXY("SSH-Proxy", true, Triple(true, false, false)),
+    SSH_PAYLOAD_DIRECT("SSH-Payload", true, Triple(false, true, false)),
+    SSH_PAYLOAD("SSH-Proxy-Payload", true, Triple(true, true, false)),
+    SSH_TLS("SSH-TLS", true, Triple(false, false, true)),
+    SSH_TLS_PROXY("SSH-TLS-Proxy", true, Triple(true, false, true)),
+    SSH_TLS_PAYLOAD("SSH-TLS-Payload", true, Triple(false, true, true)),
+    SSH_TLS_PROXY_PAYLOAD("SSH-TLS-Proxy-Payload", true, Triple(true, true, true)),
+    SSH_SNI("SSH-SNI (قديم)", true),
     SSH_WS("SSH عبر WebSocket (CDN)", true),
     SHADOWSOCKS("Shadowsocks", true),
     VLESS("VLESS", false),
     VMESS("VMess", false);
+
+    val isSshFamily get() = sshMode != null
+    val usesProxy get() = sshMode?.first == true
+    val usesPayload get() = sshMode?.second == true
+    val usesTls get() = sshMode?.third == true
 
     companion object {
         fun from(name: String): ProtocolType = values().firstOrNull { it.name == name } ?: SSH_SNI

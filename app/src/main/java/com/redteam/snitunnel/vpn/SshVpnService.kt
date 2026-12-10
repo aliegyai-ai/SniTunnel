@@ -47,6 +47,7 @@ class SshVpnService : VpnService() {
         // ("متصل" بس من غير تصفّح حقيقي). 1400 رقم آمن معتمد في أغلب تطبيقات الـ VPN.
         private const val MTU = 1400
         private const val MAPDNS_ADDR = "198.18.0.2"
+        private const val UDPGW_DNS_ADDR = "8.8.8.8"
     }
 
     private var tunFd: ParcelFileDescriptor? = null
@@ -110,8 +111,7 @@ class SshVpnService : VpnService() {
                         hostKeyFingerprint = profile.hostKeyFingerprint,
                         transport = when (profile.protocol) {
                             ProtocolType.SSH_WS -> TransportMode.WEBSOCKET_CDN
-                            ProtocolType.SSH_PAYLOAD, ProtocolType.SSH_TLS_PAYLOAD -> TransportMode.HTTP_PAYLOAD
-                            else -> TransportMode.DIRECT_SNI
+                            else -> if (profile.protocol.isSshFamily) TransportMode.HTTP_PAYLOAD else TransportMode.DIRECT_SNI
                         },
                         wsUrl = profile.wsUrl,
                         wsIpOverride = profile.wsIpOverride,
@@ -119,11 +119,15 @@ class SshVpnService : VpnService() {
                         wsFragmentTls = profile.wsFragmentTls,
                         plHost = profile.plHost.trim(),
                         plPort = profile.plPort,
-                        plTls = profile.protocol == ProtocolType.SSH_TLS_PAYLOAD,
+                        plTls = profile.protocol.usesTls,
+                        plUseProxy = profile.protocol.usesProxy,
+                        plUsePayload = profile.protocol.usesPayload,
+                        udpgwPort = if (profile.protocol.isSshFamily) profile.plUdpgwPort.coerceIn(0, 65535) else 0,
+                        udpgwDns = profile.protocol.isSshFamily && profile.plUdpgwPort > 0 && profile.plUdpgwDns,
                         plSni = profile.plSni.trim(),
                         plTlsVersion = profile.plTlsVersion,
                         plPayload = profile.plPayload,
-                        plProxy = if (profile.protocol == ProtocolType.SSH_TLS_PAYLOAD) "" else profile.plProxy.trim(),
+                        plProxy = if (profile.protocol.usesProxy) profile.plProxy.trim() else "",
                         plProxyUser = if (profile.plProxyAuth) profile.plProxyUser.trim() else "",
                         plProxyPass = if (profile.plProxyAuth) profile.plProxyPass.trim() else ""
                     )
@@ -133,6 +137,7 @@ class SshVpnService : VpnService() {
                     TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
                     TransportMode.HTTP_PAYLOAD -> "${cfg.plHost}:${cfg.plPort}" +
                         (if (cfg.plProxy.isNotBlank()) " via proxy ${cfg.plProxy}" else "") +
+                        " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +
                         " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
                     TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
                     TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
@@ -168,8 +173,9 @@ class SshVpnService : VpnService() {
                     .setMtu(MTU)
                     .addAddress("10.0.0.2", 32)
                     .addRoute("0.0.0.0", 0)
-                    // DNS بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
-                    .addDnsServer(MAPDNS_ADDR)
+                // DNS: لو udpgw DNS شغال → DNS حقيقي بيعدّي جوه udpgw ويتحل على السيرفر،
+                // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
+                if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
 
                 try { builder.addDisallowedApplication(packageName) } catch (_: Exception) {}
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
@@ -179,7 +185,7 @@ class SshVpnService : VpnService() {
                 AppLog.i(TAG, "واجهة TUN اتعملت (MTU=$MTU)")
 
                 // 3) config الخاص بـ hev-socks5-tunnel
-                val configPath = writeTproxyConfig(manager.socksPort)
+                val configPath = writeTproxyConfig(manager.socksPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)
 
                 // 4) تشغيل tun2socks
                 if (!TProxyService.TProxyStartService(configPath, fd.fd)) {
@@ -274,25 +280,28 @@ class SshVpnService : VpnService() {
         }
     }
 
-    private fun writeTproxyConfig(socksPort: Int): String {
-        val yaml = """
-            tunnel:
-              mtu: $MTU
-            socks5:
-              address: 127.0.0.1
-              port: $socksPort
-              # UDP بيتغلّف جوه TCP (UDP-in-TCP) وبيوصل لـ hev-socks5-server على السيرفر
-              udp: 'tcp'
+    private fun writeTproxyConfig(socksPort: Int, udpgw: Boolean, mapDns: Boolean): String {
+        // udpgw: SOCKS5 UDP ASSOCIATE عادي → UdpgwSocks5Server → badvpn-udpgw على السيرفر
+        // غير كده: UDP-in-TCP لـ hev-socks5-server على السيرفر
+        val udpMode = if (udpgw) "udp" else "tcp"
+        val mapdns = if (!mapDns) "" else """
             mapdns:
               address: $MAPDNS_ADDR
               port: 53
               network: 100.64.0.0
               netmask: 255.192.0.0
-              cache-size: 10000
+              cache-size: 10000"""
+        val yaml = ("""
+            tunnel:
+              mtu: $MTU
+            socks5:
+              address: 127.0.0.1
+              port: $socksPort
+              udp: '$udpMode'""" + mapdns + """
             misc:
               task-stack-size: 20480
               log-level: warn
-        """.trimIndent()
+        """).trimIndent()
         val f = File(filesDir, "tproxy.yml")
         f.writeText(yaml)
         return f.absolutePath

@@ -67,7 +67,8 @@ object ServerTester {
                 async {
                     val proxy = "$ip:${p.plPort}"
                     proxy to withContext(Dispatchers.IO) {
-                        testPayload(p.copy(protocol = ProtocolType.SSH_PAYLOAD, plProxy = proxy), withSsh = false)
+                        val proto = if (p.protocol.usesProxy) p.protocol else ProtocolType.SSH_PAYLOAD
+                        testPayload(p.copy(protocol = proto, plProxy = proxy), withSsh = false)
                     }
                 }
             }.awaitAll()
@@ -78,11 +79,10 @@ object ServerTester {
         withTimeoutOrNull(TEST_TIMEOUT_MS) {
             try {
                 when (p.protocol) {
-                    ProtocolType.SSH_PAYLOAD, ProtocolType.SSH_TLS_PAYLOAD -> testPayload(p)
                     ProtocolType.SSH_SNI -> testSni(p)
                     ProtocolType.SSH_WS -> testWs(p)
                     ProtocolType.SHADOWSOCKS -> testTcp(p.ssServer, p.ssPort)
-                    ProtocolType.VLESS, ProtocolType.VMESS ->
+                    else -> if (p.protocol.isSshFamily) testPayload(p) else
                         TestResult(false, 0, listOf(TestStep(false, "البروتوكول ده لسه مش مفعّل")), "غير مدعوم")
                 }
             } catch (e: Exception) {
@@ -124,12 +124,15 @@ object ServerTester {
      * عشان ما نفتحش عشرات جلسات SSH في نفس اللحظة (sshd بيرفض الزيادة بـ MaxStartups).
      */
     private fun testPayload(p: ServerProfile, withSsh: Boolean = true): TestResult {
-        val isTls = p.protocol == ProtocolType.SSH_TLS_PAYLOAD
+        val isTls = p.protocol.usesTls
+        val useProxy = p.protocol.usesProxy
+        val usePayload = p.protocol.usesPayload
         val t0 = System.nanoTime()
         fun ms() = (System.nanoTime() - t0) / 1_000_000
         val bridge = PayloadSshBridge(
             host = p.plHost.trim(), port = p.plPort,
-            proxy = if (isTls) "" else p.plProxy.trim(),
+            proxy = if (useProxy) p.plProxy.trim() else "",
+            useProxy = useProxy, usePayload = usePayload,
             useTls = isTls, sni = p.plSni.trim(), tlsVersion = p.plTlsVersion,
             payload = p.plPayload,
             proxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
@@ -157,12 +160,15 @@ object ServerTester {
                 else TestStep(false, "TLS فشل: ${bridge.lastError ?: "?"}")
             }
             val status = bridge.lastStatus
-            if (addr != null && (!isTls || bridge.tlsMs >= 0)) {
-                val accepted = status != null && (status.contains(" 101") || status.contains(" 200"))
-                steps += when {
-                    status == null -> TestStep(false, "Payload: مفيش رد — ${bridge.lastError ?: "?"}")
-                    accepted -> TestStep(true, "Payload — $status — ${bridge.respMs}ms")
-                    else -> TestStep(false, "Payload اترفض — $status")
+            val viaProxy = useProxy && p.plProxy.isNotBlank()
+            val expectsHttp = usePayload || viaProxy
+            if (addr != null && (!isTls || bridge.tlsMs >= 0 || viaProxy)) {
+                val accepted = !expectsHttp || (status != null && status.split(" ").getOrNull(1)?.toIntOrNull()
+                    ?.let { it == 101 || it in 200..299 } == true)
+                if (expectsHttp) steps += when {
+                    status == null -> TestStep(false, "${if (usePayload) "Payload" else "Proxy CONNECT"}: مفيش رد — ${bridge.lastError ?: "?"}")
+                    accepted -> TestStep(true, "${if (usePayload) "Payload" else "Proxy CONNECT"} — $status — ${bridge.respMs}ms")
+                    else -> TestStep(false, "${if (usePayload) "Payload" else "Proxy"} اترفض — $status")
                 }
                 if (accepted && withSsh) steps += TestStep(sshOk, sshText)
             }
