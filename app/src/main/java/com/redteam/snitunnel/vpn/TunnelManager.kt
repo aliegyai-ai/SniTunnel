@@ -4,6 +4,7 @@ import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.TransportMode
 import com.redteam.snitunnel.TunnelConfig
 import com.redteam.snitunnel.describe
+import com.redteam.snitunnel.hint
 import com.redteam.snitunnel.net.PayloadSshBridge
 import com.redteam.snitunnel.net.Protector
 import com.redteam.snitunnel.net.SniSSLSocketFactory
@@ -85,7 +86,7 @@ class TunnelManager(
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
                     "بصمة السيرفر (host key) مطلوبة"
                 }
-            TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN -> {}
+            TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART -> {}
         }
 
         when (cfg.transport) {
@@ -95,6 +96,7 @@ class TunnelManager(
             TransportMode.DNSTT -> connectDnstt(cfg)
             TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
             TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
+            TransportMode.SMART -> connectSmart(cfg)
         }
     }
 
@@ -351,26 +353,56 @@ class TunnelManager(
      * فمفيش SSH ولا udpgw — hev بيكلّمه بـ UDP ASSOCIATE عادي.
      */
     private fun connectVless(cfg: TunnelConfig) {
+        startXray(cfg, cfg.vProto, cfg.vUuid, cfg.vPath, cfg.vPayload)
+    }
+
+    /** بيشغّل Xray لبروتوكول معيّن (vless/trojan) ويتحقق إنه شغال — بيرمي لو فشل */
+    private fun startXray(cfg: TunnelConfig, proto: String, uuid: String, path: String, payload: String) {
         val t0 = System.nanoTime()
-        AppLog.i(TAG, "وضع ${cfg.vProto.uppercase()} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}")
+        AppLog.i(TAG, "وضع ${proto.uppercase()} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=$path tls=${cfg.vTls} mux=${cfg.vMux} payload=${payload.isNotBlank()}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
-            nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.vUuid, cfg.vProto, cfg.backupAddresses,
-            cfg.vHost, cfg.vPath, cfg.vTls, cfg.vSni, socksPort
+            nativeLibDir, workDir, cfg.vServer, cfg.vPort, uuid, proto, cfg.backupAddresses,
+            cfg.vHost, path, cfg.vTls, cfg.vSni, socksPort, cfg.vMux, payload
         )
         try {
             bridge.start()
             val ms = bridge.verify()
             xray = bridge
-            udpOverUdpgw = true     // hev لازم يستخدم udp: 'udp' مع SOCKS بتاع xray
+            udpOverUdpgw = true
             dnsViaUdpgw = false
-            activeSni = "${cfg.vProto.uppercase()} (${bridge.connectedIp})"
+            activeSni = "${proto.uppercase()} (${bridge.connectedIp})"
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
-            AppLog.i(TAG, "نجح VLESS — أول طلب عبر النفق خد ${ms}ms")
+            AppLog.i(TAG, "نجح ${proto.uppercase()} — أول طلب عبر النفق خد ${ms}ms")
         } catch (e: Exception) {
-            AppLog.e(TAG, "فشل VLESS — ${bridge.diag()}", e)
+            AppLog.e(TAG, "فشل ${proto.uppercase()} — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
-            throw IOException("${e.describe()} | VLESS[${bridge.diag()}]", e)
+            throw IOException("${e.describe()} | ${proto.uppercase()}[${bridge.diag()}]", e)
         }
+    }
+
+    /**
+     * الوضع الذكي: بيجرّب المحرّكات بالترتيب لحد ما واحد يشتغل، والنت بيمشي عليه.
+     * لو وقع، المراقبة في SshVpnService بتعيد الاتصال وتجرّب من الأول فتتنقل تلقائياً.
+     * الترتيب: VLESS → Trojan → (ssh80 لو بياناته متوفرة).
+     */
+    private fun connectSmart(cfg: TunnelConfig) {
+        val errors = StringBuilder()
+        // 1) VLESS
+        if (cfg.vUuid.isNotBlank()) {
+            try { startXray(cfg, "vless", cfg.vUuid, cfg.smartVlessPath, cfg.vPayload); return }
+            catch (e: Exception) { errors.append("VLESS: ${e.hint() ?: e.describe().take(60)}\n") }
+        }
+        // 2) Trojan
+        if (cfg.vPassword.isNotBlank()) {
+            try { startXray(cfg, "trojan", cfg.vPassword, cfg.smartTrojanPath, cfg.vPayload); return }
+            catch (e: Exception) { errors.append("Trojan: ${e.hint() ?: e.describe().take(60)}\n") }
+        }
+        // 3) ssh80 (لو فيه بصمة واسم مستخدم وباسورد)
+        if (cfg.hostKeyFingerprint.startsWith("SHA256:") && cfg.username.isNotBlank()) {
+            try { connectPayload(cfg); return }
+            catch (e: Exception) { errors.append("ssh80: ${e.hint() ?: e.describe().take(60)}\n") }
+        }
+        throw IOException("كل المحركات فشلت —\n$errors")
     }
 
     private fun connectDnstt(cfg: TunnelConfig) {

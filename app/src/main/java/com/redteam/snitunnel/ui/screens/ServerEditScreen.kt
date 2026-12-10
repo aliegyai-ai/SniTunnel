@@ -78,7 +78,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
                 ProtocolType.SSH_SNI -> SshSniFields(p) { p = it }
                 ProtocolType.SSH_WS -> SshWsFields(p) { p = it }
                 ProtocolType.SHADOWSOCKS -> ShadowsocksFields(p) { p = it }
-                ProtocolType.VLESS, ProtocolType.TROJAN -> VlessFields(p) { p = it }
+                ProtocolType.VLESS, ProtocolType.TROJAN, ProtocolType.SMART -> VlessFields(p) { p = it }
                 ProtocolType.VMESS -> VProtoFields(p) { p = it }
                 else -> if (p.protocol.isSshFamily) PayloadFields(p) { p = it }
             }
@@ -511,19 +511,25 @@ private fun VlessFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         label = { Text("Address (زي www.payfort.com أو IP Cloudflare)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.vPort.toString(), { onChange(p.copy(vPort = it.toIntOrNull() ?: p.vPort)) }, label = { Text("Port") },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    if (p.protocol == ProtocolType.TROJAN) {
-        OutlinedTextField(p.vPassword, { onChange(p.copy(vPassword = it.trim())) }, label = { Text("Password") },
+    val smart = p.protocol == ProtocolType.SMART
+    if (p.protocol == ProtocolType.VLESS || smart) {
+        OutlinedTextField(p.vUuid, { onChange(p.copy(vUuid = it.trim())) }, label = { Text("UUID (VLESS)") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
-    } else {
-        OutlinedTextField(p.vUuid, { onChange(p.copy(vUuid = it.trim())) }, label = { Text("UUID") },
+    }
+    if (p.protocol == ProtocolType.TROJAN || smart) {
+        OutlinedTextField(p.vPassword, { onChange(p.copy(vPassword = it.trim())) }, label = { Text("Password (Trojan)") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
-        SimpleDropdown("Encryption", "none", listOf("none")) {}
     }
     SimpleDropdown("Transport", "ws", listOf("ws")) {}
     OutlinedTextField(p.vHost, { onChange(p.copy(vHost = it.trim())) }, label = { Text("Host (e.g. snitunnel.site)") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vPath, { onChange(p.copy(vPath = it.trim())) }, label = { Text("Path") },
+    OutlinedTextField(p.vPath, { onChange(p.copy(vPath = it.trim())) },
+        label = { Text(if (smart) "Path (VLESS)" else "Path") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
+    if (smart) {
+        OutlinedTextField(p.vTrojanPath, { onChange(p.copy(vTrojanPath = it.trim())) }, label = { Text("Path (Trojan)") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
     SimpleDropdown("Security", if (tls) "tls" else "none", listOf("none", "tls")) { sec ->
         val newPort = when {
             sec == "tls" && p.vPort == 80 -> 443
@@ -536,6 +542,11 @@ private fun VlessFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         OutlinedTextField(p.vSni, { onChange(p.copy(vSni = it.trim())) }, label = { Text("SNI") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
     }
+    CheckRow(p.vMux, "Mux (تجميع الاتصالات — أسرع في فتح الصفحات)") { onChange(p.copy(vMux = it)) }
+    OutlinedTextField(p.vPayload, { onChange(p.copy(vPayload = it)) },
+        label = { Text("Payload قبل الاتصال (اختياري)") },
+        supportingText = { Text("سيبها فاضية عادةً. لو الشبكة بتقفل، حط نفس payload بتاع ssh80 — بيتبعت قبل Xray") },
+        minLines = 1, maxLines = 3, modifier = Modifier.fillMaxWidth())
     BackupAddressesField(p, onChange)
     VlessCloudflareScan(p, onChange)
 }

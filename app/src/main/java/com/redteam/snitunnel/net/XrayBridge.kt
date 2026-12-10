@@ -34,7 +34,9 @@ class XrayBridge(
     private val wsPath: String,
     private val tls: Boolean,
     private val sni: String,
-    private val localPort: Int
+    private val localPort: Int,
+    private val mux: Boolean = true,
+    private val payload: String = ""   // لو فيه payload بيتبعت قبل اتصال Xray (زي ssh80)
 ) {
     private companion object { const val TAG = "XRAY" }
 
@@ -72,6 +74,7 @@ class XrayBridge(
             c.tcpNoDelay = true
             r.tcpNoDelay = true
             r.connect(target, 8000)
+            if (payload.isNotBlank()) sendPayloadAndConsume(r)
             val t = Thread({ pipe(r.getInputStream(), c.getOutputStream()); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
             pipe(c.getInputStream(), r.getOutputStream()); runCatching { r.shutdownOutput() }
@@ -81,6 +84,27 @@ class XrayBridge(
         } finally {
             runCatching { c.close() }; runCatching { r.close() }
         }
+    }
+
+    /** بيبعت الـ payload (بعد استبدال الرموز) ويبلع أول رد HTTP (لحد \r\n\r\n) قبل ما يبدأ Xray */
+    private fun sendPayloadAndConsume(r: Socket) {
+        val body = payload
+            .replace("[crlf]", "\r\n").replace("[cr]", "\r").replace("[lf]", "\n")
+            .replace("[host_port]", "$wsHost:$port").replace("[host]", wsHost)
+            .replace("[sni]", sni.ifBlank { wsHost }).replace("[port]", port.toString())
+        r.getOutputStream().apply { write(body.toByteArray(Charsets.ISO_8859_1)); flush() }
+        // نبلع أول رد (رؤوس HTTP) لحد السطر الفاضي
+        val inp = r.getInputStream()
+        val buf = StringBuilder()
+        val b = ByteArray(1)
+        val t0 = System.nanoTime()
+        while ((System.nanoTime() - t0) < 10_000_000_000L) {
+            val n = inp.read(b); if (n < 0) break
+            buf.append(b[0].toInt().toChar())
+            if (buf.length >= 4 && buf.endsWith("\r\n\r\n")) break
+            if (buf.length > 8192) break
+        }
+        AppLog.i(TAG, "payload rد: ${buf.toString().lineSequence().firstOrNull()?.take(40)}")
     }
 
     private fun pipe(i: java.io.InputStream, o: java.io.OutputStream) {
@@ -152,6 +176,7 @@ class XrayBridge(
             .put("protocol", proto)
             .put("settings", settings)
             .put("streamSettings", stream)
+        if (mux) outbound.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
         val inbound = JSONObject()
             .put("tag", "socks-in")
             .put("listen", "127.0.0.1")

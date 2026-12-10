@@ -24,13 +24,14 @@ enum class ProtocolType(
     SHADOWSOCKS("Shadowsocks", true),
     VLESS("VLESS (WebSocket)", true),
     TROJAN("Trojan (WebSocket)", true),
+    SMART("ذكي: VLESS + Trojan + ssh80", true),
     VMESS("VMess", false);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
     val isDnstt get() = this == SSH_DNSTT
     /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/Trojan) بنفس خانات الـ WebSocket */
-    val isXray get() = this == VLESS || this == TROJAN
+    val isXray get() = this == VLESS || this == TROJAN || this == SMART
     val usesProxy get() = sshMode?.first == true
     val usesPayload get() = sshMode?.second == true
     val usesTls get() = sshMode?.third == true
@@ -100,6 +101,10 @@ data class ServerProfile(
     val vHost: String = "snitunnel.site",
     val vSni: String = "snitunnel.site",
     val vPassword: String = "",   // Trojan
+    val vMux: Boolean = true,
+    /** payload بيتبعت قبل اتصال Xray — نفس فكرة ssh80 (اختياري) */
+    val vPayload: String = "",
+    val vTrojanPath: String = "/trojan",
 
     /** عناوين احتياطية (سطر لكل عنوان) — تتجرّب بالتوازي مع العنوان الأساسي */
     val backupAddresses: String = ""
@@ -119,6 +124,7 @@ data class ServerProfile(
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
         put("vHost", vHost); put("vSni", vSni); put("vPassword", vPassword)
+        put("vMux", vMux); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
         put("backupAddresses", backupAddresses)
     }
 
@@ -171,6 +177,9 @@ data class ServerProfile(
             vHost = o.optString("vHost", "snitunnel.site"),
             vSni = o.optString("vSni", "snitunnel.site"),
             vPassword = o.optString("vPassword", ""),
+            vMux = o.optBoolean("vMux", true),
+            vPayload = o.optString("vPayload", ""),
+            vTrojanPath = o.optString("vTrojanPath", "/trojan"),
             backupAddresses = o.optString("backupAddresses", "")
         )
     }

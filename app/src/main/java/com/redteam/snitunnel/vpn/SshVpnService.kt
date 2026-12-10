@@ -90,17 +90,38 @@ class SshVpnService : VpnService() {
                 }
                 val cfg = if (profile.protocol.isXray) {
                     val trojan = profile.protocol == ProtocolType.TROJAN
+                    val smart = profile.protocol == ProtocolType.SMART
+                    val backups = com.redteam.snitunnel.net.AddressPool.parse(profile.backupAddresses)
                     TunnelConfig(
-                        serverIp = "", port = 0, username = "", password = "",
-                        sniList = emptyList(), hostKeyFingerprint = "",
-                        transport = if (trojan) TransportMode.TROJAN else TransportMode.VLESS,
+                        // بيانات ssh80 — بتستخدم في الوضع الذكي كآخر محاولة
+                        serverIp = profile.serverIp, port = profile.port,
+                        username = if (smart) profile.username.trim() else "",
+                        password = if (smart) profile.password.trim() else "",
+                        sniList = emptyList(),
+                        hostKeyFingerprint = if (smart) profile.hostKeyFingerprint.trim() else "",
+                        transport = when {
+                            smart -> TransportMode.SMART
+                            trojan -> TransportMode.TROJAN
+                            else -> TransportMode.VLESS
+                        },
                         vServer = profile.vServer.trim(), vPort = profile.vPort,
                         vUuid = if (trojan) profile.vPassword.trim() else profile.vUuid.trim(),
                         vProto = if (trojan) "trojan" else "vless",
                         vPassword = profile.vPassword.trim(),
                         vPath = profile.vPath.trim(), vTls = profile.vSecurity.equals("tls", true),
                         vHost = profile.vHost.trim(), vSni = profile.vSni.trim(),
-                        backupAddresses = profile.backupAddresses.split("\n", ",").map { it.trim() }.filter { it.isNotBlank() }
+                        vMux = profile.vMux,
+                        vPayload = profile.vPayload,
+                        smartVlessPath = profile.vPath.trim().ifBlank { "/vless" },
+                        smartTrojanPath = profile.vTrojanPath.trim().ifBlank { "/trojan" },
+                        backupAddresses = backups,
+                        plHost = profile.plHost.trim(), plPort = profile.plPort,
+                        plTls = false, plUseProxy = true, plUsePayload = true,
+                        plPayload = profile.plPayload, plSni = profile.plSni.trim(),
+                        plTlsVersion = profile.plTlsVersion,
+                        plProxy = profile.plProxy.trim(),
+                        udpgwPort = profile.plUdpgwPort.coerceIn(0, 65535),
+                        udpgwDns = profile.plUdpgwPort > 0 && profile.plUdpgwDns
                     )
                 } else if (profile.protocol == ProtocolType.SHADOWSOCKS) {
                     TunnelConfig(
@@ -162,7 +183,8 @@ class SshVpnService : VpnService() {
                         " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +
                         " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
                     TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
-                    TransportMode.VLESS, TransportMode.TROJAN -> "${cfg.vProto} ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}"
+                    TransportMode.VLESS, TransportMode.TROJAN -> "${cfg.vProto} ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls} mux=${cfg.vMux}"
+                    TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
                     TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
                 }
                 AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")

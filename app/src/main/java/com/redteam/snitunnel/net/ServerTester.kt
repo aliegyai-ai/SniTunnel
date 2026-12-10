@@ -86,6 +86,7 @@ object ServerTester {
                     ProtocolType.SSH_SNI -> testSni(p)
                     ProtocolType.SSH_DNSTT -> testDnstt(p)
                     ProtocolType.VLESS, ProtocolType.TROJAN -> testVless(p)
+                    ProtocolType.SMART -> testSmart(p)
                     ProtocolType.SSH_WS -> testWs(p)
                     ProtocolType.SHADOWSOCKS -> testTcp(p.ssServer, p.ssPort)
                     else -> if (p.protocol.isSshFamily) testPayload(p) else
@@ -249,10 +250,11 @@ object ServerTester {
         val ctx = appContext ?: return TestResult(false, 0, listOf(TestStep(false, "مفيش context")), "❌")
         val port = java.net.ServerSocket(0).use { it.localPort }
         val trojan = p.protocol == ProtocolType.TROJAN
+        val path = if (trojan) p.vTrojanPath else p.vPath
         val bridge = XrayBridge(nativeLibDir, ctx.cacheDir.absolutePath, p.vServer, p.vPort,
             if (trojan) p.vPassword else p.vUuid, if (trojan) "trojan" else "vless",
             AddressPool.parse(p.backupAddresses),
-            p.vHost, p.vPath, p.vSecurity.equals("tls", true), p.vSni, port)
+            p.vHost, path, p.vSecurity.equals("tls", true), p.vSni, port, p.vMux, p.vPayload)
         val steps = mutableListOf<TestStep>()
         val t0 = System.nanoTime()
         try {
@@ -298,6 +300,22 @@ object ServerTester {
                 }
             }.awaitAll().sortedWith(compareBy({ !it.second.ok }, { it.second.totalMs }))
         }
+
+    /** الوضع الذكي: نجرّب VLESS الأول، لو فشل نجرّب Trojan */
+    private fun testSmart(p: ServerProfile): TestResult {
+        val steps = mutableListOf<TestStep>()
+        if (p.vUuid.isNotBlank()) {
+            val v = testVless(p.copy(protocol = ProtocolType.VLESS))
+            steps += TestStep(v.ok, "VLESS: ${v.summary}")
+            if (v.ok) return TestResult(true, v.totalMs, steps, "✅ VLESS شغال — ${v.totalMs}ms")
+        }
+        if (p.vPassword.isNotBlank()) {
+            val t = testVless(p.copy(protocol = ProtocolType.TROJAN))
+            steps += TestStep(t.ok, "Trojan: ${t.summary}")
+            if (t.ok) return TestResult(true, t.totalMs, steps, "✅ Trojan شغال — ${t.totalMs}ms")
+        }
+        return TestResult(false, 0, steps, "❌ لا VLESS ولا Trojan اشتغلوا")
+    }
 
     private fun testTcp(host: String, port: Int): TestResult {
         val t0 = System.nanoTime()
