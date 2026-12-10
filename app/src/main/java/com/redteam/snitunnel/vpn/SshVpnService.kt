@@ -103,14 +103,14 @@ class SshVpnService : VpnService() {
                     TunnelConfig(
                         serverIp = profile.serverIp,
                         port = profile.port,
-                        username = profile.username,
-                        password = profile.password,
+                        username = profile.username.trim(),
+                        password = profile.password.trim(),
                         sniList = profile.sniList.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                             .ifEmpty { listOf("www.microsoft.com") },
                         hostKeyFingerprint = profile.hostKeyFingerprint,
                         transport = when (profile.protocol) {
                             ProtocolType.SSH_WS -> TransportMode.WEBSOCKET_CDN
-                            ProtocolType.SSH_PAYLOAD -> TransportMode.HTTP_PAYLOAD
+                            ProtocolType.SSH_PAYLOAD, ProtocolType.SSH_TLS_PAYLOAD -> TransportMode.HTTP_PAYLOAD
                             else -> TransportMode.DIRECT_SNI
                         },
                         wsUrl = profile.wsUrl,
@@ -119,16 +119,21 @@ class SshVpnService : VpnService() {
                         wsFragmentTls = profile.wsFragmentTls,
                         plHost = profile.plHost.trim(),
                         plPort = profile.plPort,
-                        plTls = profile.plTls,
+                        plTls = profile.protocol == ProtocolType.SSH_TLS_PAYLOAD,
                         plSni = profile.plSni.trim(),
+                        plTlsVersion = profile.plTlsVersion,
                         plPayload = profile.plPayload,
-                        plIpOverride = profile.plIpOverride.trim()
+                        plProxy = if (profile.protocol == ProtocolType.SSH_TLS_PAYLOAD) "" else profile.plProxy.trim(),
+                        plProxyUser = if (profile.plProxyAuth) profile.plProxyUser.trim() else "",
+                        plProxyPass = if (profile.plProxyAuth) profile.plProxyPass.trim() else ""
                     )
                 }
                 // ملحوظة: الباسورد عمره ما بيتسجّل
                 val target = when (cfg.transport) {
                     TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
-                    TransportMode.HTTP_PAYLOAD -> "${cfg.plHost}:${cfg.plPort} tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
+                    TransportMode.HTTP_PAYLOAD -> "${cfg.plHost}:${cfg.plPort}" +
+                        (if (cfg.plProxy.isNotBlank()) " via proxy ${cfg.plProxy}" else "") +
+                        " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
                     TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
                     TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
                 }

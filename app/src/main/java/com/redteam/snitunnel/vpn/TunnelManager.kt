@@ -259,11 +259,14 @@ class TunnelManager(
         val bridge = PayloadSshBridge(
             host = cfg.plHost,
             port = cfg.plPort,
+            proxy = cfg.plProxy,
             useTls = cfg.plTls,
             sni = cfg.plSni,
+            tlsVersion = cfg.plTlsVersion,
             payload = cfg.plPayload,
-            protector = protector,
-            ipOverride = cfg.plIpOverride
+            proxyUser = cfg.plProxyUser,
+            proxyPass = cfg.plProxyPass,
+            protector = protector
         )
         val localPort = bridge.start()
 

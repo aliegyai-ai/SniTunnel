@@ -28,13 +28,18 @@ data class TunnelConfig(
     /** تجزئة أول حزمة TLS (ClientHello) — تجريبي */
     val wsFragmentTls: Boolean = false,
 
-    // SSH + Payload — مستخدمة بس في وضع HTTP_PAYLOAD
+    // SSH-Proxy-Payload / SSH-TLS-Payload — مستخدمة بس في وضع HTTP_PAYLOAD
     val plHost: String = "",
     val plPort: Int = 80,
     val plTls: Boolean = false,
     val plSni: String = "",
+    val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",
-    val plIpOverride: String = "",
+    /** host:port — لو فاضي بنتصل بـ plHost:plPort */
+    val plProxy: String = "",
+    /** بيانات Proxy-Authorization (فاضية = من غير مصادقة) */
+    val plProxyUser: String = "",
+    val plProxyPass: String = "",
 
     // Shadowsocks + تمويه TLS (v2ray-plugin) — مستخدمة بس في وضع SHADOWSOCKS
     val ssServer: String = "",

@@ -56,29 +56,17 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
             Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("اسم البروفايل") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
+            ProtocolDropdown(p.protocol) { p = p.copy(protocol = it) }
 
-            Text("البروتوكول", style = MaterialTheme.typography.titleMedium)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ProtocolType.values().forEach { proto ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = p.protocol == proto, onClick = { p = p.copy(protocol = proto) })
-                        Text(proto.label + if (!proto.implemented) "  (قريباً)" else "",
-                            color = if (!proto.implemented) MaterialTheme.colorScheme.secondary else Color.Unspecified)
-                    }
-                }
-            }
+            OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Remarks") },
+                singleLine = true, modifier = Modifier.fillMaxWidth())
 
             HorizontalDivider()
 
             when (p.protocol) {
                 ProtocolType.SSH_SNI -> SshSniFields(p) { p = it }
                 ProtocolType.SSH_WS -> SshWsFields(p) { p = it }
-                ProtocolType.SSH_PAYLOAD -> PayloadFields(p) { p = it }
+                ProtocolType.SSH_PAYLOAD, ProtocolType.SSH_TLS_PAYLOAD -> PayloadFields(p) { p = it }
                 ProtocolType.SHADOWSOCKS -> ShadowsocksFields(p) { p = it }
                 ProtocolType.VLESS, ProtocolType.VMESS -> VProtoFields(p) { p = it }
             }
@@ -122,37 +110,112 @@ private fun SshWsFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     CredFields(p, onChange, suggestedHost = wsHost(p.wsUrl))
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProtocolDropdown(selected: ProtocolType, onSelect: (ProtocolType) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = selected.label + if (!selected.implemented) "  (قريباً)" else "",
+            onValueChange = {}, readOnly = true, label = { Text("Protocol") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ProtocolType.values().forEach { proto ->
+                DropdownMenuItem(
+                    text = {
+                        Text(proto.label + if (!proto.implemented) "  (قريباً)" else "",
+                            color = if (!proto.implemented) MaterialTheme.colorScheme.secondary else Color.Unspecified)
+                    },
+                    onClick = { onSelect(proto); expanded = false }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SimpleDropdown(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = value, onValueChange = {}, readOnly = true, label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { o ->
+                DropdownMenuItem(text = { Text(o) }, onClick = { onSelect(o); expanded = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckRow(checked: Boolean, text: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(text, modifier = Modifier.weight(1f))
+    }
+}
+
+/** SSH-Proxy-Payload / SSH-TLS-Payload — نفس خانات وترتيب NPV Tunnel */
 @Composable
 private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    OutlinedTextField(p.plHost, { onChange(p.copy(plHost = it.trim())) }, label = { Text("الهوست (زي snitunnel.site)") },
+    val isTls = p.protocol == ProtocolType.SSH_TLS_PAYLOAD
+
+    OutlinedTextField(p.plHost, { onChange(p.copy(plHost = it.trim())) }, label = { Text("SSH Host") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("TLS / SSL (لبورت 443)", fontSize = 14.sp)
-        Switch(checked = p.plTls, onCheckedChange = { on ->
-            // تغيير البورت تلقائياً للبورت المعتاد، لو كان على البورت المعتاد للوضع التاني
-            val newPort = when {
-                on && p.plPort == 80 -> 443
-                !on && p.plPort == 443 -> 80
-                else -> p.plPort
-            }
-            onChange(p.copy(plTls = on, plPort = newPort))
-        })
-    }
     OutlinedTextField(p.plPort.toString(), { onChange(p.copy(plPort = it.toIntOrNull() ?: p.plPort)) },
-        label = { Text("Port") }, singleLine = true,
+        label = { Text("SSH Port") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    if (p.plTls) {
+    OutlinedTextField(p.plUdpgwPort.toString(), { onChange(p.copy(plUdpgwPort = it.toIntOrNull() ?: p.plUdpgwPort)) },
+        label = { Text("Udpgw Port") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    CheckRow(p.plUdpgwDns, "Enable UDPGW transparent DNS. This may override any set custom DNS server.") {
+        onChange(p.copy(plUdpgwDns = it))
+    }
+
+    OutlinedTextField(p.username, { onChange(p.copy(username = it)) }, label = { Text("SSH Username") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    SimpleDropdown("Authentication", "Password", listOf("Password")) {}
+    OutlinedTextField(p.password, { onChange(p.copy(password = it)) }, label = { Text("SSH Password") },
+        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+
+    CheckRow(p.plProxyAuth, "Authenticate Proxy") { onChange(p.copy(plProxyAuth = it)) }
+    if (p.plProxyAuth) {
+        OutlinedTextField(p.plProxyUser, { onChange(p.copy(plProxyUser = it)) }, label = { Text("Proxy Username") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(p.plProxyPass, { onChange(p.copy(plProxyPass = it)) }, label = { Text("Proxy Password") },
+            singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+    }
+    if (!isTls) {
+        OutlinedTextField(p.plProxy, { onChange(p.copy(plProxy = it.trim())) },
+            label = { Text("HTTP Proxy (ip:port or host:port)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
+
+    HorizontalDivider()
+    Text("Payload", style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    OutlinedTextField(p.plPayload, { onChange(p.copy(plPayload = it)) }, label = { Text("Payload") },
+        minLines = 4, modifier = Modifier.fillMaxWidth())
+    Text("[host] [port] [host_port] [sni] [crlf] [cr] [lf] [split] [ua]",
+        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    if (isTls) {
+        SimpleDropdown("TLS Version", p.plTlsVersion, listOf("DEFAULT", "TLSv1.2", "TLSv1.3")) {
+            onChange(p.copy(plTlsVersion = it))
+        }
         OutlinedTextField(p.plSni, { onChange(p.copy(plSni = it.trim())) }, label = { Text("SNI") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
     }
-    OutlinedTextField(p.plPayload, { onChange(p.copy(plPayload = it)) }, label = { Text("Payload") },
-        minLines = 3, modifier = Modifier.fillMaxWidth())
-    Text("متغيرات: [host] [port] [host_port] [sni] [crlf] [cr] [lf] [ua]",
-        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(p.plIpOverride, { onChange(p.copy(plIpOverride = it.trim())) },
-        label = { Text("IP ثابت بدل DNS (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    CredFields(p, onChange, suggestedHost = p.serverIp.ifBlank { p.plHost })
+
+    HorizontalDivider()
+    HostKeySection(p, onChange, suggestedHost = "")
 }
 
 private fun wsHost(wsUrl: String): String = try {
@@ -166,7 +229,13 @@ private fun CredFields(p: ServerProfile, onChange: (ServerProfile) -> Unit, sugg
     OutlinedTextField(p.password, { onChange(p.copy(password = it)) }, label = { Text("Password") },
         singleLine = true, visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it)) },
+    HostKeySection(p, onChange, suggestedHost)
+}
+
+/** خانة بصمة السيرفر + زر الجلب التلقائي (من السيرفر نفسه على بورت 22، مش من Cloudflare) */
+@Composable
+private fun HostKeySection(p: ServerProfile, onChange: (ServerProfile) -> Unit, suggestedHost: String) {
+    OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it.trim())) },
         label = { Text("Host Key (SHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
     var showDialog by remember { mutableStateOf(false) }

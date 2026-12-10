@@ -5,9 +5,10 @@ import java.util.UUID
 
 /** أنواع البروتوكولات المدعومة. SHADOWSOCKS وVLESS وVMESS لسه قيد التفعيل (المرحلة ٢/٣). */
 enum class ProtocolType(val label: String, val implemented: Boolean) {
+    SSH_PAYLOAD("SSH-Proxy-Payload", true),
+    SSH_TLS_PAYLOAD("SSH-TLS-Payload", true),
     SSH_SNI("SSH مباشر (SNI)", true),
     SSH_WS("SSH عبر WebSocket (CDN)", true),
-    SSH_PAYLOAD("SSH + Payload (زي NPV / HTTP Custom)", true),
     SHADOWSOCKS("Shadowsocks", true),
     VLESS("VLESS", false),
     VMESS("VMess", false);
@@ -24,7 +25,7 @@ enum class ProtocolType(val label: String, val implemented: Boolean) {
 data class ServerProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "سيرفر جديد",
-    val protocol: ProtocolType = ProtocolType.SSH_WS,
+    val protocol: ProtocolType = ProtocolType.SSH_PAYLOAD,
 
     // SSH (مباشر وWebSocket)
     val serverIp: String = "",
@@ -38,13 +39,19 @@ data class ServerProfile(
     val wsCustomDns: String = "",
     val wsFragmentTls: Boolean = false,
 
-    // SSH + Payload (TCP على 80 أو TLS على 443، والسيرفر يرد 101/200)
+    // SSH-Proxy-Payload / SSH-TLS-Payload (زي NPV Tunnel)
     val plHost: String = "snitunnel.site",
     val plPort: Int = 80,
-    val plTls: Boolean = false,
-    val plSni: String = "snitunnel.site",
+    val plUdpgwPort: Int = 7300,
+    val plUdpgwDns: Boolean = true,
+    val plProxyAuth: Boolean = false,
+    val plProxyUser: String = "",
+    val plProxyPass: String = "",
+    /** HTTP Proxy بصيغة ip:port أو host:port — لو فاضي بنتصل بـ plHost:plPort مباشرة */
+    val plProxy: String = "",
     val plPayload: String = "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
-    val plIpOverride: String = "",
+    val plTlsVersion: String = "DEFAULT",
+    val plSni: String = "snitunnel.site",
 
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
@@ -69,8 +76,9 @@ data class ServerProfile(
         put("sniList", sniList); put("hostKeyFingerprint", hostKeyFingerprint)
         put("wsUrl", wsUrl); put("wsIpOverride", wsIpOverride); put("wsCustomDns", wsCustomDns)
         put("wsFragmentTls", wsFragmentTls)
-        put("plHost", plHost); put("plPort", plPort); put("plTls", plTls)
-        put("plSni", plSni); put("plPayload", plPayload); put("plIpOverride", plIpOverride)
+        put("plHost", plHost); put("plPort", plPort); put("plUdpgwPort", plUdpgwPort); put("plUdpgwDns", plUdpgwDns)
+        put("plProxyAuth", plProxyAuth); put("plProxyUser", plProxyUser); put("plProxyPass", plProxyPass)
+        put("plProxy", plProxy); put("plPayload", plPayload); put("plTlsVersion", plTlsVersion); put("plSni", plSni)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -80,7 +88,9 @@ data class ServerProfile(
         fun fromJson(o: JSONObject): ServerProfile = ServerProfile(
             id = o.optString("id", UUID.randomUUID().toString()),
             name = o.optString("name", "سيرفر"),
-            protocol = ProtocolType.from(o.optString("protocol", ProtocolType.SSH_WS.name)),
+            protocol = ProtocolType.from(o.optString("protocol", ProtocolType.SSH_WS.name)).let {
+                if (it == ProtocolType.SSH_PAYLOAD && o.optBoolean("plTls", false)) ProtocolType.SSH_TLS_PAYLOAD else it
+            },
             serverIp = o.optString("serverIp", ""),
             port = o.optInt("port", 443),
             username = o.optString("username", "root"),
@@ -93,10 +103,18 @@ data class ServerProfile(
             wsFragmentTls = o.optBoolean("wsFragmentTls", false),
             plHost = o.optString("plHost", "snitunnel.site"),
             plPort = o.optInt("plPort", 80),
-            plTls = o.optBoolean("plTls", false),
-            plSni = o.optString("plSni", "snitunnel.site"),
+            plUdpgwPort = o.optInt("plUdpgwPort", 7300),
+            plUdpgwDns = o.optBoolean("plUdpgwDns", true),
+            plProxyAuth = o.optBoolean("plProxyAuth", false),
+            plProxyUser = o.optString("plProxyUser", ""),
+            plProxyPass = o.optString("plProxyPass", ""),
+            // نسخة 2.2.0 كان فيها "IP ثابت" — بننقله لخانة HTTP Proxy عشان الإعداد القديم يفضل شغال
+            plProxy = o.optString("plProxy", "").ifEmpty {
+                o.optString("plIpOverride", "").takeIf { it.isNotBlank() }?.let { "${it.trim()}:${o.optInt("plPort", 80)}" } ?: ""
+            },
             plPayload = o.optString("plPayload", "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]"),
-            plIpOverride = o.optString("plIpOverride", ""),
+            plTlsVersion = o.optString("plTlsVersion", "DEFAULT"),
+            plSni = o.optString("plSni", "snitunnel.site"),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),

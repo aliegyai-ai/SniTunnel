@@ -27,19 +27,25 @@ import java.util.concurrent.atomic.AtomicLong
  * الأمان الحقيقي من تثبيت بصمة SSH host key في TunnelManager، مش من الـ TLS الخارجي.
  */
 class PayloadSshBridge(
+    /** SSH Host / Port — بيتحطوا في متغيرات الـ payload ([host] [port]) */
     private val host: String,
     private val port: Int,
+    /** HTTP Proxy بصيغة host:port — لو فاضي بنتصل بـ host:port مباشرة (زي NPV) */
+    private val proxy: String,
     private val useTls: Boolean,
     private val sni: String,
+    /** DEFAULT أو TLSv1.2 أو TLSv1.3 */
+    private val tlsVersion: String,
     private val payload: String,
-    private val protector: Protector,
-    /** IP يتصل بيه بدل حل الدومين (اختياري) */
-    private val ipOverride: String = ""
-) {
+    private val proxyUser: String,
+    private val proxyPass: String,
+    private val protector: Protector) {
     private companion object {
         const val TAG = "Payload"
         const val MAX_HEADER = 32 * 1024
         const val HANDSHAKE_TIMEOUT_MS = 15000
+        /** مهلة الاتصال لكل IP — لو عنوان مقفول على الشبكة ننتقل للي بعده بسرعة */
+        const val CONNECT_TIMEOUT_PER_IP_MS = 6000
     }
 
     private var localServer: ServerSocket? = null
@@ -53,8 +59,23 @@ class PayloadSshBridge(
     val bytesUp = AtomicLong()
     val bytesDown = AtomicLong()
 
+    /** العنوان اللي هنتصل بيه فعلاً: البروكسي لو موجود، وإلا SSH Host:Port */
+    private val target: Pair<String, Int> = parseTarget()
+
+    private fun parseTarget(): Pair<String, Int> {
+        val p = proxy.trim()
+        if (p.isEmpty()) return host to port
+        val idx = p.lastIndexOf(':')
+        if (idx > 0) {
+            val pPort = p.substring(idx + 1).toIntOrNull()
+            if (pPort != null) return p.substring(0, idx) to pPort
+        }
+        return p to port
+    }
+
     fun diag(): String =
-        "target=$host:$port tls=$useTls${if (useTls) " sni=$sni" else ""} status=${lastStatus ?: "-"} " +
+        "target=${target.first}:${target.second}${if (proxy.isNotBlank()) " (proxy)" else ""} " +
+            "tls=$useTls${if (useTls) " sni=$sni" else ""} status=${lastStatus ?: "-"} " +
             "up=${bytesUp.get()}B down=${bytesDown.get()}B err=${lastError ?: "-"}"
 
     fun start(): Int {
@@ -81,9 +102,9 @@ class PayloadSshBridge(
         }
     }
 
-    /** بيستبدل المتغيرات المعروفة في الـ payload */
-    private fun buildPayload(): ByteArray {
-        val s = payload
+    /** بيستبدل المتغيرات المعروفة في الـ payload، وبيقسّمه عند [split] لو موجودة */
+    private fun buildPayloadParts(): List<ByteArray> {
+        var s = payload
             .replace("[host_port]", "$host:$port")
             .replace("[host]", host)
             .replace("[port]", port.toString())
@@ -92,7 +113,39 @@ class PayloadSshBridge(
             .replace("[cr]", "\r")
             .replace("[lf]", "\n")
             .replace("[ua]", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
-        return s.toByteArray(Charsets.ISO_8859_1)
+        if (proxyUser.isNotEmpty()) {
+            // Authenticate Proxy: بنضيف Proxy-Authorization بعد أول سطر في الطلب
+            val token = android.util.Base64.encodeToString(
+                "$proxyUser:$proxyPass".toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+            val firstEol = s.indexOf("\r\n")
+            if (firstEol > 0) {
+                s = s.substring(0, firstEol + 2) + "Proxy-Authorization: Basic $token\r\n" + s.substring(firstEol + 2)
+            }
+        }
+        return s.split("[split]").filter { it.isNotEmpty() }.map { it.toByteArray(Charsets.ISO_8859_1) }
+    }
+
+    /** بيجرّب كل عناوين الهوست (IPv4 الأول) لحد ما واحد يتصل */
+    private fun connectAny(h: String, p: Int): Socket {
+        val addrs = InetAddress.getAllByName(h).sortedBy { if (it.address.size == 4) 0 else 1 }
+        AppLog.i(TAG, "عناوين $h: ${addrs.joinToString { it.hostAddress ?: "?" }}")
+        var last: Exception? = null
+        for (a in addrs) {
+            val raw = Socket()
+            try {
+                protector.protect(raw)
+                raw.tcpNoDelay = true
+                val t = System.nanoTime()
+                raw.connect(InetSocketAddress(a, p), CONNECT_TIMEOUT_PER_IP_MS)
+                AppLog.i(TAG, "TCP اتصل بـ ${a.hostAddress}:$p في ${(System.nanoTime() - t) / 1_000_000}ms")
+                return raw
+            } catch (e: Exception) {
+                AppLog.w(TAG, "TCP مع ${a.hostAddress}:$p فشل — بجرّب اللي بعده", e)
+                last = e
+                try { raw.close() } catch (_: Exception) {}
+            }
+        }
+        throw IOException("مفيش ولا عنوان من عناوين $h اتصل على بورت $p — جرّب IP تاني في خانة HTTP Proxy", last)
     }
 
     /** بيفتح الاتصال ويخلّص مرحلة الـ payload، وبيرجّع السوكيت + أي بايتات زيادة جت بعد الـ headers */
@@ -100,20 +153,21 @@ class PayloadSshBridge(
         val t0 = System.nanoTime()
         fun ms() = (System.nanoTime() - t0) / 1_000_000
 
-        val target = ipOverride.trim().ifEmpty { host }
-        val addr = InetAddress.getByName(target)
-        AppLog.i(TAG, "اتصال TCP → ${addr.hostAddress}:$port (${if (useTls) "TLS sni=$sni" else "بدون TLS"})")
+        val (tHost, tPort) = target
+        AppLog.i(TAG, "اتصال → $tHost:$tPort${if (proxy.isNotBlank()) " (HTTP Proxy)" else ""} " +
+            if (useTls) "TLS sni=$sni ver=$tlsVersion" else "بدون TLS")
 
-        val raw = Socket()
-        protector.protect(raw)
-        raw.tcpNoDelay = true
-        raw.connect(InetSocketAddress(addr, port), HANDSHAKE_TIMEOUT_MS)
+        val raw = connectAny(tHost, tPort)
         raw.soTimeout = HANDSHAKE_TIMEOUT_MS
-        AppLog.i(TAG, "TCP اتصل في ${ms()}ms")
 
         val sock: Socket = if (useTls) {
             val f = SniSSLSocketFactory(spoofedSni = sni.ifBlank { host }, trustAll = true)
-            val ssl = f.createSocket(raw, host, port, true) as javax.net.ssl.SSLSocket
+            val ssl = f.createSocket(raw, tHost, tPort, true) as javax.net.ssl.SSLSocket
+            when (tlsVersion) {
+                "TLSv1.2", "TLSv1.3" -> try { ssl.enabledProtocols = arrayOf(tlsVersion) } catch (e: Exception) {
+                    AppLog.w(TAG, "نسخة TLS $tlsVersion مش مدعومة — بنستخدم الافتراضي", e)
+                }
+            }
             ssl.soTimeout = HANDSHAKE_TIMEOUT_MS
             ssl.startHandshake()
             AppLog.i(TAG, "TLS تمام (${ssl.session.protocol}) في ${ms()}ms")
@@ -121,8 +175,12 @@ class PayloadSshBridge(
         } else raw
 
         val out = sock.getOutputStream()
-        out.write(buildPayload())
-        out.flush()
+        val parts = buildPayloadParts()
+        parts.forEachIndexed { i, part ->
+            out.write(part)
+            out.flush()
+            if (i < parts.size - 1) Thread.sleep(200)
+        }
 
         val ins = sock.getInputStream()
         var extra = ByteArray(0)
