@@ -169,7 +169,8 @@ class SshVpnService : VpnService() {
         worker = thread(name = "tunnel-worker") {
             try {
                 // 1) اتصال SSH + SOCKS
-                val manager = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir)
+                val manager = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
+                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) })
                 manager.connect(cfg)
                 tunnelManager = manager
 
@@ -265,7 +266,8 @@ class SshVpnService : VpnService() {
                 tunnelManager?.disconnect()
                 tunnelManager = null
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
-                val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir)
+                val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
+                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) })
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return }
                 tunnelManager = mgr

@@ -33,7 +33,7 @@ fun ServersScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Uni
     val profiles by store.profiles.collectAsStateWithLifecycle()
     val activeId by store.activeId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir }
+    LaunchedEffect(Unit) { ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir; ServerTester.appContext = ctx.applicationContext }
     var results by remember { mutableStateOf<Map<String, TestResult>>(emptyMap()) }
     var testing by remember { mutableStateOf(false) }
 

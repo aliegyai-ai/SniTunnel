@@ -44,6 +44,7 @@ object ServerTester {
 
     /** مسار مكتبات التطبيق (فيه libdnsttclient.so) — بتتحدد من الواجهة */
     @Volatile var nativeLibDir: String = ""
+    @Volatile var appContext: android.content.Context? = null
 
     private val noProtect = object : Protector {
         override fun protect(socket: Socket) = true
@@ -96,10 +97,11 @@ object ServerTester {
     }
 
     /** SSHJ بيتصل بالجسر المحلي، يقرا بصمة السيرفر ويقارنها — من غير تسجيل دخول */
-    private fun sshProbe(host: String, port: Int, expectedFp: String, sslFactory: javax.net.SocketFactory? = null): Pair<Boolean, String> {
+    private fun sshProbe(host: String, port: Int, expectedFp: String, sslFactory: javax.net.SocketFactory? = null,
+                         timeoutMs: Int = 15000): Pair<Boolean, String> {
         val client = SSHClient(DefaultConfig())
-        client.connectTimeout = 15000
-        client.timeout = 15000
+        client.connectTimeout = timeoutMs
+        client.timeout = timeoutMs
         if (sslFactory != null) client.socketFactory = sslFactory
         var captured: String? = null
         client.addHostKeyVerifier(object : HostKeyVerifier {
@@ -213,25 +215,33 @@ object ServerTester {
 
     private fun testDnstt(p: ServerProfile): TestResult {
         val t0 = System.nanoTime()
-        val bridge = DnsttBridge(nativeLibDir, p.dnsttMode, p.dnsttResolver, p.dnsttNameserver, p.dnsttPubkey)
+        val tries = DnsttBridge.candidates(p.dnsttMode, p.dnsttResolver,
+            appContext?.let { NetDns.servers(it) } ?: emptyList())
         val steps = mutableListOf<TestStep>()
-        try {
-            val port = try { bridge.start() } catch (e: Exception) {
-                steps += TestStep(false, "dnstt-client: ${e.describe()}")
-                return TestResult(false, 0, steps, "❌ ${steps.last().text}")
+        // بنختبر لحد 3 resolvers بس عشان الاختبار مايطولش
+        for ((mode, resolver) in tries.take(3)) {
+            val bridge = DnsttBridge(nativeLibDir, mode, resolver, p.dnsttNameserver, p.dnsttPubkey)
+            try {
+                val port = try { bridge.start() } catch (e: Exception) {
+                    steps += TestStep(false, "dnstt-client: ${e.describe()}")
+                    return TestResult(false, 0, steps, "❌ ${steps.last().text}")
+                }
+                val (ok, text) = try {
+                    sshProbe("127.0.0.1", port, p.hostKeyFingerprint, timeoutMs = 12000)
+                } catch (e: Exception) {
+                    false to "مافيش رد عبر DNS (محجوب على الشبكة دي؟)"
+                }
+                steps += TestStep(ok, "$mode $resolver — $text")
+                if (ok) {
+                    val total = (System.nanoTime() - t0) / 1_000_000
+                    return TestResult(true, total, steps, "✅ ${total}ms (DNSTT $mode $resolver)")
+                }
+            } finally {
+                bridge.stop()
             }
-            steps += TestStep(true, "dnstt-client شغال (${p.dnsttMode} ${p.dnsttResolver})")
-            val (ok, text) = try {
-                sshProbe("127.0.0.1", port, p.hostKeyFingerprint)
-            } catch (e: Exception) {
-                false to "SSH عبر DNS فشل: ${e.describe()} — ${bridge.lastError ?: ""}"
-            }
-            steps += TestStep(ok, text)
-            val total = (System.nanoTime() - t0) / 1_000_000
-            return TestResult(ok, total, steps, if (ok) "✅ ${total}ms (DNSTT)" else "❌ $text")
-        } finally {
-            bridge.stop()
         }
+        val total = (System.nanoTime() - t0) / 1_000_000
+        return TestResult(false, total, steps, "❌ DNSTT مااشتغلش مع ${steps.size} resolver")
     }
 
     private fun testTcp(host: String, port: Int): TestResult {

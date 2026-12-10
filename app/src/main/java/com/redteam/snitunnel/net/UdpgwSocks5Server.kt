@@ -57,6 +57,16 @@ class UdpgwSocks5Server(
     private var serverSocket: ServerSocket? = null
     private val pool: ExecutorService = Executors.newCachedThreadPool()
     private val nextConId = AtomicInteger(1)
+    /** فشل فتح قنوات ورا بعض — لو وصل 5 يبقى النفق ميت فبنقفله عشان المراقب يعيد الاتصال */
+    private val consecutiveFailures = AtomicInteger()
+
+    private fun channelFailed() {
+        if (!running.get()) return
+        if (consecutiveFailures.incrementAndGet() >= 5) {
+            AppLog.w(TAG, "5 قنوات فشلت ورا بعض — النفق ميت، بقفله عشان يعيد الاتصال")
+            try { ssh.disconnect() } catch (_: Exception) {}
+        }
+    }
 
     override fun start() {
         if (running.getAndSet(true)) return
@@ -136,8 +146,10 @@ class UdpgwSocks5Server(
         val ch = try {
             ssh.newDirectConnection(host, port)
         } catch (e: Exception) {
+            channelFailed()
             reply(out, 5); client.close(); return
         }
+        consecutiveFailures.set(0)
         reply(out, 0)
         pool.execute { pipe(ins, ch.outputStream) }
         pipe(ch.inputStream, out)
@@ -167,7 +179,10 @@ class UdpgwSocks5Server(
         val ch = try {
             ssh.newDirectConnection("127.0.0.1", udpgwPort)
         } catch (e: Exception) {
-            AppLog.w(TAG, "فتح قناة udpgw (127.0.0.1:$udpgwPort) فشل — هل badvpn-udpgw شغال على السيرفر؟", e)
+            if (running.get()) {
+                AppLog.w(TAG, "فتح قناة udpgw (127.0.0.1:$udpgwPort) فشل — هل badvpn-udpgw شغال على السيرفر؟", e)
+                channelFailed()
+            }
             reply(out, 1); relay.close(); client.close(); return
         }
         reply(out, 0, relay.localPort)

@@ -31,6 +31,8 @@ class Socks5Server(
     private var serverSocket: ServerSocket? = null
     private val pool: ExecutorService = Executors.newCachedThreadPool()
     private val channelFailures = AtomicLong()
+    /** فشل ورا بعض من غير ولا نجاح — علامة إن النفق مات */
+    private val consecutiveFailures = java.util.concurrent.atomic.AtomicInteger()
 
     override fun start() {
         if (running.getAndSet(true)) return
@@ -62,6 +64,11 @@ class Socks5Server(
                 ssh.newDirectConnection(remoteHost, remotePort)
             } catch (e: Exception) {
                 // بنسجّل أول فشل وكل 20 فشل بس عشان السجل ما يغرقش
+                if (!running.get()) { client.close(); return }
+                if (consecutiveFailures.incrementAndGet() >= 5) {
+                    AppLog.w("SOCKS", "5 قنوات فشلت ورا بعض — النفق ميت، بقفله عشان يعيد الاتصال")
+                    try { ssh.disconnect() } catch (_: Exception) {}
+                }
                 val n = channelFailures.incrementAndGet()
                 if (n == 1L || n % 20 == 0L) {
                     AppLog.w("SOCKS", "فتح قناة SSH فشل (المرة $n)", e)
@@ -69,6 +76,7 @@ class Socks5Server(
                 client.close(); return
             }
 
+            consecutiveFailures.set(0)
             val cin: InputStream = client.getInputStream()
             val cout: OutputStream = client.getOutputStream()
             val sin: InputStream = channel.inputStream

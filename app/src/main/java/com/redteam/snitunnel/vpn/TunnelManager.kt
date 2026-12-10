@@ -30,7 +30,9 @@ import java.security.Security
  */
 class TunnelManager(
     private val protector: Protector,
-    private val nativeLibDir: String = ""
+    private val nativeLibDir: String = "",
+    /** سيرفرات DNS بتاعة الشبكة الحالية (لـ DNSTT) — بتتجاب وقت الاتصال */
+    private val networkDns: () -> List<String> = { emptyList() }
 ) {
     companion object {
         private const val TAG = "Tunnel"
@@ -140,7 +142,7 @@ class TunnelManager(
         for ((idx, sni) in snis.withIndex()) {
             val sslFactory = SniSSLSocketFactory(spoofedSni = sni, trustAll = true)
 
-            val client = SSHClient(DefaultConfig())
+            val client = newSshClient()
             client.connectTimeout = sniAttemptTimeoutMs          // مهلة اتصال السوكيت
             client.timeout = sniAttemptTimeoutMs                 // مهلة المصافحة/المصادقة
             client.socketFactory = sslFactory
@@ -166,7 +168,7 @@ class TunnelManager(
                 client.timeout = 0
 
                 // keep-alive
-                client.connection.keepAlive.keepAliveInterval = 30
+                enableKeepAlive(client)
 
                 // 4) SOCKS5 المحلي
                 val server = Socks5Server(client, socksPort)
@@ -217,7 +219,7 @@ class TunnelManager(
         )
         val localPort = bridge.start()
 
-        val client = SSHClient(DefaultConfig())
+        val client = newSshClient()
         client.connectTimeout = wsAttemptTimeoutMs
         client.timeout = wsAttemptTimeoutMs
         // ملحوظة: من غير socketFactory مخصص — اتصال TCP عادي بـ 127.0.0.1،
@@ -232,7 +234,7 @@ class TunnelManager(
             val tAuth = (System.nanoTime() - t0) / 1_000_000
 
             client.timeout = 0
-            client.connection.keepAlive.keepAliveInterval = 30
+            enableKeepAlive(client)
 
             val server = Socks5Server(client, socksPort)
             server.start()
@@ -281,7 +283,7 @@ class TunnelManager(
         )
         val localPort = bridge.start()
 
-        val client = SSHClient(DefaultConfig())
+        val client = newSshClient()
         client.connectTimeout = wsAttemptTimeoutMs
         client.timeout = wsAttemptTimeoutMs
         client.addHostKeyVerifier(cfg.hostKeyFingerprint)
@@ -293,7 +295,7 @@ class TunnelManager(
             val tAuth = (System.nanoTime() - t0) / 1_000_000
 
             client.timeout = 0
-            client.connection.keepAlive.keepAliveInterval = 30
+            enableKeepAlive(client)
 
             val server: com.redteam.snitunnel.net.SocksFrontend = if (cfg.udpgwPort > 0) {
                 udpOverUdpgw = true
@@ -332,39 +334,69 @@ class TunnelManager(
      */
     private fun connectDnstt(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
-        AppLog.i(TAG, "وضع DNSTT → ${cfg.dnsttMode} ${cfg.dnsttResolver} ns=${cfg.dnsttNameserver}")
-        val bridge = com.redteam.snitunnel.net.DnsttBridge(
-            nativeLibDir, cfg.dnsttMode, cfg.dnsttResolver, cfg.dnsttNameserver, cfg.dnsttPubkey
-        )
-        val localPort = bridge.start()
+        val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns())
+        require(tries.isNotEmpty()) { "مفيش Resolver متاح — اكتب واحد في الخانة" }
+        AppLog.i(TAG, "وضع DNSTT ns=${cfg.dnsttNameserver} — هجرّب ${tries.size} resolver: " +
+            tries.joinToString { "${it.first} ${it.second}" })
 
-        val client = SSHClient(DefaultConfig())
-        // DNS بطيء — مهلة أطول من باقي الأوضاع
-        client.connectTimeout = 40000
-        client.timeout = 40000
-        client.addHostKeyVerifier(cfg.hostKeyFingerprint)
-        try {
-            client.connect("127.0.0.1", localPort)
-            client.authPassword(cfg.username, cfg.password)
-            val tAuth = (System.nanoTime() - t0) / 1_000_000
-            client.timeout = 0
-            client.connection.keepAlive.keepAliveInterval = 30
+        var lastErr: Exception? = null
+        for ((i, t) in tries.withIndex()) {
+            val (mode, resolver) = t
+            AppLog.i(TAG, "محاولة ${i + 1}/${tries.size}: $mode $resolver")
+            val bridge = com.redteam.snitunnel.net.DnsttBridge(
+                nativeLibDir, mode, resolver, cfg.dnsttNameserver, cfg.dnsttPubkey
+            )
+            val client = newSshClient()
+            try {
+                val localPort = bridge.start()
+                // لو الـ resolver ده محجوب، مافيش رد خالص — 12 ثانية كفاية نعرف وننتقل للي بعده
+                client.connectTimeout = 12000
+                client.timeout = 12000
+                client.addHostKeyVerifier(cfg.hostKeyFingerprint)
+                client.connect("127.0.0.1", localPort)
+                client.timeout = 30000
+                client.authPassword(cfg.username, cfg.password)
+                val tAuth = (System.nanoTime() - t0) / 1_000_000
+                client.timeout = 0
+                enableKeepAlive(client, intervalSec = 20, maxMissed = 3)
 
-            val server = makeFrontend(client, cfg)
-            server.start()
-            ssh = client
-            socks = server
-            dnsttBridge = bridge
-            activeSni = "DNSTT ${cfg.dnsttNameserver}"
-            lastConnectMs = tAuth
-            AppLog.i(TAG, "نجح DNSTT — مصادقة حتى ${tAuth}ms")
-        } catch (e: Exception) {
-            val diag = bridge.diag()
-            AppLog.e(TAG, "فشل وضع DNSTT — $diag", e)
-            try { client.disconnect() } catch (_: Exception) {}
-            try { bridge.stop() } catch (_: Exception) {}
-            throw IOException("${e.describe()} | DNSTT[$diag]", e)
+                val server = makeFrontend(client, cfg)
+                server.start()
+                ssh = client
+                socks = server
+                dnsttBridge = bridge
+                activeSni = "DNSTT $mode $resolver"
+                lastConnectMs = tAuth
+                AppLog.i(TAG, "نجح DNSTT عبر $mode $resolver — مصادقة حتى ${tAuth}ms")
+                return
+            } catch (e: Exception) {
+                AppLog.w(TAG, "DNSTT عبر $mode $resolver فشل — ${bridge.diag()}", e)
+                lastErr = e
+                try { client.disconnect() } catch (_: Exception) {}
+                try { bridge.stop() } catch (_: Exception) {}
+                // لو المشكلة في البيانات نفسها (باسورد/مفتاح) مالهاش لازمة نكمّل
+                if (e is net.schmizz.sshj.userauth.UserAuthException ||
+                    e is IllegalArgumentException) break
+            }
         }
+        throw IOException("DNSTT فشل مع كل الـ resolvers (${tries.size}) — آخر سبب: ${lastErr?.describe() ?: "?"}", lastErr)
+    }
+
+    /**
+     * SSHClient بـ keep-alive حقيقي: لو السيرفر ماردّش على [maxMissed] نبضات ورا بعض،
+     * الاتصال بيتقفل، والمراقب في الـ Service بيلاحظ ويعيد الاتصال لوحده
+     * (قبل كده النفق كان بيفضل "متصل" وهو ميت).
+     */
+    private fun newSshClient(): SSHClient {
+        val conf = DefaultConfig()
+        conf.keepAliveProvider = net.schmizz.keepalive.KeepAliveProvider.KEEP_ALIVE
+        return SSHClient(conf)
+    }
+
+    private fun enableKeepAlive(client: SSHClient, intervalSec: Int = 15, maxMissed: Int = 2) {
+        val ka = client.connection.keepAlive
+        ka.keepAliveInterval = intervalSec
+        (ka as? net.schmizz.keepalive.KeepAlive)?.maxAliveCount = maxMissed
     }
 
     fun isConnected(): Boolean {

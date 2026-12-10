@@ -28,7 +28,31 @@ class DnsttBridge(
     /** المفتاح العام بتاع dnstt-server (64 حرف hex) */
     private val pubkey: String
 ) {
-    private companion object { const val TAG = "DNSTT" }
+    companion object {
+        private const val TAG = "DNSTT"
+        /** قيمة خاصة في خانة Resolver = استخدم DNS الشبكة الحالية */
+        const val AUTO = "auto"
+
+        val DOH_FALLBACKS = listOf(
+            "https://dns.google/dns-query",
+            "https://cloudflare-dns.com/dns-query",
+            "https://dns.quad9.net/dns-query"
+        )
+
+        /**
+         * قايمة المحاولات بالترتيب (mode, resolver): اختيار المستخدم الأول، وبعده
+         * DNS الشبكة، وبعده DoH احتياطي — من غير تكرار.
+         */
+        fun candidates(mode: String, resolver: String, networkDns: List<String>): List<Pair<String, String>> {
+            val out = mutableListOf<Pair<String, String>>()
+            val r = resolver.trim()
+            if (r.isEmpty() || r.equals(AUTO, true)) networkDns.forEach { out += "UDP" to it }
+            else out += mode to r
+            networkDns.forEach { out += "UDP" to it }
+            DOH_FALLBACKS.forEach { out += "DoH" to it }
+            return out.distinct()
+        }
+    }
 
     @Volatile private var process: Process? = null
     @Volatile var lastError: String? = null

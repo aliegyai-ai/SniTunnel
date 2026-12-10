@@ -74,7 +74,7 @@ data class ServerProfile(
 
     // SSH-DNSTT
     val dnsttMode: String = "UDP",
-    val dnsttResolver: String = "8.8.8.8:53",
+    val dnsttResolver: String = "auto",
     val dnsttNameserver: String = "t.snitunnel.site",
     val dnsttPubkey: String = "",
 

@@ -120,7 +120,7 @@ private fun SshWsFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
 @Composable
 private fun TestSection(p: ServerProfile) {
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) { ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir }
+    LaunchedEffect(Unit) { ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir; ServerTester.appContext = ctx.applicationContext }
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TestResult?>(null) }
@@ -277,11 +277,23 @@ private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     if (isDnstt) {
         SimpleDropdown("DNSTT Mode", p.dnsttMode, listOf("UDP", "DoH", "DoT")) { m ->
             // نحط resolver افتراضي مناسب للوضع الجديد
-            val r = when (m) { "DoH" -> "https://dns.google/dns-query"; "DoT" -> "dns.google:853"; else -> "8.8.8.8:53" }
+            val r = when (m) { "DoH" -> "https://dns.google/dns-query"; "DoT" -> "dns.google:853"; else -> "auto" }
             onChange(p.copy(dnsttMode = m, dnsttResolver = r))
         }
         OutlinedTextField(p.dnsttResolver, { onChange(p.copy(dnsttResolver = it.trim())) },
-            label = { Text("Resolver (e.g 8.8.8.8:53)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            label = { Text("Resolver (e.g 8.8.8.8:53 أو auto)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "UDP", dnsttResolver = "auto")) },
+                label = { Text("DNS الشبكة (تلقائي)", fontSize = 11.sp) }) }
+            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "DoH", dnsttResolver = "https://dns.google/dns-query")) },
+                label = { Text("Google DoH", fontSize = 11.sp) }) }
+            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "DoH", dnsttResolver = "https://cloudflare-dns.com/dns-query")) },
+                label = { Text("Cloudflare DoH", fontSize = 11.sp) }) }
+            item { AssistChip(onClick = { onChange(p.copy(dnsttMode = "DoH", dnsttResolver = "https://dns.quad9.net/dns-query")) },
+                label = { Text("Quad9 DoH", fontSize = 11.sp) }) }
+        }
+        Text("لو الـ Resolver ده ماشتغلش، التطبيق بيجرّب لوحده DNS الشبكة وبعدين Google وCloudflare وQuad9",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(p.dnsttNameserver, { onChange(p.copy(dnsttNameserver = it.trim())) },
             label = { Text("Nameserver") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) },
