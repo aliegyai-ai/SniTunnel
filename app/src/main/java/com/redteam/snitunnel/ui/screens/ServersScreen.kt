@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.redteam.snitunnel.net.ServerTester
+import com.redteam.snitunnel.net.TestResult
 import com.redteam.snitunnel.profile.ProfileStore
+import kotlinx.coroutines.launch
 import com.redteam.snitunnel.ui.theme.BrandSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,13 +32,34 @@ fun ServersScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Uni
     val store = remember { ProfileStore.get(ctx) }
     val profiles by store.profiles.collectAsStateWithLifecycle()
     val activeId by store.activeId.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var results by remember { mutableStateOf<Map<String, TestResult>>(emptyMap()) }
+    var testing by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("السيرفرات") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null) } },
-                actions = { IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, null) } }
+                actions = {
+                    if (testing) {
+                        CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+                    } else {
+                        // اختبار كل السيرفرات في نفس الوقت
+                        TextButton(enabled = profiles.isNotEmpty(), onClick = {
+                            testing = true
+                            results = emptyMap()
+                            scope.launch {
+                                results = ServerTester.testAll(profiles)
+                                testing = false
+                            }
+                        }) {
+                            Icon(Icons.Filled.NetworkCheck, null, modifier = Modifier.padding(end = 4.dp))
+                            Text("اختبار الكل")
+                        }
+                    }
+                    IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, null) }
+                }
             )
         }
     ) { pad ->
@@ -74,6 +99,14 @@ fun ServersScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Uni
                                 color = if (!p.protocol.implemented) MaterialTheme.colorScheme.secondary
                                         else MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val r = results[p.id]
+                            when {
+                                r != null -> Text(r.summary, style = MaterialTheme.typography.bodySmall,
+                                    color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                                    maxLines = 2)
+                                testing -> Text("جاري الاختبار...", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         IconButton(onClick = { onEdit(p.id) }) { Icon(Icons.Filled.Edit, null) }
                         IconButton(onClick = { store.delete(p.id) }) { Icon(Icons.Filled.Delete, null) }

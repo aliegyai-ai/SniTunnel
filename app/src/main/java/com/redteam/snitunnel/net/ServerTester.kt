@@ -1,0 +1,212 @@
+package com.redteam.snitunnel.net
+
+import com.redteam.snitunnel.describe
+import com.redteam.snitunnel.profile.ProtocolType
+import com.redteam.snitunnel.profile.ServerProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import net.schmizz.sshj.DefaultConfig
+import net.schmizz.sshj.SSHClient
+import net.schmizz.sshj.transport.verification.HostKeyVerifier
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.PublicKey
+
+/** خطوة واحدة في نتيجة الاختبار */
+data class TestStep(val ok: Boolean, val text: String)
+
+/** نتيجة اختبار سيرفر واحد (أو عنوان Cloudflare واحد) */
+data class TestResult(
+    val ok: Boolean,
+    /** الوقت الكلي لحد آخر خطوة ناجحة */
+    val totalMs: Long,
+    val steps: List<TestStep>,
+    /** ملخص سطر واحد للعرض في القوايم */
+    val summary: String
+)
+
+/**
+ * اختبار السيرفر قبل الاتصال — أدق من "Ping" بتاع NPV:
+ * بيعمل نفس خطوات الاتصال الحقيقي (وصول → TLS → Payload → SSH + مطابقة البصمة)
+ * من غير تسجيل دخول، وبيقول بالظبط أنهي خطوة فشلت.
+ *
+ * التطبيق نفسه مستثنى من الـ VPN (addDisallowedApplication)، فالاختبار بيمشي
+ * على الشبكة الحقيقية حتى لو النفق شغال — مش محتاجين protect هنا.
+ */
+object ServerTester {
+
+    private const val TEST_TIMEOUT_MS = 25_000L
+
+    private val noProtect = object : Protector {
+        override fun protect(socket: Socket) = true
+        override fun protect(socket: DatagramSocket) = true
+    }
+
+    /** عناوين Cloudflare معروفة للتجربة — أي واحد فيهم بيوصل لأي دومين ورا Cloudflare */
+    val CF_IPS = listOf(
+        "104.16.0.1", "104.17.0.1", "104.18.0.1", "104.19.0.1", "104.20.0.1",
+        "104.21.0.1", "104.22.0.1", "104.24.0.1", "104.25.0.1", "104.26.0.1",
+        "172.64.0.1", "172.65.0.1", "172.66.0.1", "172.67.0.1",
+        "188.114.96.1", "188.114.97.1", "162.159.0.1", "141.101.64.1"
+    )
+
+    /** يختبر كل البروفايلات في نفس الوقت */
+    suspend fun testAll(profiles: List<ServerProfile>): Map<String, TestResult> = coroutineScope {
+        profiles.map { p -> async { p.id to test(p) } }.awaitAll().toMap()
+    }
+
+    /** يختبر عناوين Cloudflare كلها في نفس الوقت على نفس إعدادات البروفايل (كـ HTTP Proxy) */
+    suspend fun scanCloudflare(p: ServerProfile, ips: List<String> = CF_IPS): List<Pair<String, TestResult>> =
+        coroutineScope {
+            ips.map { ip ->
+                async {
+                    val proxy = "$ip:${p.plPort}"
+                    proxy to withContext(Dispatchers.IO) {
+                        testPayload(p.copy(protocol = ProtocolType.SSH_PAYLOAD, plProxy = proxy), withSsh = false)
+                    }
+                }
+            }.awaitAll()
+                .sortedWith(compareBy({ !it.second.ok }, { it.second.totalMs }))
+        }
+
+    suspend fun test(p: ServerProfile): TestResult = withContext(Dispatchers.IO) {
+        withTimeoutOrNull(TEST_TIMEOUT_MS) {
+            try {
+                when (p.protocol) {
+                    ProtocolType.SSH_PAYLOAD, ProtocolType.SSH_TLS_PAYLOAD -> testPayload(p)
+                    ProtocolType.SSH_SNI -> testSni(p)
+                    ProtocolType.SSH_WS -> testWs(p)
+                    ProtocolType.SHADOWSOCKS -> testTcp(p.ssServer, p.ssPort)
+                    ProtocolType.VLESS, ProtocolType.VMESS ->
+                        TestResult(false, 0, listOf(TestStep(false, "البروتوكول ده لسه مش مفعّل")), "غير مدعوم")
+                }
+            } catch (e: Exception) {
+                TestResult(false, 0, listOf(TestStep(false, e.describe())), "فشل: ${e.describe()}")
+            }
+        } ?: TestResult(false, TEST_TIMEOUT_MS, listOf(TestStep(false, "الاختبار خد أكتر من ${TEST_TIMEOUT_MS / 1000} ثانية")), "مهلة")
+    }
+
+    /** SSHJ بيتصل بالجسر المحلي، يقرا بصمة السيرفر ويقارنها — من غير تسجيل دخول */
+    private fun sshProbe(host: String, port: Int, expectedFp: String, sslFactory: javax.net.SocketFactory? = null): Pair<Boolean, String> {
+        val client = SSHClient(DefaultConfig())
+        client.connectTimeout = 15000
+        client.timeout = 15000
+        if (sslFactory != null) client.socketFactory = sslFactory
+        var captured: String? = null
+        client.addHostKeyVerifier(object : HostKeyVerifier {
+            override fun verify(hostname: String?, port: Int, key: PublicKey): Boolean {
+                captured = HostKeyFetcher.fingerprint(key)
+                return true
+            }
+            override fun findExistingAlgorithms(hostname: String?, port: Int): MutableList<String> = mutableListOf()
+        })
+        try {
+            client.connect(host, port)
+        } finally {
+            try { client.disconnect() } catch (_: Exception) {}
+        }
+        val fp = captured ?: return false to "السيرفر ما بعتش بصمة"
+        val exp = expectedFp.trim()
+        return when {
+            exp.isEmpty() -> true to "SSH شغال — البصمة: $fp (خانة Host Key فاضية)"
+            fp == exp -> true to "SSH شغال — البصمة مطابقة"
+            else -> false to "SSH رد، لكن البصمة مختلفة! ($fp) — ممكن يكون سيرفر تاني أو اعتراض"
+        }
+    }
+
+    /**
+     * withSsh=false بيستخدم في مسح عناوين Cloudflare: بنتأكد من الوصول + رد الـ payload بس،
+     * عشان ما نفتحش عشرات جلسات SSH في نفس اللحظة (sshd بيرفض الزيادة بـ MaxStartups).
+     */
+    private fun testPayload(p: ServerProfile, withSsh: Boolean = true): TestResult {
+        val isTls = p.protocol == ProtocolType.SSH_TLS_PAYLOAD
+        val t0 = System.nanoTime()
+        fun ms() = (System.nanoTime() - t0) / 1_000_000
+        val bridge = PayloadSshBridge(
+            host = p.plHost.trim(), port = p.plPort,
+            proxy = if (isTls) "" else p.plProxy.trim(),
+            useTls = isTls, sni = p.plSni.trim(), tlsVersion = p.plTlsVersion,
+            payload = p.plPayload,
+            proxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
+            proxyPass = if (p.plProxyAuth) p.plProxyPass.trim() else "",
+            protector = noProtect
+        )
+        val steps = mutableListOf<TestStep>()
+        val localPort = if (withSsh) bridge.start() else 0
+        try {
+            val (sshOk, sshText) = if (!withSsh) {
+                bridge.probe(); true to ""
+            } else try {
+                sshProbe("127.0.0.1", localPort, p.hostKeyFingerprint)
+            } catch (e: Exception) {
+                false to "SSH فشل: ${e.describe()}"
+            }
+            val total = ms()
+
+            val addr = bridge.connectedAddr
+            if (addr != null) steps += TestStep(true, "وصول $addr — ${bridge.tcpMs}ms")
+            else steps += TestStep(false, "مفيش وصول: ${bridge.lastError ?: "?"}")
+
+            if (isTls && addr != null) {
+                steps += if (bridge.tlsMs >= 0) TestStep(true, "TLS (SNI=${p.plSni}) — ${bridge.tlsMs}ms")
+                else TestStep(false, "TLS فشل: ${bridge.lastError ?: "?"}")
+            }
+            val status = bridge.lastStatus
+            if (addr != null && (!isTls || bridge.tlsMs >= 0)) {
+                val accepted = status != null && (status.contains(" 101") || status.contains(" 200"))
+                steps += when {
+                    status == null -> TestStep(false, "Payload: مفيش رد — ${bridge.lastError ?: "?"}")
+                    accepted -> TestStep(true, "Payload — $status — ${bridge.respMs}ms")
+                    else -> TestStep(false, "Payload اترفض — $status")
+                }
+                if (accepted && withSsh) steps += TestStep(sshOk, sshText)
+            }
+            val ok = steps.isNotEmpty() && steps.all { it.ok }
+            val summary = if (ok) "✅ ${total}ms${addr?.let { " عبر $it" } ?: ""}"
+                else "❌ " + (steps.firstOrNull { !it.ok }?.text ?: "فشل")
+            return TestResult(ok, total, steps, summary)
+        } finally {
+            bridge.stop()
+        }
+    }
+
+    private fun testSni(p: ServerProfile): TestResult {
+        val sni = p.sniList.split(",").map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: "www.microsoft.com"
+        val t0 = System.nanoTime()
+        val (ok, text) = try {
+            sshProbe(p.serverIp.trim(), p.port, p.hostKeyFingerprint, SniSSLSocketFactory(sni, trustAll = true))
+        } catch (e: Exception) { false to "فشل: ${e.describe()}" }
+        val total = (System.nanoTime() - t0) / 1_000_000
+        return TestResult(ok, total, listOf(TestStep(ok, "SNI=$sni → $text")),
+            if (ok) "✅ ${total}ms" else "❌ $text")
+    }
+
+    private fun testWs(p: ServerProfile): TestResult {
+        val t0 = System.nanoTime()
+        val bridge = WsSshBridge(p.wsUrl, noProtect, p.wsIpOverride, p.wsCustomDns, p.wsFragmentTls)
+        val port = bridge.start()
+        try {
+            val (ok, text) = try {
+                sshProbe("127.0.0.1", port, p.hostKeyFingerprint)
+            } catch (e: Exception) { false to "فشل: ${e.describe()} | ${bridge.diag()}" }
+            val total = (System.nanoTime() - t0) / 1_000_000
+            return TestResult(ok, total, listOf(TestStep(ok, text)), if (ok) "✅ ${total}ms" else "❌ $text")
+        } finally {
+            bridge.stop()
+        }
+    }
+
+    private fun testTcp(host: String, port: Int): TestResult {
+        val t0 = System.nanoTime()
+        Socket().use { s ->
+            s.connect(InetSocketAddress(host.trim(), port), 8000)
+        }
+        val total = (System.nanoTime() - t0) / 1_000_000
+        return TestResult(true, total, listOf(TestStep(true, "وصول $host:$port — ${total}ms")), "✅ وصول ${total}ms")
+    }
+}

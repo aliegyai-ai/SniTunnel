@@ -33,7 +33,7 @@ object HostKeyFetcher {
         return captured ?: throw IllegalStateException("السيرفر ما بعتش مفتاح")
     }
 
-    private fun fingerprint(key: PublicKey): String {
+    fun fingerprint(key: PublicKey): String {
         val buf = Buffer.PlainBuffer()
         buf.putPublicKey(key)
         val blob = buf.compactData

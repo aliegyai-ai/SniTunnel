@@ -56,6 +56,15 @@ class PayloadSshBridge(
         private set
     @Volatile var lastStatus: String? = null
         private set
+    /** للاختبار: العنوان اللي اتصل فعلاً وتوقيت كل مرحلة (ملّي ثانية من بداية المحاولة) */
+    @Volatile var connectedAddr: String? = null
+        private set
+    @Volatile var tcpMs: Long = -1
+        private set
+    @Volatile var tlsMs: Long = -1
+        private set
+    @Volatile var respMs: Long = -1
+        private set
     val bytesUp = AtomicLong()
     val bytesDown = AtomicLong()
 
@@ -87,6 +96,19 @@ class PayloadSshBridge(
         pool.execute { acceptLoop(ss) }
         AppLog.i(TAG, "الجسر المحلي شغال على 127.0.0.1:${ss.localPort}")
         return ss.localPort
+    }
+
+    /**
+     * للاختبار السريع: بيعمل مرحلة الوصول + TLS + Payload بس ويقفل، من غير SSH.
+     * النتيجة في connectedAddr / tcpMs / tlsMs / lastStatus / lastError.
+     */
+    fun probe(): Boolean = try {
+        val (sock, _) = openRemote()
+        try { sock.close() } catch (_: Exception) {}
+        true
+    } catch (e: Exception) {
+        lastError = e.describe()
+        false
     }
 
     fun stop() {
@@ -138,6 +160,7 @@ class PayloadSshBridge(
                 val t = System.nanoTime()
                 raw.connect(InetSocketAddress(a, p), CONNECT_TIMEOUT_PER_IP_MS)
                 AppLog.i(TAG, "TCP اتصل بـ ${a.hostAddress}:$p في ${(System.nanoTime() - t) / 1_000_000}ms")
+                connectedAddr = "${a.hostAddress}:$p"
                 return raw
             } catch (e: Exception) {
                 AppLog.w(TAG, "TCP مع ${a.hostAddress}:$p فشل — بجرّب اللي بعده", e)
@@ -158,6 +181,7 @@ class PayloadSshBridge(
             if (useTls) "TLS sni=$sni ver=$tlsVersion" else "بدون TLS")
 
         val raw = connectAny(tHost, tPort)
+        tcpMs = ms()
         raw.soTimeout = HANDSHAKE_TIMEOUT_MS
 
         val sock: Socket = if (useTls) {
@@ -170,7 +194,8 @@ class PayloadSshBridge(
             }
             ssl.soTimeout = HANDSHAKE_TIMEOUT_MS
             ssl.startHandshake()
-            AppLog.i(TAG, "TLS تمام (${ssl.session.protocol}) في ${ms()}ms")
+            tlsMs = ms()
+            AppLog.i(TAG, "TLS تمام (${ssl.session.protocol}) في ${tlsMs}ms")
             ssl
         } else raw
 
@@ -191,6 +216,7 @@ class PayloadSshBridge(
             val (headers, rest) = readHeaders(ins, pending)
             val statusLine = headers.substringBefore("\r\n").trim()
             lastStatus = statusLine
+            if (respMs < 0) respMs = ms()
             AppLog.i(TAG, "رد السيرفر بعد ${ms()}ms: $statusLine")
             val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull()
             if (code == 101 || code == 200) accepted = true

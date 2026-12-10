@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.net.HostKeyFetcher
+import com.redteam.snitunnel.net.ServerTester
+import com.redteam.snitunnel.net.TestResult
 import com.redteam.snitunnel.net.TlsCertFetcher
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ProtocolType
@@ -71,6 +74,9 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
                 ProtocolType.VLESS, ProtocolType.VMESS -> VProtoFields(p) { p = it }
             }
 
+            HorizontalDivider()
+            TestSection(p)
+
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -108,6 +114,80 @@ private fun SshWsFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         Switch(checked = p.wsFragmentTls, onCheckedChange = { onChange(p.copy(wsFragmentTls = it)) })
     }
     CredFields(p, onChange, suggestedHost = wsHost(p.wsUrl))
+}
+
+/** زر "اختبار السيرفر" — نفس خطوات الاتصال الحقيقي من غير تسجيل دخول */
+@Composable
+private fun TestSection(p: ServerProfile) {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<TestResult?>(null) }
+
+    Button(enabled = !running && p.protocol.implemented, modifier = Modifier.fillMaxWidth(), onClick = {
+        running = true; result = null
+        scope.launch { result = ServerTester.test(p); running = false }
+    }) {
+        if (running) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.width(8.dp))
+            Text("جاري الاختبار...")
+        } else Text("اختبار السيرفر")
+    }
+    result?.let { r ->
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                r.steps.forEach { st ->
+                    Text((if (st.ok) "✅ " else "❌ ") + st.text, fontSize = 13.sp,
+                        color = if (st.ok) Color.Unspecified else MaterialTheme.colorScheme.error)
+                }
+                if (r.ok) Text("السيرفر جاهز — ${r.totalMs}ms", fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.tertiary)
+            }
+        }
+    }
+}
+
+/** مسح عناوين Cloudflare كلها في نفس الوقت — وتختار الأسرع بضغطة */
+@Composable
+private fun CloudflareScan(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<Pair<String, TestResult>>>(emptyList()) }
+
+    OutlinedButton(enabled = !running, modifier = Modifier.fillMaxWidth(), onClick = {
+        running = true; results = emptyList()
+        scope.launch { results = ServerTester.scanCloudflare(p); running = false }
+    }) {
+        if (running) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("بجرّب ${ServerTester.CF_IPS.size} عنوان في نفس الوقت...")
+        } else Text("جرّب عناوين Cloudflare")
+    }
+    if (results.isNotEmpty()) {
+        val okCount = results.count { it.second.ok }
+        Text(if (okCount > 0) "شغال $okCount من ${results.size} — اضغط على عنوان عشان يتحط في HTTP Proxy"
+             else "ولا عنوان اشتغل على الشبكة دي",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            results.forEach { (proxy, r) ->
+                val selected = p.plProxy == proxy
+                Row(
+                    Modifier.fillMaxWidth()
+                        .then(if (r.ok) Modifier.clickable { onChange(p.copy(plProxy = proxy)) } else Modifier)
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text((if (r.ok) "✅ " else "❌ ") + proxy, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                        color = if (r.ok) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (r.ok) "${r.totalMs}ms" else "فشل", fontSize = 12.sp,
+                        color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+                    if (selected) Text("  ✓", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -196,6 +276,7 @@ private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     if (!isTls) {
         OutlinedTextField(p.plProxy, { onChange(p.copy(plProxy = it.trim())) },
             label = { Text("HTTP Proxy (ip:port or host:port)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        CloudflareScan(p, onChange)
     }
 
     HorizontalDivider()
