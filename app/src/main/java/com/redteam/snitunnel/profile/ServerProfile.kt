@@ -7,6 +7,7 @@ import java.util.UUID
 enum class ProtocolType(val label: String, val implemented: Boolean) {
     SSH_SNI("SSH مباشر (SNI)", true),
     SSH_WS("SSH عبر WebSocket (CDN)", true),
+    SSH_PAYLOAD("SSH + Payload (زي NPV / HTTP Custom)", true),
     SHADOWSOCKS("Shadowsocks", true),
     VLESS("VLESS", false),
     VMESS("VMess", false);
@@ -37,6 +38,14 @@ data class ServerProfile(
     val wsCustomDns: String = "",
     val wsFragmentTls: Boolean = false,
 
+    // SSH + Payload (TCP على 80 أو TLS على 443، والسيرفر يرد 101/200)
+    val plHost: String = "snitunnel.site",
+    val plPort: Int = 80,
+    val plTls: Boolean = false,
+    val plSni: String = "snitunnel.site",
+    val plPayload: String = "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
+    val plIpOverride: String = "",
+
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
     val ssPort: Int = 443,
@@ -60,6 +69,8 @@ data class ServerProfile(
         put("sniList", sniList); put("hostKeyFingerprint", hostKeyFingerprint)
         put("wsUrl", wsUrl); put("wsIpOverride", wsIpOverride); put("wsCustomDns", wsCustomDns)
         put("wsFragmentTls", wsFragmentTls)
+        put("plHost", plHost); put("plPort", plPort); put("plTls", plTls)
+        put("plSni", plSni); put("plPayload", plPayload); put("plIpOverride", plIpOverride)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -80,6 +91,12 @@ data class ServerProfile(
             wsIpOverride = o.optString("wsIpOverride", ""),
             wsCustomDns = o.optString("wsCustomDns", ""),
             wsFragmentTls = o.optBoolean("wsFragmentTls", false),
+            plHost = o.optString("plHost", "snitunnel.site"),
+            plPort = o.optInt("plPort", 80),
+            plTls = o.optBoolean("plTls", false),
+            plSni = o.optString("plSni", "snitunnel.site"),
+            plPayload = o.optString("plPayload", "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]"),
+            plIpOverride = o.optString("plIpOverride", ""),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),

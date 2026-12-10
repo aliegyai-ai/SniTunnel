@@ -78,6 +78,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
             when (p.protocol) {
                 ProtocolType.SSH_SNI -> SshSniFields(p) { p = it }
                 ProtocolType.SSH_WS -> SshWsFields(p) { p = it }
+                ProtocolType.SSH_PAYLOAD -> PayloadFields(p) { p = it }
                 ProtocolType.SHADOWSOCKS -> ShadowsocksFields(p) { p = it }
                 ProtocolType.VLESS, ProtocolType.VMESS -> VProtoFields(p) { p = it }
             }
@@ -119,6 +120,39 @@ private fun SshWsFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         Switch(checked = p.wsFragmentTls, onCheckedChange = { onChange(p.copy(wsFragmentTls = it)) })
     }
     CredFields(p, onChange, suggestedHost = wsHost(p.wsUrl))
+}
+
+@Composable
+private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    OutlinedTextField(p.plHost, { onChange(p.copy(plHost = it.trim())) }, label = { Text("الهوست (زي snitunnel.site)") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("TLS / SSL (لبورت 443)", fontSize = 14.sp)
+        Switch(checked = p.plTls, onCheckedChange = { on ->
+            // تغيير البورت تلقائياً للبورت المعتاد، لو كان على البورت المعتاد للوضع التاني
+            val newPort = when {
+                on && p.plPort == 80 -> 443
+                !on && p.plPort == 443 -> 80
+                else -> p.plPort
+            }
+            onChange(p.copy(plTls = on, plPort = newPort))
+        })
+    }
+    OutlinedTextField(p.plPort.toString(), { onChange(p.copy(plPort = it.toIntOrNull() ?: p.plPort)) },
+        label = { Text("Port") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    if (p.plTls) {
+        OutlinedTextField(p.plSni, { onChange(p.copy(plSni = it.trim())) }, label = { Text("SNI") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
+    OutlinedTextField(p.plPayload, { onChange(p.copy(plPayload = it)) }, label = { Text("Payload") },
+        minLines = 3, modifier = Modifier.fillMaxWidth())
+    Text("متغيرات: [host] [port] [host_port] [sni] [crlf] [cr] [lf] [ua]",
+        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(p.plIpOverride, { onChange(p.copy(plIpOverride = it.trim())) },
+        label = { Text("IP ثابت بدل DNS (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    CredFields(p, onChange, suggestedHost = p.serverIp.ifBlank { p.plHost })
 }
 
 private fun wsHost(wsUrl: String): String = try {
