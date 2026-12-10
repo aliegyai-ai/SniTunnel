@@ -87,17 +87,24 @@ class SshVpnService : VpnService() {
                     setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
                     return START_NOT_STICKY
                 }
-                val cfg = if (profile.protocol == ProtocolType.SHADOWSOCKS) {
-                    TunnelConfig(
-                        serverIp = "", port = 0, username = "", password = "",
-                        sniList = emptyList(), hostKeyFingerprint = "",
-                        transport = TransportMode.SHADOWSOCKS,
-                        ssServer = profile.ssServer,
-                        ssPort = profile.ssPort,
-                        ssSni = profile.ssSni,
-                        ssPassword = profile.ssPassword,
-                        ssMethod = profile.ssMethod,
-                        ssCertRaw = profile.ssCertRaw
+                                val cfg = TunnelConfig(
+                    serverIp = intent.getStringExtra("ip") ?: "",
+                    port = intent.getIntExtra("port", 443),
+                    username = intent.getStringExtra("user") ?: "",
+                    password = intent.getStringExtra("pass") ?: "",
+                    sniList = (intent.getStringExtra("sni") ?: "www.microsoft.com").split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                    hostKeyFingerprint = intent.getStringExtra("fp") ?: "",
+                    transport = when (intent.getStringExtra("transport")) {
+                        "ws" -> TransportMode.WEBSOCKET_CDN
+                        "payload" -> TransportMode.HTTP_PAYLOAD
+                        else -> TransportMode.DIRECT_SNI
+                    },
+                    wsUrl = intent.getStringExtra("wsUrl") ?: "",
+                    httpPayload = intent.getStringExtra("httpPayload") ?: "",
+                    customHost = intent.getStringExtra("customHost") ?: "",
+                    customSni = intent.getStringExtra("customSni") ?: "",
+                    customPort = intent.getIntExtra("customPort", 80)
+                )
                     )
                 } else {
                     TunnelConfig(
