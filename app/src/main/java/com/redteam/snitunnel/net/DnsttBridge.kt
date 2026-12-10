@@ -46,7 +46,8 @@ class DnsttBridge(
         fun candidates(mode: String, resolver: String, networkDns: List<String>): List<Pair<String, String>> {
             val out = mutableListOf<Pair<String, String>>()
             val r = resolver.trim()
-            if (r.isEmpty() || r.equals(AUTO, true)) networkDns.forEach { out += "UDP" to it }
+            // Auto: Google UDP أولاً (أثبت أنه يعمل على بيانات الهاتف)، ثم DNS الشبكة
+            if (r.isEmpty() || r.equals(AUTO, true)) { out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53" }
             else out += mode to r
             networkDns.forEach { out += "UDP" to it }
             DOH_FALLBACKS.forEach { out += "DoH" to it }

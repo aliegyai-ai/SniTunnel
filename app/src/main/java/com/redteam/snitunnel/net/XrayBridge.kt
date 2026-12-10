@@ -114,6 +114,7 @@ class XrayBridge(
             return it.substringBeforeLast(':')
         }
         AppLog.w(TAG, "لم يصل أي عنوان إلى السيرفر بطلب WebSocket — تجربة أسرع اتصال TCP")
+        if (tls) throw IOException("No address reaches the server over TLS on port $port | لا يوجد عنوان يصل إلى السيرفر عبر TLS على المنفذ $port. جرّب المنفذ 80 أو Scan Addresses.")
         return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
             ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port. استخدم Scan Addresses على هذه الشبكة.")
     }

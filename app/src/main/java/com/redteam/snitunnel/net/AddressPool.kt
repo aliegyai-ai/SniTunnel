@@ -33,7 +33,12 @@ object AddressPool {
         raw.soTimeout = timeoutMs
         val s: Socket = if (tls) {
             val f = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
-            (f.createSocket(raw, sni.ifBlank { wsHost }, raw.port, true) as javax.net.ssl.SSLSocket).also { it.startHandshake() }
+            (f.createSocket(raw, sni.ifBlank { wsHost }, raw.port, true) as javax.net.ssl.SSLSocket).also {
+                it.startHandshake()
+                // لازم الشهادة تكون لنطاقنا — بعض عناوين Cloudflare بتخدم مواقع تانية بشهادات تانية
+                if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(sni.ifBlank { wsHost }, it.session))
+                    throw javax.net.ssl.SSLPeerUnverifiedException("certificate is not for ${sni.ifBlank { wsHost }}")
+            }
         } else raw
         val req = "GET ${path.ifBlank { "/" }} HTTP/1.1\r\nHost: $wsHost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
             "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
