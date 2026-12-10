@@ -48,9 +48,45 @@ class SshVpnService : VpnService() {
         private const val MTU = 1400
         private const val MAPDNS_ADDR = "198.18.0.2"
         private const val UDPGW_DNS_ADDR = "8.8.8.8"
+        /** كل IPv4 ماعدا 10/8 و172.16/12 و192.168/16 و169.254/16 و224/3 */
+        private val PUBLIC_V4 = listOf(
+            "0.0.0.0" to 5, "8.0.0.0" to 7, "11.0.0.0" to 8, "12.0.0.0" to 6, "16.0.0.0" to 4, "32.0.0.0" to 3, "64.0.0.0" to 2, "128.0.0.0" to 3, "160.0.0.0" to 5, "168.0.0.0" to 8, "169.0.0.0" to 9, "169.128.0.0" to 10, "169.192.0.0" to 11, "169.224.0.0" to 12, "169.240.0.0" to 13, "169.248.0.0" to 14, "169.252.0.0" to 15, "169.255.0.0" to 16, "170.0.0.0" to 7, "172.0.0.0" to 12, "172.32.0.0" to 11, "172.64.0.0" to 10, "172.128.0.0" to 9, "173.0.0.0" to 8, "174.0.0.0" to 7, "176.0.0.0" to 4, "192.0.0.0" to 9, "192.128.0.0" to 11, "192.160.0.0" to 13, "192.169.0.0" to 16, "192.170.0.0" to 15, "192.172.0.0" to 14, "192.176.0.0" to 12, "192.192.0.0" to 10, "193.0.0.0" to 8, "194.0.0.0" to 7, "196.0.0.0" to 6, "200.0.0.0" to 5, "208.0.0.0" to 4
+        )
     }
 
     private var tunFd: ParcelFileDescriptor? = null
+    @Volatile private var mtu: Int = MTU
+
+    /** المسارات: كل IPv4 (ما عدا الشبكة المحلية لو مطلوب) + IPv6 مقفول جوه النفق لو مطلوب */
+    private fun applyRoutes(b: Builder, st: com.redteam.snitunnel.AppSettings) {
+        if (st.bypassLan && Build.VERSION.SDK_INT >= 33) {
+            b.addRoute("0.0.0.0", 0)
+            listOf("10.0.0.0" to 8, "172.16.0.0" to 12, "192.168.0.0" to 16, "169.254.0.0" to 16, "224.0.0.0" to 4)
+                .forEach { (a, p) -> try { b.excludeRoute(android.net.IpPrefix(java.net.InetAddress.getByName(a), p)) } catch (_: Exception) {} }
+        } else if (st.bypassLan) {
+            // أندرويد أقدم من 13: كل IPv4 العامة ماعدا النطاقات المحلية
+            PUBLIC_V4.forEach { (a, p) -> b.addRoute(a, p) }
+        } else {
+            b.addRoute("0.0.0.0", 0)
+        }
+        if (st.blockIpv6) {
+            // IPv6 بيدخل الواجهة ومابيطلعش (hev مش معمول له IPv6) — فالتطبيقات ترجع لـ IPv4 جوه النفق
+            try { b.addAddress("fd00:5e7:7e1::2", 128); b.addRoute("::", 0) } catch (_: Exception) {}
+        }
+    }
+
+    private fun applyPerApp(b: Builder, st: com.redteam.snitunnel.AppSettings) {
+        val list = st.perAppList
+        when {
+            st.perAppMode == "include" && list.isNotEmpty() ->
+                list.forEach { pkg -> try { b.addAllowedApplication(pkg) } catch (_: Exception) {} }
+            else -> {
+                try { b.addDisallowedApplication(packageName) } catch (_: Exception) {}
+                if (st.perAppMode == "exclude")
+                    list.forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
+            }
+        }
+    }
     @Volatile private var tunnelManager: TunnelManager? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var nativeRunning = false
@@ -215,21 +251,27 @@ class SshVpnService : VpnService() {
                 tunnelManager = manager
 
                 // 2) واجهة TUN
+                val st = com.redteam.snitunnel.AppSettings(this)
+                mtu = st.mtu
                 val builder = Builder()
                     .setSession("SNI Tunnel")
-                    .setMtu(MTU)
+                    .setMtu(mtu)
                     .addAddress("10.0.0.2", 32)
-                    .addRoute("0.0.0.0", 0)
+                applyRoutes(builder, st)
                 // DNS: لو udpgw DNS شغال → DNS حقيقي بيعدّي جوه udpgw ويتحل على السيرفر،
                 // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
-                if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
+                val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
+                if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray)) {
+                    // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
+                    customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
+                } else if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
 
-                try { builder.addDisallowedApplication(packageName) } catch (_: Exception) {}
+                applyPerApp(builder, st)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
 
                 val fd = builder.establish() ?: throw IllegalStateException("فشل إنشاء واجهة TUN")
                 tunFd = fd
-                AppLog.i(TAG, "واجهة TUN اتعملت (MTU=$MTU)")
+                AppLog.i(TAG, "واجهة TUN اتعملت (MTU=$mtu lan=${st.bypassLan} ipv6Block=${st.blockIpv6} apps=${st.perAppMode}/${st.perAppList.size})")
 
                 // 3) config الخاص بـ hev-socks5-tunnel
                 val configPath = writeTproxyConfig(manager.socksPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)
@@ -342,7 +384,7 @@ class SshVpnService : VpnService() {
               cache-size: 10000"""
         val yaml = ("""
             tunnel:
-              mtu: $MTU
+              mtu: $mtu
             socks5:
               address: 127.0.0.1
               port: $socksPort

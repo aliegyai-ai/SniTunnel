@@ -30,6 +30,16 @@ import com.redteam.snitunnel.ui.theme.BrandSurface
 fun ServersScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
+    var pendingDelete by remember { mutableStateOf<com.redteam.snitunnel.profile.ServerProfile?>(null) }
+    pendingDelete?.let { d ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("مسح السيرفر؟") },
+            text = { Text("هيتمسح «${d.name}» نهائياً.") },
+            confirmButton = { TextButton(onClick = { store.delete(d.id); pendingDelete = null }) { Text("امسح") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("إلغاء") } }
+        )
+    }
     val profiles by store.profiles.collectAsStateWithLifecycle()
     val activeId by store.activeId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -110,7 +120,10 @@ fun ServersScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Uni
                             }
                         }
                         IconButton(onClick = { onEdit(p.id) }) { Icon(Icons.Filled.Edit, null) }
-                        IconButton(onClick = { store.delete(p.id) }) { Icon(Icons.Filled.Delete, null) }
+                        IconButton(onClick = {
+                            if (com.redteam.snitunnel.AppSettings(ctx).confirmDelete) pendingDelete = p
+                            else store.delete(p.id)
+                        }) { Icon(Icons.Filled.Delete, null) }
                     }
                 }
             }

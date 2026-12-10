@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,7 +46,7 @@ import com.redteam.snitunnel.vpn.SshVpnService
 import kotlinx.coroutines.delay
 
 @Composable
-fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit) {
+fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings: () -> Unit = {}) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val profiles by store.profiles.collectAsStateWithLifecycle()
@@ -100,7 +101,10 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("SNI Tunnel", style = MaterialTheme.typography.headlineSmall)
-            IconButton(onClick = onOpenLogs) { Icon(Icons.Filled.History, contentDescription = "السجل") }
+            Row {
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "الإعدادات") }
+                IconButton(onClick = onOpenLogs) { Icon(Icons.Filled.History, contentDescription = "السجل") }
+            }
         }
 
         Spacer(Modifier.height(8.dp))

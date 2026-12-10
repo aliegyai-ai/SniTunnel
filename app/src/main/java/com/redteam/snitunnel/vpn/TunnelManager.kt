@@ -67,6 +67,7 @@ class TunnelManager(
     @Volatile private var plBridge: PayloadSshBridge? = null
     @Volatile private var dnsttBridge: com.redteam.snitunnel.net.DnsttBridge? = null
     @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
+    val usesXray: Boolean get() = xray != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile

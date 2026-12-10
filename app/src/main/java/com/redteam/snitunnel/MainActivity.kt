@@ -20,6 +20,8 @@ import com.redteam.snitunnel.ui.screens.HomeScreen
 import com.redteam.snitunnel.ui.screens.LogsScreen
 import com.redteam.snitunnel.ui.screens.ServerEditScreen
 import com.redteam.snitunnel.ui.screens.ServersScreen
+import com.redteam.snitunnel.ui.screens.SettingsScreen
+import com.redteam.snitunnel.ui.screens.AppPickerScreen
 import com.redteam.snitunnel.ui.theme.SniTunnelTheme
 
 class MainActivity : ComponentActivity() {
@@ -45,7 +47,8 @@ fun AppNav() {
         composable("home") {
             HomeScreen(
                 onOpenServers = { nav.navigate("servers") },
-                onOpenLogs = { nav.navigate("logs") }
+                onOpenLogs = { nav.navigate("logs") },
+                onOpenSettings = { nav.navigate("settings") }
             )
         }
         composable("servers") {
@@ -63,5 +66,7 @@ fun AppNav() {
             ServerEditScreen(profileId = backStack.arguments?.getString("id"), onBack = { nav.popBackStack() })
         }
         composable("logs") { LogsScreen(onBack = { nav.popBackStack() }) }
+        composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }) }
+        composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
     }
 }
