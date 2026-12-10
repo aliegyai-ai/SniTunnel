@@ -90,7 +90,7 @@ jobs:
           export CGO_ENABLED=1
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CC="$NDK_BIN/aarch64-linux-android24-clang"
-          go build -trimpath -ldflags "-s -w -buildid=" -o xray-android ./main
+          go build -trimpath -ldflags "-s -w -buildid= -checklinkname=0" -o xray-android ./main
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
           cp xray-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libxray.so"
 
