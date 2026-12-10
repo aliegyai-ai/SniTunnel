@@ -18,13 +18,16 @@ enum class ProtocolType(
     SSH_TLS_PROXY("SSH-TLS-Proxy", true, Triple(true, false, true)),
     SSH_TLS_PAYLOAD("SSH-TLS-Payload", true, Triple(false, true, true)),
     SSH_TLS_PROXY_PAYLOAD("SSH-TLS-Proxy-Payload", true, Triple(true, true, true)),
+    SSH_DNSTT("SSH-DNSTT", true),
     SSH_SNI("SSH-SNI (قديم)", true),
     SSH_WS("SSH عبر WebSocket (CDN)", true),
     SHADOWSOCKS("Shadowsocks", true),
     VLESS("VLESS", false),
     VMESS("VMess", false);
 
-    val isSshFamily get() = sshMode != null
+    /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
+    val isSshFamily get() = sshMode != null || this == SSH_DNSTT
+    val isDnstt get() = this == SSH_DNSTT
     val usesProxy get() = sshMode?.first == true
     val usesPayload get() = sshMode?.second == true
     val usesTls get() = sshMode?.third == true
@@ -69,6 +72,12 @@ data class ServerProfile(
     val plTlsVersion: String = "DEFAULT",
     val plSni: String = "snitunnel.site",
 
+    // SSH-DNSTT
+    val dnsttMode: String = "UDP",
+    val dnsttResolver: String = "8.8.8.8:53",
+    val dnsttNameserver: String = "t.snitunnel.site",
+    val dnsttPubkey: String = "",
+
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
     val ssPort: Int = 443,
@@ -95,6 +104,8 @@ data class ServerProfile(
         put("plHost", plHost); put("plPort", plPort); put("plUdpgwPort", plUdpgwPort); put("plUdpgwDns", plUdpgwDns)
         put("plProxyAuth", plProxyAuth); put("plProxyUser", plProxyUser); put("plProxyPass", plProxyPass)
         put("plProxy", plProxy); put("plPayload", plPayload); put("plTlsVersion", plTlsVersion); put("plSni", plSni)
+        put("dnsttMode", dnsttMode); put("dnsttResolver", dnsttResolver)
+        put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -131,6 +142,10 @@ data class ServerProfile(
             plPayload = o.optString("plPayload", "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]"),
             plTlsVersion = o.optString("plTlsVersion", "DEFAULT"),
             plSni = o.optString("plSni", "snitunnel.site"),
+            dnsttMode = o.optString("dnsttMode", "UDP"),
+            dnsttResolver = o.optString("dnsttResolver", "8.8.8.8:53"),
+            dnsttNameserver = o.optString("dnsttNameserver", "t.snitunnel.site"),
+            dnsttPubkey = o.optString("dnsttPubkey", ""),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),

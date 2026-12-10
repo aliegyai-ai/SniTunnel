@@ -111,6 +111,7 @@ class SshVpnService : VpnService() {
                         hostKeyFingerprint = profile.hostKeyFingerprint,
                         transport = when (profile.protocol) {
                             ProtocolType.SSH_WS -> TransportMode.WEBSOCKET_CDN
+                            ProtocolType.SSH_DNSTT -> TransportMode.DNSTT
                             else -> if (profile.protocol.isSshFamily) TransportMode.HTTP_PAYLOAD else TransportMode.DIRECT_SNI
                         },
                         wsUrl = profile.wsUrl,
@@ -127,6 +128,10 @@ class SshVpnService : VpnService() {
                         plSni = profile.plSni.trim(),
                         plTlsVersion = profile.plTlsVersion,
                         plPayload = profile.plPayload,
+                        dnsttMode = profile.dnsttMode,
+                        dnsttResolver = profile.dnsttResolver.trim(),
+                        dnsttNameserver = profile.dnsttNameserver.trim(),
+                        dnsttPubkey = profile.dnsttPubkey.trim(),
                         plProxy = if (profile.protocol.usesProxy) profile.plProxy.trim() else "",
                         plProxyUser = if (profile.plProxyAuth) profile.plProxyUser.trim() else "",
                         plProxyPass = if (profile.plProxyAuth) profile.plProxyPass.trim() else ""
@@ -135,6 +140,7 @@ class SshVpnService : VpnService() {
                 // ملحوظة: الباسورد عمره ما بيتسجّل
                 val target = when (cfg.transport) {
                     TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
+                    TransportMode.DNSTT -> "DNSTT ${cfg.dnsttMode} ${cfg.dnsttResolver} → ${cfg.dnsttNameserver} udpgw=${cfg.udpgwPort}"
                     TransportMode.HTTP_PAYLOAD -> "${cfg.plHost}:${cfg.plPort}" +
                         (if (cfg.plProxy.isNotBlank()) " via proxy ${cfg.plProxy}" else "") +
                         " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +

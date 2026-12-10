@@ -40,7 +40,10 @@ data class TestResult(
  */
 object ServerTester {
 
-    private const val TEST_TIMEOUT_MS = 25_000L
+    private const val TEST_TIMEOUT_MS = 45_000L
+
+    /** مسار مكتبات التطبيق (فيه libdnsttclient.so) — بتتحدد من الواجهة */
+    @Volatile var nativeLibDir: String = ""
 
     private val noProtect = object : Protector {
         override fun protect(socket: Socket) = true
@@ -80,6 +83,7 @@ object ServerTester {
             try {
                 when (p.protocol) {
                     ProtocolType.SSH_SNI -> testSni(p)
+                    ProtocolType.SSH_DNSTT -> testDnstt(p)
                     ProtocolType.SSH_WS -> testWs(p)
                     ProtocolType.SHADOWSOCKS -> testTcp(p.ssServer, p.ssPort)
                     else -> if (p.protocol.isSshFamily) testPayload(p) else
@@ -202,6 +206,29 @@ object ServerTester {
             } catch (e: Exception) { false to "فشل: ${e.describe()} | ${bridge.diag()}" }
             val total = (System.nanoTime() - t0) / 1_000_000
             return TestResult(ok, total, listOf(TestStep(ok, text)), if (ok) "✅ ${total}ms" else "❌ $text")
+        } finally {
+            bridge.stop()
+        }
+    }
+
+    private fun testDnstt(p: ServerProfile): TestResult {
+        val t0 = System.nanoTime()
+        val bridge = DnsttBridge(nativeLibDir, p.dnsttMode, p.dnsttResolver, p.dnsttNameserver, p.dnsttPubkey)
+        val steps = mutableListOf<TestStep>()
+        try {
+            val port = try { bridge.start() } catch (e: Exception) {
+                steps += TestStep(false, "dnstt-client: ${e.describe()}")
+                return TestResult(false, 0, steps, "❌ ${steps.last().text}")
+            }
+            steps += TestStep(true, "dnstt-client شغال (${p.dnsttMode} ${p.dnsttResolver})")
+            val (ok, text) = try {
+                sshProbe("127.0.0.1", port, p.hostKeyFingerprint)
+            } catch (e: Exception) {
+                false to "SSH عبر DNS فشل: ${e.describe()} — ${bridge.lastError ?: ""}"
+            }
+            steps += TestStep(ok, text)
+            val total = (System.nanoTime() - t0) / 1_000_000
+            return TestResult(ok, total, steps, if (ok) "✅ ${total}ms (DNSTT)" else "❌ $text")
         } finally {
             bridge.stop()
         }

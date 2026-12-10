@@ -119,6 +119,8 @@ private fun SshWsFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
 /** زر "اختبار السيرفر" — نفس خطوات الاتصال الحقيقي من غير تسجيل دخول */
 @Composable
 private fun TestSection(p: ServerProfile) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir }
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TestResult?>(null) }
@@ -248,11 +250,14 @@ private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     val isProxy = p.protocol.usesProxy
     val isPayload = p.protocol.usesPayload
 
-    OutlinedTextField(p.plHost, { onChange(p.copy(plHost = it.trim())) }, label = { Text("SSH Host") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.plPort.toString(), { onChange(p.copy(plPort = it.toIntOrNull() ?: p.plPort)) },
-        label = { Text("SSH Port") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    val isDnstt = p.protocol.isDnstt
+    if (!isDnstt) {
+        OutlinedTextField(p.plHost, { onChange(p.copy(plHost = it.trim())) }, label = { Text("SSH Host") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(p.plPort.toString(), { onChange(p.copy(plPort = it.toIntOrNull() ?: p.plPort)) },
+            label = { Text("SSH Port") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    }
     OutlinedTextField(p.plUdpgwPort.toString(), { onChange(p.copy(plUdpgwPort = it.toIntOrNull() ?: p.plUdpgwPort)) },
         label = { Text("Udpgw Port") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
@@ -268,6 +273,22 @@ private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     OutlinedTextField(p.password, { onChange(p.copy(password = it)) }, label = { Text("SSH Password") },
         singleLine = true, visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+
+    if (isDnstt) {
+        SimpleDropdown("DNSTT Mode", p.dnsttMode, listOf("UDP", "DoH", "DoT")) { m ->
+            // نحط resolver افتراضي مناسب للوضع الجديد
+            val r = when (m) { "DoH" -> "https://dns.google/dns-query"; "DoT" -> "dns.google:853"; else -> "8.8.8.8:53" }
+            onChange(p.copy(dnsttMode = m, dnsttResolver = r))
+        }
+        OutlinedTextField(p.dnsttResolver, { onChange(p.copy(dnsttResolver = it.trim())) },
+            label = { Text("Resolver (e.g 8.8.8.8:53)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(p.dnsttNameserver, { onChange(p.copy(dnsttNameserver = it.trim())) },
+            label = { Text("Nameserver") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) },
+            label = { Text("Public Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text("DNSTT بطيء (عشرات الكيلوبايت/ث) — للطوارئ لما كل حاجة تانية تبقى مقفولة",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 
     if (isProxy) CheckRow(p.plProxyAuth, "Authenticate Proxy") { onChange(p.copy(plProxyAuth = it)) }
     if (isProxy && p.plProxyAuth) {

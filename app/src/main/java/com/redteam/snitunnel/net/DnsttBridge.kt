@@ -1,0 +1,101 @@
+package com.redteam.snitunnel.net
+
+import com.redteam.snitunnel.AppLog
+import java.io.BufferedReader
+import java.io.File
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+
+/**
+ * SSH-DNSTT: بيشغّل dnstt-client (مبني جوه التطبيق كـ libdnsttclient.so) كعملية فرعية.
+ * dnstt-client بيفتح بورت TCP محلي، وكل اللي يدخله بيتبعت متخبّي جوه استعلامات DNS
+ * للـ resolver (UDP أو DoH أو DoT) → السيرفر بتاعنا (dnstt-server على بورت 53) → SSH.
+ *
+ * التطبيق نفسه مستثنى من الـ VPN، والعملية الفرعية بنفس الـ UID، فمش محتاجين protect.
+ */
+class DnsttBridge(
+    private val nativeLibDir: String,
+    /** UDP أو DoH أو DoT */
+    private val mode: String,
+    /** UDP: 8.8.8.8:53 — DoH: https://dns.google/dns-query — DoT: dns.google:853 */
+    private val resolver: String,
+    /** الدومين المفوّض، زي t.snitunnel.site */
+    private val nameserver: String,
+    /** المفتاح العام بتاع dnstt-server (64 حرف hex) */
+    private val pubkey: String
+) {
+    private companion object { const val TAG = "DNSTT" }
+
+    @Volatile private var process: Process? = null
+    @Volatile var lastError: String? = null
+        private set
+
+    fun isAlive(): Boolean = process?.isAlive == true
+
+    fun diag(): String = "mode=$mode resolver=$resolver ns=$nameserver alive=${isAlive()} err=${lastError ?: "-"}"
+
+    /** بيشغّل العميل ويستنى البورت المحلي يفتح — بيرجّع رقم البورت */
+    fun start(readyTimeoutMs: Int = 8000): Int {
+        val bin = File(nativeLibDir, "libdnsttclient.so")
+        require(bin.exists()) { "libdnsttclient.so مش موجود — لازم تحديث التطبيق" }
+        require(nameserver.isNotBlank()) { "خانة Nameserver فاضية (زي t.snitunnel.site)" }
+        val key = pubkey.trim()
+        require(key.matches(Regex("[0-9a-fA-F]{64}"))) { "الـ Public Key لازم يكون 64 حرف/رقم hex" }
+
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val modeFlag = when (mode.uppercase()) {
+            "DOH" -> "-doh"
+            "DOT" -> "-dot"
+            else -> "-udp"
+        }
+        val args = listOf(
+            bin.absolutePath, modeFlag, resolver.trim(),
+            "-pubkey", key,
+            nameserver.trim(), "127.0.0.1:$port"
+        )
+        AppLog.i(TAG, "تشغيل dnstt-client ($modeFlag ${resolver.trim()}) → ${nameserver.trim()}")
+
+        val pb = ProcessBuilder(args)
+        pb.redirectErrorStream(true)
+        pb.environment()["HOME"] = nativeLibDir
+        val proc = pb.start()
+        process = proc
+
+        Thread {
+            try {
+                BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
+                    lines.forEach { line ->
+                        if (line.isNotBlank()) {
+                            AppLog.i(TAG, "dnstt: $line")
+                            lastError = line
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }.apply { isDaemon = true; start() }
+
+        val deadline = System.currentTimeMillis() + readyTimeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 300) }
+                AppLog.i(TAG, "dnstt-client جاهز على 127.0.0.1:$port")
+                return port
+            } catch (_: Exception) {
+                if (!proc.isAlive) break
+                Thread.sleep(150)
+            }
+        }
+        val why = lastError ?: "بدون رسالة"
+        stop()
+        throw IOException(if (!proc.isAlive) "dnstt-client وقف فجأة — $why" else "dnstt-client ماستجابش — $why")
+    }
+
+    fun stop() {
+        try { process?.destroy() } catch (_: Exception) {}
+        process = null
+    }
+}

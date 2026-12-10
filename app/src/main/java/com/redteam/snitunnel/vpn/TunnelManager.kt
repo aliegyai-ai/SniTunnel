@@ -60,6 +60,7 @@ class TunnelManager(
     @Volatile private var wsBridge: WsSshBridge? = null
     @Volatile private var ssBridge: ShadowsocksBridge? = null
     @Volatile private var plBridge: PayloadSshBridge? = null
+    @Volatile private var dnsttBridge: com.redteam.snitunnel.net.DnsttBridge? = null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -74,7 +75,7 @@ class TunnelManager(
     @Throws(Exception::class)
     fun connect(cfg: TunnelConfig) {
         when (cfg.transport) {
-            TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD ->
+            TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD, TransportMode.DNSTT ->
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
                     "بصمة السيرفر (host key) مطلوبة"
                 }
@@ -85,6 +86,7 @@ class TunnelManager(
             TransportMode.DIRECT_SNI -> connectDirectSni(cfg)
             TransportMode.WEBSOCKET_CDN -> connectWebSocketCdn(cfg)
             TransportMode.HTTP_PAYLOAD -> connectPayload(cfg)
+            TransportMode.DNSTT -> connectDnstt(cfg)
             TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
         }
     }
@@ -316,6 +318,55 @@ class TunnelManager(
         }
     }
 
+    /** SOCKS المحلي: udpgw لو البورت متحدد، وإلا الطريقة القديمة (hev-socks5-server على السيرفر) */
+    private fun makeFrontend(client: SSHClient, cfg: TunnelConfig): com.redteam.snitunnel.net.SocksFrontend =
+        if (cfg.udpgwPort > 0) {
+            udpOverUdpgw = true
+            dnsViaUdpgw = cfg.udpgwDns
+            com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns)
+        } else Socks5Server(client, socksPort)
+
+    /**
+     * SSH-DNSTT: dnstt-client بيفتح بورت محلي، والـ SSH بيعدّي جوه استعلامات DNS.
+     * بطيء (عشرات الكيلوبايت/ث) لكنه بيعدّي من شبكات كتير مقفولة.
+     */
+    private fun connectDnstt(cfg: TunnelConfig) {
+        val t0 = System.nanoTime()
+        AppLog.i(TAG, "وضع DNSTT → ${cfg.dnsttMode} ${cfg.dnsttResolver} ns=${cfg.dnsttNameserver}")
+        val bridge = com.redteam.snitunnel.net.DnsttBridge(
+            nativeLibDir, cfg.dnsttMode, cfg.dnsttResolver, cfg.dnsttNameserver, cfg.dnsttPubkey
+        )
+        val localPort = bridge.start()
+
+        val client = SSHClient(DefaultConfig())
+        // DNS بطيء — مهلة أطول من باقي الأوضاع
+        client.connectTimeout = 40000
+        client.timeout = 40000
+        client.addHostKeyVerifier(cfg.hostKeyFingerprint)
+        try {
+            client.connect("127.0.0.1", localPort)
+            client.authPassword(cfg.username, cfg.password)
+            val tAuth = (System.nanoTime() - t0) / 1_000_000
+            client.timeout = 0
+            client.connection.keepAlive.keepAliveInterval = 30
+
+            val server = makeFrontend(client, cfg)
+            server.start()
+            ssh = client
+            socks = server
+            dnsttBridge = bridge
+            activeSni = "DNSTT ${cfg.dnsttNameserver}"
+            lastConnectMs = tAuth
+            AppLog.i(TAG, "نجح DNSTT — مصادقة حتى ${tAuth}ms")
+        } catch (e: Exception) {
+            val diag = bridge.diag()
+            AppLog.e(TAG, "فشل وضع DNSTT — $diag", e)
+            try { client.disconnect() } catch (_: Exception) {}
+            try { bridge.stop() } catch (_: Exception) {}
+            throw IOException("${e.describe()} | DNSTT[$diag]", e)
+        }
+    }
+
     fun isConnected(): Boolean {
         ssBridge?.let { return it.isAlive() }
         val c = ssh ?: return false
@@ -338,6 +389,8 @@ class TunnelManager(
         try { ssBridge?.stop() } catch (_: Exception) {}
         try { plBridge?.stop() } catch (_: Exception) {}
         plBridge = null
+        try { dnsttBridge?.stop() } catch (_: Exception) {}
+        dnsttBridge = null
         socks = null
         ssh = null
         wsBridge = null

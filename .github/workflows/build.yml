@@ -61,6 +61,20 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
           cp v2ray-plugin-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libv2rayplugin.so"
 
+      - name: Build dnstt-client for android/arm64
+        run: |
+          set -e
+          git clone -q https://www.bamsoftware.com/git/dnstt.git /tmp/dnstt
+          cd /tmp/dnstt/dnstt-client
+          export GOOS=android
+          export GOARCH=arm64
+          export CGO_ENABLED=1
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC="$NDK_BIN/aarch64-linux-android24-clang"
+          go build -ldflags "-s -w" -o dnstt-client-android .
+          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+          cp dnstt-client-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnsttclient.so"
+
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'
