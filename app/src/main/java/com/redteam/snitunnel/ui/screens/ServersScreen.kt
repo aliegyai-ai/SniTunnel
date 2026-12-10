@@ -1,132 +1,196 @@
 package com.redteam.snitunnel.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.redteam.snitunnel.AppSettings
 import com.redteam.snitunnel.net.ServerTester
 import com.redteam.snitunnel.net.TestResult
 import com.redteam.snitunnel.profile.ProfileStore
+import com.redteam.snitunnel.profile.ServerProfile
+import com.redteam.snitunnel.ui.components.*
+import com.redteam.snitunnel.ui.theme.BrandError
+import com.redteam.snitunnel.ui.theme.BrandSuccess
 import kotlinx.coroutines.launch
-import com.redteam.snitunnel.ui.theme.BrandSurface
+import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServersScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit) {
+fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (String) -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
-    var pendingDelete by remember { mutableStateOf<com.redteam.snitunnel.profile.ServerProfile?>(null) }
+    val profiles by store.profiles.collectAsStateWithLifecycle()
+    val activeId by store.activeId.collectAsStateWithLifecycle()
+    val results by TestCache.results.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var testingIds by remember { mutableStateOf(setOf<String>()) }
+    var pendingDelete by remember { mutableStateOf<ServerProfile?>(null) }
+    LaunchedEffect(Unit) {
+        ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir
+        ServerTester.appContext = ctx.applicationContext
+    }
+
+    fun test(list: List<ServerProfile>) {
+        testingIds = testingIds + list.map { it.id }
+        list.forEach { p ->
+            scope.launch {
+                val r = ServerTester.test(p)
+                TestCache.put(p.id, r)
+                testingIds = testingIds - p.id
+            }
+        }
+    }
+
     pendingDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("مسح السيرفر؟") },
-            text = { Text("هيتمسح «${d.name}» نهائياً.") },
-            confirmButton = { TextButton(onClick = { store.delete(d.id); pendingDelete = null }) { Text("امسح") } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("إلغاء") } }
+            icon = { Icon(Icons.Filled.Delete, null) },
+            title = { Text("Delete Server?") },
+            text = { Text("سيُحذف «${d.name}» نهائياً.") },
+            confirmButton = { TextButton(onClick = { store.delete(d.id); pendingDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
         )
     }
-    val profiles by store.profiles.collectAsStateWithLifecycle()
-    val activeId by store.activeId.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir; ServerTester.appContext = ctx.applicationContext }
-    var results by remember { mutableStateOf<Map<String, TestResult>>(emptyMap()) }
-    var testing by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("السيرفرات") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null) } },
+                title = { Text("Servers") },
+                navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
-                    if (testing) {
-                        CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
-                    } else {
-                        // اختبار كل السيرفرات في نفس الوقت
-                        TextButton(enabled = profiles.isNotEmpty(), onClick = {
-                            testing = true
-                            results = emptyMap()
-                            scope.launch {
-                                results = ServerTester.testAll(profiles)
-                                testing = false
-                            }
-                        }) {
-                            Icon(Icons.Filled.NetworkCheck, null, modifier = Modifier.padding(end = 4.dp))
-                            Text("اختبار الكل")
-                        }
+                    TextButton(enabled = profiles.isNotEmpty() && testingIds.isEmpty(), onClick = { test(profiles) }) {
+                        Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("Test All")
                     }
-                    IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, null) }
                 }
             )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add") })
         }
     ) { pad ->
         if (profiles.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("مفيش سيرفرات محفوظة", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onAdd) { Text("إضافة سيرفر") }
+                    Icon(Icons.Filled.Dns, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Text("No servers", style = MaterialTheme.typography.titleMedium)
+                    Hint("اضغط Add لإضافة أول إعداد اتصال.")
                 }
             }
             return@Scaffold
         }
-        LazyColumn(Modifier.padding(pad).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(profiles, key = { it.id }) { p ->
-                Card(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = BrandSurface)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { store.setActive(p.id) }) {
-                            Icon(
-                                if (p.id == activeId) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                contentDescription = "تفعيل",
-                                tint = if (p.id == activeId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                            Text(p.name, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                p.protocol.label + if (!p.protocol.implemented) " — قريباً" else "",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (!p.protocol.implemented) MaterialTheme.colorScheme.secondary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            val r = results[p.id]
-                            when {
-                                r != null -> Text(r.summary, style = MaterialTheme.typography.bodySmall,
-                                    color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
-                                    maxLines = 2)
-                                testing -> Text("جاري الاختبار...", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        IconButton(onClick = { onEdit(p.id) }) { Icon(Icons.Filled.Edit, null) }
-                        IconButton(onClick = {
-                            if (com.redteam.snitunnel.AppSettings(ctx).confirmDelete) pendingDelete = p
-                            else store.delete(p.id)
-                        }) { Icon(Icons.Filled.Delete, null) }
-                    }
+        val grouped = profiles.groupBy { it.protocol.style().group }
+        LazyColumn(
+            Modifier.padding(pad),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GROUP_ORDER.filter { grouped.containsKey(it) }.forEach { group ->
+                item(key = "h_$group") {
+                    Text(group.uppercase(), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+                }
+                items(grouped.getValue(group), key = { it.id }) { p ->
+                    ServerCard(
+                        p = p,
+                        active = p.id == activeId,
+                        result = results[p.id],
+                        testing = p.id in testingIds,
+                        onSelect = { store.setActive(p.id) },
+                        onEdit = { onEdit(p.id) },
+                        onDuplicate = { store.upsert(p.copy(id = UUID.randomUUID().toString(), name = p.name + " (copy)")) },
+                        onTest = { test(listOf(p)) },
+                        onDelete = { if (AppSettings(ctx).confirmDelete) pendingDelete = p else store.delete(p.id) }
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ServerCard(
+    p: ServerProfile, active: Boolean, result: TestResult?, testing: Boolean,
+    onSelect: () -> Unit, onEdit: () -> Unit, onDuplicate: () -> Unit, onTest: () -> Unit, onDelete: () -> Unit
+) {
+    val st = p.protocol.style()
+    var menu by remember { mutableStateOf(false) }
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onSelect)
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(st.color.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) { Icon(st.icon, null, tint = st.color) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (active) {
+                        Spacer(Modifier.width(6.dp))
+                        Chip("Active", MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Text("${st.short} · ${p.displayAddress()}", fontSize = 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when {
+                    testing -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                        Spacer(Modifier.width(6.dp)); Text("Testing…", fontSize = 11.sp)
+                    }
+                    result?.ok == true -> Chip("Online · ${result.totalMs} ms", BrandSuccess)
+                    result != null -> Chip("Failed", BrandError)
+                }
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
+                DropdownMenu(menu, { menu = false }) {
+                    MenuItem("Edit", Icons.Filled.Edit) { menu = false; onEdit() }
+                    MenuItem("Duplicate", Icons.Filled.ContentCopy) { menu = false; onDuplicate() }
+                    MenuItem("Test", Icons.Filled.NetworkCheck) { menu = false; onTest() }
+                    HorizontalDivider()
+                    MenuItem("Delete", Icons.Filled.Delete, MaterialTheme.colorScheme.error) { menu = false; onDelete() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(text: String, color: Color) {
+    Text(text, fontSize = 11.sp, color = color,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.15f))
+            .padding(horizontal = 8.dp, vertical = 2.dp))
+}
+
+@Composable
+private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                     tint: Color = Color.Unspecified, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text, color = tint) },
+        leadingIcon = { Icon(icon, null, tint = if (tint == Color.Unspecified) LocalContentColor.current else tint) },
+        onClick = onClick)
 }

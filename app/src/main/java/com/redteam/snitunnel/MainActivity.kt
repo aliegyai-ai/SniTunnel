@@ -14,6 +14,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Settings
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import com.redteam.snitunnel.ui.screens.HomeScreen
@@ -41,38 +49,62 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+private val TABS = listOf(
+    Tab("home", "Home", androidx.compose.material.icons.Icons.Filled.Home),
+    Tab("servers", "Servers", androidx.compose.material.icons.Icons.Filled.Dns),
+    Tab("logs", "Logs", androidx.compose.material.icons.Icons.Filled.ReceiptLong),
+    Tab("settings", "Settings", androidx.compose.material.icons.Icons.Filled.Settings)
+)
+
 @Composable
 fun AppNav() {
     val nav: NavHostController = rememberNavController()
-    NavHost(navController = nav, startDestination = "home") {
-        composable("home") {
-            HomeScreen(
-                onOpenServers = { nav.navigate("servers") },
-                onOpenLogs = { nav.navigate("logs") },
-                onOpenSettings = { nav.navigate("settings") }
-            )
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    fun go(r: String) = nav.navigate(r) {
+        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true; restoreState = true
+    }
+
+    androidx.compose.material3.Scaffold(
+        bottomBar = {
+            if (TABS.any { it.route == route }) {
+                androidx.compose.material3.NavigationBar {
+                    TABS.forEach { t ->
+                        androidx.compose.material3.NavigationBarItem(
+                            selected = route == t.route,
+                            onClick = { go(t.route) },
+                            icon = { androidx.compose.material3.Icon(t.icon, null) },
+                            label = { androidx.compose.material3.Text(t.label) }
+                        )
+                    }
+                }
+            }
         }
-        composable("servers") {
-            ServersScreen(
-                onBack = { nav.popBackStack() },
-                onAdd = { nav.navigate("edit") },
-                onEdit = { id -> nav.navigate("edit/$id") }
-            )
+    ) { pad ->
+        NavHost(navController = nav, startDestination = "home",
+            modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
+            composable("home") {
+                HomeScreen(onOpenServers = { go("servers") }, onOpenLogs = { go("logs") }, onOpenSettings = { go("settings") })
+            }
+            composable("servers") {
+                ServersScreen(onAdd = { nav.navigate("edit") }, onEdit = { id -> nav.navigate("edit/$id") })
+            }
+            composable("edit") {
+                ServerEditScreen(profileId = null, onBack = { nav.popBackStack() }, onManageProfiles = { nav.navigate("credentials") })
+            }
+            composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { b ->
+                ServerEditScreen(profileId = b.arguments?.getString("id"), onBack = { nav.popBackStack() },
+                    onManageProfiles = { nav.navigate("credentials") })
+            }
+            composable("logs") { LogsScreen() }
+            composable("settings") {
+                SettingsScreen(onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") })
+            }
+            composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
+            composable("credentials") { CredentialsScreen(onBack = { nav.popBackStack() }) }
         }
-        composable("edit") {
-            ServerEditScreen(profileId = null, onBack = { nav.popBackStack() }, onManageProfiles = { nav.navigate("credentials") })
-        }
-        composable(
-            "edit/{id}",
-            arguments = listOf(navArgument("id") { type = NavType.StringType })
-        ) { backStack ->
-            ServerEditScreen(profileId = backStack.arguments?.getString("id"), onBack = { nav.popBackStack() },
-                onManageProfiles = { nav.navigate("credentials") })
-        }
-        composable("logs") { LogsScreen(onBack = { nav.popBackStack() }) }
-        composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") },
-            onOpenProfiles = { nav.navigate("credentials") }) }
-        composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
-        composable("credentials") { CredentialsScreen(onBack = { nav.popBackStack() }) }
     }
 }

@@ -101,10 +101,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("SNI Tunnel", style = MaterialTheme.typography.headlineSmall)
-            Row {
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "الإعدادات") }
-                IconButton(onClick = onOpenLogs) { Icon(Icons.Filled.History, contentDescription = "السجل") }
-            }
+
         }
 
         Spacer(Modifier.height(8.dp))

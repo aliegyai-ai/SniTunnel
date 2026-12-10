@@ -23,7 +23,7 @@ import com.redteam.snitunnel.AppSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}) {
+fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}) {
     val ctx = LocalContext.current
     val s = remember { AppSettings(ctx) }
     var mtu by remember { mutableStateOf(s.mtu.toString()) }
@@ -36,8 +36,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenApps: () -> Unit, onOpenProfiles: (
     var batteryOk by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(ctx.packageName)) }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("الإعدادات") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+        TopAppBar(title = { Text("Settings") }, navigationIcon = {
+            onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }
         })
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
