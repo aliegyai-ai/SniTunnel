@@ -75,6 +75,25 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
           cp dnstt-client-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnsttclient.so"
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Build Xray-core for android/arm64
+        run: |
+          set -e
+          git clone -q --depth 1 https://github.com/XTLS/Xray-core /tmp/xray
+          cd /tmp/xray
+          export GOOS=android
+          export GOARCH=arm64
+          export CGO_ENABLED=1
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC="$NDK_BIN/aarch64-linux-android24-clang"
+          go build -trimpath -ldflags "-s -w -buildid=" -o xray-android ./main
+          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+          cp xray-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libxray.so"
+
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'

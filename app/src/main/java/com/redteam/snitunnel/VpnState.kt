@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -37,6 +37,14 @@ data class TunnelConfig(
     /** بورت badvpn-udpgw على السيرفر — 0 = UDP بالطريقة القديمة (hev-socks5-server) */
     val udpgwPort: Int = 0,
     val udpgwDns: Boolean = false,
+    // VLESS (Xray)
+    val vServer: String = "",
+    val vPort: Int = 80,
+    val vUuid: String = "",
+    val vPath: String = "/vless",
+    val vTls: Boolean = false,
+    val vHost: String = "",
+    val vSni: String = "",
     // SSH-DNSTT
     val dnsttMode: String = "UDP",
     val dnsttResolver: String = "",

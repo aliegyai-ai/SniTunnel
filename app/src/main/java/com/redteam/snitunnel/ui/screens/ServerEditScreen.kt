@@ -70,7 +70,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
                 ProtocolType.SSH_SNI -> SshSniFields(p) { p = it }
                 ProtocolType.SSH_WS -> SshWsFields(p) { p = it }
                 ProtocolType.SHADOWSOCKS -> ShadowsocksFields(p) { p = it }
-                ProtocolType.VLESS, ProtocolType.VMESS -> VProtoFields(p) { p = it }
+                ProtocolType.VLESS -> VlessFields(p) { p = it }
+                ProtocolType.VMESS -> VProtoFields(p) { p = it }
                 else -> if (p.protocol.isSshFamily) PayloadFields(p) { p = it }
             }
 
@@ -489,6 +490,73 @@ private fun ShadowsocksFields(p: ServerProfile, onChange: (ServerProfile) -> Uni
     if (p.ssCertRaw.isBlank()) {
         Text("⚠️ لازم تجيب الشهادة قبل ما توصل، وإلا الاتصال هيفشل بصمت",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** VLESS + WebSocket — نفس سكة SSH-Proxy-Payload (payfort/Cloudflare) بس بمحرّك Xray */
+@Composable
+private fun VlessFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    val tls = p.vSecurity.equals("tls", true)
+    OutlinedTextField(p.vServer, { onChange(p.copy(vServer = it.trim())) },
+        label = { Text("Address (زي www.payfort.com أو IP Cloudflare)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(p.vPort.toString(), { onChange(p.copy(vPort = it.toIntOrNull() ?: p.vPort)) }, label = { Text("Port") },
+        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(p.vUuid, { onChange(p.copy(vUuid = it.trim())) }, label = { Text("UUID") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    SimpleDropdown("Encryption", "none", listOf("none")) {}
+    SimpleDropdown("Transport", "ws", listOf("ws")) {}
+    OutlinedTextField(p.vHost, { onChange(p.copy(vHost = it.trim())) }, label = { Text("Host (e.g. snitunnel.site)") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(p.vPath, { onChange(p.copy(vPath = it.trim())) }, label = { Text("Path") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    SimpleDropdown("Security", if (tls) "tls" else "none", listOf("none", "tls")) { sec ->
+        val newPort = when {
+            sec == "tls" && p.vPort == 80 -> 443
+            sec == "none" && p.vPort == 443 -> 80
+            else -> p.vPort
+        }
+        onChange(p.copy(vSecurity = sec, vPort = newPort))
+    }
+    if (tls) {
+        OutlinedTextField(p.vSni, { onChange(p.copy(vSni = it.trim())) }, label = { Text("SNI") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
+    VlessCloudflareScan(p, onChange)
+}
+
+@Composable
+private fun VlessCloudflareScan(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<Pair<String, TestResult>>>(emptyList()) }
+    OutlinedButton(enabled = !running, modifier = Modifier.fillMaxWidth(), onClick = {
+        running = true; results = emptyList()
+        scope.launch { results = ServerTester.scanCloudflareVless(p); running = false }
+    }) {
+        if (running) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("بجرّب ${ServerTester.CF_IPS.size} عنوان في نفس الوقت...")
+        } else Text("جرّب عناوين Cloudflare")
+    }
+    if (results.isNotEmpty()) {
+        val okCount = results.count { it.second.ok }
+        Text(if (okCount > 0) "شغال $okCount من ${results.size} — اضغط على عنوان عشان يتحط في Address"
+             else "ولا عنوان اشتغل على الشبكة دي",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        results.forEach { (ip, r) ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .then(if (r.ok) Modifier.clickable { onChange(p.copy(vServer = ip)) } else Modifier)
+                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text((if (r.ok) "✅ " else "❌ ") + ip, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(if (r.ok) "${r.totalMs}ms" else "فشل", fontSize = 12.sp,
+                    color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+                if (p.vServer == ip) Text("  ✓", color = MaterialTheme.colorScheme.primary)
+            }
+        }
     }
 }
 

@@ -22,7 +22,7 @@ enum class ProtocolType(
     SSH_SNI("SSH-SNI (قديم)", true),
     SSH_WS("SSH عبر WebSocket (CDN)", true),
     SHADOWSOCKS("Shadowsocks", true),
-    VLESS("VLESS", false),
+    VLESS("VLESS (WebSocket)", true),
     VMESS("VMess", false);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
@@ -89,11 +89,13 @@ data class ServerProfile(
     val ssCertRaw: String = "",
 
     // VLESS/VMess (مرحلة قادمة)
-    val vServer: String = "",
-    val vPort: Int = 443,
+    val vServer: String = "www.payfort.com",
+    val vPort: Int = 80,
     val vUuid: String = "",
-    val vPath: String = "/",
-    val vSecurity: String = "tls"
+    val vPath: String = "/vless",
+    val vSecurity: String = "none",
+    val vHost: String = "snitunnel.site",
+    val vSni: String = "snitunnel.site"
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("protocol", protocol.name)
@@ -109,6 +111,7 @@ data class ServerProfile(
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
+        put("vHost", vHost); put("vSni", vSni)
     }
 
     companion object {
@@ -152,11 +155,13 @@ data class ServerProfile(
             ssPassword = o.optString("ssPassword", ""),
             ssMethod = o.optString("ssMethod", "aes-256-gcm"),
             ssCertRaw = o.optString("ssCertRaw", ""),
-            vServer = o.optString("vServer", ""),
-            vPort = o.optInt("vPort", 443),
+            vServer = o.optString("vServer", "www.payfort.com"),
+            vPort = o.optInt("vPort", 80),
             vUuid = o.optString("vUuid", ""),
-            vPath = o.optString("vPath", "/"),
-            vSecurity = o.optString("vSecurity", "tls")
+            vPath = o.optString("vPath", "/vless"),
+            vSecurity = o.optString("vSecurity", "none"),
+            vHost = o.optString("vHost", "snitunnel.site"),
+            vSni = o.optString("vSni", "snitunnel.site")
         )
     }
 }

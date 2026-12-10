@@ -88,7 +88,16 @@ class SshVpnService : VpnService() {
                     setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
                     return START_NOT_STICKY
                 }
-                val cfg = if (profile.protocol == ProtocolType.SHADOWSOCKS) {
+                val cfg = if (profile.protocol == ProtocolType.VLESS) {
+                    TunnelConfig(
+                        serverIp = "", port = 0, username = "", password = "",
+                        sniList = emptyList(), hostKeyFingerprint = "",
+                        transport = TransportMode.VLESS,
+                        vServer = profile.vServer.trim(), vPort = profile.vPort, vUuid = profile.vUuid.trim(),
+                        vPath = profile.vPath.trim(), vTls = profile.vSecurity.equals("tls", true),
+                        vHost = profile.vHost.trim(), vSni = profile.vSni.trim()
+                    )
+                } else if (profile.protocol == ProtocolType.SHADOWSOCKS) {
                     TunnelConfig(
                         serverIp = "", port = 0, username = "", password = "",
                         sniList = emptyList(), hostKeyFingerprint = "",
@@ -146,6 +155,7 @@ class SshVpnService : VpnService() {
                         " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +
                         " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
                     TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
+                    TransportMode.VLESS -> "VLESS ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}"
                     TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
                 }
                 AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
@@ -170,7 +180,8 @@ class SshVpnService : VpnService() {
             try {
                 // 1) اتصال SSH + SOCKS
                 val manager = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) })
+                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
+                    workDir = cacheDir.absolutePath)
                 manager.connect(cfg)
                 tunnelManager = manager
 
@@ -267,7 +278,8 @@ class SshVpnService : VpnService() {
                 tunnelManager = null
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
                 val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) })
+                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
+                    workDir = cacheDir.absolutePath)
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return }
                 tunnelManager = mgr

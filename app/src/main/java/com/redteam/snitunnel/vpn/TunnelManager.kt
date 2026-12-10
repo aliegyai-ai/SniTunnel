@@ -32,7 +32,9 @@ class TunnelManager(
     private val protector: Protector,
     private val nativeLibDir: String = "",
     /** سيرفرات DNS بتاعة الشبكة الحالية (لـ DNSTT) — بتتجاب وقت الاتصال */
-    private val networkDns: () -> List<String> = { emptyList() }
+    private val networkDns: () -> List<String> = { emptyList() },
+    /** مجلد قابل للكتابة (config بتاع xray) */
+    private val workDir: String = ""
 ) {
     companion object {
         private const val TAG = "Tunnel"
@@ -63,6 +65,7 @@ class TunnelManager(
     @Volatile private var ssBridge: ShadowsocksBridge? = null
     @Volatile private var plBridge: PayloadSshBridge? = null
     @Volatile private var dnsttBridge: com.redteam.snitunnel.net.DnsttBridge? = null
+    @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -81,7 +84,7 @@ class TunnelManager(
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
                     "بصمة السيرفر (host key) مطلوبة"
                 }
-            TransportMode.SHADOWSOCKS -> {}
+            TransportMode.SHADOWSOCKS, TransportMode.VLESS -> {}
         }
 
         when (cfg.transport) {
@@ -90,6 +93,7 @@ class TunnelManager(
             TransportMode.HTTP_PAYLOAD -> connectPayload(cfg)
             TransportMode.DNSTT -> connectDnstt(cfg)
             TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
+            TransportMode.VLESS -> connectVless(cfg)
         }
     }
 
@@ -332,6 +336,33 @@ class TunnelManager(
      * SSH-DNSTT: dnstt-client بيفتح بورت محلي، والـ SSH بيعدّي جوه استعلامات DNS.
      * بطيء (عشرات الكيلوبايت/ث) لكنه بيعدّي من شبكات كتير مقفولة.
      */
+    /**
+     * VLESS + WebSocket عبر Xray: xray نفسه بيفتح SOCKS5 (TCP+UDP) على socksPort،
+     * فمفيش SSH ولا udpgw — hev بيكلّمه بـ UDP ASSOCIATE عادي.
+     */
+    private fun connectVless(cfg: TunnelConfig) {
+        val t0 = System.nanoTime()
+        AppLog.i(TAG, "وضع VLESS → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}")
+        val bridge = com.redteam.snitunnel.net.XrayBridge(
+            nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.vUuid, cfg.vHost, cfg.vPath,
+            cfg.vTls, cfg.vSni, socksPort
+        )
+        try {
+            bridge.start()
+            val ms = bridge.verify()
+            xray = bridge
+            udpOverUdpgw = true     // hev لازم يستخدم udp: 'udp' مع SOCKS بتاع xray
+            dnsViaUdpgw = false
+            activeSni = "VLESS ${cfg.vServer} (${bridge.connectedIp})"
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            AppLog.i(TAG, "نجح VLESS — أول طلب عبر النفق خد ${ms}ms")
+        } catch (e: Exception) {
+            AppLog.e(TAG, "فشل VLESS — ${bridge.diag()}", e)
+            try { bridge.stop() } catch (_: Exception) {}
+            throw IOException("${e.describe()} | VLESS[${bridge.diag()}]", e)
+        }
+    }
+
     private fun connectDnstt(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
         val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns())
@@ -400,6 +431,7 @@ class TunnelManager(
     }
 
     fun isConnected(): Boolean {
+        xray?.let { return it.isAlive() }
         ssBridge?.let { return it.isAlive() }
         val c = ssh ?: return false
         return c.isConnected && c.isAuthenticated
@@ -407,6 +439,7 @@ class TunnelManager(
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {
+        xray?.let { return "vless ${it.diag()}" }
         ssBridge?.let { return "shadowsocks alive=${it.isAlive()} lastError=${it.lastError}" }
         val c = ssh ?: return "ssh=null"
         val ws = wsBridge?.let { " ws[${it.diag()}]" } ?: ""
@@ -423,6 +456,8 @@ class TunnelManager(
         plBridge = null
         try { dnsttBridge?.stop() } catch (_: Exception) {}
         dnsttBridge = null
+        try { xray?.stop() } catch (_: Exception) {}
+        xray = null
         socks = null
         ssh = null
         wsBridge = null
