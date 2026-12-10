@@ -27,7 +27,9 @@ class XrayBridge(
     private val workDir: String,
     private val address: String,
     private val port: Int,
-    private val uuid: String,
+    private val uuid: String,            // لـ VLESS (أو الباسورد لـ Trojan)
+    private val proto: String,           // "vless" أو "trojan"
+    private val extraAddresses: List<String>,  // عناوين احتياطية تتجرّب بالتوازي
     private val wsHost: String,
     private val wsPath: String,
     private val tls: Boolean,
@@ -96,21 +98,37 @@ class XrayBridge(
 
     /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على البورت */
     private fun pickReachableIp(): String {
-        val addrs = InetAddress.getAllByName(address.trim()).sortedBy { if (it.address.size == 4) 0 else 1 }
-        AppLog.i(TAG, "عناوين $address: ${addrs.joinToString { it.hostAddress ?: "?" }}")
-        var last: Exception? = null
-        for (a in addrs) {
+        // كل العناوين (الأساسي + الاحتياطي) ونحلّ كل واحد لـ IPs بتاعته
+        val hosts = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val ips = LinkedHashSet<String>()
+        for (h in hosts) {
             try {
-                val t = System.nanoTime()
-                Socket().use { it.connect(InetSocketAddress(a, port), 6000) }
-                AppLog.i(TAG, "وصول ${a.hostAddress}:$port في ${(System.nanoTime() - t) / 1_000_000}ms")
-                return a.hostAddress!!
-            } catch (e: Exception) {
-                AppLog.w(TAG, "${a.hostAddress}:$port مش بيوصل — بجرّب اللي بعده")
-                last = e
-            }
+                InetAddress.getAllByName(h).sortedBy { if (it.address.size == 4) 0 else 1 }
+                    .forEach { it.hostAddress?.let { ip -> ips.add(ip) } }
+            } catch (_: Exception) { AppLog.w(TAG, "تعذّر حلّ $h") }
         }
-        throw IOException("مفيش ولا عنوان من عناوين $address بيوصل على بورت $port — جرّب عنوان Cloudflare تاني", last)
+        if (ips.isEmpty()) throw IOException("مفيش ولا عنوان اتحلّ — اتأكد من خانة Address")
+        AppLog.i(TAG, "بجرّب ${ips.size} IP بالتوازي على بورت $port")
+
+        // نجرّبهم كلهم في نفس الوقت، وأول واحد يتصل ناخده
+        val winner = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val threads = ips.map { ip ->
+            Thread {
+                try {
+                    val t = System.nanoTime()
+                    Socket().use { it.connect(InetSocketAddress(InetAddress.getByName(ip), port), 6000) }
+                    if (winner.compareAndSet(null, ip)) {
+                        AppLog.i(TAG, "أسرع وصول: $ip:$port في ${(System.nanoTime() - t) / 1_000_000}ms")
+                        latch.countDown()
+                    }
+                } catch (_: Exception) {}
+            }.apply { isDaemon = true; start() }
+        }
+        latch.await(7, java.util.concurrent.TimeUnit.SECONDS)
+        threads.forEach { runCatching { it.interrupt() } }
+        return winner.get()
+            ?: throw IOException("مفيش ولا عنوان من العناوين دي بيوصل على بورت $port — جرّب «فحص العناوين» على شبكة تانية")
     }
 
     private fun buildConfig(ip: String): String {
@@ -124,16 +142,15 @@ class XrayBridge(
                 .put("fingerprint", "chrome")
                 .put("alpn", JSONArray().put("http/1.1")))
         }
+        // settings مسطّحة (Xray الجديد شال vnext). العنوان 127.0.0.1 = الوسيط المحلي،
+        // وهو اللي بيطلع لـ Cloudflare — عشان Xray بيرفض بروتوكول من غير TLS على عنوان عام.
+        val settings = JSONObject().put("address", "127.0.0.1").put("port", relayPort)
+        if (proto == "trojan") settings.put("password", uuid.trim())
+        else settings.put("id", uuid.trim()).put("encryption", "none")
         val outbound = JSONObject()
             .put("tag", "proxy")
-            .put("protocol", "vless")
-            // Xray الجديد: settings مسطّحة (vnext اتشالت). العنوان 127.0.0.1 = الوسيط المحلي
-            // (Xray بيرفض VLESS من غير TLS على عنوان عام، والوسيط هو اللي بيوصل لـ Cloudflare)
-            .put("settings", JSONObject()
-                .put("address", "127.0.0.1")
-                .put("port", relayPort)
-                .put("id", uuid.trim())
-                .put("encryption", "none"))
+            .put("protocol", proto)
+            .put("settings", settings)
             .put("streamSettings", stream)
         val inbound = JSONObject()
             .put("tag", "socks-in")
@@ -151,7 +168,8 @@ class XrayBridge(
     fun start(readyTimeoutMs: Int = 8000) {
         val bin = File(nativeLibDir, "libxray.so")
         require(bin.exists()) { "libxray.so مش موجود — لازم تحديث التطبيق" }
-        require(uuid.trim().matches(Regex("[0-9a-fA-F-]{32,36}"))) { "الـ UUID شكله غلط" }
+        if (proto == "vless") require(uuid.trim().matches(Regex("[0-9a-fA-F-]{32,36}"))) { "الـ UUID شكله غلط" }
+        else require(uuid.trim().isNotBlank()) { "الباسورد مطلوب" }
         require(address.isNotBlank()) { "خانة Address فاضية" }
 
         val ip = pickReachableIp()

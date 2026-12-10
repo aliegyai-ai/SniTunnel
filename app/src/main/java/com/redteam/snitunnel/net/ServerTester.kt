@@ -65,7 +65,7 @@ object ServerTester {
     }
 
     /** يختبر عناوين Cloudflare كلها في نفس الوقت على نفس إعدادات البروفايل (كـ HTTP Proxy) */
-    suspend fun scanCloudflare(p: ServerProfile, ips: List<String> = CF_IPS): List<Pair<String, TestResult>> =
+    suspend fun scanCloudflare(p: ServerProfile, ips: List<String> = scanList(p)): List<Pair<String, TestResult>> =
         coroutineScope {
             ips.map { ip ->
                 async {
@@ -85,7 +85,7 @@ object ServerTester {
                 when (p.protocol) {
                     ProtocolType.SSH_SNI -> testSni(p)
                     ProtocolType.SSH_DNSTT -> testDnstt(p)
-                    ProtocolType.VLESS -> testVless(p)
+                    ProtocolType.VLESS, ProtocolType.TROJAN -> testVless(p)
                     ProtocolType.SSH_WS -> testWs(p)
                     ProtocolType.SHADOWSOCKS -> testTcp(p.ssServer, p.ssPort)
                     else -> if (p.protocol.isSshFamily) testPayload(p) else
@@ -248,7 +248,10 @@ object ServerTester {
     private fun testVless(p: ServerProfile): TestResult {
         val ctx = appContext ?: return TestResult(false, 0, listOf(TestStep(false, "مفيش context")), "❌")
         val port = java.net.ServerSocket(0).use { it.localPort }
-        val bridge = XrayBridge(nativeLibDir, ctx.cacheDir.absolutePath, p.vServer, p.vPort, p.vUuid,
+        val trojan = p.protocol == ProtocolType.TROJAN
+        val bridge = XrayBridge(nativeLibDir, ctx.cacheDir.absolutePath, p.vServer, p.vPort,
+            if (trojan) p.vPassword else p.vUuid, if (trojan) "trojan" else "vless",
+            AddressPool.parse(p.backupAddresses),
             p.vHost, p.vPath, p.vSecurity.equals("tls", true), p.vSni, port)
         val steps = mutableListOf<TestStep>()
         val t0 = System.nanoTime()
@@ -262,7 +265,7 @@ object ServerTester {
                 steps += TestStep(false, e.describe())
                 return TestResult(false, 0, steps, "❌ ${e.describe()}")
             }
-            steps += TestStep(true, "VLESS شغال — طلب عبر النفق خد ${ms}ms")
+            steps += TestStep(true, "${if (trojan) "Trojan" else "VLESS"} شغال — طلب عبر النفق خد ${ms}ms")
             val total = (System.nanoTime() - t0) / 1_000_000
             return TestResult(true, total, steps, "✅ ${total}ms عبر ${bridge.connectedIp}")
         } finally {
@@ -274,7 +277,11 @@ object ServerTester {
      * مسح عناوين Cloudflare لـ VLESS: بنبعت طلب WebSocket نفسه (Host + Path) لكل IP
      * ونستنى 101 — من غير ما نشغّل xray لكل عنوان.
      */
-    suspend fun scanCloudflareVless(p: ServerProfile, ips: List<String> = CF_IPS): List<Pair<String, TestResult>> =
+    /** قايمة الفحص: العناوين الاحتياطية + القايمة الافتراضية + عناوين Cloudflare */
+    fun scanList(p: ServerProfile): List<String> =
+        (AddressPool.parse(p.backupAddresses) + AddressPool.DEFAULT_HOSTS + CF_IPS).distinct()
+
+    suspend fun scanCloudflareVless(p: ServerProfile, ips: List<String> = scanList(p)): List<Pair<String, TestResult>> =
         coroutineScope {
             val tls = p.vSecurity.equals("tls", true)
             val req = "GET ${p.vPath.ifBlank { "/" }} HTTP/1.1[crlf]Host: ${p.vHost}[crlf]Upgrade: websocket[crlf]" +

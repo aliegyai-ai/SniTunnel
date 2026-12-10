@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -45,6 +45,9 @@ data class TunnelConfig(
     val vTls: Boolean = false,
     val vHost: String = "",
     val vSni: String = "",
+    val vProto: String = "vless",     // "vless" أو "trojan"
+    val vPassword: String = "",       // Trojan
+    val backupAddresses: List<String> = emptyList(),
     // SSH-DNSTT
     val dnsttMode: String = "UDP",
     val dnsttResolver: String = "",

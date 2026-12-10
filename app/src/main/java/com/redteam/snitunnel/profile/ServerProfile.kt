@@ -23,11 +23,14 @@ enum class ProtocolType(
     SSH_WS("SSH عبر WebSocket (CDN)", true),
     SHADOWSOCKS("Shadowsocks", true),
     VLESS("VLESS (WebSocket)", true),
+    TROJAN("Trojan (WebSocket)", true),
     VMESS("VMess", false);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
     val isDnstt get() = this == SSH_DNSTT
+    /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/Trojan) بنفس خانات الـ WebSocket */
+    val isXray get() = this == VLESS || this == TROJAN
     val usesProxy get() = sshMode?.first == true
     val usesPayload get() = sshMode?.second == true
     val usesTls get() = sshMode?.third == true
@@ -95,7 +98,11 @@ data class ServerProfile(
     val vPath: String = "/vless",
     val vSecurity: String = "none",
     val vHost: String = "snitunnel.site",
-    val vSni: String = "snitunnel.site"
+    val vSni: String = "snitunnel.site",
+    val vPassword: String = "",   // Trojan
+
+    /** عناوين احتياطية (سطر لكل عنوان) — تتجرّب بالتوازي مع العنوان الأساسي */
+    val backupAddresses: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("protocol", protocol.name)
@@ -111,7 +118,8 @@ data class ServerProfile(
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
-        put("vHost", vHost); put("vSni", vSni)
+        put("vHost", vHost); put("vSni", vSni); put("vPassword", vPassword)
+        put("backupAddresses", backupAddresses)
     }
 
     companion object {
@@ -161,7 +169,9 @@ data class ServerProfile(
             vPath = o.optString("vPath", "/vless"),
             vSecurity = o.optString("vSecurity", "none"),
             vHost = o.optString("vHost", "snitunnel.site"),
-            vSni = o.optString("vSni", "snitunnel.site")
+            vSni = o.optString("vSni", "snitunnel.site"),
+            vPassword = o.optString("vPassword", ""),
+            backupAddresses = o.optString("backupAddresses", "")
         )
     }
 }

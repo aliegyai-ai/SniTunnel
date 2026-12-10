@@ -59,7 +59,15 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
             Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ProtocolDropdown(p.protocol) { p = p.copy(protocol = it) }
+            ProtocolDropdown(p.protocol) { np ->
+                // Trojan وVLESS ليهم مسار مختلف على السيرفر
+                val path = when {
+                    np == ProtocolType.TROJAN && p.vPath == "/vless" -> "/trojan"
+                    np == ProtocolType.VLESS && p.vPath == "/trojan" -> "/vless"
+                    else -> p.vPath
+                }
+                p = p.copy(protocol = np, vPath = path)
+            }
 
             OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Remarks") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -70,7 +78,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit) {
                 ProtocolType.SSH_SNI -> SshSniFields(p) { p = it }
                 ProtocolType.SSH_WS -> SshWsFields(p) { p = it }
                 ProtocolType.SHADOWSOCKS -> ShadowsocksFields(p) { p = it }
-                ProtocolType.VLESS -> VlessFields(p) { p = it }
+                ProtocolType.VLESS, ProtocolType.TROJAN -> VlessFields(p) { p = it }
                 ProtocolType.VMESS -> VProtoFields(p) { p = it }
                 else -> if (p.protocol.isSshFamily) PayloadFields(p) { p = it }
             }
@@ -165,16 +173,17 @@ private fun CloudflareScan(p: ServerProfile, onChange: (ServerProfile) -> Unit) 
         if (running) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
-            Text("بجرّب ${ServerTester.CF_IPS.size} عنوان في نفس الوقت...")
-        } else Text("جرّب عناوين Cloudflare")
+            Text("بجرّب ${ServerTester.scanList(p).size} عنوان في نفس الوقت...")
+        } else Text("فحص العناوين (${ServerTester.scanList(p).size})")
     }
     if (results.isNotEmpty()) {
         val okCount = results.count { it.second.ok }
         Text(if (okCount > 0) "شغال $okCount من ${results.size} — اضغط على عنوان عشان يتحط في HTTP Proxy"
              else "ولا عنوان اشتغل على الشبكة دي",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SaveWorkingButton(results.filter { it.second.ok }.map { it.first.substringBefore(':') }, p, onChange)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            results.forEach { (proxy, r) ->
+            results.filter { it.second.ok }.forEach { (proxy, r) ->
                 val selected = p.plProxy == proxy
                 Row(
                     Modifier.fillMaxWidth()
@@ -314,6 +323,7 @@ private fun PayloadFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     if (isProxy) {
         OutlinedTextField(p.plProxy, { onChange(p.copy(plProxy = it.trim())) },
             label = { Text("HTTP Proxy (ip:port or host:port)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        BackupAddressesField(p, onChange)
         CloudflareScan(p, onChange)
     }
 
@@ -501,9 +511,14 @@ private fun VlessFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         label = { Text("Address (زي www.payfort.com أو IP Cloudflare)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(p.vPort.toString(), { onChange(p.copy(vPort = it.toIntOrNull() ?: p.vPort)) }, label = { Text("Port") },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(p.vUuid, { onChange(p.copy(vUuid = it.trim())) }, label = { Text("UUID") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    SimpleDropdown("Encryption", "none", listOf("none")) {}
+    if (p.protocol == ProtocolType.TROJAN) {
+        OutlinedTextField(p.vPassword, { onChange(p.copy(vPassword = it.trim())) }, label = { Text("Password") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+    } else {
+        OutlinedTextField(p.vUuid, { onChange(p.copy(vUuid = it.trim())) }, label = { Text("UUID") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        SimpleDropdown("Encryption", "none", listOf("none")) {}
+    }
     SimpleDropdown("Transport", "ws", listOf("ws")) {}
     OutlinedTextField(p.vHost, { onChange(p.copy(vHost = it.trim())) }, label = { Text("Host (e.g. snitunnel.site)") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -521,7 +536,29 @@ private fun VlessFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         OutlinedTextField(p.vSni, { onChange(p.copy(vSni = it.trim())) }, label = { Text("SNI") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
     }
+    BackupAddressesField(p, onChange)
     VlessCloudflareScan(p, onChange)
+}
+
+/** عناوين احتياطية — تتجرّب كلها بالتوازي مع العنوان الأساسي، والأسرع هو اللي بيتوصل */
+@Composable
+private fun BackupAddressesField(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    val n = com.redteam.snitunnel.net.AddressPool.parse(p.backupAddresses).size
+    OutlinedTextField(p.backupAddresses, { onChange(p.copy(backupAddresses = it)) },
+        label = { Text("عناوين احتياطية (سطر لكل عنوان)") },
+        supportingText = { Text(if (n == 0) "اختياري — لو فيه عناوين بتتجرّب كلها مع بعض وبيتوصل بالأسرع"
+                                else "$n عنوان احتياطي — بيتجرّبوا بالتوازي مع العنوان الأساسي") },
+        minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth())
+}
+
+/** زرار: حط كل العناوين اللي اشتغلت في الفحص في خانة العناوين الاحتياطية */
+@Composable
+private fun SaveWorkingButton(working: List<String>, p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    if (working.isEmpty()) return
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+        val merged = (com.redteam.snitunnel.net.AddressPool.parse(p.backupAddresses) + working).distinct()
+        onChange(p.copy(backupAddresses = merged.joinToString("\n")))
+    }) { Text("حط الـ ${working.size} الشغالين في العناوين الاحتياطية") }
 }
 
 @Composable
@@ -536,15 +573,16 @@ private fun VlessCloudflareScan(p: ServerProfile, onChange: (ServerProfile) -> U
         if (running) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
-            Text("بجرّب ${ServerTester.CF_IPS.size} عنوان في نفس الوقت...")
-        } else Text("جرّب عناوين Cloudflare")
+            Text("بجرّب ${ServerTester.scanList(p).size} عنوان في نفس الوقت...")
+        } else Text("فحص العناوين (${ServerTester.scanList(p).size})")
     }
     if (results.isNotEmpty()) {
         val okCount = results.count { it.second.ok }
         Text(if (okCount > 0) "شغال $okCount من ${results.size} — اضغط على عنوان عشان يتحط في Address"
              else "ولا عنوان اشتغل على الشبكة دي",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        results.forEach { (ip, r) ->
+        SaveWorkingButton(results.filter { it.second.ok }.map { it.first }, p, onChange)
+        results.filter { it.second.ok }.forEach { (ip, r) ->
             Row(
                 Modifier.fillMaxWidth()
                     .then(if (r.ok) Modifier.clickable { onChange(p.copy(vServer = ip)) } else Modifier)

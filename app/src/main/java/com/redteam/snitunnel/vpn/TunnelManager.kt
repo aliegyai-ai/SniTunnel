@@ -85,7 +85,7 @@ class TunnelManager(
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
                     "بصمة السيرفر (host key) مطلوبة"
                 }
-            TransportMode.SHADOWSOCKS, TransportMode.VLESS -> {}
+            TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN -> {}
         }
 
         when (cfg.transport) {
@@ -94,7 +94,7 @@ class TunnelManager(
             TransportMode.HTTP_PAYLOAD -> connectPayload(cfg)
             TransportMode.DNSTT -> connectDnstt(cfg)
             TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
-            TransportMode.VLESS -> connectVless(cfg)
+            TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
         }
     }
 
@@ -272,10 +272,19 @@ class TunnelManager(
         val t0 = System.nanoTime()
         AppLog.i(TAG, "وضع SSH → ${cfg.plHost}:${cfg.plPort} proxy=${cfg.plUseProxy} payload=${cfg.plUsePayload} tls=${cfg.plTls} udpgw=${cfg.udpgwPort}")
 
+        // عناوين احتياطية للـ Proxy: نجرّب الكل بالتوازي وناخد الأسرع
+        var proxy = cfg.plProxy
+        if (cfg.plUseProxy && cfg.backupAddresses.isNotEmpty()) {
+            val defPort = cfg.plProxy.substringAfterLast(':', "").toIntOrNull() ?: cfg.plPort
+            val pick = com.redteam.snitunnel.net.AddressPool.fastest((listOf(cfg.plProxy) + cfg.backupAddresses).filter { it.isNotBlank() }, defPort)
+                ?: throw IOException("ولا عنوان من الـ Proxy والعناوين الاحتياطية بيوصل — جرّب «فحص العناوين»")
+            AppLog.i(TAG, "Proxy المختار: $pick")
+            proxy = pick
+        }
         val bridge = PayloadSshBridge(
             host = cfg.plHost,
             port = cfg.plPort,
-            proxy = cfg.plProxy,
+            proxy = proxy,
             useProxy = cfg.plUseProxy,
             usePayload = cfg.plUsePayload,
             useTls = cfg.plTls,
@@ -343,10 +352,10 @@ class TunnelManager(
      */
     private fun connectVless(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
-        AppLog.i(TAG, "وضع VLESS → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}")
+        AppLog.i(TAG, "وضع ${cfg.vProto.uppercase()} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
-            nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.vUuid, cfg.vHost, cfg.vPath,
-            cfg.vTls, cfg.vSni, socksPort
+            nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.vUuid, cfg.vProto, cfg.backupAddresses,
+            cfg.vHost, cfg.vPath, cfg.vTls, cfg.vSni, socksPort
         )
         try {
             bridge.start()
@@ -354,7 +363,7 @@ class TunnelManager(
             xray = bridge
             udpOverUdpgw = true     // hev لازم يستخدم udp: 'udp' مع SOCKS بتاع xray
             dnsViaUdpgw = false
-            activeSni = "VLESS ${cfg.vServer} (${bridge.connectedIp})"
+            activeSni = "${cfg.vProto.uppercase()} (${bridge.connectedIp})"
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
             AppLog.i(TAG, "نجح VLESS — أول طلب عبر النفق خد ${ms}ms")
         } catch (e: Exception) {

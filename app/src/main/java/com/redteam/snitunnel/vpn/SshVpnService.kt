@@ -88,14 +88,19 @@ class SshVpnService : VpnService() {
                     setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
                     return START_NOT_STICKY
                 }
-                val cfg = if (profile.protocol == ProtocolType.VLESS) {
+                val cfg = if (profile.protocol.isXray) {
+                    val trojan = profile.protocol == ProtocolType.TROJAN
                     TunnelConfig(
                         serverIp = "", port = 0, username = "", password = "",
                         sniList = emptyList(), hostKeyFingerprint = "",
-                        transport = TransportMode.VLESS,
-                        vServer = profile.vServer.trim(), vPort = profile.vPort, vUuid = profile.vUuid.trim(),
+                        transport = if (trojan) TransportMode.TROJAN else TransportMode.VLESS,
+                        vServer = profile.vServer.trim(), vPort = profile.vPort,
+                        vUuid = if (trojan) profile.vPassword.trim() else profile.vUuid.trim(),
+                        vProto = if (trojan) "trojan" else "vless",
+                        vPassword = profile.vPassword.trim(),
                         vPath = profile.vPath.trim(), vTls = profile.vSecurity.equals("tls", true),
-                        vHost = profile.vHost.trim(), vSni = profile.vSni.trim()
+                        vHost = profile.vHost.trim(), vSni = profile.vSni.trim(),
+                        backupAddresses = profile.backupAddresses.split("\n", ",").map { it.trim() }.filter { it.isNotBlank() }
                     )
                 } else if (profile.protocol == ProtocolType.SHADOWSOCKS) {
                     TunnelConfig(
@@ -143,7 +148,9 @@ class SshVpnService : VpnService() {
                         dnsttPubkey = profile.dnsttPubkey.trim(),
                         plProxy = if (profile.protocol.usesProxy) profile.plProxy.trim() else "",
                         plProxyUser = if (profile.plProxyAuth) profile.plProxyUser.trim() else "",
-                        plProxyPass = if (profile.plProxyAuth) profile.plProxyPass.trim() else ""
+                        plProxyPass = if (profile.plProxyAuth) profile.plProxyPass.trim() else "",
+                        backupAddresses = if (profile.protocol.usesProxy)
+                            com.redteam.snitunnel.net.AddressPool.parse(profile.backupAddresses) else emptyList()
                     )
                 }
                 // ملحوظة: الباسورد عمره ما بيتسجّل
@@ -155,7 +162,7 @@ class SshVpnService : VpnService() {
                         " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +
                         " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
                     TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
-                    TransportMode.VLESS -> "VLESS ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}"
+                    TransportMode.VLESS, TransportMode.TROJAN -> "${cfg.vProto} ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls}"
                     TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
                 }
                 AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
