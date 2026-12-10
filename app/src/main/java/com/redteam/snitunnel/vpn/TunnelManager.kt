@@ -396,7 +396,7 @@ class TunnelManager(
     private fun enableKeepAlive(client: SSHClient, intervalSec: Int = 15, maxMissed: Int = 2) {
         val ka = client.connection.keepAlive
         ka.keepAliveInterval = intervalSec
-        (ka as? net.schmizz.keepalive.KeepAlive)?.maxAliveCount = maxMissed
+        (ka as? net.schmizz.keepalive.KeepAliveRunner)?.maxAliveCount = maxMissed
     }
 
     fun isConnected(): Boolean {
