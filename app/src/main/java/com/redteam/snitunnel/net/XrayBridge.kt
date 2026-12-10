@@ -214,7 +214,12 @@ class XrayBridge(
     }
 
     fun stop() {
-        try { process?.destroy() } catch (_: Exception) {}
+        process?.let { p ->
+            try {
+                p.destroy()
+                if (!p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly()
+            } catch (_: Exception) {}
+        }
         process = null
         try { relayServer?.close() } catch (_: Exception) {}
         relayServer = null

@@ -79,6 +79,7 @@ class TunnelManager(
 
     @Throws(Exception::class)
     fun connect(cfg: TunnelConfig) {
+        com.redteam.snitunnel.net.NativeReaper.killOrphans(nativeLibDir)
         when (cfg.transport) {
             TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD, TransportMode.DNSTT ->
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
