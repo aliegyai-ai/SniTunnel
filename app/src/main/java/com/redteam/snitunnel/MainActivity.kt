@@ -28,6 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.redteam.snitunnel.vpn.SshVpnService
 
 private const val DEFAULT_FP = "SHA256:5vhD/JbpdV7uoHf5hociI8nVSLpmZXsOBraJUy1ORec"
+private const val DEFAULT_SNI = "www.microsoft.com, zero.facebook.com, m.twitter.com"
+
+private fun cleanSniCsv(raw: String): String =
+    raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,14 +58,11 @@ fun VpnScreen() {
     var port by remember { mutableStateOf(prefs.getString("port", "443") ?: "443") }
     var user by remember { mutableStateOf(prefs.getString("user", "") ?: "") }
     var pass by remember { mutableStateOf("") }
-    var sni by remember { mutableStateOf(prefs.getString("sni", "www.microsoft.com") ?: "www.microsoft.com") }
+    var sni by remember { mutableStateOf(prefs.getString("sni", DEFAULT_SNI) ?: DEFAULT_SNI) }
     var fp by remember { mutableStateOf(prefs.getString("fp", DEFAULT_FP) ?: DEFAULT_FP) }
-    
-    // متغيرات وضع WebSocket
     var wsMode by remember { mutableStateOf(prefs.getBoolean("ws_mode", false)) }
     var wsUrl by remember { mutableStateOf(prefs.getString("ws_url", "") ?: "") }
-
-    // متغيرات وضع HTTP Payload (الجديد)
+    
     var httpMode by remember { mutableStateOf(prefs.getBoolean("http_mode", false)) }
     var httpPayload by remember { mutableStateOf(prefs.getString("httpPayload", "CONNECT [host_port] HTTP/1.1[crlf]Host: [custom_host][crlf][crlf]") ?: "") }
     var customHost by remember { mutableStateOf(prefs.getString("customHost", "www.freesite.com") ?: "") }
@@ -74,34 +75,29 @@ fun VpnScreen() {
         putExtra("port", port.trim().toIntOrNull() ?: 443)
         putExtra("user", user.trim())
         putExtra("pass", pass)
-        putExtra("sni", sni.trim())
+        putExtra("sni", cleanSniCsv(sni))
         putExtra("fp", fp.trim())
-        
-        // تحديد وضع الاتصال
         putExtra("transport", when {
             wsMode -> "ws"
             httpMode -> "payload"
             else -> "sni"
         })
-        
         putExtra("wsUrl", wsUrl.trim())
-        
-        // بيانات الـ HTTP Payload
         putExtra("httpPayload", httpPayload)
-        putExtra("customHost", customHost.trim())
-        putExtra("customSni", customSni.trim())
+        putExtra("customHost", customHost)
+        putExtra("customSni", customSni)
         putExtra("customPort", customPort.trim().toIntOrNull() ?: 80)
     }
 
     fun launchService() {
         prefs.edit()
             .putString("ip", ip.trim()).putString("port", port.trim())
-            .putString("user", user.trim()).putString("sni", sni.trim())
+            .putString("user", user.trim()).putString("sni", cleanSniCsv(sni))
             .putString("fp", fp.trim())
             .putBoolean("ws_mode", wsMode).putString("ws_url", wsUrl.trim())
-            .putBoolean("http_mode", httpMode)
-            .putString("httpPayload", httpPayload).putString("customHost", customHost.trim())
-            .putString("customSni", customSni.trim()).putString("customPort", customPort.trim())
+            .putBoolean("http_mode", httpMode).putString("httpPayload", httpPayload)
+            .putString("customHost", customHost).putString("customSni", customSni)
+            .putString("customPort", customPort)
             .apply()
         val i = buildConnectIntent()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i)
@@ -148,20 +144,10 @@ fun VpnScreen() {
             }
         }
 
-        // اختيار وضع الاتصال
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !wsMode && !httpMode, onClick = { wsMode = false; httpMode = false }, enabled = editable,
-                label = { Text("SNI") }, modifier = Modifier.weight(1f)
-            )
-            FilterChip(
-                selected = wsMode, onClick = { wsMode = true; httpMode = false }, enabled = editable,
-                label = { Text("WS") }, modifier = Modifier.weight(1f)
-            )
-            FilterChip(
-                selected = httpMode, onClick = { wsMode = false; httpMode = true }, enabled = editable,
-                label = { Text("HTTP") }, modifier = Modifier.weight(1f)
-            )
+            FilterChip(selected = !wsMode && !httpMode, onClick = { wsMode = false; httpMode = false }, enabled = editable, label = { Text("SNI") }, modifier = Modifier.weight(1f))
+            FilterChip(selected = wsMode, onClick = { wsMode = true; httpMode = false }, enabled = editable, label = { Text("WebSocket") }, modifier = Modifier.weight(1f))
+            FilterChip(selected = httpMode, onClick = { wsMode = false; httpMode = true }, enabled = editable, label = { Text("HTTP Payload") }, modifier = Modifier.weight(1f))
         }
 
         OutlinedTextField(user, { user = it }, label = { Text("Username") },
@@ -173,7 +159,6 @@ fun VpnScreen() {
         OutlinedTextField(fp, { fp = it }, label = { Text("Host Key (SHA256)") },
             singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
 
-        // الحقول اللي بتظهر حسب الوضع المختار
         if (!wsMode && !httpMode) {
             OutlinedTextField(ip, { ip = it }, label = { Text("Server IP") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
@@ -186,17 +171,11 @@ fun VpnScreen() {
             OutlinedTextField(wsUrl, { wsUrl = it }, label = { Text("wss://vpn.domain.com/tun") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
         } else if (httpMode) {
-            OutlinedTextField(ip, { ip = it }, label = { Text("Server IP") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
-            OutlinedTextField(customPort, { customPort = it }, label = { Text("Port (e.g. 80)") },
-                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(), enabled = editable)
-            OutlinedTextField(httpPayload, { httpPayload = it }, label = { Text("HTTP Payload") },
-                modifier = Modifier.fillMaxWidth(), enabled = editable)
-            OutlinedTextField(customHost, { customHost = it }, label = { Text("Custom Host") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
-            OutlinedTextField(customSni, { customSni = it }, label = { Text("Custom SNI") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+            OutlinedTextField(ip, { ip = it }, label = { Text("Server IP") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+            OutlinedTextField(customPort, { customPort = it }, label = { Text("Port (e.g. 80)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), enabled = editable)
+            OutlinedTextField(httpPayload, { httpPayload = it }, label = { Text("HTTP Payload") }, modifier = Modifier.fillMaxWidth(), enabled = editable)
+            OutlinedTextField(customHost, { customHost = it }, label = { Text("Custom Host") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
+            OutlinedTextField(customSni, { customSni = it }, label = { Text("Custom SNI") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = editable)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -207,8 +186,8 @@ fun VpnScreen() {
                 Text(if (busy) "إلغاء" else "قطع الاتصال")
             }
         } else {
-            val ready = user.isNotBlank() && pass.isNotEmpty() && 
-                        if (wsMode) wsUrl.trim().startsWith("wss://") else ip.isNotBlank()
+            val ready = user.isNotBlank() && pass.isNotEmpty() &&
+                if (wsMode) wsUrl.trim().startsWith("wss://") else ip.isNotBlank()
             Button(onClick = { onConnect() }, modifier = Modifier.fillMaxWidth(), enabled = ready) {
                 Text("اتصال")
             }
