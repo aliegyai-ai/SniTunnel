@@ -99,7 +99,7 @@ object ServerTester {
         val ctx = appContext ?: return TestResult(false, 0, listOf(TestStep(false, "App context unavailable")), "Error")
         val steps = mutableListOf<TestStep>()
         val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
-        val cfg = try { com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) } }
+        val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }) }
             catch (e: Exception) { return fail(steps, e) }
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(

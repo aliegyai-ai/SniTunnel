@@ -75,7 +75,13 @@ fun ServerPanelScreen(onBack: () -> Unit) {
         connecting = true; error = null
         scope.launch {
             try {
-                val sh = ServerShell(prof, user.trim(), pass, panelKey)
+                // "تلقائي" في الـ Proxy/Host → أحسن عنوان في الدفتر للشبكة دي
+                val book = com.redteam.snitunnel.net.AddressBook
+                val best = book.hosts(ctx, 1).firstOrNull() ?: "www.speedtest.net"
+                val resolved = prof.copy(
+                    plProxy = if (book.isAuto(prof.plProxy)) "$best:${prof.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else prof.plProxy,
+                    plHost = if (book.isAuto(prof.plHost)) best else prof.plHost)
+                val sh = ServerShell(resolved, user.trim(), pass, panelKey)
                 withContext(Dispatchers.IO) { sh.connect() }
                 prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
                 shell = sh
