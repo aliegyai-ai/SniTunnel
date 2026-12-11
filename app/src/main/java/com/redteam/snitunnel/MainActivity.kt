@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
@@ -55,6 +56,7 @@ private data class Tab(val route: String, val label: String, val icon: androidx.
 private val TABS = listOf(
     Tab("home", "Home", androidx.compose.material.icons.Icons.Filled.Home),
     Tab("servers", "Servers", androidx.compose.material.icons.Icons.Filled.Dns),
+    Tab("lab", "Lab", androidx.compose.material.icons.Icons.Filled.Science),
     Tab("logs", "Logs", androidx.compose.material.icons.Icons.Filled.ReceiptLong),
     Tab("settings", "Settings", androidx.compose.material.icons.Icons.Filled.Settings)
 )
@@ -100,6 +102,10 @@ fun AppNav() {
                 ServerEditScreen(profileId = b.arguments?.getString("id"), onBack = { nav.popBackStack() },
                     onManageProfiles = { nav.navigate("credentials") })
             }
+            composable("lab") { com.redteam.snitunnel.ui.screens.lab.LabScreen(onOpen = { nav.navigate(it) }) }
+            composable("lab/doctor") { com.redteam.snitunnel.ui.screens.lab.DoctorScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/scanner") { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) }
             composable("logs") { LogsScreen(onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             composable("settings") {

@@ -552,7 +552,7 @@ private fun FallbackField(p: ServerProfile, working: List<String>, onChange: (Se
 
 /** Scan Addresses: يفحص كل العناوين، ويعرض الناجحة فقط مرتبة بالأسرع */
 @Composable
-private fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
+internal fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Pair<Int, TestResult>>?>(null) }
@@ -653,7 +653,7 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
 }
 
 @Composable
-private fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWorking: (List<String>) -> Unit) {
+internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWorking: (List<String>) -> Unit) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Pair<String, TestResult>>?>(null) }

@@ -1,0 +1,112 @@
+package com.redteam.snitunnel.ui.screens.lab
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.redteam.snitunnel.AppSettings
+import com.redteam.snitunnel.NetworkMemory
+import com.redteam.snitunnel.net.NetworkDoctor
+import com.redteam.snitunnel.net.NetworkDoctor.State
+import com.redteam.snitunnel.ui.theme.BrandError
+import com.redteam.snitunnel.ui.theme.BrandSuccess
+import com.redteam.snitunnel.ui.theme.BrandWarn
+import kotlinx.coroutines.launch
+
+@Composable
+fun DoctorScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val main = remember { Handler(Looper.getMainLooper()) }
+    var checks by remember { mutableStateOf(listOf<NetworkDoctor.Check>()) }
+    var report by remember { mutableStateOf<NetworkDoctor.Report?>(null) }
+    var running by remember { mutableStateOf(false) }
+    val netLabel = remember(running) { NetworkMemory.current(ctx).second }
+
+    fun start() {
+        running = true; report = null; checks = emptyList()
+        scope.launch {
+            val r = NetworkDoctor.run(ctx) { c ->
+                main.post { checks = (checks.filter { it.id != c.id } + c) }
+            }
+            report = r; checks = r.checks; running = false
+        }
+    }
+
+    LabScaffold("Network Doctor", onBack, actions = {
+        report?.let { r ->
+            IconButton(onClick = {
+                val text = NetworkDoctor.reportText(r, netLabel)
+                (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Doctor", text))
+                Toast.makeText(ctx, "Copied | تم النسخ", Toast.LENGTH_SHORT).show()
+            }) { Icon(Icons.Filled.ContentCopy, "Copy report") }
+        }
+    }) {
+        Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { start() }, enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Checking…") }
+            else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (report == null) "Run checks" else "Run again") }
+        }
+        if (checks.isEmpty() && !running) {
+            Text("يفحص: DNS، الوصول إلى Cloudflare على 443 و80، الحجب بالـ SNI، الوصول المباشر إلى IP السيرفر، UDP، QUIC، IPv6، وأنسب MTU. " +
+                "الفحص يتم على الشبكة الحقيقية حتى لو كان الـ VPN متصلاً.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        report?.let { r ->
+            if (r.verdicts.isNotEmpty()) Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Lightbulb, null, tint = BrandWarn); Spacer(Modifier.width(8.dp))
+                        Text("Summary", fontWeight = FontWeight.SemiBold)
+                    }
+                    r.verdicts.forEach { Text("• $it", fontSize = 13.sp) }
+                    r.mtu?.let { m ->
+                        val rec = ((m - 100) / 10 * 10).coerceIn(1280, 1400)
+                        val st = remember { AppSettings(ctx) }
+                        if (st.mtu != rec) OutlinedButton(onClick = { st.mtu = rec; Toast.makeText(ctx, "MTU = $rec", Toast.LENGTH_SHORT).show() }) {
+                            Text("Apply tunnel MTU $rec")
+                        }
+                    }
+                }
+            }
+        }
+
+        val order = listOf("dns", "cf443", "cf80", "sni", "direct", "udp", "quic", "ipv6", "mtu")
+        checks.sortedBy { order.indexOf(it.id) }.forEach { c ->
+            Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+                    when (c.state) {
+                        State.RUNNING -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        State.OK -> Icon(Icons.Filled.CheckCircle, null, tint = BrandSuccess)
+                        State.WARN -> Icon(Icons.Filled.Warning, null, tint = BrandWarn)
+                        State.FAIL -> Icon(Icons.Filled.Cancel, null, tint = BrandError)
+                        State.SKIP -> Icon(Icons.Filled.RemoveCircleOutline, null, tint = MaterialTheme.colorScheme.outline)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row {
+                            Text(c.title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            if (c.state != State.RUNNING && c.ms > 0) Text("${c.ms} ms", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(c.detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}

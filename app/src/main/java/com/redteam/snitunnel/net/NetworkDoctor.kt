@@ -1,0 +1,318 @@
+package com.redteam.snitunnel.net
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.profile.CredentialsRepository
+import com.redteam.snitunnel.profile.ProfileStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+
+/**
+ * طبيب الشبكة: بيفحص الشبكة الحقيقية (تحت الـ VPN) ويقول إيه المقفول فيها بالظبط،
+ * وبيطلع توصيات عملية: أنهي بروتوكول هيشتغل وأنهي لأ.
+ */
+object NetworkDoctor {
+    private const val TAG = "Doctor"
+
+    enum class State { RUNNING, OK, WARN, FAIL, SKIP }
+
+    data class Check(val id: String, val title: String, val state: State, val detail: String, val ms: Long = 0)
+
+    data class Report(val checks: List<Check>, val verdicts: List<String>, val mtu: Int?)
+
+    private class Env(
+        val net: Network?, val domain: String, val serverIp: String?,
+        val vpnOn: Boolean
+    ) {
+        fun tcp(host: InetAddress, port: Int, timeout: Int = 5000): Socket {
+            val s = net?.socketFactory?.createSocket() ?: Socket()
+            s.connect(InetSocketAddress(host, port), timeout)
+            return s
+        }
+        fun resolve(name: String): List<InetAddress> = (net?.getAllByName(name) ?: InetAddress.getAllByName(name)).toList()
+    }
+
+    /** الشبكة الحقيقية: واي فاي أولاً، وإلا الداتا */
+    private fun underlying(ctx: Context): Network? {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        val nets = cm.allNetworks.filter { n ->
+            cm.getNetworkCapabilities(n)?.let { !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } == true
+        }
+        return nets.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true } ?: nets.firstOrNull()
+    }
+
+    /** دومين السيرفر وIP بتاعه المباشر من Server Profiles والسيرفرات المحفوظة */
+    private fun targets(ctx: Context): Pair<String, String?> {
+        val creds = CredentialsRepository(ctx).loadAll()
+        val domain = creds.firstOrNull { it.domain.isNotBlank() }?.domain?.trim() ?: "snitunnel.site"
+        val v4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+        val candidates = creds.map { it.serverIp } + ProfileStore.get(ctx).profiles.value.flatMap { listOf(it.serverIp, it.vServer, it.plHost) }
+        val ip = candidates.map { it.trim().substringBefore(':') }
+            .firstOrNull { it.matches(v4) && !AddressPool.isCloudflare(it) }
+        return domain to ip
+    }
+
+    suspend fun run(ctx: Context, onUpdate: (Check) -> Unit): Report = withContext(Dispatchers.IO) {
+        val (domain, ip) = targets(ctx)
+        val env = Env(underlying(ctx), domain, ip,
+            com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTED)
+        AppLog.i(TAG, "فحص الشبكة: domain=$domain serverIp=${ip ?: "-"} vpn=${env.vpnOn}")
+
+        suspend fun step(id: String, title: String, f: () -> Pair<State, String>): Check {
+            onUpdate(Check(id, title, State.RUNNING, "…"))
+            val t0 = System.nanoTime()
+            val (st, d) = try { f() } catch (e: Exception) { State.FAIL to (e.message ?: e.javaClass.simpleName) }
+            val c = Check(id, title, st, d, (System.nanoTime() - t0) / 1_000_000)
+            onUpdate(c)
+            return c
+        }
+
+        val checks = coroutineScope {
+            listOf(
+                async { step("dns", "DNS") { dnsCheck(env) } },
+                async { step("cf443", "Cloudflare 443 (TLS)") { cfTls(env) } },
+                async { step("cf80", "Cloudflare 80 (HTTP)") { cfHttp(env) } },
+                async { step("sni", "SNI filtering") { sniCheck(env) } },
+                async { step("direct", "Server IP (direct)") { directCheck(env) } },
+                async { step("udp", "UDP (DNS :53)") { udpCheck(env) } },
+                async { step("quic", "QUIC (UDP 443)") { quicCheck(env) } },
+                async { step("ipv6", "IPv6") { ipv6Check(ctx, env) } }
+            ).awaitAll()
+        }.toMutableList()
+        var mtu: Int? = null
+        checks += step("mtu", "Path MTU") {
+            if (env.vpnOn) State.SKIP to "افصل الـ VPN أولاً ثم أعد الفحص — قياس MTU يحتاج الشبكة مباشرة."
+            else {
+                val m = pathMtu()
+                mtu = m
+                if (m == null) State.SKIP to "أمر ping غير متاح على هذا الجهاز."
+                else if (m >= 1500) State.OK to "MTU = $m (الحد الطبيعي)."
+                else State.WARN to "MTU = $m — أقل من 1500، يُفضّل ضبط MTU النفق."
+            }
+        }
+        Report(checks, verdicts(checks, env), mtu)
+    }
+
+    // ───────────────────────── الفحوصات ─────────────────────────
+
+    private fun dohA(env: Env, name: String): List<String> {
+        val url = java.net.URL("https://1.1.1.1/dns-query?name=$name&type=A")
+        val c = (env.net?.openConnection(url) ?: url.openConnection()) as HttpsURLConnection
+        c.connectTimeout = 5000; c.readTimeout = 5000
+        c.setRequestProperty("accept", "application/dns-json")
+        val body = c.inputStream.bufferedReader().readText()
+        val ans = JSONObject(body).optJSONArray("Answer") ?: return emptyList()
+        return (0 until ans.length()).map { ans.getJSONObject(it) }.filter { it.optInt("type") == 1 }.map { it.getString("data") }
+    }
+
+    private fun bogon(a: InetAddress): Boolean = a.isLoopbackAddress || a.isSiteLocalAddress || a.isAnyLocalAddress || a.isLinkLocalAddress
+
+    private fun dnsCheck(env: Env): Pair<State, String> {
+        val names = listOf(env.domain, "www.google.com", "telegram.org")
+        val issues = mutableListOf<String>()
+        var dohOk = 0
+        for (n in names) {
+            val sys = try { env.resolve(n).filterIsInstance<Inet4Address>() } catch (_: Exception) { emptyList() }
+            val doh = try { dohA(env, n).also { dohOk++ } } catch (_: Exception) { null }
+            when {
+                sys.isEmpty() && !doh.isNullOrEmpty() -> issues += "$n: DNS الشبكة لا يحلّه بينما DoH يحلّه"
+                sys.any { bogon(it) } -> issues += "$n: DNS الشبكة يعيد عنواناً محلياً (${sys.first().hostAddress})"
+            }
+        }
+        return when {
+            issues.isNotEmpty() -> State.FAIL to "DNS الشبكة متلاعَب به: " + issues.joinToString("؛ ")
+            dohOk == 0 -> State.WARN to "DNS الشبكة يعمل، لكن DNS-over-HTTPS (1.1.1.1) محجوب."
+            else -> State.OK to "DNS الشبكة سليم ومطابق لـ DoH."
+        }
+    }
+
+    private val CF_PROBE = "104.16.0.1"
+
+    private fun tls(env: Env, ip: String, sni: String): SSLSocket {
+        val raw = env.tcp(InetAddress.getByName(ip), 443)
+        raw.soTimeout = 6000
+        val s = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, sni, 443, true) as SSLSocket
+        s.startHandshake()
+        return s
+    }
+
+    private fun cfTls(env: Env): Pair<State, String> {
+        val t0 = System.nanoTime()
+        tls(env, CF_PROBE, "www.cloudflare.com").close()
+        return State.OK to "TLS إلى Cloudflare يعمل (${(System.nanoTime() - t0) / 1_000_000} ms)."
+    }
+
+    private fun cfHttp(env: Env): Pair<State, String> {
+        val s = env.tcp(InetAddress.getByName(CF_PROBE), 80)
+        s.soTimeout = 6000
+        s.use {
+            it.getOutputStream().write("GET /cdn-cgi/trace HTTP/1.1\r\nHost: ${env.domain}\r\nConnection: close\r\n\r\n".toByteArray())
+            val line = it.getInputStream().bufferedReader().readLine().orEmpty()
+            return if (line.startsWith("HTTP/")) State.OK to "HTTP على 80 يعمل ($line)."
+            else State.WARN to "اتصل على 80 لكن الرد غير متوقع."
+        }
+    }
+
+    private fun sniCheck(env: Env): Pair<State, String> {
+        val control = runCatching { tls(env, CF_PROBE, "www.cloudflare.com").close() }.isSuccess
+        val mine = runCatching {
+            tls(env, CF_PROBE, env.domain).use { s ->
+                if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(env.domain, s.session))
+                    throw IllegalStateException("cert")
+            }
+        }
+        return when {
+            !control -> State.SKIP to "TLS إلى Cloudflare لا يعمل أصلاً على هذه الشبكة."
+            mine.isSuccess -> State.OK to "لا يوجد حجب بالـ SNI على ${env.domain}."
+            mine.exceptionOrNull()?.message == "cert" -> State.WARN to "${env.domain} لا يقدّم شهادته عبر Cloudflare — تحقق من إعداد الدومين."
+            else -> State.FAIL to "الاتصال بـ SNI = ${env.domain} يُقطع بينما SNI آخر يعمل — الدومين محجوب بالـ SNI."
+        }
+    }
+
+    private fun directCheck(env: Env): Pair<State, String> {
+        val ip = env.serverIp ?: return State.SKIP to "لم يُعثر على IP مباشر للسيرفر. أضفه في Server Profile (Server IP)."
+        val ok = mutableListOf<Int>(); val bad = mutableListOf<Int>()
+        for (port in listOf(443, 22, 80)) {
+            if (runCatching { env.tcp(InetAddress.getByName(ip), port, 5000).close() }.isSuccess) ok += port else bad += port
+        }
+        return when {
+            ok.isEmpty() -> State.FAIL to "IP السيرفر $ip محجوب على هذه الشبكة (443/22/80 لا تستجيب). Reality وWireGuard وSSH المباشر لن تعمل."
+            bad.isEmpty() -> State.OK to "IP السيرفر $ip متاح مباشرة (443، 22، 80)."
+            else -> State.WARN to "IP السيرفر $ip: يعمل على ${ok.joinToString()} — لا يستجيب على ${bad.joinToString()}."
+        }
+    }
+
+    private fun dnsQuery(name: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        out.write(byteArrayOf(0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0))
+        name.split('.').forEach { l -> out.write(l.length); out.write(l.toByteArray()) }
+        out.write(byteArrayOf(0, 0, 1, 0, 1))
+        return out.toByteArray()
+    }
+
+    private fun udpRoundTrip(env: Env, host: String, port: Int, payload: ByteArray, check: (ByteArray, Int) -> Boolean): Boolean {
+        DatagramSocket().use { ds ->
+            env.net?.bindSocket(ds)
+            ds.soTimeout = 3000
+            val addr = InetAddress.getByName(host)
+            repeat(2) {
+                ds.send(DatagramPacket(payload, payload.size, addr, port))
+                try {
+                    val buf = ByteArray(1500); val p = DatagramPacket(buf, buf.size)
+                    ds.receive(p)
+                    if (check(buf, p.length)) return true
+                } catch (_: java.net.SocketTimeoutException) {}
+            }
+        }
+        return false
+    }
+
+    private fun udpCheck(env: Env): Pair<State, String> {
+        val q = dnsQuery("www.google.com")
+        val results = listOf("8.8.8.8", "1.1.1.1").associateWith { r ->
+            runCatching { udpRoundTrip(env, r, 53, q) { b, n -> n > 12 && b[0] == 0x12.toByte() && b[1] == 0x34.toByte() } }.getOrDefault(false)
+        }
+        val ok = results.filterValues { it }.keys
+        return when {
+            ok.size == 2 -> State.OK to "UDP يعمل (DNS إلى 8.8.8.8 و1.1.1.1). DNSTT بوضع UDP ممكن."
+            ok.isNotEmpty() -> State.WARN to "UDP يعمل مع ${ok.joinToString()} فقط."
+            else -> State.FAIL to "UDP إلى خوادم DNS العامة محجوب. DNSTT بوضع UDP لن يعمل — استخدم DoH/DoT."
+        }
+    }
+
+    /** حزمة QUIC بإصدار مجهول: السيرفر الحقيقي يرد بـ Version Negotiation */
+    private fun quicCheck(env: Env): Pair<State, String> {
+        val p = ByteArray(1200)
+        p[0] = 0xC3.toByte()
+        byteArrayOf(0x1a, 0x2a, 0x3a, 0x4a).copyInto(p, 1)
+        p[5] = 8; for (i in 0 until 8) p[6 + i] = (0x40 + i).toByte()
+        p[14] = 0
+        val ok = runCatching {
+            udpRoundTrip(env, "1.1.1.1", 443, p) { b, n -> n >= 7 && (b[0].toInt() and 0x80) != 0 && b[1] == 0.toByte() && b[2] == 0.toByte() && b[3] == 0.toByte() && b[4] == 0.toByte() }
+        }.getOrDefault(false)
+        return if (ok) State.OK to "QUIC (HTTP/3) يمر على هذه الشبكة."
+        else State.WARN to "QUIC محجوب أو مقيّد — طبيعي في كثير من الشبكات، والتطبيقات تعود لـ TCP تلقائياً."
+    }
+
+    private fun ipv6Check(ctx: Context, env: Env): Pair<State, String> {
+        val lp = env.net?.let { ctx.getSystemService(ConnectivityManager::class.java).getLinkProperties(it) }
+        val global = lp?.linkAddresses?.any { it.address is Inet6Address && !it.address.isLinkLocalAddress && !it.address.isSiteLocalAddress } == true
+        if (!global) return State.SKIP to "لا يوجد عنوان IPv6 على هذه الشبكة."
+        val ok = runCatching { env.tcp(InetAddress.getByName("2606:4700:4700::1111"), 443, 5000).close() }.isSuccess
+        return if (ok) State.OK to "IPv6 متاح ويعمل." else State.WARN to "يوجد عنوان IPv6 لكن الاتصال عبره لا يعمل. Block IPv6 في الإعدادات مفيد هنا."
+    }
+
+    /** أكبر حجم يعدّي من غير تقسيم (ping -M do) — بحث ثنائي */
+    private fun pathMtu(): Int? {
+        fun ping(size: Int): Boolean? = try {
+            val p = ProcessBuilder("ping", "-c", "1", "-W", "2", "-M", "do", "-s", size.toString(), "1.1.1.1")
+                .redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            val rc = p.waitFor()
+            if (out.contains("invalid option", true) || out.contains("usage", true)) null else rc == 0
+        } catch (_: Exception) { null }
+        if (ping(1200) != true) return null
+        var lo = 1200; var hi = 1472
+        if (ping(hi) == true) return hi + 28
+        while (hi - lo > 4) {
+            val mid = (lo + hi) / 2
+            if (ping(mid) == true) lo = mid else hi = mid
+        }
+        return lo + 28
+    }
+
+    // ───────────────────────── التوصيات ─────────────────────────
+
+    private fun verdicts(cs: List<Check>, env: Env): List<String> {
+        fun st(id: String) = cs.firstOrNull { it.id == id }?.state
+        val v = mutableListOf<String>()
+        val cf = st("cf443") == State.OK
+        val cf80 = st("cf80") == State.OK
+        when (st("direct")) {
+            State.FAIL -> v += "IP السيرفر المباشر محجوب: استخدم بروتوكولات Cloudflare فقط (XHTTP، WebSocket، SSH-TLS-Payload). Reality وWireGuard لن يعملا هنا."
+            State.OK -> v += "IP السيرفر متاح مباشرة: يمكنك تجربة Reality (أسرع وأصعب في الحجب)."
+            else -> {}
+        }
+        if (cf && cf80) v += "Cloudflare متاح على 443 و80 — كل أوضاع CDN ممكنة."
+        else if (cf) v += "Cloudflare يعمل على 443 فقط — استخدم أوضاع TLS."
+        else if (cf80) v += "Cloudflare يعمل على 80 فقط — استخدم أوضاع بدون TLS (VLESS 80 / SSH-Proxy-Payload)."
+        else v += "Cloudflare لا يعمل على هذه الشبكة — جرّب DNSTT."
+        if (st("sni") == State.FAIL) v += "دومينك ${env.domain} محجوب بالـ SNI — استخدم SNI مختلفاً في أوضاع SSH، أو دوميناً آخر على Cloudflare."
+        if (st("dns") == State.FAIL) v += "DNS الشبكة متلاعَب به — اضبط VPN DNS في الإعدادات على 1.1.1.1."
+        if (st("udp") == State.FAIL) v += "UDP محجوب — في DNSTT اختر وضع DoH أو DoT."
+        if (st("ipv6") == State.WARN) v += "IPv6 لا يعمل جيداً — فعّل Block IPv6 لتجنّب التأخير."
+        return v
+    }
+
+    fun reportText(r: Report, header: String): String = buildString {
+        appendLine("SNI Tunnel — Network Doctor")
+        appendLine(header)
+        appendLine("────────────────")
+        r.checks.forEach { c ->
+            val icon = when (c.state) { State.OK -> "✅"; State.WARN -> "⚠️"; State.FAIL -> "❌"; State.SKIP -> "➖"; State.RUNNING -> "…" }
+            appendLine("$icon ${c.title} — ${c.detail}")
+        }
+        if (r.verdicts.isNotEmpty()) {
+            appendLine("────────────────")
+            r.verdicts.forEach { appendLine("• $it") }
+        }
+    }
+}
