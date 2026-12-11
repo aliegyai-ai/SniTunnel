@@ -269,11 +269,16 @@ object AddressBook {
      * يفحص عنوان: TLS على 443 بـ SNI دومينك مع التحقق من الشهادة (= بيوصل لسيرفرك فعلاً)،
      * ولو فشل يجرّب HTTP على 80. السرعة اختيارية (بتستهلك شوية داتا).
      */
-    suspend fun test(ctx: Context, host: String, withSpeed: Boolean = false): Pair<Long?, Double?> = withContext(Dispatchers.IO) {
+    suspend fun test(ctx: Context, host: String, withSpeed: Boolean = false): Pair<Long?, Double?> {
+        val r = probe(ctx, host, withSpeed)
+        record(ctx, host, r.first != null, r.first, r.second, addIfMissing = false)
+        return r
+    }
+
+    private suspend fun probe(ctx: Context, host: String, withSpeed: Boolean): Pair<Long?, Double?> = withContext(Dispatchers.IO) {
         val sni = domain(ctx)
         val ms = CloudflareHunter.probe(host, sni, 5000) ?: http80(host, sni)
         val mb = if (ms != null && withSpeed) CloudflareHunter.speed(host) else null
-        record(ctx, host, ms != null, ms, mb, addIfMissing = false)
         ms to mb
     }
 
@@ -289,11 +294,15 @@ object AddressBook {
     } catch (_: Exception) { null }
 
     /** يفحص قايمة بالتوازي (8 مع بعض) — onEach(تم، الكل) */
-    suspend fun testAll(ctx: Context, hosts: List<String>, onEach: (Int, Int) -> Unit = { _, _ -> }) = coroutineScope {
+    /** بيرجّع عدد اللي نجح. لو كله فشل (النت واقع) مابيسجّلش فشل على العناوين */
+    suspend fun testAll(ctx: Context, hosts: List<String>, onEach: (Int, Int) -> Unit = { _, _ -> }): Int = coroutineScope {
         val sem = Semaphore(8); var done = 0
-        hosts.map { h -> async(Dispatchers.IO) { sem.withPermit {
-            test(ctx, h); synchronized(this@AddressBook) { done++; onEach(done, hosts.size) }
+        val res = hosts.map { h -> async(Dispatchers.IO) { sem.withPermit {
+            val r = probe(ctx, h, false); synchronized(this@AddressBook) { done++; onEach(done, hosts.size) }; h to r
         } } }.awaitAll()
+        val okCount = res.count { it.second.first != null }
+        res.forEach { (h, r) -> if (r.first != null || okCount > 0) record(ctx, h, r.first != null, r.first, null, addIfMissing = false) }
+        okCount
     }
 
     // ───────────────────────── "تلقائي" وقت الاتصال ─────────────────────────

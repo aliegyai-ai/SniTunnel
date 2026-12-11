@@ -101,8 +101,9 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
                 val targets = list.take(30).map { it.host }
                 bulk = "0/${targets.size}"
                 scope.launch {
-                    AddressBook.testAll(ctx, targets) { d, t -> bulk = "$d/$t" }
+                    val n = AddressBook.testAll(ctx, targets) { d, t -> bulk = "$d/$t" }
                     bulk = null
+                    Toast.makeText(ctx, if (n > 0) "شغّال $n من ${targets.size}" else "ولا عنوان ردّ — غالباً النت واقع، فماسجّلتش فشل", Toast.LENGTH_LONG).show()
                 }
             }, modifier = Modifier.weight(1f)) {
                 if (bulk != null) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(4.dp)); Text(bulk!!) }

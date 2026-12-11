@@ -170,8 +170,11 @@ object AutoSetup {
                 c.copy(desc = describe(c.profile), quickMs = ms)
             } } }.awaitAll()
         }
-        CardGen.remember(ctx, netKey, quickRes.filter { it.quickMs != SKIP_PROBE }
-            .associate { CardGen.signature(it.profile) to (it.quickMs != null) })
+        // لو كله فشل يبقى النت نفسه واقع — مانسجّلش فشل على التركيبات (عشان ماتتخطّاش أسبوع ظلم)
+        val probed = quickRes.filter { it.quickMs != SKIP_PROBE }
+        if (probed.any { it.quickMs != null }) CardGen.remember(ctx, netKey,
+            probed.associate { CardGen.signature(it.profile) to (it.quickMs != null) })
+        else if (probed.isNotEmpty()) notes += "ولا تركيبة ردّت في الفحص السريع — غالباً النت نفسه واقع دلوقتي، فماسجّلتش فشل على أي واحدة."
         // DNS/الأنواع اللي مالهاش فحص سريع بتعدّي على طول للاختبار الحقيقي
         val passed = quickRes.filter { it.quickMs != null }.sortedBy { if (it.quickMs == SKIP_PROBE) Long.MAX_VALUE else it.quickMs }
         // تنويع: أحسن واحد من كل عائلة الأول، وبعدين الباقي بالأسرع
@@ -185,7 +188,8 @@ object AutoSetup {
             onProgress(Progress(Stage.TEST, "Testing ${i + 1}/${finalists.size}: ${c.desc}", 0.55f + 0.25f * i / finalists.size.coerceAtLeast(1)))
             tested += c.copy(result = ServerTester.test(c.profile))
         }
-        CardGen.remember(ctx, netKey, tested.associate { CardGen.signature(it.profile) to (it.result?.ok == true) })
+        if (tested.any { it.result?.ok == true })
+            CardGen.remember(ctx, netKey, tested.associate { CardGen.signature(it.profile) to (it.result?.ok == true) })
         val okOnes = tested.filter { it.result?.ok == true }.sortedBy { it.result!!.latencyMs }
 
         // ٦) السرعة لأحسن 4
