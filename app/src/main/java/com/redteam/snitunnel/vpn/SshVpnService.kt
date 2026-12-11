@@ -233,7 +233,41 @@ class SshVpnService : VpnService() {
                 lastErr = e
             }
         }
+        // علاج ذاتي: كل السيرفرات فشلت → المولّد يبني إعداد جديد للشبكة دي من بطاقة السيرفر
+        if (shouldRun) healFromCard(net)?.let { return it }
         throw lastErr ?: IllegalStateException("No server")
+    }
+
+    @Volatile private var lastHealAt = 0L
+
+    private fun healFromCard(net: String): Pair<TunnelManager, TunnelConfig>? {
+        if (!com.redteam.snitunnel.AppSettings(this).autoFallback) return null
+        if (com.redteam.snitunnel.net.AutoSetup.card(this) == null) return null
+        val now = System.currentTimeMillis()
+        if (now - lastHealAt < 10 * 60_000) return null       // مرة كل 10 دقايق بالكتير
+        lastHealAt = now
+        AppLog.w(TAG, "🩹 كل السيرفرات فشلت على $net — المولّد بيبني إعداد جديد")
+        setState(VpnStatus.CONNECTING, "Building a new config for this network… | بجهّز إعداد جديد للشبكة دي")
+        val out = try {
+            kotlinx.coroutines.runBlocking { com.redteam.snitunnel.net.AutoSetup.run(this@SshVpnService, quick = true) { } }
+        } catch (e: Exception) { AppLog.w(TAG, "العلاج الذاتي فشل", e); return null }
+        for (p in out.saved) {
+            if (!shouldRun) throw InterruptedException()
+            val cfg = try { buildCfg(p) } catch (_: Exception) { continue }
+            val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
+                networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
+                workDir = cacheDir.absolutePath)
+            try {
+                mgr.connect(cfg)
+                com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
+                memProfileId = p.id
+                fallbackName = p.name
+                AppLog.i(TAG, "🩹 اتعالج: ${p.name}")
+                return mgr to cfg
+            } catch (e: InterruptedException) { throw e
+            } catch (e: Exception) { try { mgr.disconnect() } catch (_: Exception) {} }
+        }
+        return null
     }
 
     @Volatile private var fallbackName: String? = null

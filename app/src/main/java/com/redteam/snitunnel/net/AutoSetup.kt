@@ -3,38 +3,48 @@ package com.redteam.snitunnel.net
 import android.content.Context
 import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.NetworkMemory
+import com.redteam.snitunnel.profile.CredentialsRepository
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ProtocolType
+import com.redteam.snitunnel.profile.ServerCard
 import com.redteam.snitunnel.profile.ServerProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
 /**
- * معالج الإعداد التلقائي لكل شبكة:
- * طبيب الشبكة ← صيد عناوين Cloudflare ← فحص البورتات ← تجربة كل أنواع سيرفراتك المحفوظة
- * على أحسن عنوان وبورت ← حفظ أحسن 3 كسيرفرات جاهزة للشبكة دي.
+ * Auto Setup + المولّد الذكي:
+ * طبيب الشبكة ← عناوين (دفتر العناوين + صيد Cloudflare) ← توليد كل التركيبات من بطاقة السيرفر
+ * (وبايلودات بتتطوّر) + أنواع سيرفراتك المحفوظة ← اختبار سريع للكل ← اختبار حقيقي لأحسن 10
+ * ← قياس سرعة لأحسن 4 ← حفظ أحسن 3 من عائلات مختلفة.
+ *
+ * quick = نسخة خفيفة للعلاج الذاتي (من غير صيد ولا قياس سرعة).
+ * full = يتجاهل ذاكرة الشبكة ويجرّب حتى اللي فشل قبل كده.
  */
 object AutoSetup {
     private const val TAG = "AutoSetup"
     const val PREFIX = "Auto · "
 
-    enum class Stage { DOCTOR, HUNT, PORTS, TEST, SPEED, SAVE, DONE }
+    enum class Stage { DOCTOR, HUNT, GEN, PORTS, TEST, SPEED, SAVE, DONE }
 
     data class Progress(val stage: Stage, val text: String, val fraction: Float)
 
-    data class Candidate(val profile: ServerProfile, val desc: String, val result: TestResult? = null)
+    data class Candidate(val profile: ServerProfile, val desc: String, val result: TestResult? = null, val quickMs: Long? = null)
 
     data class Outcome(
         val netLabel: String,
         val verdicts: List<String>,
         val addresses: List<String>,
         val ranked: List<Candidate>,
-        val saved: List<ServerProfile>
+        val saved: List<ServerProfile>,
+        val notes: List<String> = emptyList(),
+        val generated: Int = 0
     )
 
     /** وصف قصير للإعداد */
@@ -46,22 +56,29 @@ object AutoSetup {
             append(" · ").append(p.vServer).append(":").append(p.vPort)
             if (!p.vSecurity.equals("none", true)) append(" ").append(p.vSecurity.uppercase(Locale.US))
         }
-        p.protocol.sshMode != null -> "${p.protocol.label} · " + (if (p.protocol.usesProxy) p.plProxy else "${p.plHost}:${p.plPort}")
+        p.protocol.sshMode != null -> "${p.protocol.label} · " + (if (p.protocol.usesProxy) p.plProxy else "${p.plHost}:${p.plPort}") +
+            (if (p.protocol.usesPayload) " · payload#${(p.plPayload.hashCode() and 0xfff).toString(16)}" else "")
+        p.protocol.isDnstt -> "${p.protocol.label} (${if (p.dnsttEngine == "vaydns") "VayDNS" else "DNSTT"})"
         else -> p.protocol.label
     }
 
-    /** مفتاح نوع الإعداد — قالب واحد لكل نوع */
+    /** مفتاح نوع الإعداد — قالب واحد لكل نوع (للسيرفرات المحفوظة) */
     private fun kind(p: ServerProfile) = when {
         p.protocol.isXray -> "${p.protocol}|${p.vNetwork.ifBlank { "ws" }}|${p.vSecurity.lowercase()}"
-        p.protocol.sshMode != null -> p.protocol.name
         else -> p.protocol.name
     }
 
-    suspend fun run(ctx: Context, onProgress: (Progress) -> Unit): Outcome = withContext(Dispatchers.IO) {
+    /** بطاقة السيرفر الحالية (لو موجودة) */
+    fun card(ctx: Context) = CredentialsRepository(ctx).loadAll()
+        .firstNotNullOfOrNull { c -> ServerCard.of(c)?.let { c to it } }
+
+    suspend fun run(ctx: Context, full: Boolean = false, quick: Boolean = false,
+                    onProgress: (Progress) -> Unit): Outcome = withContext(Dispatchers.IO) {
         val store = ProfileStore.get(ctx)
         val (netKey, netLabel) = NetworkMemory.current(ctx)
         ServerTester.appContext = ctx.applicationContext
         ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir
+        val notes = mutableListOf<String>()
 
         // ١) طبيب الشبكة
         onProgress(Progress(Stage.DOCTOR, "Checking the network…", 0.02f))
@@ -70,15 +87,47 @@ object AutoSetup {
         val cf443 = ok("cf443"); val cf80 = ok("cf80")
         val directOk = doctor.checks.firstOrNull { it.id == "direct" }?.state.let { it == NetworkDoctor.State.OK || it == NetworkDoctor.State.WARN }
 
-        // ٢) صيد العناوين
-        onProgress(Progress(Stage.HUNT, "Hunting Cloudflare addresses…", 0.12f))
-        val hits = if (cf443 || cf80) CloudflareHunter.hunt(ctx, sample = 80, speedTop = 4) { d, t, _ ->
-            onProgress(Progress(Stage.HUNT, "Hunting $d/$t…", 0.12f + 0.2f * d / t.coerceAtLeast(1)))
-        } else emptyList()
-        val addrs = (hits.map { it.ip } + com.redteam.snitunnel.AppSettings(ctx).workingAddresses).distinct().take(3)
+        // ٢) العناوين: الدفتر (مرتّب للشبكة دي) + صيد جديد
+        onProgress(Progress(Stage.HUNT, "Hunting Cloudflare addresses…", 0.1f))
+        if (!quick && (cf443 || cf80)) CloudflareHunter.hunt(ctx, sample = 80, speedTop = 4) { d, t, _ ->
+            onProgress(Progress(Stage.HUNT, "Hunting $d/$t…", 0.1f + 0.18f * d / t.coerceAtLeast(1)))
+        }
+        val addrs = AddressBook.hosts(ctx, 6).ifEmpty { listOf("www.speedtest.net", "www.payfort.com") }
+            .take(if (quick) 2 else 3)
 
-        // ٣) القوالب: نوع واحد من كل نوع من سيرفراتك المحفوظة (من غير سيرفرات Auto القديمة)
-        val templates = store.profiles.value
+        // ٣) التوليد من بطاقة السيرفر
+        onProgress(Progress(Stage.GEN, "Building configs…", 0.3f))
+        val pool = mutableListOf<Candidate>()
+        val cc = card(ctx)
+        if (cc != null) {
+            val (cred, card) = cc
+            val f = CardGen.Flags(cf443, cf80, directOk, dns = full || (!cf443 && !cf80))
+            val ports = { tls: Boolean -> (if (tls) listOf(443, 2053, 8443) else listOf(80, 8080, 2052)).take(if (quick) 1 else 3) }
+            CardGen.xrayTemplates(cred, card, f).forEach { t ->
+                for (a in addrs) for (port in ports(!t.vSecurity.equals("none", true)))
+                    pool += Candidate(t.copy(vServer = a, vPort = port), "")
+            }
+            if (directOk) CardGen.realityTemplate(cred, card)?.let { pool += Candidate(it, "") }
+            val sshOk = cred.sshUser.isNotBlank() && cred.sshPass.isNotBlank()
+            if (card.ssh != null && !sshOk) notes += "SSH اتخطّى: مفيش اسم مستخدم وباسورد النفق في Server Profile."
+            if (card.ssh != null && sshOk) {
+                val modes = listOfNotNull(if (cf443 && card.ssh.tls) true else null, if (cf80) false else null)
+                var tries = 0
+                for (tls in modes) {
+                    val port = if (tls) 443 else 80
+                    val hits = CardGen.evolvePayloads(card.domain, addrs.first(), port, tls) {
+                        tries++; onProgress(Progress(Stage.GEN, "Evolving payloads… ($tries)", 0.3f + 0.1f * minOf(tries, 20) / 20f))
+                    }
+                    for (h in hits.take(2)) for ((i, a) in addrs.take(2).withIndex())
+                        pool += Candidate(CardGen.sshTemplate(cred, card, a, port, tls, h.payload), "", quickMs = if (i == 0) h.ms else null)
+                }
+            }
+            if (f.dns) CardGen.dnsTemplate(cred, card)?.let { pool += Candidate(it, "") }
+        } else notes += "مفيش بطاقة سيرفر — بجرّب أنواع سيرفراتك المحفوظة بس. شغّل make-card.sh على السيرفر عشان المولّد يبني كل حاجة من الصفر."
+
+        // ٣ب) أنواع سيرفراتك المحفوظة (من غير سيرفرات Auto) — للعائلات اللي البطاقة ماغطّتهاش
+        val covered = pool.map { CardGen.family(it.profile) }.toSet()
+        store.profiles.value
             .filter { it.protocol.implemented && !it.name.startsWith(PREFIX) }
             .filter { p ->
                 when {
@@ -87,60 +136,76 @@ object AutoSetup {
                     p.protocol.isXray -> cf443
                     p.protocol.sshMode != null && p.protocol.usesTls -> cf443
                     p.protocol.sshMode != null -> cf80 || directOk
-                    p.protocol.isDnstt -> !cf443 && !cf80          // DNSTT بس لو Cloudflare مقفول
+                    p.protocol.isDnstt -> full || (!cf443 && !cf80)
                     else -> true
                 }
             }
             .groupBy { kind(it) }.map { it.value.first() }
-        AppLog.i(TAG, "شبكة $netLabel: cf443=$cf443 cf80=$cf80 direct=$directOk قوالب=${templates.size} عناوين=$addrs")
-
-        // ٤) المرشحين: كل قالب × أحسن عنوانين (للأنواع اللي بتعدّي من Cloudflare) × البورتات اللي فاتحة
-        onProgress(Progress(Stage.PORTS, "Checking ports…", 0.35f))
-        val candidates = mutableListOf<ServerProfile>()
-        coroutineScope {
-            templates.map { t ->
-                async {
-                    val list = mutableListOf<ServerProfile>()
-                    if (t.protocol.isXray && !t.vSecurity.equals("reality", true) && addrs.isNotEmpty()) {
-                        val tls = !t.vSecurity.equals("none", true)
-                        val ports = (listOf(t.vPort) + if (tls) PayloadLab.CF_TLS_PORTS else PayloadLab.CF_HTTP_PORTS).distinct()
-                        val probe = AddressPool.probeFor(t.vNetwork.ifBlank { "ws" }, t.vSecurity.lowercase(), t.vHost,
-                            if (t.vNetwork == "grpc") t.vServiceName else t.vPath, t.vSni.ifBlank { t.vHost })
-                        val goodPorts = ports.filter { port -> AddressPool.check(addrs.first(), port, 5000, probe) != null }.take(2)
-                        for (a in addrs.take(2)) for (port in goodPorts.ifEmpty { listOf(t.vPort) })
-                            list += t.copy(vServer = a, vPort = port)
-                    } else if (t.protocol.usesProxy && addrs.isNotEmpty()) {
-                        for (a in addrs.take(2)) list += t.copy(plProxy = "$a:${t.plProxy.substringAfterLast(':', "80")}")
-                    } else list += t
-                    synchronized(candidates) { candidates += list }
+            .filter { CardGen.family(it) !in covered }
+            .forEach { t ->
+                when {
+                    t.protocol.isXray && !t.vSecurity.equals("reality", true) ->
+                        for (a in addrs.take(2)) pool += Candidate(t.copy(vServer = a), "")
+                    t.protocol.usesProxy ->
+                        for (a in addrs.take(2)) pool += Candidate(t.copy(plProxy = "$a:${t.plProxy.substringAfterLast(':', "80")}"), "")
+                    else -> pool += Candidate(t, "")
                 }
-            }.awaitAll()
-        }
-        val unique = candidates.distinctBy { describe(it) }.take(14)
+            }
 
-        // ٥) اختبار حقيقي سريع لكل مرشح، وبعدين قياس السرعة لأحسن 4
-        val tested = mutableListOf<Candidate>()
-        unique.forEachIndexed { i, c ->
-            onProgress(Progress(Stage.TEST, "Testing ${i + 1}/${unique.size}: ${describe(c)}", 0.4f + 0.35f * i / unique.size.coerceAtLeast(1)))
-            val r = ServerTester.test(c)
-            tested += Candidate(c, describe(c), r)
+        // ذاكرة الشبكة: اللي فشل مرتين هنا الأسبوع ده مايتجرّبش (إلا في الفحص الكامل)
+        val unique = pool.distinctBy { CardGen.signature(it.profile) }
+        val fresh = if (full) unique else unique.filterNot { CardGen.shouldSkip(ctx, netKey, CardGen.signature(it.profile)) }
+        val skipped = unique.size - fresh.size
+        if (skipped > 0) notes += "اتخطّيت $skipped تركيبة فشلت قبل كده على الشبكة دي (فعّل \"فحص كامل\" لو عايز تجرّبها)."
+        AppLog.i(TAG, "شبكة $netLabel: cf443=$cf443 cf80=$cf80 direct=$directOk بطاقة=${cc != null} تركيبات=${fresh.size} عناوين=$addrs")
+
+        // ٤) اختبار سريع للكل (مصافحة بتتأكد إن الطلب وصل لسيرفرك)
+        onProgress(Progress(Stage.PORTS, "Quick test 0/${fresh.size}…", 0.42f))
+        val sem = Semaphore(8); var done = 0
+        val quickRes = coroutineScope {
+            fresh.map { c -> async(Dispatchers.IO) { sem.withPermit {
+                val ms = c.quickMs ?: quickProbe(c.profile)
+                synchronized(this@AutoSetup) { done++ }
+                onProgress(Progress(Stage.PORTS, "Quick test $done/${fresh.size}…", 0.42f + 0.13f * done / fresh.size.coerceAtLeast(1)))
+                c.copy(desc = describe(c.profile), quickMs = ms)
+            } } }.awaitAll()
         }
+        CardGen.remember(ctx, netKey, quickRes.filter { it.quickMs != SKIP_PROBE }
+            .associate { CardGen.signature(it.profile) to (it.quickMs != null) })
+        // DNS/الأنواع اللي مالهاش فحص سريع بتعدّي على طول للاختبار الحقيقي
+        val passed = quickRes.filter { it.quickMs != null }.sortedBy { if (it.quickMs == SKIP_PROBE) Long.MAX_VALUE else it.quickMs }
+        // تنويع: أحسن واحد من كل عائلة الأول، وبعدين الباقي بالأسرع
+        val byFamily = passed.groupBy { CardGen.family(it.profile) }
+        val diverse = (byFamily.values.map { it.first() } + passed).distinctBy { CardGen.signature(it.profile) }
+        val finalists = diverse.take(if (quick) 6 else 10)
+
+        // ٥) اختبار حقيقي (نفق فعلي) لأحسن 10
+        val tested = mutableListOf<Candidate>()
+        finalists.forEachIndexed { i, c ->
+            onProgress(Progress(Stage.TEST, "Testing ${i + 1}/${finalists.size}: ${c.desc}", 0.55f + 0.25f * i / finalists.size.coerceAtLeast(1)))
+            tested += c.copy(result = ServerTester.test(c.profile))
+        }
+        CardGen.remember(ctx, netKey, tested.associate { CardGen.signature(it.profile) to (it.result?.ok == true) })
         val okOnes = tested.filter { it.result?.ok == true }.sortedBy { it.result!!.latencyMs }
-        val speedTop = okOnes.take(4)
-        val withSpeed = speedTop.mapIndexed { i, c ->
-            onProgress(Progress(Stage.SPEED, "Speed ${i + 1}/${speedTop.size}: ${c.desc}", 0.75f + 0.2f * i / speedTop.size.coerceAtLeast(1)))
+
+        // ٦) السرعة لأحسن 4
+        val withSpeed = if (quick) okOnes else okOnes.take(4).mapIndexed { i, c ->
+            onProgress(Progress(Stage.SPEED, "Speed ${i + 1}/${minOf(4, okOnes.size)}: ${c.desc}", 0.8f + 0.17f * i / 4f))
             val r = ServerTester.test(c.profile, measureSpeed = true)
             c.copy(result = if (r.ok) r else c.result)
-        }
-        // الترتيب: السرعة الفعلية (مع خصم بسيط للاستجابة العالية)، وبعدين الباقي الشغال، وبعدين الفاشل
+        } + okOnes.drop(4)
         fun score(c: Candidate): Double { val r = c.result ?: return -1.0; return (r.mbps ?: 0.0) - r.latencyMs / 1000.0 }
-        val ranked = withSpeed.sortedByDescending { score(it) } + okOnes.drop(4) + tested.filter { it.result?.ok != true }
+        val okRanked = withSpeed.sortedByDescending { score(it) }
+        val ranked = okRanked + tested.filter { it.result?.ok != true } +
+            quickRes.filter { it.quickMs == null }.map { it.copy(result = null) }
 
-        // ٦) الحفظ: أحسن 3 كسيرفرات "Auto · الشبكة #n" (بتستبدل نسخ الشبكة دي القديمة)
+        // ٧) الحفظ: أحسن 3 من عائلات مختلفة كسيرفرات "Auto · الشبكة #n"
         onProgress(Progress(Stage.SAVE, "Saving best configs…", 0.97f))
         val label = netLabel.replace("Mobile data · ", "")
-        store.profiles.value.filter { it.name.startsWith("$PREFIX$label #") }.forEach { store.delete(it.id) }
-        val saved = ranked.filter { it.result?.ok == true }.take(3).mapIndexed { i, c ->
+        val pick = (okRanked.groupBy { CardGen.family(it.profile) }.values.map { it.first() }
+            .sortedByDescending { score(it) } + okRanked).distinctBy { CardGen.signature(it.profile) }.take(3)
+        if (pick.isNotEmpty()) store.profiles.value.filter { it.name.startsWith("$PREFIX$label #") }.forEach { store.delete(it.id) }
+        val saved = pick.mapIndexed { i, c ->
             val p = c.profile.copy(id = UUID.randomUUID().toString(), name = "$PREFIX$label #${i + 1}")
             store.upsert(p)
             NetworkMemory.recordSuccess(ctx, netKey, p.id, c.result!!.latencyMs)
@@ -148,6 +213,29 @@ object AutoSetup {
         }
         saved.firstOrNull()?.let { store.setActive(it.id) }
         onProgress(Progress(Stage.DONE, "Done", 1f))
-        Outcome(netLabel, doctor.verdicts, addrs, ranked, saved)
+        Outcome(netLabel, doctor.verdicts, addrs, ranked, saved, notes, generated = fresh.size)
+    }
+
+    /** قيمة خاصة: النوع ده مالوش فحص سريع (DNS / Reality) — يعدّي للاختبار الحقيقي */
+    private const val SKIP_PROBE = -1L
+
+    /** فحص سريع: Xray بفحص المسار (101/رد HTTP من سيرفرك)، وSSH بـ Payload Lab (لازم بانر SSH) */
+    private fun quickProbe(p: ServerProfile): Long? = when {
+        p.protocol.isDnstt -> SKIP_PROBE
+        p.protocol.isXray && p.vSecurity.equals("reality", true) ->
+            AddressPool.check(p.vServer, p.vPort, 5000)?.let { SKIP_PROBE }
+        p.protocol.isXray -> {
+            val path = when (p.protocol) {
+                ProtocolType.SHADOWSOCKS -> p.vSsPath; else -> if (p.vNetwork == "grpc") p.vServiceName else p.vPath
+            }
+            val probe = AddressPool.probeFor(p.vNetwork.ifBlank { "ws" }, p.vSecurity.lowercase(), p.vHost, path, p.vSni.ifBlank { p.vHost })
+            AddressPool.check(p.vServer, p.vPort, 5000, probe)
+        }
+        p.protocol.sshMode != null && p.protocol.usesPayload -> runCatching {
+            PayloadLab.run(LabConfig(host = p.plHost, port = p.plPort, proxy = p.plProxy, useProxy = p.protocol.usesProxy,
+                usePayload = true, useTls = p.protocol.usesTls, sni = p.plSni, tlsVersion = p.plTlsVersion, payload = p.plPayload))
+                .takeIf { it.ok && !it.sshBanner.isNullOrBlank() }?.totalMs
+        }.getOrNull()
+        else -> SKIP_PROBE
     }
 }

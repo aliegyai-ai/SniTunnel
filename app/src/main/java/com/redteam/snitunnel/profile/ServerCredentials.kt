@@ -23,13 +23,16 @@ data class ServerCredentials(
     val dnsttNameserver: String = "",
     val dnsttPubkey: String = "",
     /** مفتاح Shadowsocks 2022 (base64) */
-    val ssKey: String = ""
+    val ssKey: String = "",
+    /** بطاقة السيرفر (JSON) — من make-card.sh */
+    val card: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("domain", domain); put("serverIp", serverIp)
         put("sshUser", sshUser); put("sshPass", sshPass); put("hostKey", hostKey)
         put("vlessUuid", vlessUuid); put("trojanPass", trojanPass)
         put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey); put("ssKey", ssKey)
+        put("card", card)
     }
 
     companion object {
@@ -45,7 +48,8 @@ data class ServerCredentials(
             trojanPass = o.optString("trojanPass", ""),
             dnsttNameserver = o.optString("dnsttNameserver", ""),
             dnsttPubkey = o.optString("dnsttPubkey", ""),
-            ssKey = o.optString("ssKey", "")
+            ssKey = o.optString("ssKey", ""),
+            card = o.optString("card", "")
         )
     }
 }

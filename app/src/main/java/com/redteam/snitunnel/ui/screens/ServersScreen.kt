@@ -36,6 +36,7 @@ import com.redteam.snitunnel.net.TestResult
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ServerProfile
 import com.redteam.snitunnel.profile.ShareLink
+import com.redteam.snitunnel.profile.withCard
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.redteam.snitunnel.ui.components.*
@@ -60,6 +61,16 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
     val snackbar = remember { SnackbarHostState() }
 
     fun importText(text: String) {
+        // رابط بطاقة سيرفر (من make-card.sh) → بيتحفظ في Server Profile للمولّد الذكي
+        com.redteam.snitunnel.profile.ServerCard.parseLink(text)?.let { card ->
+            val repo = com.redteam.snitunnel.profile.CredentialsRepository(ctx)
+            val all = repo.loadAll()
+            val base = all.firstOrNull { it.domain.equals(card.domain, true) } ?: all.firstOrNull()
+                ?: com.redteam.snitunnel.profile.ServerCredentials(name = card.name, domain = card.domain)
+            repo.upsert(base.withCard(card))
+            scope.launch { snackbar.showSnackbar("Server card saved | اتحفظت بطاقة السيرفر: ${card.features().joinToString(" · ")} — شغّل Auto Setup من المختبر") }
+            return
+        }
         val results = ShareLink.parseAll(text)
         if (results.isEmpty()) {
             scope.launch { snackbar.showSnackbar("No valid link found | لم يتم العثور على رابط صالح") }

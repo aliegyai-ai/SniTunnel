@@ -19,6 +19,7 @@ import com.redteam.snitunnel.NetworkMemory
 import com.redteam.snitunnel.net.AutoSetup
 import com.redteam.snitunnel.net.AutoSetup.Stage
 import com.redteam.snitunnel.profile.ProfileStore
+import com.redteam.snitunnel.profile.withCard
 import com.redteam.snitunnel.ui.components.Hint
 import com.redteam.snitunnel.ui.components.SectionCard
 import com.redteam.snitunnel.ui.theme.BrandError
@@ -30,9 +31,10 @@ import java.util.Locale
 private val STAGES = listOf(
     Stage.DOCTOR to "Network check",
     Stage.HUNT to "Cloudflare addresses",
-    Stage.PORTS to "Ports",
-    Stage.TEST to "Protocols",
-    Stage.SPEED to "Speed",
+    Stage.GEN to "Build configs + evolve payloads",
+    Stage.PORTS to "Quick test (all)",
+    Stage.TEST to "Real tunnel test (best 10)",
+    Stage.SPEED to "Speed (best 4)",
     Stage.SAVE to "Save best 3"
 )
 
@@ -47,6 +49,9 @@ fun AutoSetupScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val running = progress != null && progress?.stage != Stage.DONE && outcome == null && error == null
     val netLabel = remember(running) { NetworkMemory.current(ctx).second }
+    var cardInfo by remember { mutableStateOf(com.redteam.snitunnel.net.AutoSetup.card(ctx)) }
+    var full by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     LabScaffold("Auto Setup", onBack) {
         Card(shape = RoundedCornerShape(16.dp)) {
@@ -58,12 +63,40 @@ fun AutoSetupScreen(onBack: () -> Unit) {
                 Text("شغّله مرة على بيانات الموبايل ومرة على الواي فاي.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // ── بطاقة السيرفر ──
+        SectionCard("بطاقة السيرفر", Icons.Filled.Badge,
+            subtitle = cardInfo?.let { (_, c) -> "${c.domain} · ${c.features().joinToString(" · ")}" } ?: "مش موجودة لسه") {
+            if (cardInfo == null) Hint("بالبطاقة، المولّد بيبني كل البروتوكولات من الصفر (العنوان والبورت والبايلود) حتى لو مالكش ولا سيرفر محفوظ. " +
+                "شغّل على السيرفر في Termux:\nbash make-card.sh\nوانسخ الرابط اللي هيطلع، وبعدين اضغط الزرار ده.")
+            else Hint("المولّد هيستخدم البطاقة دي. لو غيّرت حاجة على السيرفر، شغّل make-card.sh تاني والصق الرابط الجديد.")
+            OutlinedButton(onClick = {
+                val text = clipboard.getText()?.text.orEmpty()
+                val card = com.redteam.snitunnel.profile.ServerCard.parseLink(text)
+                if (card == null) {
+                    Toast.makeText(ctx, "مالقيتش رابط بطاقة في الحافظة — انسخ السطر اللي بيبدأ بـ snitunnel-card://", Toast.LENGTH_LONG).show()
+                } else {
+                    val repo = com.redteam.snitunnel.profile.CredentialsRepository(ctx)
+                    val all = repo.loadAll()
+                    val base = all.firstOrNull { it.domain.equals(card.domain, true) } ?: all.firstOrNull()
+                        ?: com.redteam.snitunnel.profile.ServerCredentials(name = card.name, domain = card.domain)
+                    repo.upsert(base.withCard(card))
+                    cardInfo = com.redteam.snitunnel.net.AutoSetup.card(ctx)
+                    Toast.makeText(ctx, "اتحفظت البطاقة: ${card.features().joinToString(" · ")}", Toast.LENGTH_LONG).show()
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text(if (cardInfo == null) "لصق بطاقة السيرفر" else "تحديث البطاقة")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(full, { full = it }); Spacer(Modifier.width(8.dp))
+                Text("فحص كامل (يجرّب حتى اللي فشل قبل كده على الشبكة دي)", fontSize = 12.sp)
+            }
+        }
         Button(enabled = !running, modifier = Modifier.fillMaxWidth().height(54.dp), onClick = {
             outcome = null; error = null
             progress = AutoSetup.Progress(Stage.DOCTOR, "Starting…", 0f)
             scope.launch {
                 try {
-                    outcome = AutoSetup.run(ctx) { pr -> main.post { progress = pr } }
+                    outcome = AutoSetup.run(ctx, full = full) { pr -> main.post { progress = pr } }
                 } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName }
             }
         }) {
@@ -95,6 +128,10 @@ fun AutoSetupScreen(onBack: () -> Unit) {
         outcome?.let { o ->
             if (o.verdicts.isNotEmpty()) SectionCard("Network", Icons.Filled.MedicalServices) {
                 o.verdicts.forEach { Text("• $it", fontSize = 12.sp) }
+            }
+            if (o.generated > 0 || o.notes.isNotEmpty()) SectionCard("Generator", Icons.Filled.AutoAwesome,
+                subtitle = "جرّب ${o.generated} تركيبة · نجح ${o.ranked.count { it.result?.ok == true }}") {
+                o.notes.forEach { Text("• $it", fontSize = 12.sp) }
             }
             if (o.saved.isEmpty()) {
                 Hint("لم ينجح أي إعداد على هذه الشبكة. افتح Network Doctor لمعرفة السبب، أو جرّب لاحقاً.", error = true)
