@@ -25,11 +25,15 @@ class DnsttBridge(
     private val resolver: String,
     /** الدومين المفوّض، زي t.snitunnel.site */
     private val nameserver: String,
-    /** المفتاح العام بتاع dnstt-server (64 حرف hex) */
-    private val pubkey: String
+    /** المفتاح العام بتاع السيرفر (64 حرف hex) */
+    private val pubkey: String,
+    /** محرّك النفق: "dnstt" (الأصلي) أو "vaydns" (المحسّن) */
+    private val engine: String = ENGINE_DNSTT
 ) {
     companion object {
         private const val TAG = "DNSTT"
+        const val ENGINE_DNSTT = "dnstt"
+        const val ENGINE_VAYDNS = "vaydns"
         /** قيمة خاصة في خانة Resolver = استخدم DNS الشبكة الحالية */
         const val AUTO = "auto"
 
@@ -61,12 +65,14 @@ class DnsttBridge(
 
     fun isAlive(): Boolean = process?.isAlive == true
 
-    fun diag(): String = "mode=$mode resolver=$resolver ns=$nameserver alive=${isAlive()} err=${lastError ?: "-"}"
+    fun diag(): String = "engine=$engine mode=$mode resolver=$resolver ns=$nameserver alive=${isAlive()} err=${lastError ?: "-"}"
 
     /** بيشغّل العميل ويستنى البورت المحلي يفتح — بيرجّع رقم البورت */
     fun start(readyTimeoutMs: Int = 8000): Int {
-        val bin = File(nativeLibDir, "libdnsttclient.so")
-        require(bin.exists()) { "libdnsttclient.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
+        val isVay = engine.equals(ENGINE_VAYDNS, true)
+        val libName = if (isVay) "libvaydnsclient.so" else "libdnsttclient.so"
+        val bin = File(nativeLibDir, libName)
+        require(bin.exists()) { "$libName missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         require(nameserver.isNotBlank()) { "Nameserver is empty | حقل Nameserver فارغ (مثال: t.example.com)" }
         val key = pubkey.trim()
         require(key.matches(Regex("[0-9a-fA-F]{64}"))) { "الـ Public Key لازم يكون 64 حرف/رقم hex" }
@@ -77,12 +83,18 @@ class DnsttBridge(
             "DOT" -> "-dot"
             else -> "-udp"
         }
-        val args = listOf(
+        // VayDNS بيستخدم أعلام بالاسم (-domain/-listen)، أما dnstt فأرجومنتات بالترتيب
+        val args = if (isVay) listOf(
+            bin.absolutePath, modeFlag, resolver.trim(),
+            "-pubkey", key,
+            "-domain", nameserver.trim(),
+            "-listen", "127.0.0.1:$port"
+        ) else listOf(
             bin.absolutePath, modeFlag, resolver.trim(),
             "-pubkey", key,
             nameserver.trim(), "127.0.0.1:$port"
         )
-        AppLog.i(TAG, "تشغيل dnstt-client ($modeFlag ${resolver.trim()}) → ${nameserver.trim()}")
+        AppLog.i(TAG, "تشغيل ${if (isVay) "vaydns" else "dnstt"}-client ($modeFlag ${resolver.trim()}) → ${nameserver.trim()}")
 
         val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
@@ -115,8 +127,9 @@ class DnsttBridge(
             }
         }
         val why = lastError ?: "بدون رسالة"
+        val name = if (isVay) "vaydns-client" else "dnstt-client"
         stop()
-        throw IOException(if (!proc.isAlive) "dnstt-client وقف فجأة — $why" else "dnstt-client ماستجابش — $why")
+        throw IOException(if (!proc.isAlive) "$name وقف فجأة — $why" else "$name ماستجابش — $why")
     }
 
     fun stop() {

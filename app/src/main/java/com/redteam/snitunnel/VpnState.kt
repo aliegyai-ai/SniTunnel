@@ -67,6 +67,7 @@ data class TunnelConfig(
     val dnsttResolver: String = "",
     val dnsttNameserver: String = "",
     val dnsttPubkey: String = "",
+    val dnsttEngine: String = "dnstt",
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",

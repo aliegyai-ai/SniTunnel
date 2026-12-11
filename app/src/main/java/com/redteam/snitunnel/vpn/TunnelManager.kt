@@ -414,7 +414,7 @@ class TunnelManager(
             val (mode, resolver) = t
             AppLog.i(TAG, "محاولة ${i + 1}/${tries.size}: $mode $resolver")
             val bridge = com.redteam.snitunnel.net.DnsttBridge(
-                nativeLibDir, mode, resolver, cfg.dnsttNameserver, cfg.dnsttPubkey
+                nativeLibDir, mode, resolver, cfg.dnsttNameserver, cfg.dnsttPubkey, cfg.dnsttEngine
             )
             val client = newSshClient()
             try {
@@ -435,7 +435,7 @@ class TunnelManager(
                 ssh = client
                 socks = server
                 dnsttBridge = bridge
-                activeSni = "DNSTT $mode $resolver"
+                activeSni = "${if (cfg.dnsttEngine.equals("vaydns", true)) "VayDNS" else "DNSTT"} $mode $resolver"
                 lastConnectMs = tAuth
                 AppLog.i(TAG, "نجح DNSTT عبر $mode $resolver — مصادقة حتى ${tAuth}ms")
                 return

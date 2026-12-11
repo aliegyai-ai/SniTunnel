@@ -81,6 +81,8 @@ data class ServerProfile(
     val dnsttResolver: String = "auto",
     val dnsttNameserver: String = "t.snitunnel.site",
     val dnsttPubkey: String = "",
+    /** محرّك نفق الـ DNS: "dnstt" الأصلي أو "vaydns" المحسّن */
+    val dnsttEngine: String = "dnstt",
 
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
@@ -144,6 +146,7 @@ data class ServerProfile(
         put("plProxy", plProxy); put("plPayload", plPayload); put("plTlsVersion", plTlsVersion); put("plSni", plSni)
         put("dnsttMode", dnsttMode); put("dnsttResolver", dnsttResolver)
         put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey)
+        put("dnsttEngine", dnsttEngine)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -193,6 +196,7 @@ data class ServerProfile(
             dnsttResolver = o.optString("dnsttResolver", "8.8.8.8:53"),
             dnsttNameserver = o.optString("dnsttNameserver", "t.snitunnel.site"),
             dnsttPubkey = o.optString("dnsttPubkey", ""),
+            dnsttEngine = o.optString("dnsttEngine", "dnstt"),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),
