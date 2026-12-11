@@ -120,7 +120,7 @@ private fun DiagRow(d: DiagItem, active: Boolean) {
                 val line = when {
                     active -> "Testing…"
                     r == null -> "Waiting"
-                    r.ok -> "Online · ${r.latencyMs} ms" + (r.mbps?.let { " · ${"%.1f".format(it)} Mbps" } ?: "")
+                    r.ok -> "Online · ${r.latencyMs} ms" + (r.mbps?.let { " · ${String.format(java.util.Locale.US, "%.1f", it)} Mbps" } ?: "")
                     else -> r.steps.lastOrNull()?.text ?: "Failed"
                 }
                 Text(line, fontSize = 12.sp, maxLines = 3,
@@ -209,7 +209,7 @@ private fun report(header: String, items: List<DiagItem>): String = buildString 
         val r = d.result
         val line = when {
             r == null -> "⏸ ${d.title} — not run"
-            r.ok -> "✅ ${d.title} — ${r.latencyMs} ms" + (r.mbps?.let { " · ${"%.1f".format(it)} Mbps" } ?: "") +
+            r.ok -> "✅ ${d.title} — ${r.latencyMs} ms" + (r.mbps?.let { " · ${String.format(java.util.Locale.US, "%.1f", it)} Mbps" } ?: "") +
                 (if (r.via.isNotBlank()) " · ${r.via}" else "")
             else -> "❌ ${d.title} — ${r.steps.lastOrNull()?.text ?: "Failed"}"
         }

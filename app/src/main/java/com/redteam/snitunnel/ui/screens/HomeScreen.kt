@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
@@ -58,6 +60,14 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val stats by VpnStateHolder.stats.collectAsStateWithLifecycle()
 
     val connected = status == VpnStatus.CONNECTED
+    // ذاكرة الشبكة: حالة السيرفر الحالي هنا + أنجح بديل (بتتحدث مع كل تغيّر في الحالة)
+    val netInfo = remember(status, activeId, profiles) {
+        val (key, label) = com.redteam.snitunnel.NetworkMemory.current(ctx)
+        val st = active?.let { com.redteam.snitunnel.NetworkMemory.stat(ctx, it.id, key) }
+        val best = com.redteam.snitunnel.NetworkMemory.best(ctx, profiles.map { it.id }, key)
+            ?.takeIf { it != active?.id }?.let { id -> profiles.firstOrNull { it.id == id } }
+        Triple(label, st, best)
+    }
     val busy = status == VpnStatus.CONNECTING
 
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -127,6 +137,27 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             }
         }
 
+        // الشبكة الحالية + اقتراح أنجح سيرفر عليها
+        Spacer(Modifier.height(8.dp))
+        val (netLabel, netStat, bestHere) = netInfo
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.NetworkCheck, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(buildString {
+                append(netLabel)
+                if (netStat != null && netStat.tried) append(" · ${netStat.ok}/${netStat.ok + netStat.fail} نجاح")
+            }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (bestHere != null && !connected && !busy &&
+            (netStat == null || netStat.ok == 0 || com.redteam.snitunnel.NetworkMemory.stat(ctx, bestHere.id).score > netStat.score + 10)) {
+            Spacer(Modifier.height(6.dp))
+            AssistChip(
+                onClick = { store.setActive(bestHere.id) },
+                label = { Text("الأفضل على هذه الشبكة: ${bestHere.name}", maxLines = 1) },
+                leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)) }
+            )
+        }
+
         Spacer(Modifier.weight(1f))
 
         // زرار الاتصال الدائري الكبير
@@ -177,10 +208,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            MiniStat("↑ رفع", formatBytes(stats.txBytes))
-            MiniStat("↓ تنزيل", formatBytes(stats.rxBytes))
-            MiniStat("إعادة اتصال", stats.reconnects.toString())
+            MiniStat("↓ تنزيل", if (connected) "${formatBytes(stats.rxRate)}/s" else "—")
+            MiniStat("↑ رفع", if (connected) "${formatBytes(stats.txRate)}/s" else "—")
         }
+        Spacer(Modifier.height(10.dp))
+        Text("المجموع ↓ ${formatBytes(stats.rxBytes)} · ↑ ${formatBytes(stats.txBytes)} · إعادة اتصال ${stats.reconnects}",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Spacer(Modifier.weight(1f))
     }

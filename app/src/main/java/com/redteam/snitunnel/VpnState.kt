@@ -95,7 +95,10 @@ data class TunnelStats(
     val lastError: String = "",
     val lastErrorAt: Long = 0,
     val txBytes: Long = 0,
-    val rxBytes: Long = 0
+    val rxBytes: Long = 0,
+    /** السرعة اللحظية (بايت/ثانية) */
+    val txRate: Long = 0,
+    val rxRate: Long = 0
 ) {
     fun summary(now: Long): String {
         val up = if (connectedSinceMs > 0) formatDuration(now - connectedSinceMs) else "—"
@@ -108,14 +111,14 @@ data class TunnelStats(
 
 fun formatDuration(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
-    return "%02d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60)
+    return String.format(java.util.Locale.US, "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
 }
 
 fun formatBytes(b: Long): String = when {
     b < 1024 -> "$b B"
-    b < 1024 * 1024 -> "%.1f KB".format(b / 1024.0)
-    b < 1024L * 1024 * 1024 -> "%.1f MB".format(b / 1024.0 / 1024.0)
-    else -> "%.2f GB".format(b / 1024.0 / 1024.0 / 1024.0)
+    b < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", b / 1024.0)
+    b < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", b / 1024.0 / 1024.0)
+    else -> String.format(java.util.Locale.US, "%.2f GB", b / 1024.0 / 1024.0 / 1024.0)
 }
 
 /** حالة مشتركة بين الـ Service والـ UI */

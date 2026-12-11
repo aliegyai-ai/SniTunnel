@@ -121,7 +121,7 @@ object ServerTester {
             var mbps: Double? = null
             if (measureSpeed) {
                 mbps = try { downloadMbps(port) } catch (_: Exception) { null }
-                steps += if (mbps != null) TestStep(true, "Download · ${"%.1f".format(mbps)} Mbps")
+                steps += if (mbps != null) TestStep(true, "Download · ${String.format(java.util.Locale.US, "%.1f", mbps)} Mbps")
                          else TestStep(false, "Speed test failed | تعذّر قياس السرعة")
             }
             return TestResult(true, latency, steps, "Online · $latency ms", latency, mbps, mgr.activeSni ?: "")

@@ -49,6 +49,11 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("was_connected", false)
         set(v) = sp.edit().putBoolean("was_connected", v).apply()
 
+    /** لو السيرفر المختار فشل، جرّب أنجح سيرفرين على الشبكة الحالية */
+    var autoFallback: Boolean
+        get() = sp.getBoolean("auto_fallback", true)
+        set(v) = sp.edit().putBoolean("auto_fallback", v).apply()
+
     var confirmDelete: Boolean
         get() = sp.getBoolean("confirm_delete", true)
         set(v) = sp.edit().putBoolean("confirm_delete", v).apply()

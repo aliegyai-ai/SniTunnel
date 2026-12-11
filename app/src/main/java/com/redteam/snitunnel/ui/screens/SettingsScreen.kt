@@ -88,6 +88,14 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             SectionCard("General", Icons.Filled.Tune) {
                 OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("Server Profiles") }
                 SwitchRow("Confirm before delete", confirm, "يطلب التأكيد قبل حذف أي سيرفر.") { confirm = it; s.confirmDelete = it }
+                var fb by remember { mutableStateOf(s.autoFallback) }
+                SwitchRow("Auto fallback", fb, "إذا فشل السيرفر المختار، يجرّب التطبيق أنجح سيرفرين على الشبكة الحالية.") { fb = it; s.autoFallback = it }
+                var memCleared by remember { mutableStateOf(false) }
+                OutlinedButton(onClick = { com.redteam.snitunnel.NetworkMemory.clear(ctx); memCleared = true },
+                    modifier = Modifier.fillMaxWidth(), enabled = !memCleared) {
+                    Text(if (memCleared) "Network memory cleared" else "Reset network memory")
+                }
+                Hint("يتذكر التطبيق أي سيرفر نجح على كل شبكة (Wi-Fi وبيانات كل مشغّل) ليرتّب السيرفرات ويقترح الأفضل.")
                 var boot by remember { mutableStateOf(s.connectOnBoot) }
                 SwitchRow("Connect on boot", boot, "يتصل تلقائياً بالسيرفر النشط بعد تشغيل الهاتف.") { boot = it; s.connectOnBoot = it }
                 Hint("يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.")

@@ -57,6 +57,12 @@ class SshVpnService : VpnService() {
     }
 
     private var tunFd: ParcelFileDescriptor? = null
+    /** للذاكرة لكل شبكة: السيرفر المتصل فعلاً والشبكة اللي اتصل عليها */
+    @Volatile private var memProfileId: String = ""
+    @Volatile private var memNet: String = "none"
+    private var lastTx = 0L
+    private var lastRx = 0L
+    private var lastSampleAt = 0L
     @Volatile private var mtu: Int = MTU
 
     /** المسارات: كل IPv4 (ما عدا الشبكة المحلية لو مطلوب) + IPv6 مقفول جوه النفق لو مطلوب */
@@ -136,35 +142,89 @@ class SshVpnService : VpnService() {
                     setState(VpnStatus.ERROR, "${profile.protocol.label} is not available yet | هذا البروتوكول غير متاح حالياً")
                     return START_NOT_STICKY
                 }
-                val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
-                val cfg0 = ConfigBuilder.build(profile) { id -> store.get(id) }
-                val lm = com.redteam.snitunnel.AppSettings(this).liteMode
-                val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT))
+                val cfg = buildCfg(profile)
                 // ملحوظة: الباسورد عمره ما بيتسجّل
-                val target = when (cfg.transport) {
-                    TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
-                    TransportMode.DNSTT -> "DNSTT ${cfg.dnsttMode} ${cfg.dnsttResolver} → ${cfg.dnsttNameserver} udpgw=${cfg.udpgwPort}"
-                    TransportMode.HTTP_PAYLOAD -> "${cfg.plHost}:${cfg.plPort}" +
-                        (if (cfg.plProxy.isNotBlank()) " via proxy ${cfg.plProxy}" else "") +
-                        " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +
-                        " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
-                    TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
-                    TransportMode.VLESS, TransportMode.TROJAN -> "${cfg.vProto} ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls} mux=${cfg.vMux}"
-                    TransportMode.XRAY -> "XRAY ${cfg.vProto} ${cfg.vServer}:${cfg.vPort} tls=${cfg.vTls} mux=${cfg.vMux}" +
-                        (if (cfg.sshFallback != null) " +ssh-fallback" else "")
-                    TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
-                    TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
-                }
+                logTarget(profile, cfg)
                 com.redteam.snitunnel.AppSettings(this).wasConnected = true
-                AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
                 startForegroundSafe()
-                startTunnel(cfg)
+                startTunnel(cfg, profile)
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun startTunnel(cfg: TunnelConfig) {
+
+    private fun buildCfg(profile: ServerProfile): TunnelConfig {
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        val cfg0 = ConfigBuilder.build(profile) { id -> store.get(id) }
+        val lm = com.redteam.snitunnel.AppSettings(this).liteMode
+        val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT))
+        return cfg
+    }
+
+    private fun logTarget(profile: ServerProfile, cfg: TunnelConfig) {
+        val target = when (cfg.transport) {
+            TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
+            TransportMode.DNSTT -> "DNSTT ${cfg.dnsttMode} ${cfg.dnsttResolver} → ${cfg.dnsttNameserver} udpgw=${cfg.udpgwPort}"
+            TransportMode.HTTP_PAYLOAD -> "${cfg.plHost}:${cfg.plPort}" +
+                (if (cfg.plProxy.isNotBlank()) " via proxy ${cfg.plProxy}" else "") +
+                " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +
+                " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
+            TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
+            TransportMode.VLESS, TransportMode.TROJAN -> "${cfg.vProto} ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls} mux=${cfg.vMux}"
+            TransportMode.XRAY -> "XRAY ${cfg.vProto} ${cfg.vServer}:${cfg.vPort} tls=${cfg.vTls} mux=${cfg.vMux}" +
+                (if (cfg.sshFallback != null) " +ssh-fallback" else "")
+            TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
+            TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
+        }
+        AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
+    }
+
+    /** يتصل بالسيرفر المطلوب، ولو فشل ومفعّل «البديل التلقائي» يجرّب أنجح سيرفرين على الشبكة دي */
+    private fun connectWithFallback(cfg0: TunnelConfig, profile: ServerProfile): Pair<TunnelManager, TunnelConfig> {
+        val st = com.redteam.snitunnel.AppSettings(this)
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        val net = com.redteam.snitunnel.NetworkMemory.current(this).first
+        memNet = net
+        val others = if (!st.autoFallback) emptyList() else {
+            val ids = store.profiles.value.filter { it.id != profile.id && it.protocol.implemented }.map { it.id }
+            com.redteam.snitunnel.NetworkMemory.rank(this, ids, net)
+                .filter { com.redteam.snitunnel.NetworkMemory.stat(this, it, net).ok > 0 }
+                .take(2).mapNotNull { store.get(it) }
+        }
+        var lastErr: Exception? = null
+        (listOf(profile) + others).forEachIndexed { i, p ->
+            if (!shouldRun) throw InterruptedException()
+            val cfg = if (i == 0) cfg0 else try { buildCfg(p) } catch (e: Exception) { lastErr = e; return@forEachIndexed }
+            if (i > 0) {
+                AppLog.w(TAG, "↪ بديل تلقائي: ${p.name} (نجح قبل كده على الشبكة دي)")
+                setState(VpnStatus.CONNECTING, "Trying ${p.name}… | تجربة سيرفر بديل")
+            }
+            val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
+                networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
+                workDir = cacheDir.absolutePath)
+            try {
+                mgr.connect(cfg)
+                com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
+                memProfileId = p.id
+                fallbackName = if (i > 0) p.name else null
+                return mgr to cfg
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: Exception) {
+                if (!shouldRun) throw InterruptedException()
+                com.redteam.snitunnel.NetworkMemory.recordFailure(this, net, p.id)
+                AppLog.w(TAG, "فشل ${p.name}${if (i < others.size) " — هجرّب البديل" else ""}", e)
+                try { mgr.disconnect() } catch (_: Exception) {}
+                lastErr = e
+            }
+        }
+        throw lastErr ?: IllegalStateException("No server")
+    }
+
+    @Volatile private var fallbackName: String? = null
+
+    private fun startTunnel(cfg0: TunnelConfig, profile: ServerProfile) {
         if (worker != null) {
             AppLog.w(TAG, "في اتصال شغال أو جاري — تجاهلت الطلب")
             return
@@ -176,11 +236,8 @@ class SshVpnService : VpnService() {
 
         worker = thread(name = "tunnel-worker") {
             try {
-                // 1) اتصال SSH + SOCKS
-                val manager = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
-                    workDir = cacheDir.absolutePath)
-                manager.connect(cfg)
+                // 1) اتصال SSH + SOCKS (مع بديل تلقائي لو الأساسي فشل)
+                val (manager, cfg) = connectWithFallback(cfg0, profile)
                 tunnelManager = manager
 
                 // 2) واجهة TUN
@@ -221,8 +278,9 @@ class SshVpnService : VpnService() {
                 VpnStateHolder.updateStats {
                     it.copy(connectedSinceMs = now, sessions = it.sessions + 1, lastConnectMs = manager.lastConnectMs)
                 }
-                setState(VpnStatus.CONNECTED, "متصل عبر ${manager.activeSni ?: cfg.sniList.first()}")
-                AppLog.i(TAG, "✔ متصل عبر ${manager.activeSni ?: cfg.sniList.first()} (اتصال خد ${manager.lastConnectMs}ms)")
+                setState(VpnStatus.CONNECTED, "متصل عبر ${manager.activeSni ?: cfg.sniList.firstOrNull() ?: ""}" +
+                    (fallbackName?.let { " · بديل: $it" } ?: ""))
+                AppLog.i(TAG, "✔ متصل عبر ${manager.activeSni ?: cfg.sniList.firstOrNull() ?: ""} (اتصال خد ${manager.lastConnectMs}ms)")
 
                 // 5) مراقبة الاتصال وإعادته تلقائياً لو قطع
                 superviseConnection(cfg)
@@ -248,13 +306,18 @@ class SshVpnService : VpnService() {
 
     /** بيشيك كل 5 ثواني؛ لو الـ SSH وقع بيعيده من غير ما يلمس الـ TUN */
     private fun superviseConnection(cfg: TunnelConfig) {
+        var tick = 0
         while (shouldRun) {
-            try { Thread.sleep(5000) } catch (_: InterruptedException) { return }
+            try { Thread.sleep(1000) } catch (_: InterruptedException) { return }
             if (!shouldRun) return
             sampleTraffic()
+            if (++tick % 5 != 0) continue
             val mgr = tunnelManager
             if (mgr == null || !mgr.isConnected()) {
                 AppLog.w(TAG, "النفق وقع — ${mgr?.diag() ?: "manager=null"}")
+                com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
+                val since = VpnStateHolder.stats.value.connectedSinceMs
+                if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
                 reconnect(cfg)
@@ -267,7 +330,13 @@ class SshVpnService : VpnService() {
         try {
             val st = TProxyService.TProxyGetStats() ?: return
             if (st.size >= 4) {
-                VpnStateHolder.updateStats { it.copy(txBytes = st[1], rxBytes = st[3]) }
+                val now = System.currentTimeMillis()
+                val tx = st[1]; val rx = st[3]
+                val dt = now - lastSampleAt
+                val (txR, rxR) = if (lastSampleAt > 0 && dt in 200..10_000 && tx >= lastTx && rx >= lastRx)
+                    ((tx - lastTx) * 1000 / dt) to ((rx - lastRx) * 1000 / dt) else 0L to 0L
+                lastTx = tx; lastRx = rx; lastSampleAt = now
+                VpnStateHolder.updateStats { it.copy(txBytes = tx, rxBytes = rx, txRate = txR, rxRate = rxR) }
             }
         } catch (_: Throwable) {}
     }
@@ -395,7 +464,11 @@ class SshVpnService : VpnService() {
         try { tunnelManager?.disconnect() } catch (_: Exception) {}
         tunnelManager = null
         unregisterNetworkLogger()
-        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0) }
+        val since = VpnStateHolder.stats.value.connectedSinceMs
+        if (since > 0 && memProfileId.isNotBlank())
+            com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
+        lastSampleAt = 0
+        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, txRate = 0, rxRate = 0) }
 
         if (!keepErrorState) setState(VpnStatus.DISCONNECTED, "غير متصل")
         stopForeground(STOP_FOREGROUND_REMOVE)

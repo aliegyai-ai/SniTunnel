@@ -229,6 +229,12 @@ private fun ServerCard(
                 }
                 Text("${st.short} · ${p.displayAddress()}", fontSize = 12.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val ctxNet = LocalContext.current
+                val mem = remember(p.id, result) { com.redteam.snitunnel.NetworkMemory.stat(ctxNet, p.id) }
+                if (mem.tried && result == null && !testing) {
+                    Chip(if (mem.ok > 0) "Here: ${mem.ok}/${mem.ok + mem.fail} · score ${mem.score}" else "Here: failed ${mem.fail}×",
+                        if (mem.ok > 0) BrandSuccess else BrandError)
+                }
                 when {
                     testing -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
