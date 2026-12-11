@@ -130,15 +130,7 @@ class PayloadSshBridge(
 
     /** بيستبدل المتغيرات المعروفة في الـ payload، وبيقسّمه عند [split] لو موجودة */
     private fun buildPayloadParts(): List<ByteArray> {
-        var s = payload
-            .replace("[host_port]", "$host:$port")
-            .replace("[host]", host)
-            .replace("[port]", port.toString())
-            .replace("[sni]", sni)
-            .replace("[crlf]", "\r\n")
-            .replace("[cr]", "\r")
-            .replace("[lf]", "\n")
-            .replace("[ua]", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
+        var s = PayloadTokens.expand(payload, host, port, sni)
         if (useProxy && proxy.isNotBlank()) s = withProxyAuth(s)
         return s.split("[split]").filter { it.isNotEmpty() }.map { it.toByteArray(Charsets.ISO_8859_1) }
     }

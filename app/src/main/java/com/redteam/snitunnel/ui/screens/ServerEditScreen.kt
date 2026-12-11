@@ -70,6 +70,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
     var creds by remember { mutableStateOf(emptyList<ServerCredentials>()) }
     var working by remember { mutableStateOf(settings.workingAddresses) }
     var payloadLib by remember { mutableStateOf(settings.savedPayloads) }
+    var showLab by remember { mutableStateOf(false) }
 
     var p by remember {
         mutableStateOf(profileId?.let { store.get(it) } ?: ServerProfile(name = "", protocol = ProtocolType.VLESS))
@@ -85,6 +86,14 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
 
     val family = familyOf(p.protocol)
     val domains = (creds.map { it.domain } + listOf(p.vHost, p.plHost)).filter { it.isNotBlank() }.distinct()
+
+    if (showLab) {
+        PayloadLabDialog(
+            profile = p, library = payloadLib, working = working,
+            onApply = { p = it }, onLibraryChanged = { payloadLib = settings.savedPayloads },
+            onDismiss = { showLab = false }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -151,7 +160,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
 
             // ───────── Connection + Advanced ─────────
             when (family) {
-                Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads })
+                Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads },
+                    onOpenLab = { showLab = true })
                 Family.DNSTT -> DnsttSections(p, creds) { p = it }
                 Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
                     val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
@@ -254,7 +264,7 @@ private fun payloadOpts(lib: Map<String, String>, withNone: Boolean): List<Opt> 
 @Composable
 private fun SshSections(
     p: ServerProfile, domains: List<String>, working: List<String>, lib: Map<String, String>,
-    onChange: (ServerProfile) -> Unit, onLibChanged: () -> Unit
+    onChange: (ServerProfile) -> Unit, onLibChanged: () -> Unit, onOpenLab: () -> Unit = {}
 ) {
     SectionCard("Connection", Icons.Filled.Lan) {
         ComboField("SSH Host", p.plHost, domainOpts(domains), { onChange(p.copy(plHost = it.trim())) },
@@ -266,7 +276,12 @@ private fun SshSections(
                 { onChange(p.copy(plProxy = it.trim())) },
                 hint = "عنوان Cloudflare يمر عبره الاتصال (host:port)")
         }
-        if (p.protocol.usesPayload) PayloadCombo("Payload", p.plPayload, lib, false, { onChange(p.copy(plPayload = it)) }, onLibChanged)
+        if (p.protocol.usesPayload) {
+            PayloadCombo("Payload", p.plPayload, lib, false, { onChange(p.copy(plPayload = it)) }, onLibChanged)
+            OutlinedButton(onClick = onOpenLab, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("Payload Lab")
+            }
+        }
         if (p.protocol.usesTls) {
             ComboField("SNI", p.plSni, domainOpts(domains), { onChange(p.copy(plSni = it.trim())) },
                 hint = "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
