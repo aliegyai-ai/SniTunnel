@@ -103,6 +103,7 @@ fun AppNav() {
                     onManageProfiles = { nav.navigate("credentials") })
             }
             composable("lab") { com.redteam.snitunnel.ui.screens.lab.LabScreen(onOpen = { nav.navigate(it) }) }
+            composable("lab/auto") { com.redteam.snitunnel.ui.screens.lab.AutoSetupScreen(onBack = { nav.popBackStack() }) }
             composable("lab/doctor") { com.redteam.snitunnel.ui.screens.lab.DoctorScreen(onBack = { nav.popBackStack() }) }
             composable("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
             composable("lab/hunter") { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) }

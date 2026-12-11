@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 data class LabTool(val route: String, val title: String, val desc: String, val icon: ImageVector, val color: Color)
 
 val LAB_TOOLS = listOf(
+    LabTool("lab/auto", "Auto Setup", "زر واحد: يفحص الشبكة ويجرّب كل شيء ويحفظ أفضل 3 إعدادات لها", Icons.Filled.AutoFixHigh, Color(0xFF34D399)),
     LabTool("lab/doctor", "Network Doctor", "يفحص الشبكة الحالية ويخبرك بما هو محجوب وأي بروتوكول سيعمل", Icons.Filled.MedicalServices, Color(0xFF4ADE80)),
     LabTool("lab/payload", "Payload Lab", "اصنع البايلود واختبره خطوة بخطوة وقارن عدة بايلودات ومنافذ", Icons.Filled.Science, Color(0xFFA78BFA)),
     LabTool("lab/scanner", "Scanner", "فحص عناوين Cloudflare ومنافذها لأي سيرفر", Icons.Filled.Radar, Color(0xFF60A5FA)),
