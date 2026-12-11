@@ -61,6 +61,20 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 SwitchRow("Bypass LAN", lan, "تتصل الأجهزة المحلية (الموجّه وأجهزة المنزل) مباشرةً دون المرور بالنفق.") { lan = it; s.bypassLan = it }
             }
 
+            SectionCard("Data Plan", Icons.Filled.DataUsage,
+                subtitle = "متابعة باقة بيانات الموبايل وتوقّع موعد نفادها") {
+                with(com.redteam.snitunnel.DataPlan) {
+                    var quota by remember { mutableStateOf(ctx.quotaGb.let { if (it <= 0f) "" else if (it % 1f == 0f) it.toInt().toString() else it.toString() }) }
+                    ComboField("Monthly quota (GB)", quota, listOf("", "10", "20", "40", "60", "100").map {
+                        Opt(it, if (it.isEmpty()) "Off" else "$it GB")
+                    }, { v -> quota = v.filter { it.isDigit() || it == '.' }; ctx.quotaGb = quota.toFloatOrNull() ?: 0f },
+                        keyboard = KeyboardType.Decimal)
+                    NumberComboField("Renewal day", ctx.renewDay, listOf(1, 5, 10, 15, 20, 25).map { Opt("$it", "$it") },
+                        { ctx.renewDay = it }, hint = "يوم تجديد الباقة في الشهر (1–28)")
+                    Hint("يُحسب فقط ما يمر عبر النفق وأنت على بيانات الموبايل؛ استخدام الواي فاي والتطبيقات المستثناة لا يُحسب.")
+                }
+            }
+
             SectionCard("Lite Mode", Icons.Filled.Speed,
                 subtitle = "يمنع QUIC ويستخدم DNS يحجب الإعلانات لتوفير سعة الأنفاق الضيقة.") {
                 var lite by remember { mutableStateOf(s.liteMode) }
@@ -90,6 +104,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 SwitchRow("Confirm before delete", confirm, "يطلب التأكيد قبل حذف أي سيرفر.") { confirm = it; s.confirmDelete = it }
                 var fb by remember { mutableStateOf(s.autoFallback) }
                 SwitchRow("Auto fallback", fb, "إذا فشل السيرفر المختار، يجرّب التطبيق أنجح سيرفرين على الشبكة الحالية.") { fb = it; s.autoFallback = it }
+                var multi by remember { mutableStateOf(s.multiAddress) }
+                SwitchRow("Multi-address (experimental)", multi,
+                    "يوزّع اتصالات VLESS/Trojan/VMess على 3 عناوين Cloudflare بدل عنوان واحد. جرّبه وقارن السرعة؛ ويستبعد العنوان المتعطّل تلقائياً.") { multi = it; s.multiAddress = it }
                 var memCleared by remember { mutableStateOf(false) }
                 OutlinedButton(onClick = { com.redteam.snitunnel.NetworkMemory.clear(ctx); memCleared = true },
                     modifier = Modifier.fillMaxWidth(), enabled = !memCleared) {

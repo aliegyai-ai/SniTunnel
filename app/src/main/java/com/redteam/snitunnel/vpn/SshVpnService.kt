@@ -39,6 +39,7 @@ class SshVpnService : VpnService() {
     companion object {
         const val ACTION_CONNECT = "com.redteam.snitunnel.CONNECT"
         const val ACTION_DISCONNECT = "com.redteam.snitunnel.DISCONNECT"
+        const val ACTION_SWITCH = "com.redteam.snitunnel.SWITCH"
         private const val TAG = "Service"
         private const val NOTIF_CHANNEL = "sni_tunnel_vpn"
         private const val NOTIF_ID = 1001
@@ -63,6 +64,12 @@ class SshVpnService : VpnService() {
     private var lastTx = 0L
     private var lastRx = 0L
     private var lastSampleAt = 0L
+    /** الشبكة الحقيقية اتغيرت (واي فاي ↔ داتا) → إعادة اتصال فورية */
+    @Volatile private var netChanged = false
+    @Volatile private var netKey: String? = null
+    /** طلب تبديل السيرفر من الإشعار */
+    @Volatile private var switchRequested = false
+    private var lastNotifText = ""
     @Volatile private var mtu: Int = MTU
 
     /** المسارات: كل IPv4 (ما عدا الشبكة المحلية لو مطلوب) + IPv6 مقفول جوه النفق لو مطلوب */
@@ -124,6 +131,10 @@ class SshVpnService : VpnService() {
             }, flags, startId)
         }
         when (intent.action) {
+            ACTION_SWITCH -> {
+                if (worker != null && shouldRun) { switchRequested = true; AppLog.i(TAG, "طلب تبديل السيرفر من الإشعار") }
+                return START_NOT_STICKY
+            }
             ACTION_DISCONNECT -> {
                 AppLog.i(TAG, "المستخدم طلب قطع الاتصال")
                 com.redteam.snitunnel.AppSettings(this).wasConnected = false
@@ -158,7 +169,8 @@ class SshVpnService : VpnService() {
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
         val cfg0 = ConfigBuilder.build(profile) { id -> store.get(id) }
         val lm = com.redteam.snitunnel.AppSettings(this).liteMode
-        val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT))
+        val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT),
+            multiAddr = com.redteam.snitunnel.AppSettings(this).multiAddress)
         return cfg
     }
 
@@ -231,6 +243,7 @@ class SshVpnService : VpnService() {
         }
         setState(VpnStatus.CONNECTING, "جاري الاتصال...")
         shouldRun = true
+        netChanged = false; switchRequested = false; netKey = null; lastNotifText = ""
         VpnStateHolder.stats.value = TunnelStats()   // إحصائيات جلسة جديدة
         registerNetworkLogger()
 
@@ -307,11 +320,71 @@ class SshVpnService : VpnService() {
     /** بيشيك كل 5 ثواني؛ لو الـ SSH وقع بيعيده من غير ما يلمس الـ TUN */
     private fun superviseConnection(cfg: TunnelConfig) {
         var tick = 0
+        var lastRxSeen = VpnStateHolder.stats.value.rxBytes
+        var lastRxChangeAt = System.currentTimeMillis()
+        var healthFails = 0
+        var activeCfg = cfg
         while (shouldRun) {
             try { Thread.sleep(1000) } catch (_: InterruptedException) { return }
             if (!shouldRun) return
             sampleTraffic()
-            if (++tick % 5 != 0) continue
+            updateNotification()
+            tick++
+
+            // ١) تبديل السيرفر من الإشعار
+            if (switchRequested) {
+                switchRequested = false
+                switchToNext()?.let { activeCfg = it }
+                healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                continue
+            }
+            // ٢) الشبكة اتغيرت: إعادة اتصال فورية (بأنجح سيرفر للشبكة الجديدة لو الحالي ما نجحش عليها قبل كده)
+            if (netChanged) {
+                netChanged = false
+                Thread.sleep(1500)   // نستنى الشبكة الجديدة تستقر
+                val (newNet, label) = com.redteam.snitunnel.NetworkMemory.current(this)
+                AppLog.w(TAG, "تغيّرت الشبكة → $label — إعادة اتصال فورية")
+                val since = VpnStateHolder.stats.value.connectedSinceMs
+                if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
+                VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
+                setState(VpnStatus.CONNECTING, "Network changed — reconnecting | تغيّرت الشبكة، جارٍ إعادة الاتصال")
+                memNet = newNet
+                val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+                val cur = com.redteam.snitunnel.NetworkMemory.stat(this, memProfileId, newNet)
+                val best = com.redteam.snitunnel.NetworkMemory.best(this, store.profiles.value.map { it.id }, newNet)
+                if (cur.ok == 0 && best != null && best != memProfileId) {
+                    store.get(best)?.let { bp ->
+                        try { activeCfg = buildCfg(bp); memProfileId = bp.id; fallbackName = bp.name
+                            AppLog.i(TAG, "على $label هنستخدم ${bp.name} (الأنجح هنا)") } catch (_: Exception) {}
+                    }
+                }
+                reconnect(activeCfg)
+                healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                continue
+            }
+            // ٣) كشف الاتصال الميت: لو مفيش بيانات نازلة من 25 ثانية نبعت طلب صغير عبر النفق كل 30 ثانية
+            val rx = VpnStateHolder.stats.value.rxBytes
+            if (rx != lastRxSeen) { lastRxSeen = rx; lastRxChangeAt = System.currentTimeMillis(); healthFails = 0 }
+            val idleMs = System.currentTimeMillis() - lastRxChangeAt
+            if (tick % 30 == 0 && idleMs > 25_000 && tunnelManager?.isConnected() == true) {
+                val ok = healthProbe(tunnelManager!!.socksPort)
+                if (ok) { healthFails = 0; lastRxChangeAt = System.currentTimeMillis() }
+                else {
+                    healthFails++
+                    AppLog.w(TAG, "فحص الصحة فشل ($healthFails/2) — الاتصال قد يكون ميتاً")
+                    if (healthFails >= 2) {
+                        AppLog.w(TAG, "الاتصال ميت رغم أنه يبدو متصلاً — إعادة اتصال")
+                        com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
+                        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
+                        setState(VpnStatus.CONNECTING, "Connection stalled — reconnecting | توقف الاتصال، جارٍ إعادة الاتصال")
+                        reconnect(activeCfg)
+                        healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                        continue
+                    }
+                }
+            }
+            if (tick % 60 == 0) checkDataPlan()
+            if (tick % 5 != 0) continue
             val mgr = tunnelManager
             if (mgr == null || !mgr.isConnected()) {
                 AppLog.w(TAG, "النفق وقع — ${mgr?.diag() ?: "manager=null"}")
@@ -320,9 +393,99 @@ class SshVpnService : VpnService() {
                 if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
-                reconnect(cfg)
+                reconnect(activeCfg)
             }
         }
+    }
+
+    /** تنبيه مرة واحدة في كل فترة لو الباقة قربت تخلص أو المعدل هيخلّصها بدري */
+    private fun checkDataPlan() {
+        val dp = com.redteam.snitunnel.DataPlan.status(this) ?: return
+        if (!dp.warn) return
+        val sp = getSharedPreferences("data_plan", Context.MODE_PRIVATE)
+        val key = "warned_${dp.periodStart}"
+        if (sp.getBoolean(key, false)) return
+        sp.edit().putBoolean(key, true).apply()
+        val text = "استُهلك ${dp.percent}% من الباقة" + (dp.runOutAt?.takeIf { it < dp.periodEnd }?.let {
+            " وقد تنفد قبل التجديد" } ?: "") + ". فعّل Lite Mode لتقليل الاستهلاك."
+        try {
+            val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, NOTIF_CHANNEL)
+                else @Suppress("DEPRECATION") Notification.Builder(this)
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID + 1,
+                b.setContentTitle("Data plan").setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
+                    .setSmallIcon(android.R.drawable.stat_sys_warning).setAutoCancel(true).build())
+        } catch (_: Exception) {}
+    }
+
+    /** طلب HTTP صغير جداً عبر SOCKS المحلي (يعني عبر النفق فعلاً) — رد 204 = النفق شغال */
+    private fun healthProbe(socksPort: Int): Boolean = try {
+        val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", socksPort))
+        Socket(proxy).use { s ->
+            s.soTimeout = 10_000
+            s.connect(java.net.InetSocketAddress.createUnresolved("cp.cloudflare.com", 80), 10_000)
+            s.getOutputStream().apply {
+                write("GET /generate_204 HTTP/1.1\r\nHost: cp.cloudflare.com\r\nConnection: close\r\n\r\n".toByteArray()); flush()
+            }
+            val line = s.getInputStream().bufferedReader().readLine().orEmpty()
+            line.startsWith("HTTP/") 
+        }
+    } catch (e: Exception) { false }
+
+    /** تبديل لأنجح سيرفر تاني على الشبكة الحالية (أو اللي بعده في القايمة) — يرجّع الـ cfg الجديد */
+    private fun switchToNext(): TunnelConfig? {
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        val all = store.profiles.value.filter { it.protocol.implemented }
+        if (all.size < 2) return null
+        val ranked = com.redteam.snitunnel.NetworkMemory.rank(this, all.map { it.id }, memNet).filter { it != memProfileId }
+        val next = ranked.firstOrNull()?.let { store.get(it) } ?: return null
+        val cfg = try { buildCfg(next) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${next.name}", e); return null }
+        AppLog.i(TAG, "تبديل إلى ${next.name}")
+        val since = VpnStateHolder.stats.value.connectedSinceMs
+        if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
+        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0) }
+        setState(VpnStatus.CONNECTING, "Switching to ${next.name}… | جارٍ التبديل")
+        memProfileId = next.id
+        fallbackName = null
+        store.setActive(next.id)
+        reconnect(cfg)
+        return cfg
+    }
+
+    /** الإشعار: اسم السيرفر + السرعة اللحظية + أزرار Switch / Disconnect */
+    private fun updateNotification(force: Boolean = false) {
+        val st = VpnStateHolder.stats.value
+        val name = com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.name ?: "SNI Tunnel"
+        val text = when (VpnStateHolder.status.value) {
+            VpnStatus.CONNECTED -> "↓ ${com.redteam.snitunnel.formatBytes(st.rxRate)}/s  ↑ ${com.redteam.snitunnel.formatBytes(st.txRate)}/s"
+            VpnStatus.CONNECTING -> "Connecting… | جارٍ الاتصال"
+            else -> VpnStateHolder.message.value
+        }
+        val key = "$name|$text"
+        if (!force && key == lastNotifText) return
+        lastNotifText = key
+        try {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, buildNotification(name, text))
+        } catch (_: Exception) {}
+    }
+
+    private fun buildNotification(title: String, text: String): Notification {
+        val tapIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun svc(action: String, code: Int) = PendingIntent.getService(this, code,
+            Intent(this, SshVpnService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, NOTIF_CHANNEL)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+        @Suppress("DEPRECATION")
+        return b.setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentIntent(tapIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(Notification.Action.Builder(null, "Switch server", svc(ACTION_SWITCH, 11)).build())
+            .addAction(Notification.Action.Builder(null, "Disconnect", svc(ACTION_DISCONNECT, 12)).build())
+            .build()
     }
 
     /** بيقرا عدّاد البيانات من tun2socks (إجمالي الجلسة) */
@@ -335,6 +498,8 @@ class SshVpnService : VpnService() {
                 val dt = now - lastSampleAt
                 val (txR, rxR) = if (lastSampleAt > 0 && dt in 200..10_000 && tx >= lastTx && rx >= lastRx)
                     ((tx - lastTx) * 1000 / dt) to ((rx - lastRx) * 1000 / dt) else 0L to 0L
+                if (lastSampleAt > 0 && tx >= lastTx && rx >= lastRx)
+                    com.redteam.snitunnel.DataPlan.add(this, (tx - lastTx) + (rx - lastRx), memNet.startsWith("cell"))
                 lastTx = tx; lastRx = rx; lastSampleAt = now
                 VpnStateHolder.updateStats { it.copy(txBytes = tx, rxBytes = rx, txRate = txR, rxRate = rxR) }
             }
@@ -412,15 +577,28 @@ class SshVpnService : VpnService() {
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     AppLog.i("Net", "شبكة متاحة: ${describeNet(cm, network)}")
+                    checkNetKey()
                 }
                 override fun onLost(network: Network) {
                     AppLog.w("Net", "شبكة اتفقدت: ${describeNet(cm, network)}")
+                    checkNetKey()
                 }
             }
             cm.registerNetworkCallback(req, cb)
             netCallback = cb
         } catch (e: Exception) {
             AppLog.w("Net", "تعذّر تسجيل مراقب الشبكة", e)
+        }
+    }
+
+    /** الشبكة المفضّلة (واي فاي قبل الداتا) اتغيرت فعلاً؟ — مش أي شبكة ظهرت في الخلفية */
+    private fun checkNetKey() {
+        val k = com.redteam.snitunnel.NetworkMemory.current(this).first
+        val prev = netKey
+        netKey = k
+        if (prev != null && prev != k && k != "none") {
+            AppLog.i("Net", "الشبكة الأساسية: $prev → $k")
+            netChanged = true
         }
     }
 
@@ -467,7 +645,8 @@ class SshVpnService : VpnService() {
         val since = VpnStateHolder.stats.value.connectedSinceMs
         if (since > 0 && memProfileId.isNotBlank())
             com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
-        lastSampleAt = 0
+        lastSampleAt = 0; lastTx = 0; lastRx = 0
+        com.redteam.snitunnel.DataPlan.flush(this)
         VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, txRate = 0, rxRate = 0) }
 
         if (!keepErrorState) setState(VpnStatus.DISCONNECTED, "غير متصل")
@@ -493,23 +672,7 @@ class SshVpnService : VpnService() {
                 NotificationChannel(NOTIF_CHANNEL, "VPN Tunnel", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val tapIntent = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            Notification.Builder(this, NOTIF_CHANNEL)
-        else
-            @Suppress("DEPRECATION") Notification.Builder(this)
-
-        val notif: Notification = builder
-            .setContentTitle("SNI Tunnel")
-            .setContentText("النفق شغّال")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentIntent(tapIntent)
-            .setOngoing(true)
-            .build()
-
+        val notif = buildNotification("SNI Tunnel", "Connecting… | جارٍ الاتصال")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {

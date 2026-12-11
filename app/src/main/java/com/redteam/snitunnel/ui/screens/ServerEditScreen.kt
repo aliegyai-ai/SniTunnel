@@ -263,7 +263,8 @@ private fun domainOpts(domains: List<String>): List<Opt> = domains.map { Opt(it,
 
 private fun payloadOpts(lib: Map<String, String>, withNone: Boolean): List<Opt> =
     (if (withNone) listOf(Opt("", "None", "بدون Payload — الوضع الافتراضي")) else emptyList()) +
-        (AppSettings.BUILTIN_PAYLOADS + lib).map { (name, body) -> Opt(body, name, body.take(48) + "…") }
+        (com.redteam.snitunnel.net.PayloadLab.TEMPLATES.map { it.name to it.body } + AppSettings.BUILTIN_PAYLOADS.toList() + lib.toList())
+            .distinctBy { it.second }.map { (name, body) -> Opt(body, name, body.take(48) + "…") }
 
 // ───────────────────────── SSH ─────────────────────────
 

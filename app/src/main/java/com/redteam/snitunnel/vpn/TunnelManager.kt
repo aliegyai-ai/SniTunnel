@@ -376,7 +376,7 @@ class TunnelManager(
         AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} net=${cfg.stream.network} sec=${cfg.stream.security} mux=${cfg.vMux}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
             nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.xrayOuts, cfg.backupAddresses,
-            cfg.stream, socksPort, cfg.vMux, cfg.lite
+            cfg.stream, socksPort, cfg.vMux, cfg.lite, multi = cfg.multiAddr
         )
         try {
             bridge.start()

@@ -54,6 +54,11 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("auto_fallback", true)
         set(v) = sp.edit().putBoolean("auto_fallback", v).apply()
 
+    /** Xray: فتح الاتصالات على 3 عناوين Cloudflare بدل واحد (تجريبي) */
+    var multiAddress: Boolean
+        get() = sp.getBoolean("multi_address", false)
+        set(v) = sp.edit().putBoolean("multi_address", v).apply()
+
     var confirmDelete: Boolean
         get() = sp.getBoolean("confirm_delete", true)
         set(v) = sp.edit().putBoolean("confirm_delete", v).apply()

@@ -55,6 +55,8 @@ data class TunnelConfig(
     val xrayOuts: List<com.redteam.snitunnel.net.XrayOut> = emptyList(),
     /** وضع Lite: منع QUIC + DNS يحجب الإعلانات — لتوفير الأنبوبة الضيقة */
     val lite: Boolean = false,
+    /** توزيع اتصالات Xray على أكتر من عنوان Cloudflare (تجريبي) */
+    val multiAddr: Boolean = false,
     /** Auto: سيرفر SSH احتياطي لو كل مخارج Xray فشلت */
     val sshFallback: TunnelConfig? = null,
     val vPayload: String = "",          // بيتبعت قبل اتصال Xray (اختياري)

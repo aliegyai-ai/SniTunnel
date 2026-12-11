@@ -61,7 +61,9 @@ class XrayBridge(
     private val stream: XrayStream,
     private val localPort: Int,
     private val mux: Boolean = true,
-    private val blockQuic: Boolean = false
+    private val blockQuic: Boolean = false,
+    /** توزيع الاتصالات على أكتر من عنوان ناجح */
+    private val multi: Boolean = false
 ) {
     companion object {
         const val TAG = "XRAY"
@@ -85,35 +87,62 @@ class XrayBridge(
     @Volatile private var relayPort: Int = 0
     @Volatile private var relayTarget: InetSocketAddress? = null
 
-    private fun startRelay(ip: String) {
-        val target = InetSocketAddress(InetAddress.getByName(ip), port)
-        relayTarget = target
+    /** عناوين الوسيط: واحد عادةً، أو لحد 3 في وضع التوزيع */
+    private var relayTargets: List<InetSocketAddress> = emptyList()
+    private val badUntil = java.util.concurrent.ConcurrentHashMap<InetSocketAddress, Long>()
+    private val rr = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private fun startRelay(ips: List<String>) {
+        relayTargets = ips.map { InetSocketAddress(InetAddress.getByName(it), port) }
+        relayTarget = relayTargets.first()
         val ss = java.net.ServerSocket(0, 128, InetAddress.getByName("127.0.0.1"))
         relayServer = ss
         relayPort = ss.localPort
         Thread({
             while (!ss.isClosed) {
                 val c = try { ss.accept() } catch (_: Exception) { break }
-                Thread({ relayOne(c, target) }, "xray-relay").apply { isDaemon = true }.start()
+                Thread({ relayOne(c) }, "xray-relay").apply { isDaemon = true }.start()
             }
         }, "xray-relay-accept").apply { isDaemon = true }.start()
-        AppLog.i(TAG, "وسيط محلي 127.0.0.1:$relayPort → $ip:$port")
+        AppLog.i(TAG, "وسيط محلي 127.0.0.1:$relayPort → ${ips.joinToString()} :$port")
     }
 
-    private fun relayOne(c: Socket, target: InetSocketAddress) {
-        val r = Socket()
+    /** يوصّل لعنوان بالدور، ولو فشل يعلّمه سيّئ دقيقة ويجرّب اللي بعده */
+    private fun connectTarget(): Socket {
+        val n = relayTargets.size
+        val start = rr.getAndIncrement()
+        var last: Exception? = null
+        for (k in 0 until n) {
+            val t = relayTargets[(start + k).mod(n)]
+            if (n > 1 && (badUntil[t] ?: 0) > System.currentTimeMillis()) continue
+            val r = Socket()
+            try {
+                r.tcpNoDelay = true
+                r.connect(t, 8000)
+                return r
+            } catch (e: Exception) {
+                runCatching { r.close() }
+                if (n > 1) { badUntil[t] = System.currentTimeMillis() + 60_000; AppLog.w(TAG, "عنوان ${t.address.hostAddress} فشل — مستبعد دقيقة") }
+                last = e
+            }
+        }
+        throw last ?: java.io.IOException("no relay target")
+    }
+
+    private fun relayOne(c: Socket) {
+        var r: Socket? = null
         try {
             c.tcpNoDelay = true
-            r.tcpNoDelay = true
-            r.connect(target, 8000)
-            val t = Thread({ pipe(r.getInputStream(), c.getOutputStream()); runCatching { c.shutdownOutput() } },
+            val up = connectTarget()
+            r = up
+            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream()); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
-            pipe(c.getInputStream(), r.getOutputStream()); runCatching { r.shutdownOutput() }
+            pipe(c.getInputStream(), up.getOutputStream()); runCatching { up.shutdownOutput() }
             t.join()
         } catch (e: Exception) {
             AppLog.w(TAG, "وسيط: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
-            runCatching { c.close() }; runCatching { r.close() }
+            runCatching { c.close() }; runCatching { r?.close() }
         }
     }
 
@@ -261,8 +290,14 @@ class XrayBridge(
         require(address.isNotBlank()) { "Address is empty | حقل Address فارغ" }
 
         val ip = pickReachableIp()
-        connectedIp = ip
-        startRelay(ip)
+        val ips = if (multi && stream.security != "reality") {
+            val entries = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
+            (listOf(ip) + AddressPool.ranked(entries, port, 3, 6000, probe).map { it.substringBeforeLast(':') })
+                .distinct().take(3)
+        } else listOf(ip)
+        connectedIp = ips.joinToString("+")
+        startRelay(ips)
         val cfgFile = File(workDir, "xray-$localPort.json")
         cfgFile.writeText(buildConfig())
 

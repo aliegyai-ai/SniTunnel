@@ -105,7 +105,7 @@ fun ComboField(
                             sub?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     },
-                    trailingIcon = if (o.value == value) ({ Icon(Icons.Filled.Check, null) }) else null,
+                    trailingIcon = if (o === match) ({ Icon(Icons.Filled.Check, null) }) else null,
                     onClick = { onChange(o.value); expanded = false }
                 )
             }

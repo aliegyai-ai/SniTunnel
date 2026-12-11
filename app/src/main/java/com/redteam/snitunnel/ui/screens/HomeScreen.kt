@@ -211,6 +211,15 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             MiniStat("↓ تنزيل", if (connected) "${formatBytes(stats.rxRate)}/s" else "—")
             MiniStat("↑ رفع", if (connected) "${formatBytes(stats.txRate)}/s" else "—")
         }
+        com.redteam.snitunnel.DataPlan.status(ctx)?.let { dp ->
+            Spacer(Modifier.height(10.dp))
+            val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.US)
+            Text(buildString {
+                append("الباقة: ${formatBytes(dp.usedBytes)} / ${formatBytes(dp.quotaBytes)} (${dp.percent}%)")
+                dp.runOutAt?.let { if (it < dp.periodEnd) append(" · تنفد حوالي ${fmt.format(java.util.Date(it))}") else append(" · تكفي حتى التجديد") }
+            }, fontSize = 12.sp, color = if (dp.warn) BrandWarn else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (dp.warn) Text("فعّل Lite Mode من الإعدادات لتقليل الاستهلاك.", fontSize = 11.sp, color = BrandWarn)
+        }
         Spacer(Modifier.height(10.dp))
         Text("المجموع ↓ ${formatBytes(stats.rxBytes)} · ↑ ${formatBytes(stats.txBytes)} · إعادة اتصال ${stats.reconnects}",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

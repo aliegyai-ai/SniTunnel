@@ -53,8 +53,12 @@ object NetworkMemory {
     fun current(ctx: Context): Pair<String, String> {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         @Suppress("DEPRECATION")
-        val caps = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
-            .firstOrNull { !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+        // ممكن الواي فاي والداتا يبقوا شغالين مع بعض — أندرويد بيفضّل الواي فاي، فإحنا كمان
+        val all = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
+            .filter { !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+        val caps = all.firstOrNull { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+            ?: all.firstOrNull { it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
+            ?: all.firstOrNull()
         val op = try { ctx.getSystemService(TelephonyManager::class.java).networkOperatorName.orEmpty() } catch (_: Exception) { "" }
         return when {
             caps == null -> "none" to "No network"
@@ -83,8 +87,25 @@ object NetworkMemory {
     fun stat(ctx: Context, profileId: String, net: String = current(ctx).first): Stat =
         stats(ctx, net)[profileId] ?: Stat()
 
+    /** فترة اليوم: أداء فودافون بيختلف بالليل عن الصبح */
+    fun bucket(hour: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): String = when (hour) {
+        in 0..5 -> "night"; in 6..11 -> "morning"; in 12..17 -> "afternoon"; else -> "evening"
+    }
+
+    /** إحصائيات الفترة الحالية لو فيها تجارب كفاية، وإلا إحصائيات الشبكة كلها */
+    private fun effective(ctx: Context, net: String): Map<String, Stat> {
+        val all = stats(ctx, net)
+        val b = stats(ctx, "$net@${bucket()}")
+        return all.mapValues { (id, s) -> b[id]?.takeIf { it.ok + it.fail >= 2 } ?: s }
+    }
+
     @Synchronized
     private fun update(ctx: Context, net: String, profileId: String, f: (Stat) -> Stat) {
+        update1(ctx, net, profileId, f)
+        if (!net.contains('@')) update1(ctx, "$net@${bucket()}", profileId, f)
+    }
+
+    private fun update1(ctx: Context, net: String, profileId: String, f: (Stat) -> Stat) {
         if (profileId.isBlank() || net == "none") return
         val root = load(ctx)
         val n = root.optJSONObject(net) ?: JSONObject().also { root.put(net, it) }
@@ -110,14 +131,14 @@ object NetworkMemory {
 
     /** ترتيب السيرفرات للشبكة الحالية: المجرّب الناجح أولاً بالتقييم، وبعده اللي متجربش */
     fun rank(ctx: Context, ids: List<String>, net: String = current(ctx).first): List<String> {
-        val st = stats(ctx, net)
+        val st = effective(ctx, net)
         return ids.sortedWith(compareByDescending<String> { st[it]?.let { s -> if (s.ok > 0) 2 else if (!s.tried) 1 else 0 } ?: 1 }
             .thenByDescending { st[it]?.score ?: 50 })
     }
 
     /** أحسن سيرفر نجح فعلاً على الشبكة دي (لو موجود) */
     fun best(ctx: Context, ids: List<String>, net: String = current(ctx).first): String? {
-        val st = stats(ctx, net)
+        val st = effective(ctx, net)
         return ids.filter { (st[it]?.ok ?: 0) > 0 }.maxByOrNull { st[it]!!.score }
     }
 

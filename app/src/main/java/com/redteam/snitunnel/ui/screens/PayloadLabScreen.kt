@@ -77,13 +77,21 @@ fun PayloadLabDialog(
     var running by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(true) }
     var saveDialog by remember { mutableStateOf(false) }
+    // اسم القالب المختار — الاختيار بالاسم مش بالنص، عشان قالبين بنفس النص مايتعلّموش مع بعض
+    val chips = remember(library) {
+        val t = PayloadLab.TEMPLATES.map { it.name to it.body }
+        t + library.toList().filter { (n, b) -> t.none { it.first == n || it.second == b } }
+    }
+    var selectedName by remember { mutableStateOf(chips.firstOrNull { it.second == profile.plPayload }?.first) }
 
-    fun setPayload(s: String) { editor = TextFieldValue(s, TextRange(s.length)); p = p.copy(plPayload = s) }
+    fun setPayload(s: String, name: String? = null) {
+        editor = TextFieldValue(s, TextRange(s.length)); p = p.copy(plPayload = s); selectedName = name
+    }
     fun insert(token: String) {
         val t = editor.text
         val sel = editor.selection
         val n = t.substring(0, sel.min) + token + t.substring(sel.max)
-        editor = TextFieldValue(n, TextRange(sel.min + token.length)); p = p.copy(plPayload = n)
+        editor = TextFieldValue(n, TextRange(sel.min + token.length)); p = p.copy(plPayload = n); selectedName = null
     }
 
     val cfg = labConfigOf(p)
@@ -125,12 +133,17 @@ fun PayloadLabDialog(
                 SectionCard("Payload", Icons.Filled.Code) {
                     Text("Templates", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        (PayloadLab.TEMPLATES.map { it.name to it.body } + library.toList()).forEach { (name, body) ->
-                            AssistChip(onClick = { setPayload(body) }, label = { Text(name) },
-                                leadingIcon = if (body == editor.text) ({ Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }) else null)
+                        chips.forEach { (name, body) ->
+                            val sel = name == selectedName && body == editor.text
+                            FilterChip(selected = sel, onClick = { setPayload(body, name) }, label = { Text(name) },
+                                leadingIcon = if (sel) ({ Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }) else null)
+                        }
+                        if (selectedName == null || chips.none { it.first == selectedName && it.second == editor.text }) {
+                            FilterChip(selected = true, onClick = {}, label = { Text("Custom") },
+                                leadingIcon = { Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)) })
                         }
                     }
-                    PayloadLab.TEMPLATES.firstOrNull { it.body == editor.text }?.let { Hint(it.desc) }
+                    PayloadLab.TEMPLATES.firstOrNull { it.name == selectedName && it.body == editor.text }?.let { Hint(it.desc) }
                     OutlinedTextField(
                         value = editor, onValueChange = { editor = it; p = p.copy(plPayload = it.text) },
                         label = { Text("Payload") }, minLines = 4, maxLines = 10,
@@ -191,7 +204,7 @@ fun PayloadLabDialog(
 
                 // ───── المقارنة ─────
                 CompareCard(p, library, working) { row ->
-                    setPayload(row.payload)
+                    setPayload(row.payload, chips.firstOrNull { it.second == row.payload }?.first)
                     p = if (cfg.useProxy) p.copy(plProxy = "${row.address}:${row.port}") else p.copy(plPort = row.port)
                     result = row.r
                 }
@@ -209,7 +222,7 @@ fun PayloadLabDialog(
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     settings.savedPayloads = settings.savedPayloads + (name.trim() to editor.text)
-                    onLibraryChanged(); saveDialog = false
+                    onLibraryChanged(); selectedName = name.trim(); saveDialog = false
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { saveDialog = false }) { Text("Cancel") } }
@@ -286,7 +299,7 @@ private fun CompareCard(p: ServerProfile, library: Map<String, String>, working:
     val base = labConfigOf(p)
     val allPayloads = remember(library, p.plPayload) {
         (listOf("Current" to p.plPayload) + PayloadLab.TEMPLATES.map { it.name to it.body } + library.toList())
-            .distinctBy { it.second }.filter { it.second.isNotBlank() }
+            .distinctBy { it.second }.distinctBy { it.first }.filter { it.second.isNotBlank() }
     }
     val portChoices = if (base.useTls) PayloadLab.CF_TLS_PORTS else PayloadLab.CF_HTTP_PORTS
     var selPayloads by remember { mutableStateOf(setOf(allPayloads.first().second)) }

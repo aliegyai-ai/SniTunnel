@@ -94,6 +94,32 @@ object AddressPool {
         }
     }
 
+    /**
+     * زي fastest لكن بيرجّع أكتر من عنوان ناجح مرتبين بالسرعة (لحد max):
+     * بعد أول نجاح بنستنى grace ms زيادة عشان نلم الباقيين.
+     */
+    fun ranked(entries: List<String>, defaultPort: Int, max: Int, timeoutMs: Int = 6000,
+               verify: ((Socket) -> Boolean)? = null, graceMs: Long = 1500): List<String> {
+        val targets = LinkedHashSet<Pair<String, Int>>()
+        for (en in entries) {
+            val (h, p) = split(en, defaultPort)
+            try { InetAddress.getAllByName(h).filter { it.address.size == 4 }.forEach { a -> a.hostAddress?.let { targets.add(it to p) } } }
+            catch (_: Exception) {}
+        }
+        if (targets.isEmpty()) return emptyList()
+        val found = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, Long>>()
+        val first = CountDownLatch(1)
+        val threads = targets.map { (ip, p) ->
+            Thread {
+                val ms = check(ip, p, timeoutMs, verify)
+                if (ms != null) { found.add("$ip:$p" to ms); first.countDown() }
+            }.apply { isDaemon = true; start() }
+        }
+        if (first.await(timeoutMs + (if (verify != null) 6000L else 1000L), TimeUnit.MILLISECONDS)) Thread.sleep(graceMs)
+        threads.forEach { runCatching { it.interrupt() } }
+        return found.sortedBy { it.second }.map { it.first }.distinct().take(max)
+    }
+
     /** فحص عنوان واحد: يرجّع الزمن بالملّي ثانية لو نجح، أو null */
     fun check(host: String, port: Int, timeoutMs: Int = 6000, verify: ((Socket) -> Boolean)? = null): Long? = try {
         val t = System.nanoTime()
