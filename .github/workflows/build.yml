@@ -32,67 +32,86 @@ jobs:
             cp "libs/$abi/libhev-socks5-tunnel.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/"
           done
 
-      - name: Build sslocal (shadowsocks-rust) for arm64-v8a
+      - name: Build sslocal (shadowsocks-rust) for arm64-v8a + armeabi-v7a
         run: |
           set -e
-          rustup target add aarch64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang"
           export CXX_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang++"
           export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
+          export CC_armv7_linux_androideabi="$NDK_BIN/armv7a-linux-androideabi24-clang"
+          export CXX_armv7_linux_androideabi="$NDK_BIN/armv7a-linux-androideabi24-clang++"
+          export AR_armv7_linux_androideabi="$NDK_BIN/llvm-ar"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi24-clang"
           git clone --depth 1 --branch v1.21.1 https://github.com/shadowsocks/shadowsocks-rust /tmp/ssrust
           cd /tmp/ssrust
-          cargo build --release --target aarch64-linux-android --bin sslocal
-          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
-          cp target/aarch64-linux-android/release/sslocal "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsslocal.so"
+          for pair in "aarch64-linux-android:arm64-v8a" "armv7-linux-androideabi:armeabi-v7a"; do
+            t="${pair%%:*}"; abi="${pair##*:}"
+            cargo build --release --target "$t" --bin sslocal
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            cp "target/$t/release/sslocal" "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libsslocal.so"
+          done
 
-      - name: Build v2ray-plugin for android/arm64
+      - name: Build v2ray-plugin for android (arm64 + armv7)
         run: |
           set -e
           git clone --depth 1 https://github.com/shadowsocks/v2ray-plugin /tmp/v2rayplugin
           cd /tmp/v2rayplugin
-          export GOOS=android
-          export GOARCH=arm64
-          export CGO_ENABLED=1
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CC="$NDK_BIN/aarch64-linux-android24-clang"
-          go build -ldflags "-s -w" -o v2ray-plugin-android ./
-          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
-          cp v2ray-plugin-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libv2rayplugin.so"
+          export GOOS=android CGO_ENABLED=1
+          for abi in arm64-v8a armeabi-v7a; do
+            if [ "$abi" = arm64-v8a ]; then
+              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
+            else
+              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
+            fi
+            go build -ldflags "-s -w" -o out-bin ./
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libv2rayplugin.so"
+          done
 
-      - name: Build dnstt-client for android/arm64
+      - name: Build dnstt-client for android (arm64 + armv7)
         run: |
           set -e
           git clone -q https://www.bamsoftware.com/git/dnstt.git /tmp/dnstt
           cd /tmp/dnstt/dnstt-client
-          export GOOS=android
-          export GOARCH=arm64
-          export CGO_ENABLED=1
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CC="$NDK_BIN/aarch64-linux-android24-clang"
-          go build -ldflags "-s -w" -o dnstt-client-android .
-          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
-          cp dnstt-client-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdnsttclient.so"
+          export GOOS=android CGO_ENABLED=1
+          for abi in arm64-v8a armeabi-v7a; do
+            if [ "$abi" = arm64-v8a ]; then
+              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
+            else
+              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
+            fi
+            go build -ldflags "-s -w" -o out-bin .
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libdnsttclient.so"
+          done
 
       - uses: actions/setup-go@v5
         with:
           go-version: 'stable'
           cache: false
 
-      - name: Build Xray-core for android/arm64
+      - name: Build Xray-core for android (arm64 + armv7)
         run: |
           set -e
           git clone -q --depth 1 https://github.com/XTLS/Xray-core /tmp/xray
           cd /tmp/xray
-          export GOOS=android
-          export GOARCH=arm64
-          export CGO_ENABLED=1
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CC="$NDK_BIN/aarch64-linux-android24-clang"
-          go build -trimpath -ldflags "-s -w -buildid= -checklinkname=0" -o xray-android ./main
-          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
-          cp xray-android "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libxray.so"
+          export GOOS=android CGO_ENABLED=1
+          for abi in arm64-v8a armeabi-v7a; do
+            if [ "$abi" = arm64-v8a ]; then
+              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
+            else
+              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
+            fi
+            go build -trimpath -ldflags "-s -w -buildid= -checklinkname=0" -o out-bin ./main
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libxray.so"
+          done
 
       - uses: gradle/actions/setup-gradle@v3
         with:
