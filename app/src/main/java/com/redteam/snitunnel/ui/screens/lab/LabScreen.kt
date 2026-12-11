@@ -27,6 +27,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/speed", "Speed Test", "سرعة الشبكة مباشرة وعبر النفق، مع التذبذب والسجل", Icons.Filled.Speed, Color(0xFF22D3EE)),
     LabTool("lab/tournament", "Tournament", "يختبر كل سيرفراتك بتحميل حقيقي ويرتّبها", Icons.Filled.EmojiEvents, Color(0xFFFACC15)),
     LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Filled.Terminal, Color(0xFFFBBF24)),
+    LabTool("lab/data", "Data Monitor", "أي تطبيق يستهلك باقتك أكثر — على الداتا والواي فاي", Icons.Filled.DataUsage, Color(0xFFF472B6)),
 )
 
 @Composable
