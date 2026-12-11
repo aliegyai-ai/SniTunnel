@@ -23,6 +23,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/doctor", "Network Doctor", "يفحص الشبكة الحالية ويخبرك بما هو محجوب وأي بروتوكول سيعمل", Icons.Filled.MedicalServices, Color(0xFF4ADE80)),
     LabTool("lab/payload", "Payload Lab", "اصنع البايلود واختبره خطوة بخطوة وقارن عدة بايلودات ومنافذ", Icons.Filled.Science, Color(0xFFA78BFA)),
     LabTool("lab/scanner", "Scanner", "فحص عناوين Cloudflare ومنافذها لأي سيرفر", Icons.Filled.Radar, Color(0xFF60A5FA)),
+    LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Filled.Terminal, Color(0xFFFBBF24)),
 )
 
 @Composable

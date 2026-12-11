@@ -1,0 +1,250 @@
+package com.redteam.snitunnel.ui.screens.lab
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.redteam.snitunnel.formatBytes
+import com.redteam.snitunnel.net.ServerPanel
+import com.redteam.snitunnel.net.ServerShell
+import com.redteam.snitunnel.profile.ProfileStore
+import com.redteam.snitunnel.ui.components.*
+import com.redteam.snitunnel.ui.theme.BrandError
+import com.redteam.snitunnel.ui.theme.BrandSuccess
+import com.redteam.snitunnel.ui.theme.BrandWarn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun ServerPanelScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val store = remember { ProfileStore.get(ctx) }
+    val all by store.profiles.collectAsStateWithLifecycle()
+    val ssh = all.filter { it.protocol.sshMode != null }
+    var selId by remember { mutableStateOf(ssh.firstOrNull { it.id == store.activeId.value }?.id ?: ssh.firstOrNull()?.id) }
+    val p = ssh.firstOrNull { it.id == selId }
+    val prefs = remember { ctx.getSharedPreferences("server_panel", android.content.Context.MODE_PRIVATE) }
+    var user by remember(selId) { mutableStateOf(prefs.getString("user_$selId", null) ?: p?.username.orEmpty()) }
+    var pass by remember(selId) { mutableStateOf(prefs.getString("pass_$selId", null) ?: p?.password.orEmpty()) }
+
+    val scope = rememberCoroutineScope()
+    var shell by remember { mutableStateOf<ServerShell?>(null) }
+    var connecting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var services by remember { mutableStateOf(emptyList<ServerPanel.Service>()) }
+    var metrics by remember { mutableStateOf<ServerPanel.Metrics?>(null) }
+    var prevMetrics by remember { mutableStateOf<ServerPanel.Metrics?>(null) }
+    var logsFor by remember { mutableStateOf<String?>(null) }
+    var confirmRestart by remember { mutableStateOf<String?>(null) }
+    var busyUnit by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) { onDispose { shell?.close() } }
+
+    suspend fun refreshServices(sh: ServerShell) {
+        services = withContext(Dispatchers.IO) { ServerPanel.parseServices(sh.exec(ServerPanel.SERVICES_CMD).out) }
+    }
+
+    fun connect() {
+        val prof = p ?: return
+        connecting = true; error = null
+        scope.launch {
+            try {
+                val sh = ServerShell(prof, user.trim(), pass)
+                withContext(Dispatchers.IO) { sh.connect() }
+                prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
+                shell = sh
+                refreshServices(sh)
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+            }
+            connecting = false
+        }
+    }
+
+    // تحديث القياسات كل 3 ثواني طول ما اللوحة مفتوحة ومتصلة
+    LaunchedEffect(shell) {
+        val sh = shell ?: return@LaunchedEffect
+        while (isActive && sh.connected) {
+            try {
+                val m = withContext(Dispatchers.IO) { ServerPanel.parseMetrics(sh.exec(ServerPanel.METRICS_CMD).out) }
+                prevMetrics = metrics; metrics = m
+            } catch (_: Exception) { break }
+            delay(3000)
+        }
+        if (shell === sh && !sh.connected) { error = "انقطع الاتصال بالسيرفر."; shell = null }
+    }
+
+    LabScaffold("Server Panel", onBack, actions = {
+        if (shell != null) IconButton(onClick = { scope.launch { shell?.let { refreshServices(it) } } }) { Icon(Icons.Filled.Refresh, "Refresh") }
+    }) {
+        if (shell == null) {
+            SectionCard("Connect", Icons.Filled.Dns, subtitle = "الاتصال يمر بنفس طريق سيرفر SSH المختار (عبر Cloudflare)، فيعمل حتى لو IP السيرفر محجوب.") {
+                if (ssh.isEmpty()) Hint("أضف سيرفراً من نوع SSH (مثل SSH-TLS-Payload) أولاً.", error = true)
+                else {
+                    ComboField("Server", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) }, { selId = it }, allowCustom = false)
+                    ComboField("SSH user", user, listOf(Opt("root", "root")), { user = it })
+                    SecretField("SSH password", pass, { pass = it })
+                    Hint("لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.")
+                    Button(onClick = { connect() }, enabled = !connecting && p != null, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                        if (connecting) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Connecting…") }
+                        else { Icon(Icons.Filled.Login, null); Spacer(Modifier.width(6.dp)); Text("Connect") }
+                    }
+                }
+                error?.let { Hint(it, error = true) }
+            }
+        } else {
+            val sh = shell!!
+            if (!sh.isRoot) Hint("أنت متصل بمستخدم غير root — إعادة تشغيل الخدمات تحتاج sudo بدون كلمة مرور.", error = true)
+            error?.let { Hint(it, error = true) }
+            MetricsCard(metrics, prevMetrics)
+            SectionCard("Services", Icons.Filled.Memory, subtitle = "${services.count { it.active }}/${services.size} running") {
+                if (services.isEmpty()) Hint("لم يُعثر على خدمات معروفة.")
+                services.forEach { s ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (s.active) BrandSuccess else if (s.state == "failed") BrandError else BrandWarn))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.name, fontWeight = FontWeight.Medium)
+                            Text(if (s.active) "active · ${s.since.substringAfter(' ').substringBeforeLast(' ')}" else s.state,
+                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (busyUnit == s.name) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else {
+                            IconButton(onClick = { logsFor = s.name }) { Icon(Icons.Filled.Article, "Logs") }
+                            IconButton(onClick = { confirmRestart = s.name }) { Icon(Icons.Filled.RestartAlt, "Restart") }
+                        }
+                    }
+                    HorizontalDivider()
+                }
+            }
+            OutlinedButton(onClick = { shell?.close(); shell = null; metrics = null; prevMetrics = null }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("Disconnect")
+            }
+            Text("بصمة السيرفر: ${sh.fingerprint ?: "-"}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+
+    confirmRestart?.let { unit ->
+        AlertDialog(
+            onDismissRequest = { confirmRestart = null },
+            title = { Text("Restart $unit?") },
+            text = {
+                Text(if (ServerPanel.disruptive(unit))
+                    "هذه الخدمة تحمل اتصالك الحالي — سيُقطع النفق ولوحة التحكم لبضع ثوانٍ ثم يعود الاتصال تلقائياً."
+                    else "سيتم إعادة تشغيل الخدمة بعد ثانيتين.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestart = null
+                    val sh = shell ?: return@TextButton
+                    busyUnit = unit
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { runCatching { sh.execRoot(ServerPanel.restartCmd(unit)) } }
+                        if (r.isFailure || (r.getOrNull()?.code ?: 0) != 0) {
+                            error = "تعذّرت إعادة التشغيل: ${r.exceptionOrNull()?.message ?: r.getOrNull()?.out}"
+                            busyUnit = null; return@launch
+                        }
+                        Toast.makeText(ctx, "Restarting $unit…", Toast.LENGTH_SHORT).show()
+                        delay(6000)
+                        if (!sh.connected) {
+                            // الجلسة اتقطعت مع الخدمة — نعيد الاتصال
+                            sh.close(); shell = null
+                            busyUnit = null
+                            connect()
+                        } else {
+                            runCatching { refreshServices(sh) }
+                            busyUnit = null
+                        }
+                    }
+                }) { Text("Restart") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestart = null }) { Text("Cancel") } }
+        )
+    }
+
+    logsFor?.let { unit -> LogsDialog(unit, shell, onDismiss = { logsFor = null }) }
+}
+
+@Composable
+private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
+    SectionCard("Status", Icons.Filled.Speed) {
+        if (m == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return@SectionCard }
+        val cpu = prev?.let { ServerPanel.cpuPercent(it, m) }
+        val dt = prev?.let { (m.at - it.at) / 1000.0 }?.takeIf { it > 0 }
+        val rxRate = if (prev != null && dt != null && m.rx >= prev.rx) ((m.rx - prev.rx) / dt).toLong() else null
+        val txRate = if (prev != null && dt != null && m.tx >= prev.tx) ((m.tx - prev.tx) / dt).toLong() else null
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Stat("CPU", cpu?.let { "$it%" } ?: "…")
+            Stat("RAM", if (m.memTotal > 0) "${m.memUsed * 100 / m.memTotal}%" else "-")
+            Stat("Conns", "${m.conns}")
+        }
+        if (cpu != null) LinearProgressIndicator(progress = { cpu / 100f }, Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Stat("↓ In", rxRate?.let { "${formatBytes(it)}/s" } ?: "…")
+            Stat("↑ Out", txRate?.let { "${formatBytes(it)}/s" } ?: "…")
+        }
+        Text("Load ${m.load} · ${m.cpus} CPU · RAM ${m.memUsed}/${m.memTotal} MB · Disk ${m.disk}", fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Uptime ${m.uptime}" + (if (m.month.isNotBlank()) " · This month ${m.month}" else ""), fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit) {
+    var errorsOnly by remember { mutableStateOf(true) }
+    var text by remember { mutableStateOf("…") }
+    LaunchedEffect(errorsOnly) {
+        text = "…"
+        text = withContext(Dispatchers.IO) {
+            runCatching { shell?.execRoot(ServerPanel.logsCmd(unit, errorsOnly))?.out }.getOrElse { it.message } ?: "-"
+        }.ifBlank { if (errorsOnly) "لا توجد أخطاء أو تحذيرات حديثة." else "(فارغ)" }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Scaffold(topBar = {
+            TopAppBar(title = { Text(unit) },
+                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, null) } },
+                actions = {
+                    FilterChip(selected = errorsOnly, onClick = { errorsOnly = !errorsOnly }, label = { Text("Errors only") })
+                    Spacer(Modifier.width(8.dp))
+                })
+        }) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(10.dp)) {
+                Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            }
+        }
+    }
+}
