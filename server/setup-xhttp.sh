@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# VLESS + XHTTP خلف Caddy — يعدّي من Cloudflare زي WebSocket بالظبط، من غير ما يأثر على اللي شغال.
+# VLESS + XHTTP — يعدّي من Cloudflare زي WebSocket بالظبط، من غير ما يأثر على اللي شغال.
 #
 #  • Xray-XHTTP خدمة منفصلة (xray-xhttp) بتسمع على 127.0.0.1 فقط.
-#  • بنضيف مسار جديد (افتراضي /xh) في كل كتلة Caddy خاصة بالدومين — باقي المسارات (/vless …) زي ما هي.
+#  • بنضيف مسار /xh في موزّع بورت 80 (/opt/ws80/ws80.py) اللي بيستقبل 80 و443 — باقي المسارات زي ما هي.
+#    التوجيه لكل طلب لوحده (xhroute.py) عشان Cloudflare بيعيد استخدام الاتصالات.
 #  • بنستخدم نفس UUID بتاع VLESS الحالي لو لقيناه، فـ Server Profile اللي في التطبيق يشتغل على طول.
-#  • نسخة احتياطية من Caddyfile، ولو caddy validate فشل بنرجّعها.
+#  • نسخة احتياطية من ws80.py، ولو فيه خطأ بنرجّعها.
 #
 # تشغيل:   bash setup-xhttp.sh <الدومين> [المسار=/xh] [عنوان Cloudflare في اللينك=www.payfort.com]
 set -euo pipefail
@@ -18,9 +19,6 @@ DIR=/usr/local/etc/xray-xhttp
 CADDYFILE=/etc/caddy/Caddyfile
 mkdir -p "$DIR"
 
-command -v caddy >/dev/null || { echo "❌ Caddy not found | Caddy غير مثبت"; exit 1; }
-[ -f "$CADDYFILE" ] || { echo "❌ $CADDYFILE not found"; exit 1; }
-grep -q "$DOMAIN" "$CADDYFILE" || { echo "❌ No Caddy site block for $DOMAIN | لا توجد كتلة للدومين في Caddyfile"; exit 1; }
 
 # ---- 1) Xray ----
 if ! command -v xray >/dev/null 2>&1; then
@@ -85,50 +83,61 @@ systemctl daemon-reload
 systemctl enable xray-xhttp >/dev/null 2>&1
 systemctl restart xray-xhttp
 
-# ---- 4) Caddy: مسار جديد في كل كتلة للدومين ----
-BAK="$CADDYFILE.bak-$(date +%s)"
-cp -a "$CADDYFILE" "$BAK"
-python3 - "$CADDYFILE" "$DOMAIN" "$XPATH" "$LPORT" <<'PY'
-import re, sys
-path, domain, xpath, port = sys.argv[1:]
-lines = open(path).read().split('\n')
-marker = f"# snitunnel-xhttp {xpath}"
-# إزالة أي إضافة قديمة لنفس المسار
-out, skip = [], 0
-for l in lines:
-    if l.strip() == marker: skip = 1; continue
+# ---- 4) توصيل المسار ----
+# إزالة أي إضافة قديمة في Caddy (نسخة السكريبت الأولى كانت بتحطها هناك)
+if [ -f "$CADDYFILE" ] && grep -q "# snitunnel-xhttp" "$CADDYFILE"; then
+  cp -a "$CADDYFILE" "$CADDYFILE.bak-$(date +%s)"
+  python3 - "$CADDYFILE" <<'PY'
+import sys
+p = sys.argv[1]; out = []; skip = False
+for l in open(p).read().split('\n'):
+    s = l.strip()
+    if s.startswith('# snitunnel-xhttp'): skip = True; continue
     if skip:
-        if l.strip() == f"# end snitunnel-xhttp {xpath}": skip = 0
+        if s.startswith('# end snitunnel-xhttp'): skip = False
         continue
     out.append(l)
-lines = out
-block = [
-    f"    {marker}",
-    f"    handle {xpath}* {{",
-    f"        reverse_proxy 127.0.0.1:{port} {{",
-    f"            flush_interval -1",
-    f"        }}",
-    f"    }}",
-    f"    # end snitunnel-xhttp {xpath}",
-]
-res, n, depth = [], 0, 0
-for l in lines:
-    s = l.strip()
-    res.append(l)
-    # بداية كتلة موقع (على مستوى أول) تحتوي الدومين
-    if depth == 0 and s.endswith('{') and domain in s and not s.startswith('#'):
-        res.extend(block); n += 1
-    depth += l.count('{') - l.count('}')
-if n == 0:
-    sys.exit("no top-level site block for domain")
-open(path, 'w').write('\n'.join(res))
-print(f"added {xpath} to {n} site block(s)")
+open(p, 'w').write('\n'.join(out))
 PY
-if ! caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1; then
-  echo "❌ Caddy validation failed — restoring backup | فشل التحقق، تمت استعادة النسخة الاحتياطية"
-  cp -a "$BAK" "$CADDYFILE"; caddy validate --config "$CADDYFILE" --adapter caddyfile || true; exit 1
+  caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1 && (systemctl reload caddy || true)
+  echo "Removed old Caddy /xh route | تمت إزالة مسار Caddy القديم"
 fi
-systemctl reload caddy || systemctl restart caddy
+
+WS80=/opt/ws80/ws80.py
+if [ -f "$WS80" ]; then
+  # الموزّع اللي على بورت 80 (ويستقبل كمان 443 بعد فك TLS في nginx)
+  cp -a "$WS80" "$WS80.bak-$(date +%s)"
+  curl -fsSL https://raw.githubusercontent.com/aliegyai-ai/SniTunnel/main/server/xhroute.py -o /opt/ws80/xhroute.py
+  sed -i -E "s#^XH_PREFIX = .*#XH_PREFIX = b'$XPATH'#; s#^XH_BACKEND = .*#XH_BACKEND = ('127.0.0.1', $LPORT)#" /opt/ws80/xhroute.py
+  python3 - "$WS80" "$XPATH" <<'PY'
+import re, sys
+p, xpath = sys.argv[1:]
+lines = open(p).read().split('\n')
+lines = [l for l in lines if 'xhroute' not in l]           # إزالة إضافة قديمة
+i = next((k for k, l in enumerate(lines) if re.search(r"elif path\.startswith\(b'/vless'\)", l)), None)
+if i is None: sys.exit("could not find the /vless branch in ws80.py")
+ind = re.match(r'\s*', lines[i]).group(0)
+lines[i:i] = [f"{ind}elif path.startswith(b'{xpath}'):  # xhroute",
+              f"{ind}    import xhroute; return xhroute.xh_session(c, buf)  # xhroute"]
+open(p, 'w').write('\n'.join(lines))
+print("patched ws80.py")
+PY
+  if ! python3 -m py_compile "$WS80" /opt/ws80/xhroute.py; then
+    echo "❌ ws80.py compile failed — restoring backup"; cp -a "$(ls -t "$WS80".bak-* | head -1)" "$WS80"; exit 1
+  fi
+  PID=$(ss -ltnp 'sport = :80' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)
+  UNIT=$( [ -n "$PID" ] && ps -o unit= -p "$PID" | tr -d ' ' )
+  if [ -n "$UNIT" ] && [ "$UNIT" != "-" ]; then
+    systemctl restart "$UNIT"; echo "Restarted $UNIT"
+  else
+    echo "⚠ Could not find the ws80 service — restart it manually | أعد تشغيل خدمة ws80 يدوياً"
+  fi
+  sleep 1
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $DOMAIN" "http://127.0.0.1$XPATH/probe" || true)
+  echo "Via ws80: HTTP $CODE (404 أو 400 من Xray = المسار واصل؛ 101 = لسه رايح لـ SSH)"
+else
+  echo "⚠ /opt/ws80/ws80.py not found — route $XPATH to 127.0.0.1:$LPORT manually | لم يُعثر على الموزّع"
+fi
 
 sleep 1
 systemctl --no-pager --lines=0 status xray-xhttp | head -3
@@ -157,6 +166,5 @@ cat <<EOF
 $L443
 $L80
 
-ملاحظة: لينك 80 يشتغل فقط لو Caddy بيخدم الدومين على HTTP (بورت 80) زي /vless على 80.
 اللينكات محفوظة في: $DIR/links.txt
 EOF
