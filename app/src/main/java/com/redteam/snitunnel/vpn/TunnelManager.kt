@@ -373,10 +373,10 @@ class TunnelManager(
             throw IOException("No credentials | لا توجد بيانات اتصال لأي بروتوكول. اختر Server Profile في إعداد السيرفر.")
         }
         val t0 = System.nanoTime()
-        AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} tls=${cfg.vTls} mux=${cfg.vMux}")
+        AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} net=${cfg.stream.network} sec=${cfg.stream.security} mux=${cfg.vMux}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
             nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.xrayOuts, cfg.backupAddresses,
-            cfg.vHost, cfg.vTls, cfg.vSni, socksPort, cfg.vMux, cfg.lite
+            cfg.stream, socksPort, cfg.vMux, cfg.lite
         )
         try {
             bridge.start()

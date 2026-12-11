@@ -28,7 +28,8 @@ import kotlinx.coroutines.launch
 private enum class Family(val title: String, val group: String, val note: String) {
     SSH("SSH", "SSH", "اتصال SSH مع اختيار الوسيط والـ Payload والتشفير"),
     DNSTT("SSH-DNSTT", "DNS", "نفق عبر DNS — بطيء، للطوارئ فقط"),
-    VLESS("VLESS", "Xray", "سريع، عبر WebSocket خلف Cloudflare"),
+    VLESS("VLESS", "Xray", "سريع — WebSocket وgRPC وXHTTP وReality"),
+    VMESS("VMess", "Xray", "VMess عبر WebSocket أو gRPC أو XHTTP"),
     TROJAN("Trojan", "Xray", "بديل لـ VLESS بنفس الطريقة"),
     AUTO("Auto", "Xray", "يقيس كل البروتوكولات ويستخدم الأسرع، وينتقل تلقائياً عند التعطل"),
     SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare");
@@ -38,6 +39,7 @@ private fun familyOf(t: ProtocolType): Family = when {
     t.sshMode != null -> Family.SSH
     t == ProtocolType.SSH_DNSTT -> Family.DNSTT
     t == ProtocolType.VLESS -> Family.VLESS
+    t == ProtocolType.VMESS -> Family.VMESS
     t == ProtocolType.TROJAN -> Family.TROJAN
     t == ProtocolType.SMART -> Family.AUTO
     else -> Family.SHADOWSOCKS
@@ -50,6 +52,7 @@ private fun Family.toType(current: ProtocolType): ProtocolType = when (this) {
     Family.SSH -> if (current.sshMode != null) current else ProtocolType.SSH_PAYLOAD
     Family.DNSTT -> ProtocolType.SSH_DNSTT
     Family.VLESS -> ProtocolType.VLESS
+    Family.VMESS -> ProtocolType.VMESS
     Family.TROJAN -> ProtocolType.TROJAN
     Family.AUTO -> ProtocolType.SMART
     Family.SHADOWSOCKS -> ProtocolType.SHADOWSOCKS
@@ -150,7 +153,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             when (family) {
                 Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads })
                 Family.DNSTT -> DnsttSections(p, creds) { p = it }
-                Family.VLESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
+                Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
                     val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
                     XraySections(p, domains, working, sshServers) { p = it }
                 }
@@ -159,7 +162,9 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             // ───────── Diagnostics ─────────
             SectionCard("Diagnostics", Icons.Filled.NetworkCheck,
                 subtitle = "فحص العناوين واختبار الاتصال قبل الحفظ") {
-                val scannable = (family == Family.SSH && p.protocol.usesProxy) || p.protocol.isXray
+                // المسح بيبعت طلب WebSocket، فمالوش معنى مع gRPC/TCP/XHTTP/Reality
+                val wsLike = p.vNetwork.ifBlank { "ws" } == "ws" || p.protocol == ProtocolType.SMART || p.protocol == ProtocolType.SHADOWSOCKS
+                val scannable = (family == Family.SSH && p.protocol.usesProxy) || (p.protocol.isXray && wsLike)
                 if (scannable) AddressScan(p, onPick = { p = it }) { ok ->
                     settings.addWorking(ok); working = settings.workingAddresses
                 }
@@ -353,38 +358,85 @@ private fun XraySections(
     p: ServerProfile, domains: List<String>, working: List<String>, sshServers: List<ServerProfile>,
     onChange: (ServerProfile) -> Unit
 ) {
-    val tls = p.vSecurity.equals("tls", true)
+    val sec = p.vSecurity.lowercase().ifBlank { "none" }
+    val tls = sec == "tls"
+    val reality = sec == "reality"
     val auto = p.protocol == ProtocolType.SMART
+    // Auto وShadowsocks: WebSocket فقط. VLESS/Trojan/VMess: اختيار النقل
+    val flexible = p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS
+    val net = if (flexible) p.vNetwork.ifBlank { "ws" } else "ws"
+    val usesPath = net == "ws" || net == "httpupgrade" || net == "xhttp"
     SectionCard("Connection", Icons.Filled.Lan) {
         ComboField("Address", p.vServer, addressOpts(working, p.vServer), { onChange(p.copy(vServer = it.trim())) },
-            hint = "عنوان Cloudflare. استخدم Scan Addresses لمعرفة العناوين التي تعمل على شبكتك.")
+            hint = "عنوان الخادم أو عنوان Cloudflare. استخدم Scan Addresses لمعرفة العناوين التي تعمل على شبكتك.")
+        if (flexible) {
+            ComboField("Network", net, listOf(
+                Opt("ws", "WebSocket"), Opt("tcp", "TCP"), Opt("grpc", "gRPC"),
+                Opt("httpupgrade", "HTTPUpgrade"), Opt("xhttp", "XHTTP")
+            ), { onChange(p.copy(vNetwork = it)) }, allowCustom = false)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) {
                 ComboField("Port", p.vPort.toString(), portOpts(),
                     { v -> v.toIntOrNull()?.let { onChange(p.copy(vPort = it)) } }, keyboard = KeyboardType.Number)
             }
             Box(Modifier.weight(1f)) {
-                ComboField("Security", if (tls) "tls" else "none", listOf(Opt("none", "None"), Opt("tls", "TLS")), { sec ->
+                val secOpts = buildList {
+                    add(Opt("none", "None")); add(Opt("tls", "TLS"))
+                    if (p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN) add(Opt("reality", "Reality"))
+                }
+                ComboField("Security", sec, secOpts, { newSec ->
                     val port = when {
-                        sec == "tls" && p.vPort == 80 -> 443
-                        sec == "none" && p.vPort == 443 -> 80
+                        newSec != "none" && p.vPort == 80 -> 443
+                        newSec == "none" && p.vPort == 443 -> 80
                         else -> p.vPort
                     }
-                    onChange(p.copy(vSecurity = sec, vPort = port))
+                    onChange(p.copy(vSecurity = newSec, vPort = port))
                 }, allowCustom = false)
             }
         }
-        ComboField("Host", p.vHost, domainOpts(domains), { onChange(p.copy(vHost = it.trim())) })
-        if (tls) {
+        if (!reality && (usesPath || net == "grpc")) {
+            ComboField(if (net == "grpc") "Authority (optional)" else "Host", p.vHost, domainOpts(domains),
+                { onChange(p.copy(vHost = it.trim())) })
+        }
+        if (tls || reality) {
             ComboField("SNI", p.vSni, domainOpts(domains), { onChange(p.copy(vSni = it.trim())) },
-                hint = "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
+                hint = if (reality) "نطاق موقع حقيقي يدعم TLS 1.3 (مثل www.microsoft.com) ويطابق إعداد الخادم."
+                else "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
+        }
+        if (reality) {
+            SecretField("Public Key (pbk)", p.vPbk, { onChange(p.copy(vPbk = it.trim())) })
+            ComboField("Short ID (sid)", p.vSid, emptyList(), { onChange(p.copy(vSid = it.trim())) })
+            ComboField("SpiderX", p.vSpx, emptyList(), { onChange(p.copy(vSpx = it.trim())) })
         }
     }
     SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         val paths = listOf(Opt("/vless", "/vless"), Opt("/trojan", "/trojan"), Opt("/ss", "/ss"), Opt("/", "/"))
+        if (flexible) {
+            if (usesPath) ComboField("Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+            if (net == "grpc") ComboField("Service Name", p.vServiceName, emptyList(), { onChange(p.copy(vServiceName = it.trim())) })
+            if (net == "xhttp") ComboField("XHTTP Mode", p.vXhttpMode, listOf(
+                Opt("auto", "Auto"), Opt("packet-up", "packet-up"), Opt("stream-up", "stream-up"), Opt("stream-one", "stream-one")
+            ), { onChange(p.copy(vXhttpMode = it)) }, allowCustom = false)
+            if (p.protocol == ProtocolType.VLESS && (tls || reality)) {
+                ComboField("Flow", p.vFlow, listOf(Opt("", "None"), Opt("xtls-rprx-vision", "xtls-rprx-vision")),
+                    { onChange(p.copy(vFlow = it)) }, allowCustom = false,
+                    hint = "Vision يتطلب Reality أو TLS مع TCP، ويُعطّل Mux تلقائياً.")
+            }
+            if (p.protocol == ProtocolType.VMESS) {
+                ComboField("Cipher", p.vCipher, listOf(Opt("auto", "Auto"), Opt("aes-128-gcm", "aes-128-gcm"),
+                    Opt("chacha20-poly1305", "chacha20-poly1305"), Opt("none", "None")),
+                    { onChange(p.copy(vCipher = it)) }, allowCustom = false)
+            }
+            if (tls || reality) {
+                ComboField("Fingerprint", p.vFp, listOf("chrome", "firefox", "safari", "ios", "android", "edge", "random").map { Opt(it, it) },
+                    { onChange(p.copy(vFp = it)) }, allowCustom = false)
+            }
+            if (tls) ComboField("ALPN", p.vAlpn, listOf(Opt("", "Auto"), Opt("h2", "h2"), Opt("http/1.1", "http/1.1"),
+                Opt("h2,http/1.1", "h2,http/1.1")), { onChange(p.copy(vAlpn = it)) }, allowCustom = false)
+        }
         when (p.protocol) {
-            ProtocolType.VLESS, ProtocolType.TROJAN ->
-                ComboField("Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+            ProtocolType.VLESS, ProtocolType.TROJAN, ProtocolType.VMESS -> {}
             ProtocolType.SHADOWSOCKS ->
                 ComboField("Path", p.vSsPath, paths, { onChange(p.copy(vSsPath = it.trim())) })
             else -> {
@@ -401,6 +453,8 @@ private fun XraySections(
         Hint("Credentials — تُملأ تلقائياً من Server Profile، ويمكن تعديلها هنا.")
         if (p.protocol == ProtocolType.VLESS || auto)
             SecretField("UUID (VLESS)", p.vUuid, { onChange(p.copy(vUuid = it.trim())) })
+        if (p.protocol == ProtocolType.VMESS)
+            SecretField("UUID (VMess)", p.vUuid, { onChange(p.copy(vUuid = it.trim())) })
         if (p.protocol == ProtocolType.TROJAN || auto)
             SecretField("Password (Trojan)", p.vPassword, { onChange(p.copy(vPassword = it.trim())) })
         if (p.protocol == ProtocolType.SHADOWSOCKS || auto)

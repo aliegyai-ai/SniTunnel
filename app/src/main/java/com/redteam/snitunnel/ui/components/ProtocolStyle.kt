@@ -16,6 +16,8 @@ val GROUP_ORDER = listOf("Xray", "SSH", "DNS", "Other", "Legacy")
 
 fun ProtocolType.style(): ProtoStyle = when {
     this == ProtocolType.VLESS -> ProtoStyle("Xray", "VLESS", Icons.Filled.Bolt, Color(0xFF60A5FA))
+    this == ProtocolType.VMESS -> ProtoStyle("Xray", "VMess", Icons.Filled.Hub, Color(0xFF34D399))
+    this == ProtocolType.VMESS -> ProtoStyle("Xray", "VMess", Icons.Filled.Hub, Color(0xFF34D399))
     this == ProtocolType.TROJAN -> ProtoStyle("Xray", "Trojan", Icons.Filled.Shield, Color(0xFFF472B6))
     this == ProtocolType.SMART -> ProtoStyle("Xray", "Auto", Icons.Filled.AutoAwesome, Color(0xFFA78BFA))
     sshMode != null -> ProtoStyle("SSH", "SSH", Icons.Filled.Terminal, Color(0xFF4ADE80))

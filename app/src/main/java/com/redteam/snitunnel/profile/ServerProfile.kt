@@ -3,7 +3,7 @@ package com.redteam.snitunnel.profile
 import org.json.JSONObject
 import java.util.UUID
 
-/** أنواع البروتوكولات المدعومة. SHADOWSOCKS وVLESS وVMESS لسه قيد التفعيل (المرحلة ٢/٣). */
+/** أنواع البروتوكولات المدعومة. */
 enum class ProtocolType(
     val label: String,
     val implemented: Boolean,
@@ -25,13 +25,13 @@ enum class ProtocolType(
     VLESS("VLESS", true),
     TROJAN("Trojan", true),
     SMART("Auto (VLESS → Trojan → SSH)", true),
-    VMESS("VMess", false);
+    VMESS("VMess", true);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
     val isDnstt get() = this == SSH_DNSTT
-    /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/Trojan) بنفس خانات الـ WebSocket */
-    val isXray get() = this == VLESS || this == TROJAN || this == SMART || this == SHADOWSOCKS
+    /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/VMess/Trojan/Shadowsocks) */
+    val isXray get() = this == VLESS || this == TROJAN || this == SMART || this == SHADOWSOCKS || this == VMESS
     val usesProxy get() = sshMode?.first == true
     val usesPayload get() = sshMode?.second == true
     val usesTls get() = sshMode?.third == true
@@ -106,6 +106,24 @@ data class ServerProfile(
     val vPayload: String = "",
     val vTrojanPath: String = "/trojan",
     val vSsPath: String = "/ss",
+    /** نقل Xray: ws | tcp | grpc | httpupgrade | xhttp (SS وAuto بيشتغلوا ws بس) */
+    val vNetwork: String = "ws",
+    /** تأمين: none | tls | reality — موجود في vSecurity */
+    val vServiceName: String = "",
+    /** VLESS flow: "" أو xtls-rprx-vision */
+    val vFlow: String = "",
+    /** بصمة TLS/uTLS: chrome | firefox | safari | ios | android | edge | random */
+    val vFp: String = "chrome",
+    /** ALPN مفصولة بفاصلة — فاضي = تلقائي حسب النقل */
+    val vAlpn: String = "",
+    /** Reality: المفتاح العام، المعرّف القصير، spiderX */
+    val vPbk: String = "",
+    val vSid: String = "",
+    val vSpx: String = "",
+    /** XHTTP mode: auto | packet-up | stream-up | stream-one */
+    val vXhttpMode: String = "auto",
+    /** VMess cipher: auto | aes-128-gcm | chacha20-poly1305 | none */
+    val vCipher: String = "auto",
     /** Auto: معرّف سيرفر SSH محفوظ يُستخدم لو فشل Xray */
     val smartSshId: String = "",
 
@@ -132,6 +150,9 @@ data class ServerProfile(
         put("vHost", vHost); put("vSni", vSni); put("vPassword", vPassword)
         put("vMux", vMux); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
         put("vSsPath", vSsPath); put("smartSshId", smartSshId)
+        put("vNetwork", vNetwork); put("vServiceName", vServiceName); put("vFlow", vFlow); put("vFp", vFp)
+        put("vAlpn", vAlpn); put("vPbk", vPbk); put("vSid", vSid); put("vSpx", vSpx)
+        put("vXhttpMode", vXhttpMode); put("vCipher", vCipher)
         put("backupAddresses", backupAddresses); put("credId", credId)
     }
 
@@ -190,6 +211,16 @@ data class ServerProfile(
             vPayload = o.optString("vPayload", ""),
             vTrojanPath = o.optString("vTrojanPath", "/trojan"),
             vSsPath = o.optString("vSsPath", "/ss"),
+            vNetwork = o.optString("vNetwork", "ws"),
+            vServiceName = o.optString("vServiceName", ""),
+            vFlow = o.optString("vFlow", ""),
+            vFp = o.optString("vFp", "chrome"),
+            vAlpn = o.optString("vAlpn", ""),
+            vPbk = o.optString("vPbk", ""),
+            vSid = o.optString("vSid", ""),
+            vSpx = o.optString("vSpx", ""),
+            vXhttpMode = o.optString("vXhttpMode", "auto"),
+            vCipher = o.optString("vCipher", "auto"),
             smartSshId = o.optString("smartSshId", ""),
             backupAddresses = o.optString("backupAddresses", ""),
             credId = o.optString("credId", "")
@@ -199,7 +230,7 @@ data class ServerProfile(
 
 /**
  * تحويل الأنواع القديمة المحذوفة إلى ما يعادلها:
- * SSH-SNI → SSH-TLS، وSSH over WebSocket → SSH-TLS-Payload، وVMess → VLESS.
+ * SSH-SNI → SSH-TLS، وSSH over WebSocket → SSH-TLS-Payload.
  */
 fun ServerProfile.migrated(): ServerProfile = when (protocol) {
     ProtocolType.SSH_SNI -> copy(
@@ -218,6 +249,5 @@ fun ServerProfile.migrated(): ServerProfile = when (protocol) {
             plPayload = "GET $path HTTP/1.1[crlf]Host: $host[crlf]Upgrade: websocket[crlf][crlf]"
         )
     }
-    ProtocolType.VMESS -> copy(protocol = ProtocolType.VLESS)
     else -> this
 }

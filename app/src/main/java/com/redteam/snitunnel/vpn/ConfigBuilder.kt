@@ -4,6 +4,7 @@ import com.redteam.snitunnel.TransportMode
 import com.redteam.snitunnel.TunnelConfig
 import com.redteam.snitunnel.net.AddressPool
 import com.redteam.snitunnel.net.XrayOut
+import com.redteam.snitunnel.net.XrayStream
 import com.redteam.snitunnel.profile.ProtocolType
 import com.redteam.snitunnel.profile.ServerProfile
 
@@ -22,9 +23,10 @@ object ConfigBuilder {
     private fun xray(p: ServerProfile, lookup: (String) -> ServerProfile?): TunnelConfig {
         val outs = when (p.protocol) {
             ProtocolType.VLESS -> listOf(XrayOut("vless", p.vUuid,
-                p.vPath.takeIf { it.isNotBlank() && it != "/trojan" && it != "/ss" } ?: "/vless"))
+                p.vPath.ifBlank { "/vless" }, flow = p.vFlow))
             ProtocolType.TROJAN -> listOf(XrayOut("trojan", p.vPassword,
-                p.vPath.takeIf { it.isNotBlank() && it != "/vless" && it != "/ss" } ?: "/trojan"))
+                p.vPath.ifBlank { "/trojan" }))
+            ProtocolType.VMESS -> listOf(XrayOut("vmess", p.vUuid, p.vPath.ifBlank { "/" }, cipher = p.vCipher.ifBlank { "auto" }))
             ProtocolType.SHADOWSOCKS -> listOf(XrayOut("shadowsocks", p.ssPassword, p.vSsPath.ifBlank { "/ss" }))
             else -> listOfNotNull( // Auto: كل اللي بياناته موجودة
                 XrayOut("vless", p.vUuid, p.vPath.ifBlank { "/vless" }).takeIf { p.vUuid.isNotBlank() },
@@ -35,13 +37,26 @@ object ConfigBuilder {
         }
         val fallback = if (p.protocol == ProtocolType.SMART && p.smartSshId.isNotBlank())
             lookup(p.smartSshId)?.takeIf { it.protocol.isSshFamily }?.let { ssh(it) } else null
+        // Auto وShadowsocks بيشتغلوا WebSocket بس؛ الباقي حسب اختيار المستخدم
+        val network = if (p.protocol == ProtocolType.SMART || p.protocol == ProtocolType.SHADOWSOCKS) "ws"
+            else p.vNetwork.ifBlank { "ws" }
+        val security = if (p.protocol == ProtocolType.SMART || p.protocol == ProtocolType.SHADOWSOCKS)
+            (if (p.vSecurity.equals("tls", true)) "tls" else "none") else p.vSecurity.lowercase().ifBlank { "none" }
+        val stream = XrayStream(
+            network = network, security = security,
+            host = p.vHost.trim(), sni = p.vSni.trim(),
+            serviceName = p.vServiceName.trim(), fingerprint = p.vFp.ifBlank { "chrome" },
+            alpn = p.vAlpn.trim(), pbk = p.vPbk.trim(), sid = p.vSid.trim(), spx = p.vSpx.trim(),
+            xhttpMode = p.vXhttpMode.ifBlank { "auto" }
+        )
         return TunnelConfig(
             serverIp = "", port = 0, username = "", password = "",
             sniList = emptyList(), hostKeyFingerprint = "",
             transport = TransportMode.XRAY,
             vServer = p.vServer.trim(), vPort = p.vPort,
-            vTls = p.vSecurity.equals("tls", true),
+            vTls = security != "none",
             vHost = p.vHost.trim(), vSni = p.vSni.trim(),
+            stream = stream,
             vMux = p.vMux,
             vProto = outs.joinToString("+") { it.proto },
             xrayOuts = outs,

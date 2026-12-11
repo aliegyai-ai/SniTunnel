@@ -7,7 +7,7 @@ import java.util.UUID
 
 /**
  * استيراد وتصدير السيرفرات كلينكات مشاركة:
- *  • vless:// وtrojan:// وss:// — الصيغ القياسية المتوافقة مع باقي التطبيقات (v2rayN / NekoBox …)
+ *  • vless:// وvmess:// وtrojan:// وss:// — الصيغ القياسية المتوافقة مع باقي التطبيقات (v2rayN / NekoBox …)
  *  • ssh://user:pass@host:port — SSH مباشر
  *  • snitunnel:// — نسخة كاملة من الإعداد (بتحفظ كل الخانات: Payload وDNSTT والعناوين الاحتياطية …)
  *
@@ -34,6 +34,7 @@ object ShareLink {
             when (scheme) {
                 "vless" -> parseUserInfoLink(src, "vless")
                 "trojan" -> parseUserInfoLink(src, "trojan")
+                "vmess" -> parseVmess(src)
                 "ss" -> parseShadowsocks(src)
                 "ssh" -> parseSsh(src)
                 "snitunnel" -> parseApp(src)
@@ -74,39 +75,98 @@ object ShareLink {
         return Parts(userInfo, host, port, params, name)
     }
 
+    private val NETWORKS = setOf("ws", "tcp", "grpc", "httpupgrade", "xhttp")
+
+    /** يطبّق خصائص النقل والتأمين المشتركة بين vless/trojan/vmess على البروفايل. يرجّع (profile, error) */
+    private fun applyStream(
+        base: ServerProfile, host: String, port: Int?, network0: String, security0: String,
+        wsHost: String, sni0: String, path0: String, serviceName: String, authority: String,
+        flow: String, fp: String, alpn: String, pbk: String, sid: String, spx: String,
+        mode: String, headerType: String
+    ): Pair<ServerProfile?, String?> {
+        var network = network0.lowercase().ifBlank { "tcp" }
+        if (network == "splithttp") network = "xhttp"
+        if (network !in NETWORKS)
+            return null to "Unsupported transport '$network' | نوع النقل غير مدعوم: $network"
+        if (network == "tcp" && headerType.isNotBlank() && headerType != "none")
+            return null to "Unsupported TCP header '$headerType' | ترويسة TCP غير مدعومة"
+        val security = security0.lowercase().ifBlank { "none" }
+        if (security != "tls" && security != "none" && security != "reality")
+            return null to "Unsupported security '$security' | نوع التأمين غير مدعوم: $security"
+        if (security == "reality" && pbk.isBlank())
+            return null to "Reality link has no public key (pbk) | رابط Reality بدون مفتاح عام"
+        if (flow.isNotBlank() && flow != "xtls-rprx-vision")
+            return null to "Unsupported flow '$flow' | قيمة flow غير مدعومة"
+        val tlsLike = security != "none"
+        val finalPort = port ?: if (tlsLike) 443 else 80
+        val hostHdr = wsHost.ifBlank { authority }.ifBlank { host }
+        val sni = sni0.ifBlank { hostHdr }
+        val path = if (network == "ws" || network == "httpupgrade" || network == "xhttp") path0.ifBlank { "/" } else base.vPath
+        return base.copy(
+            vServer = host, vPort = finalPort, vNetwork = network, vSecurity = security,
+            vHost = hostHdr, vSni = sni, vPath = path,
+            vServiceName = if (network == "grpc") serviceName.ifBlank { path0.trim('/') } else "",
+            vFlow = flow, vFp = fp.ifBlank { "chrome" }, vAlpn = alpn,
+            vPbk = pbk, vSid = sid, vSpx = spx,
+            vXhttpMode = mode.ifBlank { "auto" },
+            vMux = if (network == "grpc" || network == "xhttp" || flow.isNotBlank()) false else base.vMux
+        ) to null
+    }
+
     private fun parseUserInfoLink(src: String, proto: String): Result {
         val l = splitLink(src)
-        val network = (l.params["type"] ?: "tcp").lowercase()
-        if (network != "ws")
-            return Result(null, "Unsupported transport '$network' (only ws) | نوع النقل غير مدعوم: $network", src)
-        val security = (l.params["security"] ?: if (proto == "trojan") "tls" else "none").lowercase()
-        if (security != "tls" && security != "none")
-            return Result(null, "Unsupported security '$security' | نوع التأمين غير مدعوم: $security", src)
+        val g = { k: String -> l.params[k].orEmpty() }
         if (proto == "vless") {
-            val enc = (l.params["encryption"] ?: "none").lowercase()
+            val enc = g("encryption").ifBlank { "none" }.lowercase()
             if (enc != "none") return Result(null, "Unsupported VLESS encryption '$enc' | تشفير VLESS غير مدعوم", src)
             if (!l.userInfo.matches(Regex("[0-9a-fA-F-]{32,36}")))
                 return Result(null, "Invalid UUID | معرّف UUID غير صالح", src)
         } else if (l.userInfo.isBlank()) {
             return Result(null, "Missing password | كلمة المرور غير موجودة", src)
         }
-        val tls = security == "tls"
-        val port = l.port ?: if (tls) 443 else 80
-        val wsHost = l.params["host"].orEmpty().ifBlank { l.host }
-        val sni = l.params["sni"].orEmpty().ifBlank { wsHost }
-        val path = l.params["path"].orEmpty().ifBlank { "/" }
-        val protocol = if (proto == "vless") ProtocolType.VLESS else ProtocolType.TROJAN
-        val p = ServerProfile(
-            name = l.name.ifBlank { "${l.host}:$port" },
-            protocol = protocol,
-            vServer = l.host, vPort = port,
-            vSecurity = if (tls) "tls" else "none",
-            vHost = wsHost, vSni = sni,
-            vPath = path,
+        val base = ServerProfile(
+            name = l.name.ifBlank { "${l.host}:${l.port ?: ""}".trimEnd(':') },
+            protocol = if (proto == "vless") ProtocolType.VLESS else ProtocolType.TROJAN,
             vUuid = if (proto == "vless") l.userInfo else "",
             vPassword = if (proto == "trojan") l.userInfo else ""
         )
-        return Result(p, source = src)
+        val (p, err) = applyStream(
+            base, l.host, l.port,
+            network0 = g("type").ifBlank { if (proto == "trojan") "tcp" else "tcp" },
+            security0 = g("security").ifBlank { if (proto == "trojan") "tls" else "none" },
+            wsHost = g("host"), sni0 = g("sni").ifBlank { g("peer") }, path0 = g("path"),
+            serviceName = g("servicename"), authority = g("authority"),
+            flow = g("flow"), fp = g("fp"), alpn = g("alpn"), pbk = g("pbk"), sid = g("sid"), spx = g("spx"),
+            mode = g("mode"), headerType = g("headertype")
+        )
+        if (p == null) return Result(null, err, src)
+        return Result(p.copy(name = l.name.ifBlank { "${p.vServer}:${p.vPort}" }), source = src)
+    }
+
+    // ───────────────────────── vmess:// (صيغة v2rayN) ─────────────────────────
+
+    private fun parseVmess(src: String): Result {
+        val o = JSONObject(b64Decode(src.substringAfter("://").substringBefore('#')))
+        val s = { k: String -> o.optString(k, "").trim() }
+        val id = s("id")
+        if (!id.matches(Regex("[0-9a-fA-F-]{32,36}"))) return Result(null, "Invalid UUID | معرّف UUID غير صالح", src)
+        val net = s("net").lowercase().ifBlank { "tcp" }
+        val tls = s("tls").lowercase()
+        val base = ServerProfile(
+            name = s("ps"), protocol = ProtocolType.VMESS, vUuid = id,
+            vCipher = s("scy").ifBlank { "auto" }
+        )
+        val (p, err) = applyStream(
+            base, s("add"), o.optString("port", "").toIntOrNull(),
+            network0 = net, security0 = if (tls == "tls") "tls" else "none",
+            wsHost = s("host"), sni0 = s("sni"), path0 = s("path"),
+            serviceName = s("path"), authority = "",
+            flow = "", fp = s("fp"), alpn = s("alpn"), pbk = "", sid = "", spx = "",
+            mode = "", headerType = s("type")
+        )
+        if (p == null) return Result(null, err, src)
+        if (p.vServer.isBlank()) return Result(null, "Missing address | العنوان غير موجود", src)
+        return Result(p.copy(name = base.name.ifBlank { "${p.vServer}:${p.vPort}" }), source = src)
     }
 
     // ───────────────────────── ss:// ─────────────────────────
@@ -196,26 +256,49 @@ object ShareLink {
     }
 
     private fun standard(p: ServerProfile): String? {
-        val tls = p.vSecurity.equals("tls", true)
         val name = enc(p.name)
         fun q(vararg kv: Pair<String, String>) = kv.filter { it.second.isNotEmpty() }
             .joinToString("&") { "${it.first}=${enc(it.second)}" }
+        val sec = p.vSecurity.lowercase().ifBlank { "none" }
+        val tls = sec == "tls"
+        /** معاملات النقل/التأمين المشتركة */
+        fun streamQ(): String {
+            val net = p.vNetwork.ifBlank { "ws" }
+            val withPath = net == "ws" || net == "httpupgrade" || net == "xhttp"
+            return q(
+                "security" to sec,
+                "sni" to (if (sec != "none") p.vSni else ""),
+                "fp" to (if (sec != "none" && p.vFp != "chrome") p.vFp else if (sec == "reality") "chrome" else ""),
+                "alpn" to p.vAlpn,
+                "pbk" to p.vPbk, "sid" to p.vSid, "spx" to p.vSpx, "flow" to p.vFlow,
+                "type" to net,
+                "host" to (if (net == "tcp" || net == "grpc") "" else p.vHost),
+                "path" to (if (withPath) p.vPath.ifBlank { "/" } else ""),
+                "serviceName" to (if (net == "grpc") p.vServiceName else ""),
+                "authority" to (if (net == "grpc") p.vHost else ""),
+                "mode" to (if (net == "xhttp") p.vXhttpMode else "")
+            )
+        }
         return when (p.protocol) {
             ProtocolType.VLESS -> {
                 if (p.vUuid.isBlank()) return null
-                "vless://${p.vUuid}@${hostForUrl(p.vServer)}:${p.vPort}?" + q(
-                    "encryption" to "none", "security" to (if (tls) "tls" else "none"),
-                    "sni" to (if (tls) p.vSni else ""), "type" to "ws",
-                    "host" to p.vHost, "path" to p.vPath.ifBlank { "/" }
-                ) + "#$name"
+                "vless://${p.vUuid}@${hostForUrl(p.vServer)}:${p.vPort}?encryption=none&" + streamQ() + "#$name"
             }
             ProtocolType.TROJAN -> {
                 if (p.vPassword.isBlank()) return null
-                "trojan://${enc(p.vPassword)}@${hostForUrl(p.vServer)}:${p.vPort}?" + q(
-                    "security" to (if (tls) "tls" else "none"),
-                    "sni" to (if (tls) p.vSni else ""), "type" to "ws",
-                    "host" to p.vHost, "path" to p.vPath.ifBlank { "/" }
-                ) + "#$name"
+                "trojan://${enc(p.vPassword)}@${hostForUrl(p.vServer)}:${p.vPort}?" + streamQ() + "#$name"
+            }
+            ProtocolType.VMESS -> {
+                if (p.vUuid.isBlank() || sec == "reality") return null
+                val net = p.vNetwork.ifBlank { "ws" }
+                val o = JSONObject().put("v", "2").put("ps", p.name).put("add", p.vServer).put("port", p.vPort.toString())
+                    .put("id", p.vUuid).put("aid", "0").put("scy", p.vCipher.ifBlank { "auto" })
+                    .put("net", net).put("type", "none")
+                    .put("host", if (net == "tcp") "" else p.vHost)
+                    .put("path", when (net) { "grpc" -> p.vServiceName; "tcp" -> ""; else -> p.vPath })
+                    .put("tls", if (tls) "tls" else "").put("sni", if (tls) p.vSni else "")
+                    .put("alpn", p.vAlpn).put("fp", if (tls) p.vFp else "")
+                "vmess://" + b64Encode(o.toString(), urlSafe = false)
             }
             ProtocolType.SHADOWSOCKS -> {
                 if (p.ssPassword.isBlank()) return null

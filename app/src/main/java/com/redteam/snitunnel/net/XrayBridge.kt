@@ -22,9 +22,32 @@ import java.net.Socket
  *
  * التطبيق مستثنى من الـ VPN، وxray بنفس الـ UID، فمش محتاجين protect.
  */
-/** مخرج Xray واحد (بروتوكول + سر + مسار WebSocket) */
-data class XrayOut(val proto: String, val secret: String, val path: String) {
+/** مخرج Xray واحد (بروتوكول + سر + مسار) */
+data class XrayOut(
+    val proto: String, val secret: String, val path: String,
+    /** VLESS flow (xtls-rprx-vision) */
+    val flow: String = "",
+    /** VMess cipher */
+    val cipher: String = "auto"
+) {
     val tag get() = "proxy-$proto"
+}
+
+/** نقل وتأمين الاتصال: ws | tcp | grpc | httpupgrade | xhttp  +  none | tls | reality */
+data class XrayStream(
+    val network: String = "ws",
+    val security: String = "none",
+    val host: String = "",
+    val sni: String = "",
+    val serviceName: String = "",
+    val fingerprint: String = "chrome",
+    val alpn: String = "",
+    val pbk: String = "",
+    val sid: String = "",
+    val spx: String = "",
+    val xhttpMode: String = "auto"
+) {
+    val tls get() = security != "none"
 }
 
 class XrayBridge(
@@ -35,9 +58,7 @@ class XrayBridge(
     /** مخرج واحد = بروتوكول عادي. أكتر من واحد = Auto: Xray يقيس الكل ويستخدم الأسرع ويتنقل تلقائياً */
     private val outs: List<XrayOut>,
     private val extraAddresses: List<String>,
-    private val wsHost: String,
-    private val tls: Boolean,
-    private val sni: String,
+    private val stream: XrayStream,
     private val localPort: Int,
     private val mux: Boolean = true,
     private val blockQuic: Boolean = false
@@ -47,6 +68,9 @@ class XrayBridge(
         const val SS_METHOD = "2022-blake3-aes-128-gcm"
     }
     private val wsPath get() = outs.firstOrNull()?.path ?: "/"
+    private val wsHost get() = stream.host
+    private val tls get() = stream.tls
+    private val sni get() = stream.sni
 
     @Volatile private var process: Process? = null
     @Volatile var lastError: String? = null
@@ -104,11 +128,16 @@ class XrayBridge(
     }
 
     fun diag(): String =
-        "addr=$address:$port ip=${connectedIp ?: "-"} relay=$relayPort host=$wsHost path=$wsPath tls=$tls alive=${isAlive()} err=${lastError ?: "-"}"
+        "addr=$address:$port ip=${connectedIp ?: "-"} relay=$relayPort host=$wsHost path=$wsPath net=${stream.network} sec=${stream.security} alive=${isAlive()} err=${lastError ?: "-"}"
 
     /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على البورت */
     private fun pickReachableIp(): String {
         val entries = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        // غير WebSocket: مفيش طلب نقدر نتحقق بيه — بنختار أسرع اتصال TCP
+        if (stream.network != "ws") {
+            return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
+                ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port.")
+        }
         // نختار أسرع عنوان يوصل فعلاً للسيرفر (رد 101)، مش أسرع اتصال TCP وخلاص
         AddressPool.fastest(entries, port, 6000, AddressPool.wsProbe(wsHost, wsPath, tls, sni))?.let {
             AppLog.i(TAG, "عنوان متحقَّق منه: $it")
@@ -120,30 +149,61 @@ class XrayBridge(
             ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port. استخدم Scan Addresses على هذه الشبكة.")
     }
 
-    private fun outbound(o: XrayOut): JSONObject {
-        val stream = JSONObject()
-            .put("network", "ws")
-            .put("security", if (tls) "tls" else "none")
-            .put("wsSettings", JSONObject().put("path", o.path.ifBlank { "/" }).put("host", wsHost))
-        if (tls) {
-            stream.put("tlsSettings", JSONObject()
-                .put("serverName", sni.ifBlank { wsHost })
-                .put("fingerprint", "chrome")
-                .put("alpn", JSONArray().put("http/1.1")))
+    private fun streamSettings(o: XrayOut): JSONObject {
+        val st = stream
+        val path = o.path.ifBlank { "/" }
+        val s = JSONObject().put("network", st.network).put("security", st.security)
+        when (st.network) {
+            "ws" -> s.put("wsSettings", JSONObject().put("path", path).put("host", st.host))
+            "httpupgrade" -> s.put("httpupgradeSettings", JSONObject().put("path", path).put("host", st.host))
+            "xhttp" -> s.put("xhttpSettings", JSONObject().put("path", path).put("host", st.host).put("mode", st.xhttpMode.ifBlank { "auto" }))
+            "grpc" -> s.put("grpcSettings", JSONObject().put("serviceName", st.serviceName)
+                .apply { if (st.host.isNotBlank()) put("authority", st.host) })
         }
-        // العنوان 127.0.0.1 = الوسيط المحلي اللي بيطلع لـ Cloudflare
+        val serverName = st.sni.ifBlank { st.host }
+        when (st.security) {
+            "tls" -> {
+                val alpn = st.alpn.ifBlank {
+                    when (st.network) { "grpc" -> "h2"; "xhttp" -> "h2,http/1.1"; "tcp" -> ""; else -> "http/1.1" }
+                }.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                s.put("tlsSettings", JSONObject()
+                    .put("serverName", serverName)
+                    .put("fingerprint", st.fingerprint.ifBlank { "chrome" })
+                    .apply { if (alpn.isNotEmpty()) put("alpn", JSONArray(alpn)) })
+            }
+            "reality" -> s.put("realitySettings", JSONObject()
+                .put("serverName", serverName)
+                .put("fingerprint", st.fingerprint.ifBlank { "chrome" })
+                .put("publicKey", st.pbk)
+                .put("shortId", st.sid)
+                .put("spiderX", st.spx))
+        }
+        return s
+    }
+
+    private fun outbound(o: XrayOut): JSONObject {
+        // العنوان 127.0.0.1 = الوسيط المحلي اللي بيطلع للسيرفر/Cloudflare
         val settings = JSONObject().put("address", "127.0.0.1").put("port", relayPort)
         when (o.proto) {
             "trojan" -> settings.put("password", o.secret.trim())
             "shadowsocks" -> settings.put("method", SS_METHOD).put("password", o.secret.trim())
                 .put("uot", true).put("UoTVersion", 2)
-            else -> settings.put("id", o.secret.trim()).put("encryption", "none")
+            "vmess" -> settings.put("id", o.secret.trim()).put("security", o.cipher.ifBlank { "auto" })
+            else -> {
+                settings.put("id", o.secret.trim()).put("encryption", "none")
+                if (o.flow.isNotBlank()) settings.put("flow", o.flow)
+            }
         }
         val ob = JSONObject().put("tag", o.tag).put("protocol", o.proto)
-            .put("settings", settings).put("streamSettings", stream)
-        if (mux && o.proto != "shadowsocks") ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
+            .put("settings", settings).put("streamSettings", streamSettings(o))
+        // Mux مايشتغلش مع flow (Vision) وبيتعارض مع gRPC/XHTTP اللي بيعملوا multiplexing لوحدهم
+        val muxOk = mux && o.proto != "shadowsocks" && o.flow.isBlank() && stream.network !in setOf("grpc", "xhttp")
+        if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
         return ob
     }
+
+    /** يطلّع الـ config كنص بعد ما تتحدد بورت الوسيط (للتست) */
+    internal fun configForTest(relay: Int): String { relayPort = relay; return buildConfig() }
 
     private fun buildConfig(): String {
         val inbound = JSONObject()
@@ -190,7 +250,7 @@ class XrayBridge(
         require(outs.isNotEmpty()) { "No protocol configured | لا يوجد بروتوكول مُعدّ" }
         outs.forEach { o ->
             when (o.proto) {
-                "vless" -> require(o.secret.trim().matches(Regex("[0-9a-fA-F-]{32,36}"))) {
+                "vless", "vmess" -> require(o.secret.trim().matches(Regex("[0-9a-fA-F-]{32,36}"))) {
                     "Invalid UUID | معرّف UUID غير صالح. اختر Server Profile صحيحاً." }
                 else -> require(o.secret.isNotBlank()) {
                     "Missing ${o.proto} password | كلمة مرور ${o.proto} غير موجودة. اختر Server Profile." }
@@ -204,7 +264,8 @@ class XrayBridge(
         val cfgFile = File(workDir, "xray-$localPort.json")
         cfgFile.writeText(buildConfig())
 
-        AppLog.i(TAG, "تشغيل xray → $ip:$port host=$wsHost tls=$tls outs=${outs.joinToString { it.proto + it.path }}")
+        if (stream.security == "reality") require(stream.pbk.isNotBlank()) { "Reality public key is empty | مفتاح Reality العام (Public Key) فارغ" }
+        AppLog.i(TAG, "تشغيل xray → $ip:$port host=$wsHost net=${stream.network} sec=${stream.security} outs=${outs.joinToString { it.proto + it.path }}")
         val pb = ProcessBuilder(bin.absolutePath, "run", "-c", cfgFile.absolutePath)
         pb.redirectErrorStream(true)
         pb.environment()["XRAY_LOCATION_ASSET"] = workDir

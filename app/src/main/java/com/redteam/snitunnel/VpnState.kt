@@ -49,6 +49,8 @@ data class TunnelConfig(
     val vPassword: String = "",       // Trojan
     val backupAddresses: List<String> = emptyList(),
     val vMux: Boolean = true,
+    /** إعدادات النقل والتأمين لـ Xray (ws/grpc/xhttp/… + tls/reality) */
+    val stream: com.redteam.snitunnel.net.XrayStream = com.redteam.snitunnel.net.XrayStream(),
     /** مخارج Xray (واحد أو أكتر لـ Auto) */
     val xrayOuts: List<com.redteam.snitunnel.net.XrayOut> = emptyList(),
     /** وضع Lite: منع QUIC + DNS يحجب الإعلانات — لتوفير الأنبوبة الضيقة */
