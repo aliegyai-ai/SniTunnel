@@ -89,6 +89,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             Text("عام", style = MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("Server Profiles") }
             Toggle("اسأل قبل مسح سيرفر", confirm) { confirm = it; s.confirmDelete = it }
+            var boot by remember { mutableStateOf(s.connectOnBoot) }
+            Toggle("اتصل تلقائياً عند تشغيل الهاتف", boot) { boot = it; s.connectOnBoot = it }
+            Text("يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 try {
                     ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,

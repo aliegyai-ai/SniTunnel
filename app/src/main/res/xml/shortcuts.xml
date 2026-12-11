@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="toggle"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_toggle"
+        android:shortcutLongLabel="@string/shortcut_toggle">
+        <intent
+            android:action="com.redteam.snitunnel.TOGGLE"
+            android:targetPackage="com.redteam.snitunnel"
+            android:targetClass="com.redteam.snitunnel.quick.ToggleActivity" />
+    </shortcut>
+</shortcuts>

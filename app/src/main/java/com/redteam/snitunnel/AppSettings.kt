@@ -39,6 +39,16 @@ class AppSettings(context: Context) {
         get() = sp.getString("lite_mode", "dnstt") ?: "dnstt"
         set(v) = sp.edit().putString("lite_mode", v).apply()
 
+    /** اتصال تلقائي بالسيرفر النشط بعد تشغيل الموبايل */
+    var connectOnBoot: Boolean
+        get() = sp.getBoolean("connect_on_boot", false)
+        set(v) = sp.edit().putBoolean("connect_on_boot", v).apply()
+
+    /** كان متصل آخر مرة؟ (عشان نرجع نتصل بعد تحديث التطبيق) */
+    var wasConnected: Boolean
+        get() = sp.getBoolean("was_connected", false)
+        set(v) = sp.edit().putBoolean("was_connected", v).apply()
+
     var confirmDelete: Boolean
         get() = sp.getBoolean("confirm_delete", true)
         set(v) = sp.edit().putBoolean("confirm_delete", v).apply()

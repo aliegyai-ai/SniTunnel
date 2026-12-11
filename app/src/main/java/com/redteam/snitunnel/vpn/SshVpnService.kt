@@ -108,9 +108,19 @@ class SshVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AppLog.init(this)
-        when (intent?.action) {
+        // تشغيل من النظام (Always-on VPN) أو بعد إعادة تشغيل الخدمة: نتصل بالسيرفر النشط
+        if (intent == null || intent.action == null || intent.action == SERVICE_INTERFACE) {
+            val active = com.redteam.snitunnel.profile.ProfileStore.get(this).active
+            if (active == null) { AppLog.w(TAG, "Always-on: no active server | لا يوجد سيرفر نشط"); return START_NOT_STICKY }
+            AppLog.i(TAG, "تشغيل من النظام (Always-on VPN)")
+            return onStartCommand(Intent(this, SshVpnService::class.java).apply {
+                action = ACTION_CONNECT; putExtra("profileJson", active.toJson().toString())
+            }, flags, startId)
+        }
+        when (intent.action) {
             ACTION_DISCONNECT -> {
                 AppLog.i(TAG, "المستخدم طلب قطع الاتصال")
+                com.redteam.snitunnel.AppSettings(this).wasConnected = false
                 stopTunnel()
                 return START_NOT_STICKY
             }
@@ -145,6 +155,7 @@ class SshVpnService : VpnService() {
                     TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
                     TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
                 }
+                com.redteam.snitunnel.AppSettings(this).wasConnected = true
                 AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
                 startForegroundSafe()
                 startTunnel(cfg)
