@@ -259,8 +259,7 @@ private fun SshSections(
     SectionCard("Connection", Icons.Filled.Lan) {
         ComboField("SSH Host", p.plHost, domainOpts(domains), { onChange(p.copy(plHost = it.trim())) },
             hint = "النطاق الخاص بالسيرفر")
-        ComboField("SSH Port", p.plPort.toString(), portOpts() + Opt("22", "22", "SSH"),
-            { v -> v.toIntOrNull()?.let { onChange(p.copy(plPort = it)) } }, keyboard = KeyboardType.Number)
+        NumberComboField("SSH Port", p.plPort, portOpts() + Opt("22", "22", "SSH"), { onChange(p.copy(plPort = it)) })
         if (p.protocol.usesProxy) {
             ComboField("HTTP Proxy", p.plProxy,
                 addressOpts(working, p.plProxy).map { it.copy(value = "${it.value}:80", title = "${it.title}:80") },
@@ -295,9 +294,9 @@ private fun SshSections(
 
 @Composable
 private fun UdpgwFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    ComboField("UDPGW Port", p.plUdpgwPort.toString(),
+    NumberComboField("UDPGW Port", p.plUdpgwPort,
         listOf(Opt("7300", "7300", "badvpn-udpgw — مكالمات وألعاب"), Opt("0", "Off", "الطريقة القديمة لنقل UDP")),
-        { v -> v.toIntOrNull()?.let { onChange(p.copy(plUdpgwPort = it)) } }, keyboard = KeyboardType.Number)
+        { onChange(p.copy(plUdpgwPort = it)) }, min = 0)
     if (p.plUdpgwPort > 0) {
         SwitchRow("UDPGW Transparent DNS", p.plUdpgwDns, "تمرير استعلامات DNS عبر UDPGW على السيرفر") {
             onChange(p.copy(plUdpgwDns = it))
@@ -377,8 +376,7 @@ private fun XraySections(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) {
-                ComboField("Port", p.vPort.toString(), portOpts(),
-                    { v -> v.toIntOrNull()?.let { onChange(p.copy(vPort = it)) } }, keyboard = KeyboardType.Number)
+                NumberComboField("Port", p.vPort, portOpts(), { onChange(p.copy(vPort = it)) })
             }
             Box(Modifier.weight(1f)) {
                 val secOpts = buildList {

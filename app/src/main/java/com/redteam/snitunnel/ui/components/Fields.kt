@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.components
 
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -45,31 +46,51 @@ fun ComboField(
     multiline: Boolean = false,
     secret: Boolean = false
 ) {
-    val inList = options.any { it.value == value }
-    var custom by remember { mutableStateOf(!inList && value.isNotBlank() && allowCustom) }
-    if (inList && custom && !multiline) custom = false
     var expanded by remember { mutableStateOf(false) }
-    val shown = options.firstOrNull { it.value == value }?.title ?: value
+    var reveal by remember { mutableStateOf(false) }
+    val match = options.firstOrNull { it.value == value }
 
     Box(Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = if (custom) value else shown,
-            onValueChange = { if (custom) onChange(it) },
-            readOnly = !custom,
-            label = { Text(label) },
-            supportingText = hint?.let { { Text(it, fontSize = 11.sp) } },
-            singleLine = !multiline,
-            minLines = if (multiline && custom) 3 else 1,
-            maxLines = if (multiline) 6 else 1,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            visualTransformation = if (secret && custom) PasswordVisualTransformation() else VisualTransformation.None,
-            trailingIcon = {
-                IconButton(onClick = { expanded = true }) { Icon(Icons.Filled.ArrowDropDown, "Options") }
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (!custom) {
-            // طبقة شفافة تجعل الضغط على الحقل كله يفتح القائمة
+        if (allowCustom) {
+            // خانة قابلة للكتابة دائماً؛ السهم يفتح الاقتراحات
+            OutlinedTextField(
+                value = value,
+                onValueChange = onChange,
+                label = { Text(label) },
+                placeholder = match?.takeIf { value.isEmpty() }?.let { { Text(it.title) } }
+                    ?: options.firstOrNull { it.value.isEmpty() }?.let { { Text(it.title) } },
+                supportingText = (match?.takeIf { it.title != it.value && value.isNotEmpty() }?.title?.let { t ->
+                    if (hint != null) "$t — $hint" else t
+                } ?: hint)?.let { { Text(it, fontSize = 11.sp) } },
+                singleLine = !multiline,
+                minLines = if (multiline) 3 else 1,
+                maxLines = if (multiline) 8 else 1,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+                visualTransformation = if (secret && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
+                trailingIcon = {
+                    Row {
+                        if (secret) IconButton(onClick = { reveal = !reveal }) {
+                            Icon(if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Show")
+                        }
+                        if (options.isNotEmpty()) IconButton(onClick = { expanded = true }) {
+                            Icon(Icons.Filled.ArrowDropDown, "Suggestions")
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            // اختيار فقط
+            OutlinedTextField(
+                value = match?.title ?: value,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(label) },
+                supportingText = hint?.let { { Text(it, fontSize = 11.sp) } },
+                singleLine = true,
+                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, "Options") },
+                modifier = Modifier.fillMaxWidth()
+            )
             Box(Modifier.matchParentSize().padding(bottom = if (hint != null) 20.dp else 0.dp)
                 .clickable { expanded = true })
         }
@@ -80,16 +101,13 @@ fun ComboField(
                     text = {
                         Column {
                             Text(o.title)
-                            o.subtitle?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            val sub = o.subtitle ?: o.value.takeIf { allowCustom && it.isNotEmpty() && it != o.title }
+                            sub?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     },
-                    trailingIcon = if (o.value == value && !custom) ({ Icon(Icons.Filled.Check, null) }) else null,
-                    onClick = { custom = false; onChange(o.value); expanded = false }
+                    trailingIcon = if (o.value == value) ({ Icon(Icons.Filled.Check, null) }) else null,
+                    onClick = { onChange(o.value); expanded = false }
                 )
-            }
-            if (allowCustom) {
-                HorizontalDivider()
-                DropdownMenuItem(text = { Text(CUSTOM_LABEL) }, onClick = { custom = true; expanded = false })
             }
         }
     }
@@ -163,4 +181,22 @@ fun SwitchRow(title: String, checked: Boolean, hint: String? = null, onChange: (
 fun Hint(text: String, error: Boolean = false) {
     Text(text, fontSize = 12.sp,
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** خانة رقمية (بورت…): تسمح بمسح الرقم وكتابة غيره، وتبعت القيمة بس لما تبقى رقم صحيح */
+@Composable
+fun NumberComboField(
+    label: String,
+    value: Int,
+    options: List<Opt>,
+    onChange: (Int) -> Unit,
+    hint: String? = null,
+    min: Int = 1
+) {
+    var text by remember(value) { mutableStateOf(value.toString()) }
+    ComboField(label, text, options, { v ->
+        val digits = v.filter { it.isDigit() }.take(5)
+        text = digits
+        digits.toIntOrNull()?.takeIf { it in min..65535 }?.let { if (it != value) onChange(it) }
+    }, hint = hint, keyboard = KeyboardType.Number)
 }
