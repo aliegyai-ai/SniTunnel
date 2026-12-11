@@ -116,7 +116,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Icon(Icons.Filled.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(active?.name ?: "مفيش سيرفر محفوظ", style = MaterialTheme.typography.titleMedium)
+                    Text(active?.name ?: "No server — tap to add", style = MaterialTheme.typography.titleMedium)
                     Text(
                         active?.protocol?.label ?: "اضغط لإضافة سيرفر",
                         style = MaterialTheme.typography.bodyMedium,

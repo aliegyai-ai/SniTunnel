@@ -20,6 +20,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.AppSettings
+import androidx.compose.material.icons.filled.*
+import com.redteam.snitunnel.ui.components.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,74 +45,65 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-            Text("الشبكة", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(mtu, { mtu = it; it.toIntOrNull()?.let { v -> s.mtu = v } },
-                label = { Text("MTU (1280–1500)") },
-                supportingText = { Text("1400 مناسب لأغلب الشبكات. لو صفحات بتعلّق جرّب 1300") },
-                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(dns, { dns = it; s.vpnDns = it },
-                label = { Text("DNS للـ VPN (اختياري)") },
-                supportingText = { Text("فاضي = تلقائي. مثال: 1.1.1.1 أو 8.8.8.8") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
-            Toggle("اقفل IPv6 (يمنع تسريب الاتصال برّه النفق)", blockV6) { blockV6 = it; s.blockIpv6 = it }
-            Toggle("استثني الشبكة المحلية (الراوتر والأجهزة في البيت)", lan) { lan = it; s.bypassLan = it }
+            SectionCard("Network", Icons.Filled.Lan) {
+                ComboField("MTU", mtu, listOf("1500", "1400", "1350", "1300", "1280").map {
+                    Opt(it, it, if (it == "1400") "Recommended" else null)
+                }, { v -> mtu = v; v.toIntOrNull()?.let { s.mtu = it } }, keyboard = KeyboardType.Number,
+                    hint = "القيمة 1400 مناسبة لمعظم الشبكات. إذا توقفت بعض الصفحات عن التحميل فجرّب 1300.")
+                ComboField("VPN DNS", dns, listOf(
+                    Opt("", "Auto", "حسب البروتوكول"),
+                    Opt("1.1.1.1", "Cloudflare", "1.1.1.1"),
+                    Opt("8.8.8.8", "Google", "8.8.8.8"),
+                    Opt("9.9.9.9", "Quad9", "9.9.9.9"),
+                    Opt("94.140.14.14", "AdGuard", "94.140.14.14 — يحجب الإعلانات")
+                ), { v -> dns = v; s.vpnDns = v }, hint = "خادم DNS المستخدم داخل النفق.")
+                SwitchRow("Block IPv6", blockV6, "يمنع تسرّب الاتصالات خارج النفق عبر IPv6.") { blockV6 = it; s.blockIpv6 = it }
+                SwitchRow("Bypass LAN", lan, "تتصل الأجهزة المحلية (الموجّه وأجهزة المنزل) مباشرةً دون المرور بالنفق.") { lan = it; s.bypassLan = it }
+            }
 
-            HorizontalDivider()
-            Text("Lite Mode", style = MaterialTheme.typography.titleMedium)
-            Text("يمنع QUIC ويستخدم DNS يحجب الإعلانات، فيوفّر الأنبوبة الضيقة للمراسلة والتصفح.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            var lite by remember { mutableStateOf(s.liteMode) }
-            listOf("dnstt" to "Auto — مع DNSTT فقط", "always" to "Always — دائماً", "off" to "Off — متوقف").forEach { (k, label) ->
-                Row(Modifier.fillMaxWidth().clickable { lite = k; s.liteMode = k }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(lite == k, { lite = k; s.liteMode = k }); Text(label)
+            SectionCard("Lite Mode", Icons.Filled.Speed,
+                subtitle = "يمنع QUIC ويستخدم DNS يحجب الإعلانات لتوفير سعة الأنفاق الضيقة.") {
+                var lite by remember { mutableStateOf(s.liteMode) }
+                ComboField("Lite Mode", lite, listOf(
+                    Opt("dnstt", "Auto", "مع DNSTT فقط"),
+                    Opt("always", "Always", "دائماً"),
+                    Opt("off", "Off", "متوقف")
+                ), { lite = it; s.liteMode = it }, allowCustom = false)
+            }
+
+            SectionCard("Per-app Proxy", Icons.Filled.Apps) {
+                ComboField("Mode", mode, listOf(
+                    Opt("off", "All apps", "تمر كل التطبيقات عبر النفق"),
+                    Opt("include", "Selected apps only", "التطبيقات المختارة فقط"),
+                    Opt("exclude", "Bypass selected apps", "كل التطبيقات ما عدا المختارة")
+                ), { mode = it; s.perAppMode = it }, allowCustom = false,
+                    hint = "تُطبَّق التغييرات عند الاتصال التالي.")
+                if (mode != "off") {
+                    OutlinedButton(onClick = onOpenApps, modifier = Modifier.fillMaxWidth()) {
+                        Text("Select Apps (${s.perAppList.size})")
+                    }
                 }
             }
 
-            HorizontalDivider()
-            Text("التطبيقات (Per-app proxy)", style = MaterialTheme.typography.titleMedium)
-            listOf("off" to "كل التطبيقات تعدّي من النفق",
-                "include" to "التطبيقات المختارة بس",
-                "exclude" to "الكل ما عدا التطبيقات المختارة").forEach { (k, label) ->
-                Row(Modifier.fillMaxWidth().clickable { mode = k; s.perAppMode = k },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(mode == k, { mode = k; s.perAppMode = k }); Text(label)
+            SectionCard("General", Icons.Filled.Tune) {
+                OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("Server Profiles") }
+                SwitchRow("Confirm before delete", confirm, "يطلب التأكيد قبل حذف أي سيرفر.") { confirm = it; s.confirmDelete = it }
+                var boot by remember { mutableStateOf(s.connectOnBoot) }
+                SwitchRow("Connect on boot", boot, "يتصل تلقائياً بالسيرفر النشط بعد تشغيل الهاتف.") { boot = it; s.connectOnBoot = it }
+                Hint("يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.")
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    try {
+                        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:${ctx.packageName}")))
+                    } catch (_: Exception) {
+                        ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }
+                }) {
+                    Text(if (batteryOk) "✅ Battery optimization disabled" else "Disable battery optimization")
                 }
-            }
-            if (mode != "off") {
-                OutlinedButton(onClick = onOpenApps, modifier = Modifier.fillMaxWidth()) {
-                    Text("اختار التطبيقات (${s.perAppList.size} مختار)")
-                }
-            }
-            Text("التغييرات دي بتتطبق في الاتصال الجاي", fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            HorizontalDivider()
-            Text("عام", style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("Server Profiles") }
-            Toggle("اسأل قبل مسح سيرفر", confirm) { confirm = it; s.confirmDelete = it }
-            var boot by remember { mutableStateOf(s.connectOnBoot) }
-            Toggle("اتصل تلقائياً عند تشغيل الهاتف", boot) { boot = it; s.connectOnBoot = it }
-            Text("يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                try {
-                    ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${ctx.packageName}")))
-                } catch (_: Exception) {
-                    ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }
-            }) {
-                Text(if (batteryOk) "✅ التطبيق مستثنى من توفير البطارية" else "استثني التطبيق من توفير البطارية (يمنع قفل النفق)")
+                Hint("استثناء التطبيق من توفير البطارية يمنع النظام من إيقاف النفق في الخلفية.")
             }
             LaunchedEffect(Unit) { batteryOk = pm.isIgnoringBatteryOptimizations(ctx.packageName) }
         }
-    }
-}
-
-@Composable
-private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!value) }, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f)); Switch(value, onChange)
     }
 }

@@ -174,7 +174,7 @@ class PayloadSshBridge(
                 try { raw.close() } catch (_: Exception) {}
             }
         }
-        throw IOException("مفيش ولا عنوان من عناوين $h اتصل على بورت $p — جرّب IP تاني في خانة HTTP Proxy", last)
+        throw IOException("No address of $h connected on port $p | تعذّر الاتصال بأي عنوان لـ $h على المنفذ $p. جرّب عنواناً آخر في حقل HTTP Proxy.", last)
     }
 
     /** بيفتح الاتصال ويخلّص مرحلة الـ payload، وبيرجّع السوكيت + أي بايتات زيادة جت بعد الـ headers */
@@ -245,7 +245,7 @@ class PayloadSshBridge(
             AppLog.i(TAG, "رد السيرفر بعد ${ms()}ms: $statusLine")
             val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull()
             if (code == null || !(code == 101 || code in 200..299)) {
-                throw IOException("السيرفر رفض الطلب: ${statusLine.ifEmpty { "(رد فاضي)" }}")
+                throw IOException("Server rejected the request | رفض السيرفر الطلب: ${statusLine.ifEmpty { "(رد فارغ)" }}")
             }
             // لو اللي بعده رد HTTP تاني (split)، نقراه هو كمان
             if (rest.size >= 5 && String(rest, 0, 5, Charsets.ISO_8859_1) == "HTTP/") {

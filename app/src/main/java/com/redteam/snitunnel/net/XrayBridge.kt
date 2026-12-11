@@ -246,7 +246,7 @@ class XrayBridge(
 
     fun start(readyTimeoutMs: Int = 8000) {
         val bin = File(nativeLibDir, "libxray.so")
-        require(bin.exists()) { "libxray.so مش موجود — لازم تحديث التطبيق" }
+        require(bin.exists()) { "libxray.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         require(outs.isNotEmpty()) { "No protocol configured | لا يوجد بروتوكول مُعدّ" }
         outs.forEach { o ->
             when (o.proto) {
@@ -297,9 +297,9 @@ class XrayBridge(
                 Thread.sleep(150)
             }
         }
-        val why = lastError ?: "بدون رسالة"
+        val why = lastError ?: "no message"
         stop()
-        throw IOException(if (!proc.isAlive) "xray وقف فجأة — $why" else "xray ماستجابش — $why")
+        throw IOException(if (!proc.isAlive) "Xray exited | توقف Xray بشكل مفاجئ — $why" else "Xray not responding | لم يستجب Xray — $why")
     }
 
     /** بيتأكد إن النفق شغال فعلاً: طلب HTTP صغير من خلال SOCKS بتاع xray — بيرجّع الوقت بالملّي */
@@ -313,7 +313,7 @@ class XrayBridge(
             s.getOutputStream().flush()
             val line = BufferedReader(InputStreamReader(s.getInputStream())).readLine()
                 ?: throw IOException("No response through tunnel | لم يصل رد عبر النفق. تحقق من بيانات Server Profile والمسار (Path).")
-            if (!line.contains(" 204") && !line.contains(" 200")) throw IOException("رد غير متوقع: $line")
+            if (!line.contains(" 204") && !line.contains(" 200")) throw IOException("Unexpected response | رد غير متوقع: $line")
         }
         return (System.nanoTime() - t0) / 1_000_000
     }

@@ -133,7 +133,7 @@ class SshVpnService : VpnService() {
                 }
                 if (!profile.protocol.implemented) {
                     AppLog.w(TAG, "بروتوكول ${profile.protocol.label} لسه مش مفعّل")
-                    setState(VpnStatus.ERROR, "${profile.protocol.label} لسه قيد التفعيل في تحديث قادم")
+                    setState(VpnStatus.ERROR, "${profile.protocol.label} is not available yet | هذا البروتوكول غير متاح حالياً")
                     return START_NOT_STICKY
                 }
                 val store = com.redteam.snitunnel.profile.ProfileStore.get(this)

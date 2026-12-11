@@ -110,7 +110,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                         .background(Color(0xFF111114), RoundedCornerShape(8.dp)).padding(8.dp)
                 ) {
                     if (shown.isEmpty()) {
-                        item { Text("مفيش سجلات لسه", color = Color.Gray, fontSize = 12.sp) }
+                        item { Text("لا توجد سجلات بعد", color = Color.Gray, fontSize = 12.sp) }
                     }
                     items(shown) { e ->
                         Text(

@@ -37,8 +37,8 @@ class ShadowsocksBridge(
     fun start(readyTimeoutMs: Int = 8000) {
         val sslocal = File(nativeLibDir, "libsslocal.so")
         val plugin = File(nativeLibDir, "libv2rayplugin.so")
-        require(sslocal.exists()) { "libsslocal.so مش موجود — لازم تحديث التطبيق" }
-        require(plugin.exists()) { "libv2rayplugin.so مش موجود — لازم تحديث التطبيق" }
+        require(sslocal.exists()) { "libsslocal.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
+        require(plugin.exists()) { "libv2rayplugin.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         require(certRaw.isNotBlank()) {
             "لازم تجيب شهادة TLS السيرفر الأول (زر \"جيب شهادة TLS تلقائي\") — " +
             "v2ray-plugin الرسمي معندوش خيار لتجاهل التحقق من الشهادة"

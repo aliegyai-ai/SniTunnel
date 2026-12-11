@@ -43,7 +43,7 @@ fun AppPickerScreen(onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("اختار التطبيقات (${selected.size})") }, navigationIcon = {
+        TopAppBar(title = { Text("Select Apps (${selected.size})") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
         })
     }) { pad ->

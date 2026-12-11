@@ -286,7 +286,7 @@ class TunnelManager(
             val pick = com.redteam.snitunnel.net.AddressPool.fastest(entries, defPort, 6000,
                     com.redteam.snitunnel.net.AddressPool.wsProbe(cfg.plHost, "/", false, ""))
                 ?: com.redteam.snitunnel.net.AddressPool.fastest(entries, defPort)
-                ?: throw IOException("ولا عنوان من الـ Proxy والعناوين الاحتياطية بيوصل — جرّب «فحص العناوين»")
+                ?: throw IOException("No proxy or backup address is reachable | لا يمكن الوصول إلى أي عنوان من الوسيط أو العناوين الاحتياطية. استخدم Scan Addresses.")
             AppLog.i(TAG, "Proxy المختار: $pick")
             proxy = pick
         }
@@ -405,7 +405,7 @@ class TunnelManager(
     private fun connectDnstt(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
         val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns())
-        require(tries.isNotEmpty()) { "مفيش Resolver متاح — اكتب واحد في الخانة" }
+        require(tries.isNotEmpty()) { "No resolver available | لا يوجد Resolver متاح. أدخل واحداً في الحقل." }
         AppLog.i(TAG, "وضع DNSTT ns=${cfg.dnsttNameserver} — هجرّب ${tries.size} resolver: " +
             tries.joinToString { "${it.first} ${it.second}" })
 

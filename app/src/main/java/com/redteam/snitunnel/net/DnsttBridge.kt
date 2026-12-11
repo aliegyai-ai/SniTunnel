@@ -66,8 +66,8 @@ class DnsttBridge(
     /** بيشغّل العميل ويستنى البورت المحلي يفتح — بيرجّع رقم البورت */
     fun start(readyTimeoutMs: Int = 8000): Int {
         val bin = File(nativeLibDir, "libdnsttclient.so")
-        require(bin.exists()) { "libdnsttclient.so مش موجود — لازم تحديث التطبيق" }
-        require(nameserver.isNotBlank()) { "خانة Nameserver فاضية (زي t.snitunnel.site)" }
+        require(bin.exists()) { "libdnsttclient.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
+        require(nameserver.isNotBlank()) { "Nameserver is empty | حقل Nameserver فارغ (مثال: t.example.com)" }
         val key = pubkey.trim()
         require(key.matches(Regex("[0-9a-fA-F]{64}"))) { "الـ Public Key لازم يكون 64 حرف/رقم hex" }
 

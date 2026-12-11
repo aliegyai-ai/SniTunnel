@@ -337,7 +337,7 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
                 else -> "UDP" to v
             }
             onChange(p.copy(dnsttMode = mode, dnsttResolver = r.trim()))
-        }, hint = "إذا فشل الخادم المختار يجرّب التطبيق البدائل تلقائياً")
+        }, hint = "إذا فشل الخادم المختار، يجرّب التطبيق البدائل تلقائياً.")
         val ns = (creds.map { it.dnsttNameserver } + creds.map { "t.${it.domain}" } + p.dnsttNameserver)
             .filter { it.isNotBlank() && it != "t." }.distinct()
         ComboField("Nameserver", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
