@@ -130,15 +130,32 @@ object AddressPool {
         if (ok) (System.nanoTime() - t) / 1_000_000 else null
     } catch (_: Exception) { null }
 
-    private val CF_V4 = listOf(
+    val CF_V4 = listOf(
         "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
         "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
         "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22"
     )
 
-    private fun v4(ip: String): Long? = ip.split('.').takeIf { it.size == 4 }
+    fun v4(ip: String): Long? = ip.split('.').takeIf { it.size == 4 }
         ?.map { it.toIntOrNull()?.takeIf { n -> n in 0..255 } ?: return null }
         ?.fold(0L) { acc, n -> (acc shl 8) or n.toLong() }
+
+    /** عناوين عشوائية من نطاقات Cloudflare (بوزن حسب حجم كل نطاق) */
+    fun randomCloudflare(n: Int, rnd: java.util.Random = java.util.Random()): List<String> {
+        val ranges = CF_V4.map { c -> val (b, bits) = c.split('/'); v4(b)!! to (1L shl (32 - bits.toInt())) }
+        val total = ranges.sumOf { it.second }
+        val out = LinkedHashSet<String>()
+        var guard = 0
+        while (out.size < n && guard++ < n * 20) {
+            var r = (rnd.nextDouble() * total).toLong()
+            val (base, size) = ranges.first { (_, sz) -> (r < sz).also { if (!it) r -= sz } }
+            val ip = base + 1 + (rnd.nextDouble() * (size - 2)).toLong()
+            val last = (ip and 0xFF).toInt()
+            if (last == 0 || last == 255) continue
+            out += "${ip shr 24 and 0xFF}.${ip shr 16 and 0xFF}.${ip shr 8 and 0xFF}.$last"
+        }
+        return out.toList()
+    }
 
     /** هل العنوان عنوان Cloudflare (IP في نطاقاتها أو من قايمة النطاقات المعروفة اللي ورا Cloudflare)؟ */
     fun isCloudflare(addr: String): Boolean {

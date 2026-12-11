@@ -23,6 +23,9 @@ val LAB_TOOLS = listOf(
     LabTool("lab/doctor", "Network Doctor", "يفحص الشبكة الحالية ويخبرك بما هو محجوب وأي بروتوكول سيعمل", Icons.Filled.MedicalServices, Color(0xFF4ADE80)),
     LabTool("lab/payload", "Payload Lab", "اصنع البايلود واختبره خطوة بخطوة وقارن عدة بايلودات ومنافذ", Icons.Filled.Science, Color(0xFFA78BFA)),
     LabTool("lab/scanner", "Scanner", "فحص عناوين Cloudflare ومنافذها لأي سيرفر", Icons.Filled.Radar, Color(0xFF60A5FA)),
+    LabTool("lab/hunter", "Cloudflare Hunter", "يبحث في كل نطاقات Cloudflare عن أسرع عناوين تصل لسيرفرك على شبكتك", Icons.Filled.TravelExplore, Color(0xFFF97316)),
+    LabTool("lab/speed", "Speed Test", "سرعة الشبكة مباشرة وعبر النفق، مع التذبذب والسجل", Icons.Filled.Speed, Color(0xFF22D3EE)),
+    LabTool("lab/tournament", "Tournament", "يختبر كل سيرفراتك بتحميل حقيقي ويرتّبها", Icons.Filled.EmojiEvents, Color(0xFFFACC15)),
     LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Filled.Terminal, Color(0xFFFBBF24)),
 )
 

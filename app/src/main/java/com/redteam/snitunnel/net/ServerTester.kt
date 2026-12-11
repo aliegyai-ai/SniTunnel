@@ -135,7 +135,7 @@ object ServerTester {
         return TestResult(false, 0, steps, "Failed")
     }
 
-    private fun socksProxy(port: Int) = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
+    internal fun socksProxy(port: Int) = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
 
     /** زمن طلب صغير عبر النفق (أفضل من محاولتين) — Socket مباشر عبر SOCKS */
     private fun httpLatency(port: Int): Long {
@@ -158,15 +158,18 @@ object ServerTester {
     }
 
     /** تحميل لمدة أقصاها 8 ثواني وحساب السرعة */
-    private fun downloadMbps(port: Int): Double {
-        val c = java.net.URL("https://speed.cloudflare.com/__down?bytes=25000000").openConnection(socksProxy(port)) as java.net.HttpURLConnection
+    private fun downloadMbps(port: Int): Double = downloadMbpsVia(socksProxy(port))
+
+    /** تحميل عبر بروكسي معيّن (أو Proxy.NO_PROXY = مباشر) لمدة أقصاها [seconds] */
+    internal fun downloadMbpsVia(proxy: java.net.Proxy, seconds: Int = 8): Double {
+        val c = java.net.URL("https://speed.cloudflare.com/__down?bytes=25000000").openConnection(proxy) as java.net.HttpURLConnection
         c.connectTimeout = 10_000; c.readTimeout = 10_000
         try {
             val inp = c.inputStream
             val buf = ByteArray(64 * 1024)
             var total = 0L
             val t0 = System.nanoTime()
-            while (System.nanoTime() - t0 < 8_000_000_000L) {
+            while (System.nanoTime() - t0 < seconds * 1_000_000_000L) {
                 val n = inp.read(buf); if (n < 0) break
                 total += n
             }
@@ -330,7 +333,9 @@ object ServerTester {
      */
     /** قايمة الفحص: العناوين الاحتياطية + القايمة الافتراضية + عناوين Cloudflare */
     fun scanList(p: ServerProfile): List<String> =
-        (AddressPool.parse(p.backupAddresses) + AddressPool.DEFAULT_HOSTS + CF_IPS).distinct()
+        (AddressPool.parse(p.backupAddresses) +
+            (appContext?.let { com.redteam.snitunnel.AppSettings(it).workingAddresses.take(15) } ?: emptyList()) +
+            AddressPool.DEFAULT_HOSTS + CF_IPS).distinct()
 
     suspend fun scanCloudflareVless(p: ServerProfile, ips: List<String> = scanList(p)): List<Pair<String, TestResult>> =
         coroutineScope {
