@@ -7,6 +7,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -114,6 +117,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (profileId == null) QuickSetup(p) { p = it }
+
             // ───────── General ─────────
             SectionCard("General", Icons.Filled.Tune) {
                 ProtocolPicker(family) { f -> p = p.copy(protocol = f.toType(p.protocol)).fixPaths() }
@@ -172,12 +177,13 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             // ───────── Diagnostics ─────────
             SectionCard("Diagnostics", Icons.Filled.NetworkCheck,
                 subtitle = "فحص العناوين واختبار الاتصال قبل الحفظ") {
-                // المسح بيبعت طلب WebSocket، فمالوش معنى مع gRPC/TCP/XHTTP/Reality
-                val wsLike = p.vNetwork.ifBlank { "ws" } == "ws" || p.protocol == ProtocolType.SMART || p.protocol == ProtocolType.SHADOWSOCKS
-                val scannable = (family == Family.SSH && p.protocol.usesProxy) || (p.protocol.isXray && wsLike)
+                // Reality بيتصل بـ IP السيرفر مباشرة، فمفيش عناوين Cloudflare نفحصها
+                val reality = p.vSecurity.equals("reality", true)
+                val scannable = (family == Family.SSH && p.protocol.usesProxy) || (p.protocol.isXray && !reality)
                 if (scannable) AddressScan(p, onPick = { p = it }) { ok ->
                     settings.addWorking(ok); working = settings.workingAddresses
                 }
+                if (p.protocol.isXray && !reality && p.protocol != ProtocolType.SMART) PortScan(p) { p = p.copy(vPort = it) }
                 TestButton(p)
             }
             Spacer(Modifier.height(24.dp))
@@ -408,6 +414,10 @@ private fun XraySections(
                 }, allowCustom = false)
             }
         }
+        if (com.redteam.snitunnel.net.AddressPool.isCloudflare(p.vServer) && (reality || net == "tcp")) {
+            Hint("هذا العنوان تابع لـ Cloudflare، و${if (reality) "Reality" else "TCP"} لا يمر عبر Cloudflare. " +
+                "استخدم IP السيرفر مباشرة، أو اختر WebSocket / XHTTP / gRPC.", error = true)
+        }
         if (!reality && (usesPath || net == "grpc")) {
             ComboField(if (net == "grpc") "Authority (optional)" else "Host", p.vHost, domainOpts(domains),
                 { onChange(p.copy(vHost = it.trim())) })
@@ -541,6 +551,107 @@ private fun FallbackField(p: ServerProfile, working: List<String>, onChange: (Se
 
 /** Scan Addresses: يفحص كل العناوين، ويعرض الناجحة فقط مرتبة بالأسرع */
 @Composable
+private fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<Pair<Int, TestResult>>?>(null) }
+    val tls = !p.vSecurity.equals("none", true)
+    val ports = if (tls) com.redteam.snitunnel.net.PayloadLab.CF_TLS_PORTS else com.redteam.snitunnel.net.PayloadLab.CF_HTTP_PORTS
+    OutlinedButton(enabled = !running && p.vServer.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+        running = true; results = null
+        scope.launch { results = ServerTester.scanPortsXray(p, ports); running = false }
+    }) {
+        if (running) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp)); Text("Scanning ${ports.size} ports…")
+        } else {
+            Icon(Icons.Filled.SettingsEthernet, null); Spacer(Modifier.width(8.dp)); Text("Scan Ports (${ports.size})")
+        }
+    }
+    results?.let { list ->
+        val ok = list.filter { it.second.ok }
+        if (ok.isEmpty()) Hint("لم ينجح أي منفذ عبر ${p.vServer}.", error = true)
+        else Hint("المنافذ الناجحة عبر ${p.vServer} — اضغط لاستخدام منفذ. المنافذ غير المفتوحة على السيرفر تفشل حتى لو دعمها Cloudflare.")
+        list.forEach { (port, r) ->
+            Row(
+                Modifier.fillMaxWidth().clickable(enabled = r.ok) { onPick(port) }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (p.vPort == port) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null,
+                    tint = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                Spacer(Modifier.width(10.dp))
+                Text("$port", Modifier.weight(1f), color = if (r.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+                Text(if (r.ok) "${r.totalMs} ms" else "✗", fontSize = 12.sp,
+                    color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** إعداد سريع لسيرفر جديد: لصق رابط/QR أو قالب جاهز حسب نوع الاتصال */
+@Composable
+private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
+    val ctx = LocalContext.current
+    var msg by remember { mutableStateOf<String?>(null) }
+    fun fromText(text: String) {
+        val r = com.redteam.snitunnel.profile.ShareLink.parseAll(text).firstOrNull()
+        when {
+            r == null -> msg = "لا يوجد رابط صالح."
+            r.profile == null -> msg = r.error
+            else -> { onSet(r.profile.copy(id = p.id, credId = p.credId)); msg = "تم ملء الإعدادات من الرابط." }
+        }
+    }
+    val scan = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { res ->
+        res.contents?.let { fromText(it) }
+    }
+    SectionCard("Quick Setup", Icons.Filled.AutoAwesome, subtitle = "ابدأ من رابط أو اختر نوع الاتصال") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                fromText(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty())
+            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text("Paste link") }
+            OutlinedButton(onClick = {
+                scan.launch(com.journeyapps.barcodescanner.ScanOptions().setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                    .setBeepEnabled(false).setOrientationLocked(false))
+            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("Scan QR") }
+        }
+        msg?.let { Hint(it) }
+        Text("Connection type", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val presets = listOf(
+            Triple("Cloudflare · VLESS", "الأسرع عبر Cloudflare (WebSocket + TLS على 443)") {
+                p.copy(protocol = ProtocolType.VLESS, vNetwork = "ws", vSecurity = "tls", vPort = 443,
+                    vServer = p.vServer.ifBlank { "www.payfort.com" }, vPath = "/vless")
+            },
+            Triple("Cloudflare · XHTTP", "طلبات HTTP عادية — أثبت على البيانات الضعيفة") {
+                p.copy(protocol = ProtocolType.VLESS, vNetwork = "xhttp", vSecurity = "tls", vPort = 443, vXhttpMode = "packet-up",
+                    vServer = p.vServer.ifBlank { "www.payfort.com" }, vPath = "/xh", vMux = false)
+            },
+            Triple("Cloudflare · SSH Payload", "SSH عبر TLS مع Payload (مثل NPV)") {
+                p.copy(protocol = ProtocolType.SSH_TLS_PAYLOAD, plPort = 443)
+            },
+            Triple("Direct · Reality", "اتصال مباشر بـ IP السيرفر — يتطلب أن يكون الـ IP غير محجوب") {
+                p.copy(protocol = ProtocolType.VLESS, vNetwork = "tcp", vSecurity = "reality", vPort = 443,
+                    vSni = "www.microsoft.com", vFlow = "xtls-rprx-vision", vMux = false)
+            },
+            Triple("DNS · DNSTT", "عبر طلبات DNS — بطيء لكنه يعمل عند حجب كل شيء آخر") {
+                p.copy(protocol = ProtocolType.SSH_DNSTT)
+            }
+        )
+        presets.forEach { (title, desc, make) ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onSet(make()); msg = "اخترت $title — راجع الحقول بالأسفل." }
+                .padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(6.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.Medium)
+                    Text(desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWorking: (List<String>) -> Unit) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
@@ -551,7 +662,12 @@ private fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWor
     OutlinedButton(enabled = !running, modifier = Modifier.fillMaxWidth(), onClick = {
         running = true; results = null
         scope.launch {
-            val r = if (xray) ServerTester.scanCloudflareVless(p) else ServerTester.scanCloudflare(p)
+            val wsLike = p.vNetwork.ifBlank { "ws" } == "ws" || p.protocol == ProtocolType.SMART || p.protocol == ProtocolType.SHADOWSOCKS
+            val r = when {
+                !xray -> ServerTester.scanCloudflare(p)
+                wsLike -> ServerTester.scanCloudflareVless(p)
+                else -> ServerTester.scanCloudflareXray(p)
+            }
             results = r.filter { it.second.ok }
             onWorking(results!!.map { it.first.substringBefore(':') })
             running = false

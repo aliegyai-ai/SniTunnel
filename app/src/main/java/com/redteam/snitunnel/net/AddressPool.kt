@@ -52,6 +52,80 @@ object AddressPool {
         line.contains(" 101")
     }
 
+    /** TLS فوق اتصال قائم، مع التأكد إن الشهادة لنطاقنا (عناوين Cloudflare بتخدم مواقع كتير) */
+    fun tlsWrap(raw: Socket, host: String, sni: String): Socket {
+        val name = sni.ifBlank { host }
+        val f = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
+        return (f.createSocket(raw, name, raw.port, true) as javax.net.ssl.SSLSocket).also {
+            it.startHandshake()
+            if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(name, it.session))
+                throw javax.net.ssl.SSLPeerUnverifiedException("certificate is not for $name")
+        }
+    }
+
+    /** طلب HTTP عادي؛ ينجح لو كود الرد مقبول (XHTTP بيرد 400/404 على طلب من غير جلسة = وصل للسيرفر) */
+    fun httpProbe(host: String, path: String, tls: Boolean, sni: String, timeoutMs: Int = 5000,
+                  accept: (Int) -> Boolean): (Socket) -> Boolean = { raw ->
+        raw.soTimeout = timeoutMs
+        val s = if (tls) tlsWrap(raw, host, sni) else raw
+        val req = "GET ${path.ifBlank { "/" }} HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n"
+        s.getOutputStream().apply { write(req.toByteArray()); flush() }
+        val line = StringBuilder()
+        val inp = s.getInputStream()
+        while (line.length < 200) {
+            val b = inp.read(); if (b < 0 || b == '\n'.code) break
+            line.append(b.toChar())
+        }
+        line.split(" ").getOrNull(1)?.toIntOrNull()?.let(accept) ?: false
+    }
+
+    /**
+     * أنسب فحص لنوع النقل: ws/httpupgrade → 101، xhttp → رد من Xray، grpc/tcp+TLS → شهادة نطاقنا.
+     * null = مفيش فحص ممكن (Reality أو TCP من غير TLS) → أسرع اتصال TCP.
+     */
+    fun probeFor(network: String, security: String, host: String, path: String, sni: String): ((Socket) -> Boolean)? {
+        val tls = security == "tls"
+        return when {
+            security == "reality" -> null
+            network == "ws" || network == "httpupgrade" -> wsProbe(host, path, tls, sni)
+            network == "xhttp" -> httpProbe(host, path.trimEnd('/') + "/probe", tls, sni) { it in 200..299 || it == 400 || it == 404 }
+            tls -> { raw -> raw.soTimeout = 5000; tlsWrap(raw, host, sni); true }
+            else -> null
+        }
+    }
+
+    /** فحص عنوان واحد: يرجّع الزمن بالملّي ثانية لو نجح، أو null */
+    fun check(host: String, port: Int, timeoutMs: Int = 6000, verify: ((Socket) -> Boolean)? = null): Long? = try {
+        val t = System.nanoTime()
+        val ok = Socket().use { sock ->
+            sock.connect(InetSocketAddress(InetAddress.getByName(host), port), timeoutMs)
+            verify?.invoke(sock) ?: true
+        }
+        if (ok) (System.nanoTime() - t) / 1_000_000 else null
+    } catch (_: Exception) { null }
+
+    private val CF_V4 = listOf(
+        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
+        "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
+        "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22"
+    )
+
+    private fun v4(ip: String): Long? = ip.split('.').takeIf { it.size == 4 }
+        ?.map { it.toIntOrNull()?.takeIf { n -> n in 0..255 } ?: return null }
+        ?.fold(0L) { acc, n -> (acc shl 8) or n.toLong() }
+
+    /** هل العنوان عنوان Cloudflare (IP في نطاقاتها أو من قايمة النطاقات المعروفة اللي ورا Cloudflare)؟ */
+    fun isCloudflare(addr: String): Boolean {
+        val a = addr.trim().substringBefore(':').lowercase()
+        if (a in DEFAULT_HOSTS) return true
+        val ip = v4(a) ?: return false
+        return CF_V4.any { c ->
+            val (base, bits) = c.split('/')
+            val b = v4(base)!!; val mask = (-1L shl (32 - bits.toInt())) and 0xFFFFFFFFL
+            (ip and mask) == (b and mask)
+        }
+    }
+
     fun fastest(entries: List<String>, defaultPort: Int, timeoutMs: Int = 6000,
                 verify: ((Socket) -> Boolean)? = null): String? {
         val targets = LinkedHashSet<Pair<String, Int>>()

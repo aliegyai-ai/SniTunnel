@@ -132,18 +132,20 @@ class XrayBridge(
 
     /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على البورت */
     private fun pickReachableIp(): String {
-        val entries = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
-        // غير WebSocket: مفيش طلب نقدر نتحقق بيه — بنختار أسرع اتصال TCP
-        if (stream.network != "ws") {
+        // Reality بيتصل بـ IP السيرفر مباشرة — العناوين الاحتياطية (غالباً Cloudflare) مالهاش معنى هنا
+        val entries = (if (stream.security == "reality") listOf(address) else listOf(address) + extraAddresses)
+            .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
+        if (probe == null) {
             return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
-                ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port.")
+                ?: throw IOException("No reachable address on port $port | لا يمكن الوصول إلى $address على المنفذ $port من هذه الشبكة.")
         }
-        // نختار أسرع عنوان يوصل فعلاً للسيرفر (رد 101)، مش أسرع اتصال TCP وخلاص
-        AddressPool.fastest(entries, port, 6000, AddressPool.wsProbe(wsHost, wsPath, tls, sni))?.let {
-            AppLog.i(TAG, "عنوان متحقَّق منه: $it")
+        // نختار أسرع عنوان يوصل فعلاً للسيرفر، مش أسرع اتصال TCP وخلاص
+        AddressPool.fastest(entries, port, 6000, probe)?.let {
+            AppLog.i(TAG, "عنوان متحقَّق منه (${stream.network}): $it")
             return it.substringBeforeLast(':')
         }
-        AppLog.w(TAG, "لم يصل أي عنوان إلى السيرفر بطلب WebSocket — تجربة أسرع اتصال TCP")
+        AppLog.w(TAG, "لم يصل أي عنوان إلى السيرفر بفحص ${stream.network} — تجربة أسرع اتصال TCP")
         if (tls) throw IOException("No address reaches the server over TLS on port $port | لا يوجد عنوان يصل إلى السيرفر عبر TLS على المنفذ $port. جرّب المنفذ 80 أو Scan Addresses.")
         return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
             ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port. استخدم Scan Addresses على هذه الشبكة.")

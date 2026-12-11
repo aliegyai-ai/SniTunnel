@@ -350,6 +350,28 @@ object ServerTester {
             }.awaitAll().sortedWith(compareBy({ !it.second.ok }, { it.second.totalMs }))
         }
 
+    /** فحص عناوين Cloudflare لأي نقل Xray (ws/httpupgrade/xhttp/grpc) بالفحص المناسب لنوعه */
+    suspend fun scanCloudflareXray(p: ServerProfile, ips: List<String> = scanList(p), port: Int = p.vPort): List<Pair<String, TestResult>> =
+        coroutineScope {
+            val probe = AddressPool.probeFor(p.vNetwork.ifBlank { "ws" }, p.vSecurity.lowercase(), p.vHost,
+                if (p.vNetwork == "grpc") p.vServiceName else p.vPath, p.vSni.ifBlank { p.vHost })
+            ips.map { ip ->
+                async(Dispatchers.IO) {
+                    val ms = AddressPool.check(ip, port, 6000, probe)
+                    ip to if (ms != null) TestResult(true, ms, listOf(TestStep(true, "$ip:$port — ${ms}ms")), "✅ ${ms}ms")
+                        else TestResult(false, 0, listOf(TestStep(false, "$ip:$port")), "❌")
+                }
+            }.awaitAll().sortedWith(compareBy({ !it.second.ok }, { it.second.totalMs }))
+        }
+
+    /** نفس الفحص على كل بورتات Cloudflare لعنوان السيرفر الحالي */
+    suspend fun scanPortsXray(p: ServerProfile, ports: List<Int>): List<Pair<Int, TestResult>> = coroutineScope {
+        ports.map { port ->
+            async { port to (scanCloudflareXray(p, listOf(p.vServer), port).firstOrNull()?.second
+                ?: TestResult(false, 0, emptyList(), "❌")) }
+        }.awaitAll().sortedWith(compareBy({ !it.second.ok }, { it.second.totalMs }))
+    }
+
     private fun testTcp(host: String, port: Int): TestResult {
         val t0 = System.nanoTime()
         Socket().use { s ->
