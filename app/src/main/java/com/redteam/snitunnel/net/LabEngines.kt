@@ -32,7 +32,7 @@ object CloudflareHunter {
     private fun domain(ctx: Context) = CredentialsRepository(ctx).loadAll().firstOrNull { it.domain.isNotBlank() }?.domain?.trim() ?: "snitunnel.site"
 
     /** TLS لعنوان بـ SNI دومينك + التأكد من الشهادة = العنوان ده بيوصل لسيرفرك عبر Cloudflare */
-    private fun probe(ip: String, sni: String, timeout: Int): Long? = try {
+    internal fun probe(ip: String, sni: String, timeout: Int): Long? = try {
         val t = System.nanoTime()
         Socket().use { raw ->
             raw.connect(InetSocketAddress(InetAddress.getByName(ip), 443), timeout)
@@ -45,7 +45,7 @@ object CloudflareHunter {
     } catch (_: Exception) { null }
 
     /** سرعة تحميل حقيقية من عنوان معيّن (speed.cloudflare.com متاح على أي عنوان Cloudflare) */
-    private fun speed(ip: String, seconds: Int = 4): Double? = try {
+    internal fun speed(ip: String, seconds: Int = 4): Double? = try {
         Socket().use { raw ->
             raw.connect(InetSocketAddress(InetAddress.getByName(ip), 443), 5000)
             raw.soTimeout = 8000
@@ -98,7 +98,9 @@ object CloudflareHunter {
     private fun save(ctx: Context, hits: List<Hit>) {
         val a = JSONArray(); hits.forEach { a.put(JSONObject().put("ip", it.ip).put("ms", it.ms).put("mbps", it.mbps ?: -1.0)) }
         ctx.getSharedPreferences("lab", Context.MODE_PRIVATE).edit().putString(key(ctx), a.toString()).apply()
-        AppSettings(ctx).addWorking(hits.map { it.ip })
+        // كل نتايج الصيد بتتسجّل في دفتر العناوين بزمنها وسرعتها على الشبكة الحالية
+        AddressBook.add(ctx, hits.map { it.ip }, "hunter")
+        hits.forEach { AddressBook.record(ctx, it.ip, true, it.ms, it.mbps) }
     }
 
     /** آخر نتيجة صيد للشبكة الحالية */

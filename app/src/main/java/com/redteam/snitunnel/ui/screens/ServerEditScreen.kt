@@ -74,6 +74,17 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
     var working by remember { mutableStateOf(settings.workingAddresses) }
     var payloadLib by remember { mutableStateOf(settings.savedPayloads) }
     var showLab by remember { mutableStateOf(false) }
+    // دفتر العناوين: أي تعديل فيه بيحدّث القايمة، و"إدارة العناوين…" بتفتحه
+    val bookItems by com.redteam.snitunnel.net.AddressBook.items.collectAsState()
+    LaunchedEffect(bookItems) {
+        currentNetKey = com.redteam.snitunnel.net.AddressBook.net(ctx).first
+        working = settings.workingAddresses
+    }
+    com.redteam.snitunnel.ui.screens.lab.AddressBookUi.picker.value?.let { apply ->
+        com.redteam.snitunnel.ui.screens.lab.AddressBookDialog(
+            onDismiss = { com.redteam.snitunnel.ui.screens.lab.AddressBookUi.picker.value = null },
+            onPick = { a -> apply(a); com.redteam.snitunnel.ui.screens.lab.AddressBookUi.picker.value = null })
+    }
 
     var p by remember {
         mutableStateOf(profileId?.let { store.get(it) } ?: ServerProfile(name = "", protocol = ProtocolType.VLESS))
@@ -247,11 +258,33 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
 
 // ───────────────────────── قوائم الخيارات ─────────────────────────
 
-private fun addressOpts(working: List<String>, current: String): List<Opt> =
-    (working.map { Opt(it, it, "نجح في آخر فحص") } +
-        listOf(Opt("www.payfort.com", "www.payfort.com", "Cloudflare"),
-            Opt("www.speedtest.net", "www.speedtest.net", "Cloudflare")))
+/**
+ * خيارات خانة العنوان: "تلقائي" + أحسن 8 عناوين للشبكة الحالية من الدفتر (بزمنها وسرعتها)
+ * + "إدارة العناوين…" اللي بتفتح الدفتر كامل.
+ */
+private fun addressOpts(working: List<String>, current: String): List<Opt> {
+    val book = com.redteam.snitunnel.net.AddressBook
+    val all = book.items.value
+    val netKey = all.flatMap { it.nets.keys }.let { currentNetKey ?: it.firstOrNull() ?: "" }
+    val top = working.take(8).map { h ->
+        val e = all.firstOrNull { it.host == h }
+        Opt(h, h, e?.let { book.summary(it, netKey) } ?: "")
+    }
+    return (listOf(Opt(book.AUTO, "✨ تلقائي", "أحسن عنوان للشبكة الحالية وقت الاتصال، وينقل لو وقع")) + top +
+        listOf(Opt("www.payfort.com", "www.payfort.com", "Cloudflare"), Opt("www.speedtest.net", "www.speedtest.net", "Cloudflare")) +
+        listOf(Opt(com.redteam.snitunnel.ui.screens.lab.AddressBookUi.MANAGE, "📒 إدارة العناوين…", "حذف وإضافة وتثبيت وفحص")))
         .distinctBy { it.value }
+}
+
+/** مفتاح الشبكة الحالية — بيتحدّث من شاشة التعديل */
+private var currentNetKey: String? = null
+
+/** بيعالج اختيار "إدارة العناوين…": يفتح الدفتر، والعنوان المختار يتحط في الخانة */
+private fun pickAddress(v: String, apply: (String) -> Unit) {
+    if (v == com.redteam.snitunnel.ui.screens.lab.AddressBookUi.MANAGE)
+        com.redteam.snitunnel.ui.screens.lab.AddressBookUi.picker.value = apply
+    else apply(v)
+}
 
 private fun portOpts(): List<Opt> = listOf(
     Opt("80", "80", "HTTP"), Opt("443", "443", "HTTPS / TLS"),
@@ -279,8 +312,10 @@ private fun SshSections(
         NumberComboField("SSH Port", p.plPort, portOpts() + Opt("22", "22", "SSH"), { onChange(p.copy(plPort = it)) })
         if (p.protocol.usesProxy) {
             ComboField("HTTP Proxy", p.plProxy,
-                addressOpts(working, p.plProxy).map { it.copy(value = "${it.value}:80", title = "${it.title}:80") },
-                { onChange(p.copy(plProxy = it.trim())) },
+                addressOpts(working, p.plProxy).map {
+                    if (it.value.startsWith("__")) it else it.copy(value = "${it.value}:80", title = "${it.title}:80")
+                },
+                { v -> pickAddress(v.trim()) { a -> onChange(p.copy(plProxy = if (a.contains(':')) a else "$a:80")) } },
                 hint = "عنوان Cloudflare يمر عبره الاتصال (host:port)")
         }
         if (p.protocol.usesPayload) {
@@ -395,7 +430,7 @@ private fun XraySections(
     val net = if (flexible) p.vNetwork.ifBlank { "ws" } else "ws"
     val usesPath = net == "ws" || net == "httpupgrade" || net == "xhttp"
     SectionCard("Connection", Icons.Filled.Lan) {
-        ComboField("Address", p.vServer, addressOpts(working, p.vServer), { onChange(p.copy(vServer = it.trim())) },
+        ComboField("Address", p.vServer, addressOpts(working, p.vServer), { v -> pickAddress(v.trim()) { a -> onChange(p.copy(vServer = a)) } },
             hint = "عنوان الخادم أو عنوان Cloudflare. استخدم Scan Addresses لمعرفة العناوين التي تعمل على شبكتك.")
         if (flexible) {
             ComboField("Network", net, listOf(

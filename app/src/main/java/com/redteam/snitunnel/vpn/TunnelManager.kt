@@ -39,6 +39,10 @@ class TunnelManager(
     /** بورت SOCKS المحلي — 1080 للاتصال، وبورت حر لكل اختبار */
     val socksPort: Int = 1080
 ) {
+    /** العناوين اللي آخر اتصال ناجح عدّى منها — بتتسجّل في دفتر العناوين */
+    @Volatile var lastAddresses: List<String> = emptyList()
+        private set
+
     companion object {
         private const val TAG = "Tunnel"
 
@@ -331,6 +335,7 @@ class TunnelManager(
             socks = server
             plBridge = bridge
             activeSni = "${cfg.plHost}:${cfg.plPort}"
+            lastAddresses = listOf(if (cfg.plUseProxy && proxy.isNotBlank()) proxy.substringBeforeLast(':') else cfg.plHost)
             lastConnectMs = tAuth
             AppLog.i(TAG, "نجح Payload — مصافحة SSH ${tConn}ms، مصادقة حتى ${tAuth}ms")
         } catch (e: Exception) {
@@ -385,6 +390,7 @@ class TunnelManager(
             udpOverUdpgw = true
             dnsViaUdpgw = false
             activeSni = "${cfg.vProto.uppercase()} (${bridge.connectedIp})"
+            lastAddresses = bridge.connectedIp?.split('+')?.filter { it.isNotBlank() }.orEmpty()
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
             AppLog.i(TAG, "نجح Xray — أول طلب عبر النفق خد ${ms}ms")
         } catch (e: Exception) {

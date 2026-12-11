@@ -64,11 +64,18 @@ class AppSettings(context: Context) {
         set(v) = sp.edit().putBoolean("confirm_delete", v).apply()
 
     /** العناوين التي نجحت في آخر فحص — تظهر في قوائم Address/Proxy */
+    // بقت بتقرا وتكتب في دفتر العناوين — مرتّبة لأحسن عناوين الشبكة الحالية
+    private val appCtx = context.applicationContext
     var workingAddresses: List<String>
-        get() = (sp.getString("working_addrs", "") ?: "").split("\n").filter { it.isNotBlank() }
-        set(v) = sp.edit().putString("working_addrs", v.distinct().take(40).joinToString("\n")).apply()
+        get() = com.redteam.snitunnel.net.AddressBook.hosts(appCtx, 40)
+        set(v) { com.redteam.snitunnel.net.AddressBook.add(appCtx, v, "scan") }
 
-    fun addWorking(list: List<String>) { if (list.isNotEmpty()) workingAddresses = list + workingAddresses }
+    /** عناوين نجحت في فحص على الشبكة الحالية */
+    fun addWorking(list: List<String>) {
+        if (list.isEmpty()) return
+        com.redteam.snitunnel.net.AddressBook.add(appCtx, list, "scan")
+        list.forEach { com.redteam.snitunnel.net.AddressBook.record(appCtx, it, true) }
+    }
 
     /** مكتبة Payload: الاسم ← النص (المحفوظة من المستخدم) */
     var savedPayloads: Map<String, String>

@@ -171,7 +171,8 @@ class SshVpnService : VpnService() {
         val lm = com.redteam.snitunnel.AppSettings(this).liteMode
         val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT),
             multiAddr = com.redteam.snitunnel.AppSettings(this).multiAddress)
-        return cfg
+        // "تلقائي": أحسن عناوين الدفتر للشبكة الحالية
+        return com.redteam.snitunnel.net.AddressBook.applyAuto(this, cfg)
     }
 
     private fun logTarget(profile: ServerProfile, cfg: TunnelConfig) {
@@ -218,6 +219,7 @@ class SshVpnService : VpnService() {
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
+                mgr.lastAddresses.forEach { a -> com.redteam.snitunnel.net.AddressBook.record(this, a, true, addIfMissing = false) }
                 memProfileId = p.id
                 fallbackName = if (i > 0) p.name else null
                 return mgr to cfg
