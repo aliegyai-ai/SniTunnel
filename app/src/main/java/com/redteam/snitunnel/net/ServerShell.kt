@@ -15,8 +15,39 @@ import java.util.concurrent.TimeUnit
  * جلسة SSH إدارية للسيرفر — بتعدّي من نفس طريق سيرفر SSH المحفوظ (Payload / TLS / Proxy عبر Cloudflare)،
  * فبتشتغل حتى لو IP السيرفر المباشر محجوب.
  */
-class ServerShell(private val p: ServerProfile, private val user: String, private val pass: String) : Closeable {
-    companion object { const val TAG = "Shell" }
+class ServerShell(
+    private val p: ServerProfile, private val user: String, private val pass: String,
+    /** مفتاح اللوحة (لو موجود بيتجرّب الأول) */
+    private val key: java.security.KeyPair? = null
+) : Closeable {
+    companion object {
+        const val TAG = "Shell"
+
+        /** ترجمة أخطاء الدخول لرسالة مفهومة */
+        fun explain(e: Throwable, user: String, triedKey: Boolean): String {
+            val m = e.message.orEmpty()
+            return when {
+                e is net.schmizz.sshj.userauth.UserAuthException || m.contains("Exhausted available authentication", true) ->
+                    if (user == "root")
+                        (if (triedKey) "السيرفر رفض الدخول. لو لسه ماضفتش مفتاح اللوحة للسيرفر، اضغط \"نسخ أمر التجهيز\" والصقه في Termux مرة واحدة."
+                         else "السيرفر مش بيسمح لـ root يدخل بالباسورد (PermitRootLogin without-password). استخدم الدخول بالمفتاح.")
+                    else "اسم المستخدم أو الباسورد غلط."
+                m.contains("mismatch", true) -> m
+                m.contains("timed out", true) || m.contains("timeout", true) -> "السيرفر ماردّش — اتأكد إن سيرفر SSH المختار شغّال على الشبكة دي."
+                else -> m.ifBlank { e.javaClass.simpleName }
+            }
+        }
+    }
+
+    /** المستخدم الفعلي على السيرفر (من id -un) */
+    var whoami: String = ""
+        private set
+    /** الحساب اتقبل بس مالوش صلاحية تنفيذ أوامر (حساب نفق بس) */
+    var restricted: Boolean = false
+        private set
+    /** دخل بالمفتاح ولا بالباسورد */
+    var viaKey: Boolean = false
+        private set
 
     data class Exec(val out: String, val code: Int?)
 
@@ -37,7 +68,7 @@ class ServerShell(private val p: ServerProfile, private val user: String, privat
 
     fun connect() {
         require(p.protocol.sshMode != null) { "Choose an SSH server | اختر سيرفر SSH" }
-        require(user.isNotBlank() && pass.isNotBlank()) { "SSH username/password missing | بيانات الدخول غير موجودة" }
+        require(user.isNotBlank() && (pass.isNotBlank() || key != null)) { "SSH username/password missing | بيانات الدخول غير موجودة" }
         val b = PayloadSshBridge(
             host = p.plHost.trim(), port = p.plPort,
             proxy = if (p.protocol.usesProxy) p.plProxy.trim() else "",
@@ -67,7 +98,15 @@ class ServerShell(private val p: ServerProfile, private val user: String, privat
         try {
             c.connect("127.0.0.1", port)
             c.connection.keepAlive.keepAliveInterval = 15
-            c.authPassword(user, pass)
+            var ok = false
+            if (key != null) {
+                ok = runCatching { c.authPublickey(user, net.schmizz.sshj.userauth.keyprovider.KeyPairWrapper(key)) }.isSuccess
+                viaKey = ok
+            }
+            if (!ok) {
+                if (pass.isBlank()) throw net.schmizz.sshj.userauth.UserAuthException("Exhausted available authentication methods")
+                c.authPassword(user, pass)
+            }
         } catch (e: Exception) {
             runCatching { c.disconnect() }; b.stop(); bridge = null
             if (e is net.schmizz.sshj.transport.TransportException && fingerprint != null && expected.isNotEmpty() && fingerprint != expected)
@@ -75,8 +114,12 @@ class ServerShell(private val p: ServerProfile, private val user: String, privat
             throw e
         }
         client = c
-        isRoot = exec("id -u").out.trim() == "0"
-        AppLog.i(TAG, "متصل بالسيرفر كـ $user (root=$isRoot)")
+        val id = runCatching { exec("id -un; id -u").out.lines().map { it.trim() }.filter { it.isNotEmpty() } }.getOrDefault(emptyList())
+        val uid = id.lastOrNull()?.toIntOrNull()
+        restricted = uid == null
+        whoami = if (uid != null) id.firstOrNull().orEmpty() else user
+        isRoot = uid == 0
+        AppLog.i(TAG, "متصل بالسيرفر كـ $whoami (root=$isRoot key=$viaKey restricted=$restricted)")
     }
 
     /** ينفّذ أمر ويرجّع الناتج (stdout + stderr) وكود الخروج */

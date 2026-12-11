@@ -404,7 +404,7 @@ class TunnelManager(
 
     private fun connectDnstt(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
-        val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns())
+        val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns(), cfg.dnsttEngine)
         require(tries.isNotEmpty()) { "No resolver available | لا يوجد Resolver متاح. أدخل واحداً في الحقل." }
         AppLog.i(TAG, "وضع DNSTT ns=${cfg.dnsttNameserver} — هجرّب ${tries.size} resolver: " +
             tries.joinToString { "${it.first} ${it.second}" })

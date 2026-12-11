@@ -47,11 +47,20 @@ class DnsttBridge(
          * قايمة المحاولات بالترتيب (mode, resolver): اختيار المستخدم الأول، وبعده
          * DNS الشبكة، وبعده DoH احتياطي — من غير تكرار.
          */
-        fun candidates(mode: String, resolver: String, networkDns: List<String>): List<Pair<String, String>> {
+        fun candidates(mode: String, resolver: String, networkDns: List<String>, engine: String = ENGINE_DNSTT): List<Pair<String, String>> {
             val out = mutableListOf<Pair<String, String>>()
             val r = resolver.trim()
-            // Auto: Google UDP أولاً (أثبت أنه يعمل على بيانات الهاتف)، ثم DNS الشبكة
-            if (r.isEmpty() || r.equals(AUTO, true)) { out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53" }
+            val auto = r.isEmpty() || r.equals(AUTO, true)
+            if (engine.equals(ENGINE_VAYDNS, true)) {
+                // VayDNS: DoH أولاً (اتصال واحد مشفّر — مايضغطش على شبكة الموبايل)، وبعده UDP
+                if (!auto) out += mode to r
+                DOH_FALLBACKS.forEach { out += "DoH" to it }
+                out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53"
+                networkDns.forEach { out += "UDP" to it }
+                return out.distinct()
+            }
+            // DNSTT — Auto: Google UDP أولاً (أثبت أنه يعمل على بيانات الهاتف)، ثم DNS الشبكة
+            if (auto) { out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53" }
             else out += mode to r
             networkDns.forEach { out += "UDP" to it }
             DOH_FALLBACKS.forEach { out += "DoH" to it }
@@ -84,12 +93,14 @@ class DnsttBridge(
             else -> "-udp"
         }
         // VayDNS بيستخدم أعلام بالاسم (-domain/-listen)، أما dnstt فأرجومنتات بالترتيب
+        // في وضع UDP: منفذ واحد ثابت زي dnstt — الوضع الافتراضي (منفذ جديد لكل طلب × 100)
+        // بيملا جدول اتصالات شبكة الموبايل ويقطع النت كله.
         val args = if (isVay) listOf(
             bin.absolutePath, modeFlag, resolver.trim(),
             "-pubkey", key,
             "-domain", nameserver.trim(),
             "-listen", "127.0.0.1:$port"
-        ) else listOf(
+        ) + (if (modeFlag == "-udp") listOf("-udp-shared-socket") else emptyList()) else listOf(
             bin.absolutePath, modeFlag, resolver.trim(),
             "-pubkey", key,
             nameserver.trim(), "127.0.0.1:$port"

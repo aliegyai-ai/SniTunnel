@@ -47,8 +47,11 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     var selId by remember { mutableStateOf(ssh.firstOrNull { it.id == store.activeId.value }?.id ?: ssh.firstOrNull()?.id) }
     val p = ssh.firstOrNull { it.id == selId }
     val prefs = remember { ctx.getSharedPreferences("server_panel", android.content.Context.MODE_PRIVATE) }
-    var user by remember(selId) { mutableStateOf(prefs.getString("user_$selId", null) ?: p?.username.orEmpty()) }
-    var pass by remember(selId) { mutableStateOf(prefs.getString("pass_$selId", null) ?: p?.password.orEmpty()) }
+    // root افتراضياً — مستخدم النفق غالباً مالوش صلاحية تنفيذ أوامر
+    var user by remember(selId) { mutableStateOf(prefs.getString("user_$selId", null) ?: "root") }
+    var pass by remember(selId) { mutableStateOf(prefs.getString("pass_$selId", null) ?: "") }
+    var panelKey by remember { mutableStateOf(com.redteam.snitunnel.net.PanelKey.get(ctx)) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     val scope = rememberCoroutineScope()
     var shell by remember { mutableStateOf<ServerShell?>(null) }
@@ -72,13 +75,13 @@ fun ServerPanelScreen(onBack: () -> Unit) {
         connecting = true; error = null
         scope.launch {
             try {
-                val sh = ServerShell(prof, user.trim(), pass)
+                val sh = ServerShell(prof, user.trim(), pass, panelKey)
                 withContext(Dispatchers.IO) { sh.connect() }
                 prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
                 shell = sh
-                refreshServices(sh)
+                if (!sh.restricted) refreshServices(sh)
             } catch (e: Exception) {
-                error = e.message ?: e.javaClass.simpleName
+                error = ServerShell.explain(e, user.trim(), panelKey != null)
             }
             connecting = false
         }
@@ -87,6 +90,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     // تحديث القياسات كل 3 ثواني طول ما اللوحة مفتوحة ومتصلة
     LaunchedEffect(shell) {
         val sh = shell ?: return@LaunchedEffect
+        if (sh.restricted) return@LaunchedEffect
         while (isActive && sh.connected) {
             try {
                 val m = withContext(Dispatchers.IO) { ServerPanel.parseMetrics(sh.exec(ServerPanel.METRICS_CMD).out) }
@@ -106,8 +110,28 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 else {
                     ComboField("Server", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) }, { selId = it }, allowCustom = false)
                     ComboField("SSH user", user, listOf(Opt("root", "root")), { user = it })
-                    SecretField("SSH password", pass, { pass = it })
+                    SecretField(if (panelKey != null) "SSH password (اختياري مع المفتاح)" else "SSH password", pass, { pass = it })
                     Hint("لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.")
+                    // ── الدخول بالمفتاح ──
+                    HorizontalDivider()
+                    Text("الدخول بالمفتاح (موصى به)", fontWeight = FontWeight.Medium)
+                    if (panelKey == null) {
+                        Hint("السيرفر بيمنع دخول root بالباسورد. اعمل مفتاح للوحة مرة واحدة، وضيفه للسيرفر بأمر جاهز.")
+                        OutlinedButton(onClick = { panelKey = com.redteam.snitunnel.net.PanelKey.getOrCreate(ctx) },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.VpnKey, null); Spacer(Modifier.width(6.dp)); Text("إنشاء مفتاح اللوحة")
+                        }
+                    } else {
+                        Hint("١) انسخ الأمر  ٢) الصقه في Termux على السيرفر (كـ root) مرة واحدة  ٣) اضغط Connect.")
+                        OutlinedButton(onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(
+                                com.redteam.snitunnel.net.PanelKey.setupCommand(panelKey!!)))
+                            Toast.makeText(ctx, "اتنسخ — الصقه في Termux على السيرفر", Toast.LENGTH_LONG).show()
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("نسخ أمر التجهيز")
+                        }
+                        Hint("المفتاح بيشتغل بس من جوه النفق (عن طريق Cloudflare)، فمايتستخدمش لو حد حاول بيه من بره.")
+                    }
                     Button(onClick = { connect() }, enabled = !connecting && p != null, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                         if (connecting) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Connecting…") }
                         else { Icon(Icons.Filled.Login, null); Spacer(Modifier.width(6.dp)); Text("Connect") }
@@ -117,7 +141,10 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             }
         } else {
             val sh = shell!!
-            if (!sh.isRoot) Hint("أنت متصل بمستخدم غير root — إعادة تشغيل الخدمات تحتاج sudo بدون كلمة مرور.", error = true)
+            Text("متصل كـ ${sh.whoami}${if (sh.isRoot) " ✓" else ""} · ${if (sh.viaKey) "بالمفتاح" else "بالباسورد"}",
+                fontSize = 12.sp, color = if (sh.isRoot) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (sh.restricted) Hint("الحساب ده (${sh.whoami}) بيتقبل للنفق بس ومالوش صلاحية تنفيذ أوامر. اعمل Disconnect وادخل بـ root بالمفتاح.", error = true)
+            else if (!sh.isRoot) Hint("أنت متصل بمستخدم غير root — إعادة تشغيل الخدمات تحتاج sudo بدون كلمة مرور.", error = true)
             error?.let { Hint(it, error = true) }
             MetricsCard(metrics, prevMetrics)
             SectionCard("Services", Icons.Filled.Memory, subtitle = "${services.count { it.active }}/${services.size} running") {
