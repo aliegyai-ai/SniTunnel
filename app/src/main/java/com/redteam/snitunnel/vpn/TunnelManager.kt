@@ -78,6 +78,8 @@ class TunnelManager(
     @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
     @Volatile private var goose: com.redteam.snitunnel.net.GooseBridge? = null
     val usesXray: Boolean get() = xray != null
+    /** GooseRelay: كل طلب بيلف على Google → Apps Script → السيرفر، فالفحوصات محتاجة مهلة أطول */
+    val usesGoose: Boolean get() = goose != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -132,6 +134,9 @@ class TunnelManager(
             googleHost = cfg.gooseGoogleHost.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_GOOGLE_HOST },
             sni = cfg.gooseSni.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_SNI }
         )
+        // GooseRelay بيحمل TCP بس: DNS بيتحل بالاسم عن طريق mapdns، ومفيش udpgw
+        udpOverUdpgw = false
+        dnsViaUdpgw = false
         try {
             bridge.start()
             goose = bridge
@@ -511,6 +516,7 @@ class TunnelManager(
     }
 
     fun isConnected(): Boolean {
+        goose?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
         ssBridge?.let { return it.isAlive() }
         val c = ssh ?: return false
@@ -519,6 +525,7 @@ class TunnelManager(
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {
+        goose?.let { return "goose ${it.diag()}" }
         xray?.let { return "vless ${it.diag()}" }
         ssBridge?.let { return "shadowsocks alive=${it.isAlive()} lastError=${it.lastError}" }
         val c = ssh ?: return "ssh=null"

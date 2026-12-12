@@ -405,7 +405,7 @@ class SshVpnService : VpnService() {
             if (rx != lastRxSeen) { lastRxSeen = rx; lastRxChangeAt = System.currentTimeMillis(); healthFails = 0 }
             val idleMs = System.currentTimeMillis() - lastRxChangeAt
             if (tick % 30 == 0 && idleMs > 25_000 && tunnelManager?.isConnected() == true) {
-                val ok = healthProbe(tunnelManager!!.socksPort)
+                val ok = healthProbe(tunnelManager!!.socksPort, if (tunnelManager!!.usesGoose) 20_000 else 10_000)
                 if (ok) { healthFails = 0; lastRxChangeAt = System.currentTimeMillis() }
                 else {
                     healthFails++
@@ -456,11 +456,11 @@ class SshVpnService : VpnService() {
     }
 
     /** طلب HTTP صغير جداً عبر SOCKS المحلي (يعني عبر النفق فعلاً) — رد 204 = النفق شغال */
-    private fun healthProbe(socksPort: Int): Boolean = try {
+    private fun healthProbe(socksPort: Int, timeoutMs: Int = 10_000): Boolean = try {
         val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", socksPort))
         Socket(proxy).use { s ->
-            s.soTimeout = 10_000
-            s.connect(java.net.InetSocketAddress.createUnresolved("cp.cloudflare.com", 80), 10_000)
+            s.soTimeout = timeoutMs
+            s.connect(java.net.InetSocketAddress.createUnresolved("cp.cloudflare.com", 80), timeoutMs)
             s.getOutputStream().apply {
                 write("GET /generate_204 HTTP/1.1\r\nHost: cp.cloudflare.com\r\nConnection: close\r\n\r\n".toByteArray()); flush()
             }
