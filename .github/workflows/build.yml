@@ -18,7 +18,7 @@ jobs:
 
       - name: Build libhev-socks5-tunnel.so
         run: |
-          git clone --depth 1 --recurse-submodules https://github.com/heiher/hev-socks5-tunnel /tmp/hev
+          git clone --depth 1 --branch 2.21.0 --recurse-submodules --shallow-submodules https://github.com/heiher/hev-socks5-tunnel /tmp/hev   # نسخة مثبّتة — ماتتغيّرش لوحدها
           cd /tmp/hev
           "$ANDROID_NDK_LATEST_HOME/ndk-build" \
             NDK_PROJECT_PATH=. \

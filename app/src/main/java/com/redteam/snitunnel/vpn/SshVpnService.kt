@@ -318,9 +318,15 @@ class SshVpnService : VpnService() {
                 // 3) config الخاص بـ hev-socks5-tunnel
                 val configPath = writeTproxyConfig(manager.socksPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)
 
-                // 4) تشغيل tun2socks
+                // 4) تشغيل tun2socks — المكتبة بترفض تشتغل لو فيه نسخة قديمة لسه شغّالة
+                // (ممكن تحصل لو أندرويد عمل الخدمة من جديد والعملية لسه عايشة)، فنقفلها الأول
+                stopStaleTun2socks("قبل التشغيل")
                 if (!TProxyService.TProxyStartService(configPath, fd.fd)) {
-                    throw IllegalStateException("فشل تشغيل tun2socks")
+                    AppLog.w(TAG, "tun2socks رفض يشتغل — بقفل أي نسخة قديمة وبجرّب تاني")
+                    stopStaleTun2socks("بعد فشل التشغيل", force = true)
+                    Thread.sleep(300)
+                    if (!TProxyService.TProxyStartService(configPath, fd.fd))
+                        throw IllegalStateException("فشل تشغيل tun2socks")
                 }
                 nativeRunning = true
                 AppLog.i(TAG, "tun2socks اشتغل")
@@ -660,6 +666,18 @@ class SshVpnService : VpnService() {
         } catch (_: Exception) {}
     }
 
+    /** يقفل tun2socks لو المكتبة بتقول إنها شغّالة (الحالة الحقيقية على مستوى العملية كلها) */
+    private fun stopStaleTun2socks(where: String, force: Boolean = false) {
+        try {
+            val running = runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
+            if (running || force) {
+                if (running) AppLog.w(TAG, "tun2socks كان لسه شغّال من جلسة قديمة ($where) — بقفله")
+                TProxyService.TProxyStopService()
+            }
+        } catch (_: Throwable) {}
+        nativeRunning = false
+    }
+
     @Synchronized
     private fun stopTunnel(keepErrorState: Boolean = false) {
         AppLog.i(TAG, "إيقاف النفق${if (keepErrorState) " (بسبب خطأ)" else ""}")
@@ -670,10 +688,10 @@ class SshVpnService : VpnService() {
 
         sampleTraffic()
         try {
-            if (nativeRunning) {
-                TProxyService.TProxyStopService()
-                nativeRunning = false
-            }
+            // نسأل المكتبة نفسها: العلامة nativeRunning بترجع false لو الخدمة اتعملت من جديد
+            val running = nativeRunning || runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
+            if (running) TProxyService.TProxyStopService()
+            nativeRunning = false
         } catch (_: Throwable) {}
         try { tunFd?.close() } catch (_: Exception) {}
         tunFd = null
