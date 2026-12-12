@@ -48,17 +48,17 @@ fun LabPayloadScreen(onBack: () -> Unit) {
         ?: store.profiles.value.firstOrNull(usable)?.id) }
     var open by remember { mutableStateOf(false) }
 
-    LabScaffold("Payload Lab", onBack) {
+    LabScaffold("Payload Workshop", onBack) {
         SectionCard("Server", Icons.Filled.Dns, subtitle = "اختر سيرفر SSH + Payload لاختبار البايلود عليه") {
             ServerPicker("Server", usable, selId) { selId = it }
             Button(onClick = { open = true }, enabled = selId != null, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("Open Payload Lab")
+                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("افتح الورشة")
             }
             OutlinedButton(onClick = {
                 val p = ServerProfile(name = "Payload test", protocol = ProtocolType.SSH_TLS_PAYLOAD, plPort = 443)
                 store.upsert(p); selId = p.id; open = true
             }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("New test server") }
-            Hint("زر Apply داخل المعمل يحفظ البايلود والمنفذ في السيرفر المختار مباشرة.")
+            Hint("زرار Apply جوه الورشة بيحفظ البايلود والبورت في السيرفر المختار على طول.")
         }
     }
     val p = selId?.let { store.get(it) }

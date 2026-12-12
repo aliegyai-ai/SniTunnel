@@ -83,43 +83,33 @@ object CardGen {
     /** الجيل الأول: قوالب Payload Lab (من غير CONNECT) */
     private val SEEDS: List<String> = PayloadLab.TEMPLATES.map { it.body }.filter { !it.startsWith("CONNECT") }
 
-    /** تعديلات صغيرة على بايلود ناجح — الجيل التاني */
-    fun mutate(p: String): List<String> {
-        val end = "[crlf][crlf]"
-        fun addHeader(h: String) = if (p.contains(h.substringBefore(':') + ":", true)) null
-            else p.substring(0, p.lastIndexOf(end)) + "[crlf]$h" + end
-        return listOfNotNull(
-            addHeader("Connection: Upgrade"),
-            addHeader("User-Agent: [ua]"),
-            if (p.startsWith("GET / ")) p.replaceFirst("GET / ", "GET /?ed=2048 ") else null,
-            if (p.contains("Upgrade: websocket")) p.replace("Upgrade: websocket", "Upgrade: WebSocket") else null,
-            addHeader("Cache-Control: no-cache")
-        ).filter { it != p && it.endsWith(end) }.distinct()
-    }
-
     data class PayloadHit(val payload: String, val ms: Long)
 
     /**
-     * يطوّر البايلود على عنوان وبورت معيّنين: يجرّب البذور، وبعدين يعدّل في أحسن 2 ويجرّب التعديلات.
-     * الاختبار بيتأكد إن سيرفر SSH ردّ فعلاً (مش بس إن الاتصال اتفتح).
+     * يطوّر البايلود على عنوان وبورت معيّنين بالمطوّر الجيني (أجيال + تزاوج + تعديلات + إعادة اختبار الأحسن).
+     * بيبدأ من أحسن بايلودات اتحفظت للشبكة دي قبل كده (لو memory متبعتة)، وبيحفظ الأحسن في الآخر.
+     * النجاح = سيرفر SSH ردّ فعلاً (بانر SSH)، مش بس إن الاتصال اتفتح.
      */
     suspend fun evolvePayloads(domain: String, address: String, port: Int, tls: Boolean,
-                               onTry: () -> Unit = {}): List<PayloadHit> = coroutineScope {
-        val sem = Semaphore(4)
-        suspend fun tryAll(list: List<String>): List<PayloadHit> = list.map { pl ->
-            async(Dispatchers.IO) { sem.withPermit {
-                val r = runCatching { PayloadLab.run(labConfig(domain, address, port, tls, pl)) }.getOrNull()
-                onTry()
-                if (r != null && r.ok && !r.sshBanner.isNullOrBlank()) PayloadHit(pl, r.totalMs) else null
-            } }
-        }.awaitAll().filterNotNull()
-
-        val gen0 = tryAll(SEEDS).sortedBy { it.ms }
-        if (gen0.isEmpty()) return@coroutineScope emptyList()
-        val gen1 = tryAll(gen0.take(2).flatMap { mutate(it.payload) }.filter { m -> gen0.none { it.payload == m } })
-        (gen0 + gen1).sortedBy { it.ms }.distinctBy { it.payload }.also {
-            AppLog.i(TAG, "بايلود على $address:$port tls=$tls — جيل0 ${gen0.size} نجح، جيل1 ${gen1.size} نجح")
+                               memory: com.redteam.snitunnel.net.payload.EvolveMemory? = null, netKey: String = "",
+                               onTry: () -> Unit = {}): List<PayloadHit> {
+        val remembered = if (memory != null && netKey.isNotBlank()) memory.load(netKey, tls).map { it.payload } else emptyList()
+        // في وضع TLS الـ Host لازم يبقى الدومين صريح (labConfig بيبدّل [host])، فالبذور زي ما هي
+        val seeds = (remembered + SEEDS).distinct()
+        val ev = com.redteam.snitunnel.net.payload.Evolver(
+            com.redteam.snitunnel.net.payload.Evolver.Config(population = 8, generations = if (remembered.isNotEmpty()) 2 else 3,
+                elites = 3, concurrency = 4, requireSuccess = true))
+        val res = ev.evolve(seeds) { pl ->
+            val r = runCatching { PayloadLab.trace(labConfig(domain, address, port, tls, pl)) }.getOrNull()
+            onTry()
+            if (r == null) com.redteam.snitunnel.net.payload.Evolver.Trial(com.redteam.snitunnel.net.payload.Outcome.ERROR, 0)
+            else com.redteam.snitunnel.net.payload.Evolver.Trial(r.outcome, r.totalMs)
         }
+        if (memory != null && netKey.isNotBlank()) memory.save(netKey, tls, res)
+        val hits = res.filter { it.okRate > 0 }.map { PayloadHit(it.payload, it.avgMs) }
+        AppLog.i(TAG, "بايلود على $address:$port tls=$tls — جرّبت ${res.size}، نجح ${hits.size}" +
+            if (remembered.isNotEmpty()) " (بدأت من ${remembered.size} محفوظين للشبكة)" else "")
+        return hits
     }
 
     /**

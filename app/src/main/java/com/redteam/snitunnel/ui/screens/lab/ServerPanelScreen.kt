@@ -176,6 +176,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                     HorizontalDivider()
                 }
             }
+            if (!sh.restricted) CaptureCard(sh)
             OutlinedButton(onClick = { shell?.close(); shell = null; metrics = null; prevMetrics = null }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("Disconnect")
             }

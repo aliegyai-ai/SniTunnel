@@ -22,7 +22,7 @@ data class LabTool(val route: String, val title: String, val desc: String, val i
 val LAB_TOOLS = listOf(
     LabTool("lab/auto", "Auto Setup", "زر واحد: يفحص الشبكة ويجرّب كل شيء ويحفظ أفضل 3 إعدادات لها", Icons.Filled.AutoFixHigh, Color(0xFF34D399)),
     LabTool("lab/doctor", "Network Doctor", "يفحص الشبكة الحالية ويخبرك بما هو محجوب وأي بروتوكول سيعمل", Icons.Filled.MedicalServices, Color(0xFF4ADE80)),
-    LabTool("lab/payload", "Payload Lab", "اصنع البايلود واختبره خطوة بخطوة وقارن عدة بايلودات ومنافذ", Icons.Filled.Science, Color(0xFFA78BFA)),
+    LabTool("lab/payload", "Payload Workshop", "Repeater وIntruder وتطوير جيني — خط زمني لكل تجربة ويقولك مين قطع الاتصال", Icons.Filled.Science, Color(0xFFA78BFA)),
     LabTool("lab/scanner", "Scanner", "فحص عناوين Cloudflare ومنافذها لأي سيرفر", Icons.Filled.Radar, Color(0xFF60A5FA)),
     LabTool("lab/resolvers", "DNS Resolvers", "يلاقي resolvers على الشبكة دي توصل لسيرفر DNSTT — وDNSTT يبدأ بأسرعهم", Icons.Filled.Dns, Color(0xFFF59E0B)),
     LabTool("lab/book", "Address Book", "دفتر العناوين: كل عنوان بسرعته وزمنه على كل شبكة — حذف وإضافة وتثبيت وفحص", Icons.Filled.Contacts, Color(0xFF2DD4BF)),

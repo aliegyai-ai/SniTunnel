@@ -147,7 +147,8 @@ object AutoSetup {
                 var tries = 0
                 for (tls in modes) {
                     val port = ports(tls).first()   // أسرع بورت شغّال (443/80 لو مفيش غيرهم)
-                    val hits = CardGen.evolvePayloads(card.domain, addrs.first(), port, tls) {
+                    val hits = CardGen.evolvePayloads(card.domain, addrs.first(), port, tls,
+                        memory = com.redteam.snitunnel.net.payload.EvolveMemory(ctx), netKey = netKey) {
                         tries++; onProgress(Progress(Stage.GEN, "Evolving payloads… ($tries)", 0.3f + 0.1f * minOf(tries, 20) / 20f))
                     }
                     for (h in hits.take(2)) for ((i, a) in addrs.take(2).withIndex())

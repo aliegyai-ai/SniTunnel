@@ -128,11 +128,11 @@ class PayloadSshBridge(
         }
     }
 
-    /** بيستبدل المتغيرات المعروفة في الـ payload، وبيقسّمه عند [split] لو موجودة */
-    private fun buildPayloadParts(): List<ByteArray> {
-        var s = PayloadTokens.expand(payload, host, port, sni)
-        if (useProxy && proxy.isNotBlank()) s = withProxyAuth(s)
-        return s.split("[split]").filter { it.isNotEmpty() }.map { it.toByteArray(Charsets.ISO_8859_1) }
+    /** بيترجم البايلود بنفس مترجم الورشة (كل الرموز + التقسيم بالانتظار) — عشان اللي ينجح في الورشة يشتغل هنا */
+    private fun buildPayloadSegments(): List<com.redteam.snitunnel.net.payload.PayloadScript.Segment> {
+        val env = com.redteam.snitunnel.net.payload.PayloadScript.Env(host, port, sni.ifBlank { host })
+        val tf: (String) -> String = if (useProxy && proxy.isNotBlank()) ::withProxyAuth else { s -> s }
+        return com.redteam.snitunnel.net.payload.PayloadScript.compile(payload, env, tf).segments
     }
 
     /** Authenticate Proxy: بنضيف Proxy-Authorization بعد أول سطر في الطلب */
@@ -188,10 +188,10 @@ class PayloadSshBridge(
 
         // 1) مرحلة البروكسي (نص عادي): الـ payload لو موجود، وإلا CONNECT عادي للـ SSH Host
         if (viaProxy) {
-            val parts = if (usePayload) buildPayloadParts()
-                else listOf(withProxyAuth("CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n\r\n")
-                    .toByteArray(Charsets.ISO_8859_1))
-            extra = sendAndAwait(sock, parts, ::ms)
+            val segs = if (usePayload) buildPayloadSegments()
+                else listOf(com.redteam.snitunnel.net.payload.PayloadScript.Segment(
+                    withProxyAuth("CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n\r\n").toByteArray(Charsets.ISO_8859_1), 0))
+            extra = sendAndAwait(sock, segs, ::ms)
         }
 
         // 2) TLS بالـ SNI (فوق البروكسي لو موجود)
@@ -212,7 +212,7 @@ class PayloadSshBridge(
 
         // 3) الـ payload مباشرة (من غير بروكسي) — جوه الـ TLS لو شغال
         if (usePayload && !viaProxy) {
-            extra = sendAndAwait(sock, buildPayloadParts(), ::ms)
+            extra = sendAndAwait(sock, buildPayloadSegments(), ::ms)
         }
 
         sock.soTimeout = 0
@@ -220,65 +220,27 @@ class PayloadSshBridge(
     }
 
     /** بيبعت الأجزاء ويقرا رد/ردود HTTP — بيقبل 101 أو 200 (أو أي 2xx) — وبيرجّع البايتات الزيادة */
-    private fun sendAndAwait(sock: Socket, parts: List<ByteArray>, ms: () -> Long): ByteArray {
+    private fun sendAndAwait(sock: Socket, segs: List<com.redteam.snitunnel.net.payload.PayloadScript.Segment>, ms: () -> Long): ByteArray {
         val out = sock.getOutputStream()
-        parts.forEachIndexed { i, part ->
-            out.write(part)
+        for (seg in segs) {
+            if (seg.delayBeforeMs > 0) Thread.sleep(seg.delayBeforeMs)
+            out.write(seg.bytes)
             out.flush()
-            if (i < parts.size - 1) Thread.sleep(200)
         }
-        val ins = sock.getInputStream()
-        var pending = ByteArray(0)
-        while (true) {
-            val (headers, rest) = readHeaders(ins, pending)
-            val statusLine = headers.substringBefore("\r\n").trim()
-            lastStatus = statusLine
-            if (respMs < 0) respMs = ms()
-            AppLog.i(TAG, "رد السيرفر بعد ${ms()}ms: $statusLine")
-            val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull()
-            if (code == null || !(code == 101 || code in 200..299)) {
-                throw IOException("Server rejected the request | رفض السيرفر الطلب: ${statusLine.ifEmpty { "(رد فارغ)" }}")
+        val text = segs.joinToString("") { it.text }
+        val expected = com.redteam.snitunnel.net.payload.PayloadScript.countRequests(text)
+        try {
+            val r = com.redteam.snitunnel.net.payload.HttpReader.readResponses(sock.getInputStream(), expected,
+                setTimeout = { ms -> val old = sock.soTimeout; sock.soTimeout = ms; old }) { line, _, _ ->
+                lastStatus = line
+                if (respMs < 0) respMs = ms()
+                AppLog.i(TAG, "رد السيرفر بعد ${ms()}ms: $line")
             }
-            // لو اللي بعده رد HTTP تاني (split)، نقراه هو كمان
-            if (rest.size >= 5 && String(rest, 0, 5, Charsets.ISO_8859_1) == "HTTP/") {
-                pending = rest
-                continue
-            }
-            return rest
+            return r.rest
+        } catch (e: com.redteam.snitunnel.net.payload.HttpReader.Rejected) {
+            val shown = e.line.ifEmpty { "(رد فارغ)" }
+            throw IOException("Server rejected the request | رفض السيرفر الطلب: " + shown)
         }
-    }
-
-    /** بيقرا لحد \r\n\r\n — بيرجّع نص الـ headers والبايتات اللي جت بعدها */
-    private fun readHeaders(ins: InputStream, initial: ByteArray): Pair<String, ByteArray> {
-        val buf = ByteArrayOutputStream()
-        buf.write(initial)
-        val tmp = ByteArray(4096)
-        while (true) {
-            val data = buf.toByteArray()
-            val end = indexOfCrlfCrlf(data)
-            if (end >= 0) {
-                val headers = String(data, 0, end, Charsets.ISO_8859_1)
-                val rest = data.copyOfRange(end + 4, data.size)
-                return headers to rest
-            }
-            if (data.size > MAX_HEADER) throw IOException("رد السيرفر طويل جداً من غير نهاية headers")
-            val n = ins.read(tmp)
-            if (n < 0) {
-                throw IOException(
-                    if (data.isEmpty()) "السيرفر قفل الاتصال من غير ما يرد"
-                    else "السيرفر قفل الاتصال في نص الرد: ${String(data, Charsets.ISO_8859_1).take(80)}"
-                )
-            }
-            buf.write(tmp, 0, n)
-        }
-    }
-
-    private fun indexOfCrlfCrlf(d: ByteArray): Int {
-        for (i in 0..d.size - 4) {
-            if (d[i] == '\r'.code.toByte() && d[i + 1] == '\n'.code.toByte() &&
-                d[i + 2] == '\r'.code.toByte() && d[i + 3] == '\n'.code.toByte()) return i
-        }
-        return -1
     }
 
     private fun bridgeOne(local: Socket) {
