@@ -106,6 +106,7 @@ fun AppNav() {
             composable("lab/auto") { com.redteam.snitunnel.ui.screens.lab.AutoSetupScreen(onBack = { nav.popBackStack() }) }
             composable("lab/doctor") { com.redteam.snitunnel.ui.screens.lab.DoctorScreen(onBack = { nav.popBackStack() }) }
             composable("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/resolvers") { com.redteam.snitunnel.ui.screens.lab.ResolverScreen(onBack = { nav.popBackStack() }) }
             composable("lab/book") { com.redteam.snitunnel.ui.screens.lab.AddressBookScreen(onBack = { nav.popBackStack() }) }
             composable("lab/hunter") { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) }
             composable("lab/speed") { com.redteam.snitunnel.ui.screens.lab.SpeedScreen(onBack = { nav.popBackStack() }) }

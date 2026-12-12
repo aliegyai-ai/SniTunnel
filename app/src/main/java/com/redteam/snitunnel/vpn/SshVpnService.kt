@@ -171,8 +171,9 @@ class SshVpnService : VpnService() {
         val lm = com.redteam.snitunnel.AppSettings(this).liteMode
         val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT),
             multiAddr = com.redteam.snitunnel.AppSettings(this).multiAddress)
-        // "تلقائي": أحسن عناوين الدفتر للشبكة الحالية
-        return com.redteam.snitunnel.net.AddressBook.applyAuto(this, cfg)
+        // "تلقائي": أحسن عناوين الدفتر للشبكة الحالية + أحسن resolvers لـ DNSTT
+        val withScan = if (profile.protocol.isDnstt) cfg.copy(dnsttScanned = com.redteam.snitunnel.net.ResolverScanner.best(this)) else cfg
+        return com.redteam.snitunnel.net.AddressBook.applyAuto(this, withScan)
     }
 
     private fun logTarget(profile: ServerProfile, cfg: TunnelConfig) {

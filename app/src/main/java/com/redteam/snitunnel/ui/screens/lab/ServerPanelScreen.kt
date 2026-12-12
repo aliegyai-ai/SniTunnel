@@ -83,7 +83,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                     plProxy = if (book.isAuto(prof.plProxy)) "$best:${prof.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else prof.plProxy,
                     plHost = if (book.isAuto(prof.plHost)) best else prof.plHost)
                 val sh = ServerShell(resolved, user.trim(), pass, panelKey,
-                    nativeLibDir = ctx.applicationInfo.nativeLibraryDir)
+                    nativeLibDir = ctx.applicationInfo.nativeLibraryDir,
+                    scannedResolvers = com.redteam.snitunnel.net.ResolverScanner.best(ctx))
                 withContext(Dispatchers.IO) { sh.connect() }
                 prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
                 shell = sh
