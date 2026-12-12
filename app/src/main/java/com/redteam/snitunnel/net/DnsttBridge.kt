@@ -26,14 +26,10 @@ class DnsttBridge(
     /** الدومين المفوّض، زي t.snitunnel.site */
     private val nameserver: String,
     /** المفتاح العام بتاع السيرفر (64 حرف hex) */
-    private val pubkey: String,
-    /** محرّك النفق: "dnstt" (الأصلي) أو "vaydns" (المحسّن) */
-    private val engine: String = ENGINE_DNSTT
+    private val pubkey: String
 ) {
     companion object {
         private const val TAG = "DNSTT"
-        const val ENGINE_DNSTT = "dnstt"
-        const val ENGINE_VAYDNS = "vaydns"
         /** قيمة خاصة في خانة Resolver = استخدم DNS الشبكة الحالية */
         const val AUTO = "auto"
 
@@ -45,23 +41,15 @@ class DnsttBridge(
 
         /**
          * قايمة المحاولات بالترتيب (mode, resolver): اختيار المستخدم الأول، وبعده
-         * DNS الشبكة، وبعده DoH احتياطي — من غير تكرار.
+         * أحسن resolvers لقاها الباحث على الشبكة دي، وبعده Google وDNS الشبكة، وبعده DoH — من غير تكرار.
          */
-        fun candidates(mode: String, resolver: String, networkDns: List<String>, engine: String = ENGINE_DNSTT): List<Pair<String, String>> {
+        fun candidates(mode: String, resolver: String, networkDns: List<String>, scanned: List<String> = emptyList()): List<Pair<String, String>> {
             val out = mutableListOf<Pair<String, String>>()
             val r = resolver.trim()
             val auto = r.isEmpty() || r.equals(AUTO, true)
-            if (engine.equals(ENGINE_VAYDNS, true)) {
-                // VayDNS: DoH أولاً (اتصال واحد مشفّر — مايضغطش على شبكة الموبايل)، وبعده UDP
-                if (!auto) out += mode to r
-                DOH_FALLBACKS.forEach { out += "DoH" to it }
-                out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53"
-                networkDns.forEach { out += "UDP" to it }
-                return out.distinct()
-            }
-            // DNSTT — Auto: Google UDP أولاً (أثبت أنه يعمل على بيانات الهاتف)، ثم DNS الشبكة
+            if (!auto) out += mode to r
+            scanned.forEach { out += "UDP" to it }
             if (auto) { out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53" }
-            else out += mode to r
             networkDns.forEach { out += "UDP" to it }
             DOH_FALLBACKS.forEach { out += "DoH" to it }
             return out.distinct()
@@ -74,14 +62,12 @@ class DnsttBridge(
 
     fun isAlive(): Boolean = process?.isAlive == true
 
-    fun diag(): String = "engine=$engine mode=$mode resolver=$resolver ns=$nameserver alive=${isAlive()} err=${lastError ?: "-"}"
+    fun diag(): String = "mode=$mode resolver=$resolver ns=$nameserver alive=${isAlive()} err=${lastError ?: "-"}"
 
     /** بيشغّل العميل ويستنى البورت المحلي يفتح — بيرجّع رقم البورت */
     fun start(readyTimeoutMs: Int = 8000): Int {
-        val isVay = engine.equals(ENGINE_VAYDNS, true)
-        val libName = if (isVay) "libvaydnsclient.so" else "libdnsttclient.so"
-        val bin = File(nativeLibDir, libName)
-        require(bin.exists()) { "$libName missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
+        val bin = File(nativeLibDir, "libdnsttclient.so")
+        require(bin.exists()) { "libdnsttclient.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         require(nameserver.isNotBlank()) { "Nameserver is empty | حقل Nameserver فارغ (مثال: t.example.com)" }
         val key = pubkey.trim()
         require(key.matches(Regex("[0-9a-fA-F]{64}"))) { "الـ Public Key لازم يكون 64 حرف/رقم hex" }
@@ -92,20 +78,12 @@ class DnsttBridge(
             "DOT" -> "-dot"
             else -> "-udp"
         }
-        // VayDNS بيستخدم أعلام بالاسم (-domain/-listen)، أما dnstt فأرجومنتات بالترتيب
-        // في وضع UDP: منفذ واحد ثابت زي dnstt — الوضع الافتراضي (منفذ جديد لكل طلب × 100)
-        // بيملا جدول اتصالات شبكة الموبايل ويقطع النت كله.
-        val args = if (isVay) listOf(
-            bin.absolutePath, modeFlag, resolver.trim(),
-            "-pubkey", key,
-            "-domain", nameserver.trim(),
-            "-listen", "127.0.0.1:$port"
-        ) + (if (modeFlag == "-udp") listOf("-udp-shared-socket") else emptyList()) else listOf(
+        val args = listOf(
             bin.absolutePath, modeFlag, resolver.trim(),
             "-pubkey", key,
             nameserver.trim(), "127.0.0.1:$port"
         )
-        AppLog.i(TAG, "تشغيل ${if (isVay) "vaydns" else "dnstt"}-client ($modeFlag ${resolver.trim()}) → ${nameserver.trim()}")
+        AppLog.i(TAG, "تشغيل dnstt-client ($modeFlag ${resolver.trim()}) → ${nameserver.trim()}")
 
         val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
@@ -138,9 +116,8 @@ class DnsttBridge(
             }
         }
         val why = lastError ?: "بدون رسالة"
-        val name = if (isVay) "vaydns-client" else "dnstt-client"
         stop()
-        throw IOException(if (!proc.isAlive) "$name وقف فجأة — $why" else "$name ماستجابش — $why")
+        throw IOException(if (!proc.isAlive) "dnstt-client وقف فجأة — $why" else "dnstt-client ماستجابش — $why")
     }
 
     fun stop() {

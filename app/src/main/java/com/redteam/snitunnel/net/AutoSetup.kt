@@ -58,7 +58,7 @@ object AutoSetup {
         }
         p.protocol.sshMode != null -> "${p.protocol.label} · " + (if (p.protocol.usesProxy) p.plProxy else "${p.plHost}:${p.plPort}") +
             (if (p.protocol.usesPayload) " · payload#${(p.plPayload.hashCode() and 0xfff).toString(16)}" else "")
-        p.protocol.isDnstt -> "${p.protocol.label} (${if (p.dnsttEngine == "vaydns") "VayDNS" else "DNSTT"})"
+        p.protocol.isDnstt -> "${p.protocol.label} · ${p.dnsttNameserver}"
         else -> p.protocol.label
     }
 
@@ -83,8 +83,10 @@ object AutoSetup {
         // ١) طبيب الشبكة
         onProgress(Progress(Stage.DOCTOR, "Checking the network…", 0.02f))
         val doctor = NetworkDoctor.run(ctx) { }
-        fun ok(id: String) = doctor.checks.firstOrNull { it.id == id }?.state == NetworkDoctor.State.OK
+        fun ok(id: String) = doctor.checks.firstOrNull { it.id == id }?.state.let { it == NetworkDoctor.State.OK || it == NetworkDoctor.State.WARN }
         val cf443 = ok("cf443"); val cf80 = ok("cf80")
+        // لو Doctor قال Cloudflare مقفول: مانصدّقش على طول — نجرّب عينة صغيرة من تركيبات Cloudflare (الفحص السريع بياخد ثواني)
+        val cfDoubt = !cf443 && !cf80
         val directOk = doctor.checks.firstOrNull { it.id == "direct" }?.state.let { it == NetworkDoctor.State.OK || it == NetworkDoctor.State.WARN }
 
         // ٢) العناوين: الدفتر (مرتّب للشبكة دي) + صيد جديد
@@ -101,17 +103,19 @@ object AutoSetup {
         val cc = card(ctx)
         if (cc != null) {
             val (cred, card) = cc
-            val f = CardGen.Flags(cf443, cf80, directOk, dns = full || (!cf443 && !cf80))
-            val ports = { tls: Boolean -> (if (tls) listOf(443, 2053, 8443) else listOf(80, 8080, 2052)).take(if (quick) 1 else 3) }
+            val f = CardGen.Flags(cf443 || cfDoubt, cf80 || cfDoubt, directOk, dns = full || cfDoubt)
+            val ports = { tls: Boolean -> (if (tls) listOf(443, 2053, 8443) else listOf(80, 8080, 2052)).take(if (quick || cfDoubt) 1 else 3) }
+            val xAddrs = if (cfDoubt) addrs.take(2) else addrs
+            if (cfDoubt) notes += "Doctor قال Cloudflare مقفول — جرّبت عينة صغيرة من تركيبات Cloudflare برضه للتأكد."
             CardGen.xrayTemplates(cred, card, f).forEach { t ->
-                for (a in addrs) for (port in ports(!t.vSecurity.equals("none", true)))
+                for (a in xAddrs) for (port in ports(!t.vSecurity.equals("none", true)))
                     pool += Candidate(t.copy(vServer = a, vPort = port), "")
             }
             if (directOk) CardGen.realityTemplate(cred, card)?.let { pool += Candidate(it, "") }
             val sshOk = cred.sshUser.isNotBlank() && cred.sshPass.isNotBlank()
             if (card.ssh != null && !sshOk) notes += "SSH اتخطّى: مفيش اسم مستخدم وباسورد النفق في Server Profile."
             if (card.ssh != null && sshOk) {
-                val modes = listOfNotNull(if (cf443 && card.ssh.tls) true else null, if (cf80) false else null)
+                val modes = listOfNotNull(if ((cf443 || cfDoubt) && card.ssh.tls) true else null, if (cf80 || cfDoubt) false else null)
                 var tries = 0
                 for (tls in modes) {
                     val port = if (tls) 443 else 80
@@ -132,11 +136,11 @@ object AutoSetup {
             .filter { p ->
                 when {
                     p.protocol.isXray && p.vSecurity.equals("reality", true) -> directOk
-                    p.protocol.isXray && p.vSecurity.equals("none", true) -> cf80
-                    p.protocol.isXray -> cf443
-                    p.protocol.sshMode != null && p.protocol.usesTls -> cf443
-                    p.protocol.sshMode != null -> cf80 || directOk
-                    p.protocol.isDnstt -> full || (!cf443 && !cf80)
+                    p.protocol.isXray && p.vSecurity.equals("none", true) -> cf80 || cfDoubt
+                    p.protocol.isXray -> cf443 || cfDoubt
+                    p.protocol.sshMode != null && p.protocol.usesTls -> cf443 || cfDoubt
+                    p.protocol.sshMode != null -> cf80 || directOk || cfDoubt
+                    p.protocol.isDnstt -> full || cfDoubt
                     else -> true
                 }
             }
@@ -180,7 +184,11 @@ object AutoSetup {
         // تنويع: أحسن واحد من كل عائلة الأول، وبعدين الباقي بالأسرع
         val byFamily = passed.groupBy { CardGen.family(it.profile) }
         val diverse = (byFamily.values.map { it.first() } + passed).distinctBy { CardGen.signature(it.profile) }
-        val finalists = diverse.take(if (quick) 6 else 10)
+        // سيرفرات Auto القديمة للشبكة دي بتتعاد تجربتها مع المرشحين — اللي يفشل بس هو اللي يتمسح
+        val label = netLabel.replace("Mobile data · ", "")
+        val oldAuto = store.profiles.value.filter { it.name.startsWith("$PREFIX$label") }
+        val oldCands = oldAuto.map { Candidate(it, describe(it), quickMs = SKIP_PROBE) }
+        val finalists = (oldCands + diverse.take(if (quick) 6 else 10)).distinctBy { CardGen.signature(it.profile) }
 
         // ٥) اختبار حقيقي (نفق فعلي) لأحسن 10
         val tested = mutableListOf<Candidate>()
@@ -205,10 +213,20 @@ object AutoSetup {
 
         // ٧) الحفظ: أحسن 3 من عائلات مختلفة كسيرفرات "Auto · الشبكة #n"
         onProgress(Progress(Stage.SAVE, "Saving best configs…", 0.97f))
-        val label = netLabel.replace("Mobile data · ", "")
         val pick = (okRanked.groupBy { CardGen.family(it.profile) }.values.map { it.first() }
             .sortedByDescending { score(it) } + okRanked).distinctBy { CardGen.signature(it.profile) }.take(3)
-        if (pick.isNotEmpty()) store.profiles.value.filter { it.name.startsWith("$PREFIX$label #") }.forEach { store.delete(it.id) }
+        val pickSigs = pick.map { CardGen.signature(it.profile) }.toSet()
+        val failedIds = tested.filter { it.result?.ok != true }.map { it.profile.id }.toSet()
+        var kept = 0
+        if (pick.isNotEmpty() || failedIds.isNotEmpty()) oldAuto.forEach { o ->
+            when {
+                o.id in failedIds -> store.delete(o.id)                                   // اتجرّب وفشل
+                CardGen.signature(o) in pickSigs -> store.delete(o.id)                    // هيتحفظ تاني كجديد
+                kept >= 3 -> store.delete(o.id)                                            // بحد أقصى 3 قديم
+                else -> { kept++; store.upsert(o.copy(name = "$PREFIX$label · قديم $kept")) }   // ماتجربش أو مش من الأحسن — نسيبه
+            }
+        }
+        if (kept > 0) notes += "سبت $kept سيرفر Auto قديم للشبكة دي (اسمهم \"قديم\") لأنهم مافشلوش."
         val saved = pick.mapIndexed { i, c ->
             val p = c.profile.copy(id = UUID.randomUUID().toString(), name = "$PREFIX$label #${i + 1}")
             store.upsert(p)

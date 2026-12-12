@@ -3,7 +3,7 @@
 # make-card.sh — "بطاقة السيرفر" للمولّد الذكي في التطبيق
 # -----------------------------------------------------------------------------
 # بيقرا إعدادات السيرفر لوحده (Xray: VLESS/Trojan/Shadowsocks/VMess على WebSocket،
-# XHTTP، Reality، SSH عبر ws80، وVayDNS/DNSTT) ويطبع رابط واحد:
+# XHTTP، Reality، SSH عبر ws80، وDNSTT) ويطبع رابط واحد:
 #     snitunnel-card://....
 # انسخه والصقه في التطبيق (المختبر ← Auto Setup ← لصق بطاقة السيرفر).
 #
@@ -40,6 +40,21 @@ def env(p):
     except Exception: pass
     return out
 notes = []
+
+def x25519_pub(priv_hex):
+    """المفتاح العام من الخاص (Curve25519 — نفس اللي dnstt بيستخدمه)"""
+    p = 2**255 - 19; a24 = 121665
+    k = bytearray(bytes.fromhex(priv_hex)); k[0] &= 248; k[31] &= 127; k[31] |= 64
+    k = int.from_bytes(k, "little"); x1 = 9; x2, z2, x3, z3, swap = 1, 0, 9, 1, 0
+    for t in reversed(range(255)):
+        b = (k >> t) & 1; swap ^= b
+        if swap: x2, x3, z2, z3 = x3, x2, z3, z2
+        swap = b
+        A = (x2 + z2) % p; AA = A * A % p; B = (x2 - z2) % p; BB = B * B % p; E = (AA - BB) % p
+        C = (x3 + z3) % p; D = (x3 - z3) % p; DA = D * A % p; CB = C * B % p
+        x3 = (DA + CB) ** 2 % p; z3 = x1 * (DA - CB) ** 2 % p; x2 = AA * BB % p; z2 = E * (AA + a24 * E) % p
+    if swap: x2, x3, z2, z3 = x3, x2, z3, z2
+    return (x2 * pow(z2, p - 2, p) % p).to_bytes(32, "little").hex()
 
 # ---------- الدومين ----------
 def apex(h):
@@ -119,14 +134,8 @@ if ws80:
 else:
     notes.append("موزّع ws80 مش شغّال — SSH عبر Cloudflare مش هيتضاف")
 
-# ---------- DNS (VayDNS / DNSTT) ----------
-if active("vaydns-server"):
-    e = env("/etc/vaydns/dnstt.state")
-    dom = e.get("SAVED_DOMAIN", "")
-    pk = sh("journalctl -u vaydns-server --no-pager 2>/dev/null | grep -oE 'pubkey [0-9a-f]{64}' | tail -1 | cut -d' ' -f2")
-    if not pk and os.path.exists(P("/etc/vaydns/server.pub")): pk = open(P("/etc/vaydns/server.pub")).read().strip()
-    if dom and pk: card["dns"] = {"engine": "vaydns", "domain": dom, "pubkey": pk}
-else:
+# ---------- DNS (DNSTT) ----------
+if True:
     pid = sh("pgrep -x dnstt-server | head -1")
     if pid:
         try:
@@ -145,6 +154,9 @@ else:
             kf = kf if kf.startswith("/") else os.path.join(cwd, kf)
             pf = re.sub(r"\.key$", ".pub", kf)
             pk = open(pf).read().strip() if os.path.exists(pf) and pf != kf else ""
+            if not pk and os.path.exists(kf):
+                kh = open(kf).read().strip()
+                if re.fullmatch(r"[0-9a-fA-F]{64}", kh): pk = x25519_pub(kh)
             if pos and pk: card["dns"] = {"engine": "dnstt", "domain": pos[0], "pubkey": pk}
         except Exception: pass
 

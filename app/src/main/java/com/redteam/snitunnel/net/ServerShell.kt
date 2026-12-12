@@ -18,7 +18,10 @@ import java.util.concurrent.TimeUnit
 class ServerShell(
     private val p: ServerProfile, private val user: String, private val pass: String,
     /** مفتاح اللوحة (لو موجود بيتجرّب الأول) */
-    private val key: java.security.KeyPair? = null
+    private val key: java.security.KeyPair? = null,
+    /** لسيرفرات DNSTT: مكان dnstt-client وأحسن resolvers للشبكة */
+    private val nativeLibDir: String = "",
+    private val scannedResolvers: List<String> = emptyList()
 ) : Closeable {
     companion object {
         const val TAG = "Shell"
@@ -51,7 +54,8 @@ class ServerShell(
 
     data class Exec(val out: String, val code: Int?)
 
-    private var bridge: PayloadSshBridge? = null
+    /** بيقفل الجسر المحلي (Payload أو DNSTT) */
+    private var stopBridge: (() -> Unit)? = null
     private var client: SSHClient? = null
     var fingerprint: String? = null
         private set
@@ -67,25 +71,37 @@ class ServerShell(
     val connected get() = client?.let { it.isConnected && it.isAuthenticated } == true
 
     fun connect() {
-        require(p.protocol.sshMode != null) { "Choose an SSH server | اختر سيرفر SSH" }
+        require(p.protocol.sshMode != null || p.protocol.isDnstt) { "Choose an SSH server | اختر سيرفر SSH" }
         require(user.isNotBlank() && (pass.isNotBlank() || key != null)) { "SSH username/password missing | بيانات الدخول غير موجودة" }
-        val b = PayloadSshBridge(
-            host = p.plHost.trim(), port = p.plPort,
-            proxy = if (p.protocol.usesProxy) p.plProxy.trim() else "",
-            useProxy = p.protocol.usesProxy, usePayload = p.protocol.usesPayload,
-            useTls = p.protocol.usesTls, sni = p.plSni.trim(), tlsVersion = p.plTlsVersion,
-            payload = p.plPayload,
-            proxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
-            proxyPass = if (p.plProxyAuth) p.plProxyPass.trim() else "",
-            protector = noProtect
-        )
-        val port = b.start()
-        bridge = b
+        val port: Int
+        if (p.protocol.isDnstt) {
+            // عن طريق نفق DNS — بطيء بس بيشتغل لما Cloudflare يتقفل
+            var started: Pair<DnsttBridge, Int>? = null; var last: Exception? = null
+            for ((mode, res) in DnsttBridge.candidates(p.dnsttMode, p.dnsttResolver, emptyList(), scannedResolvers).take(4)) {
+                val d = DnsttBridge(nativeLibDir, mode, res, p.dnsttNameserver, p.dnsttPubkey)
+                try { started = d to d.start(); break } catch (e: Exception) { last = e }
+            }
+            val (d, pt) = started ?: throw (last ?: java.io.IOException("DNSTT ماشتغلش"))
+            stopBridge = { d.stop() }; port = pt
+        } else {
+            val b = PayloadSshBridge(
+                host = p.plHost.trim(), port = p.plPort,
+                proxy = if (p.protocol.usesProxy) p.plProxy.trim() else "",
+                useProxy = p.protocol.usesProxy, usePayload = p.protocol.usesPayload,
+                useTls = p.protocol.usesTls, sni = p.plSni.trim(), tlsVersion = p.plTlsVersion,
+                payload = p.plPayload,
+                proxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
+                proxyPass = if (p.plProxyAuth) p.plProxyPass.trim() else "",
+                protector = noProtect
+            )
+            port = b.start()
+            stopBridge = { b.stop() }
+        }
         val conf = DefaultConfig()
         conf.keepAliveProvider = net.schmizz.keepalive.KeepAliveProvider.KEEP_ALIVE
         val c = SSHClient(conf)
-        c.connectTimeout = 20000
-        c.timeout = 30000
+        c.connectTimeout = if (p.protocol.isDnstt) 60000 else 20000
+        c.timeout = if (p.protocol.isDnstt) 90000 else 30000
         val expected = p.hostKeyFingerprint.trim()
         c.addHostKeyVerifier(object : HostKeyVerifier {
             override fun verify(hostname: String?, port: Int, key: PublicKey): Boolean {
@@ -108,7 +124,7 @@ class ServerShell(
                 c.authPassword(user, pass)
             }
         } catch (e: Exception) {
-            runCatching { c.disconnect() }; b.stop(); bridge = null
+            runCatching { c.disconnect() }; runCatching { stopBridge?.invoke() }; stopBridge = null
             if (e is net.schmizz.sshj.transport.TransportException && fingerprint != null && expected.isNotEmpty() && fingerprint != expected)
                 throw IllegalStateException("Host key mismatch | بصمة السيرفر لا تطابق المحفوظة — تم إيقاف الاتصال للأمان")
             throw e
@@ -143,15 +159,23 @@ class ServerShell(
     override fun close() {
         runCatching { client?.disconnect() }
         client = null
-        runCatching { bridge?.stop() }
-        bridge = null
+        runCatching { stopBridge?.invoke() }
+        stopBridge = null
     }
 }
 
 /** تحليل ناتج أوامر لوحة السيرفر */
 object ServerPanel {
     /** الخدمات اللي تهم النفق */
-    const val SERVICES_CMD = """for u in ${'$'}(systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk '{print ${'$'}1}' | grep -E '^(xray|ws80|nginx|caddy|ssh|sshd|badvpn|udpgw|dnstt|hev|stunnel|shadowsocks|ss-server|sslocal)'); do echo "${'$'}u ${'$'}(systemctl is-active ${'$'}u 2>/dev/null) ${'$'}(systemctl show -p ActiveEnterTimestamp --value ${'$'}u 2>/dev/null)"; done"""
+    /**
+     * اكتشاف الخدمات لوحده: أي خدمة ماسكة بورت شبكة + أي خدمة فاشلة + الأسماء المعروفة،
+     * من غير خدمات النظام العادية. (§ = علامة الدولار في shell)
+     */
+    val SERVICES_CMD = """{ systemctl list-units --type=service --state=failed --no-legend --plain 2>/dev/null | awk '{print §1}'; \
+for p in §(ss -Hltnup 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do grep -o '/system.slice/[^/]*\.service' /proc/§p/cgroup 2>/dev/null | head -1 | sed 's#.*/##'; done; \
+systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk '{print §1}' | grep -E '^(xray|ws80|nginx|caddy|ssh|sshd|badvpn|udpgw|dnstt|hev|stunnel|shadowsocks|ss-server|sslocal|goose|masterdns|pingtunnel)'; } \
+| grep '\.service§' | grep -vE '^(systemd-|dbus|cron|rsyslog|polkit|snapd|getty|serial-getty|user@|ModemManager|networkd-dispatcher|unattended-upgrades|multipathd|udisks2|accounts-daemon|packagekit|chrony|qemu-guest|apport|irqbalance|thermald|fwupd|setvbuf|plymouth|keyboard-setup|console-setup)' \
+| sort -u | while read u; do echo "§u §(systemctl is-active §u 2>/dev/null) §(systemctl show -p ActiveEnterTimestamp --value §u 2>/dev/null)"; done""".replace("§", "${'$'}")
 
     const val METRICS_CMD = """IF=${'$'}(ip route show default 2>/dev/null | awk '{print ${'$'}5; exit}'); [ -z "${'$'}IF" ] && IF=${'$'}(ls /sys/class/net | grep -v '^lo${'$'}' | head -1); echo "IF=${'$'}IF"
 echo "LOAD=${'$'}(cut -d' ' -f1-3 /proc/loadavg)"; echo "CPUS=${'$'}(nproc)"

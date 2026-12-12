@@ -378,12 +378,6 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
 @Composable
 private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onChange: (ServerProfile) -> Unit) {
     SectionCard("Connection", Icons.Filled.Lan) {
-        val isVay = p.dnsttEngine.equals("vaydns", true)
-        ComboField("Engine", if (isVay) "vaydns" else "dnstt", listOf(
-            Opt("dnstt", "DNSTT", "الأصلي"),
-            Opt("vaydns", "VayDNS", "محسّن: أسرع وإعادة اتصال تلقائية")
-        ), { onChange(p.copy(dnsttEngine = if (it.equals("vaydns", true)) "vaydns" else "dnstt")) },
-            allowCustom = false, hint = "VayDNS يحتاج دوميناً مفوّضاً لخادم VayDNS (مثل v.snitunnel.site).")
         val resolverOpts = listOf(
             Opt("UDP|auto", "Auto", "DNS الشبكة، ثم البدائل تلقائياً"),
             Opt("DoH|https://dns.google/dns-query", "Google DoH"),
@@ -403,8 +397,8 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
         val ns = (creds.map { it.dnsttNameserver } + creds.map { "t.${it.domain}" } + p.dnsttNameserver)
             .filter { it.isNotBlank() && it != "t." }.distinct()
         ComboField("Nameserver", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
-        Hint(if (isVay) "VayDNS أسرع من DNSTT ويعيد الاتصال تلقائياً، لكنه يبقى حلّ طوارئ عند إغلاق كل الطرق الأخرى."
-             else "DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى.")
+        Hint("DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى. " +
+            "\"Auto\" بيبدأ بأحسن resolvers لقاها باحث الـ resolvers على الشبكة دي.")
     }
     SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         UdpgwFields(p, onChange)

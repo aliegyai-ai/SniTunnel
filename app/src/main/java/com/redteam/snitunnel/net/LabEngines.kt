@@ -103,11 +103,14 @@ object CloudflareHunter {
         hits.forEach { AddressBook.record(ctx, it.ip, true, it.ms, it.mbps) }
     }
 
-    /** آخر نتيجة صيد للشبكة الحالية */
-    fun saved(ctx: Context): List<Hit> = try {
-        val a = JSONArray(ctx.getSharedPreferences("lab", Context.MODE_PRIVATE).getString(key(ctx), "[]"))
-        (0 until a.length()).map { a.getJSONObject(it) }.map { Hit(it.getString("ip"), it.getLong("ms"), it.getDouble("mbps").takeIf { m -> m >= 0 }) }
-    } catch (_: Exception) { emptyList() }
+    /** أحسن عناوين IP شغّالة على الشبكة الحالية — من دفتر العناوين (المصدر الوحيد) */
+    fun saved(ctx: Context): List<Hit> {
+        val net = AddressBook.net(ctx).first
+        return AddressBook.ranked(ctx, net).filter { it.isIp && AddressBook.health(it, net) == 1 }.take(10).map { e ->
+            val st = e.on(net)!!
+            Hit(e.host, st.ms.coerceAtLeast(0), st.mbps.takeIf { it > 0 })
+        }
+    }
 }
 
 // ───────────────────────── Speed Test ─────────────────────────

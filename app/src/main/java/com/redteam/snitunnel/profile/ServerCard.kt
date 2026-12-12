@@ -36,7 +36,7 @@ data class ServerCard(
     fun features(): List<String> = listOfNotNull(
         ssh?.let { "SSH" }, vless?.let { "VLESS" }, trojan?.let { "Trojan" }, ss?.let { "Shadowsocks" },
         vmess?.let { "VMess" }, xhttp?.let { "XHTTP" }, reality?.let { "Reality" },
-        dns?.let { if (it.engine == "vaydns") "VayDNS" else "DNSTT" }
+        dns?.let { "DNSTT" }
     )
 
     fun toJson(): JSONObject = JSONObject().apply {

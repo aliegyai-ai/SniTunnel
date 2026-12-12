@@ -71,7 +71,7 @@ object CardGen {
     fun dnsTemplate(cred: ServerCredentials, card: ServerCard): ServerProfile? = card.dns?.let { n ->
         ServerProfile(name = "gen", protocol = ProtocolType.SSH_DNSTT, credId = cred.id,
             username = cred.sshUser, password = cred.sshPass, hostKeyFingerprint = cred.hostKey,
-            dnsttEngine = n.engine, dnsttNameserver = n.domain, dnsttPubkey = n.pubkey, dnsttResolver = "auto",
+            dnsttNameserver = n.domain, dnsttPubkey = n.pubkey, dnsttResolver = "auto",
             plUdpgwPort = card.ssh?.udpgw ?: 7300)
     }?.takeIf { cred.sshUser.isNotBlank() && cred.sshPass.isNotBlank() }
 

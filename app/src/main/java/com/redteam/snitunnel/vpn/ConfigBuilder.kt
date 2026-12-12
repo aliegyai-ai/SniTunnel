@@ -95,7 +95,6 @@ object ConfigBuilder {
         dnsttResolver = p.dnsttResolver.trim(),
         dnsttNameserver = p.dnsttNameserver.trim(),
         dnsttPubkey = p.dnsttPubkey.trim(),
-        dnsttEngine = p.dnsttEngine.trim().ifBlank { "dnstt" },
         plProxy = if (p.protocol.usesProxy) p.plProxy.trim() else "",
         plProxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
         plProxyPass = if (p.plProxyAuth) p.plProxyPass.trim() else "",

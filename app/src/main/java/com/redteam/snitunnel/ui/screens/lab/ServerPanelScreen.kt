@@ -43,7 +43,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val all by store.profiles.collectAsStateWithLifecycle()
-    val ssh = all.filter { it.protocol.sshMode != null }
+    // سيرفرات SSH عبر Cloudflare + سيرفرات DNSTT (لما Cloudflare يتقفل)
+    val ssh = all.filter { it.protocol.sshMode != null || it.protocol.isDnstt }
     var selId by remember { mutableStateOf(ssh.firstOrNull { it.id == store.activeId.value }?.id ?: ssh.firstOrNull()?.id) }
     val p = ssh.firstOrNull { it.id == selId }
     val prefs = remember { ctx.getSharedPreferences("server_panel", android.content.Context.MODE_PRIVATE) }
@@ -81,7 +82,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 val resolved = prof.copy(
                     plProxy = if (book.isAuto(prof.plProxy)) "$best:${prof.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else prof.plProxy,
                     plHost = if (book.isAuto(prof.plHost)) best else prof.plHost)
-                val sh = ServerShell(resolved, user.trim(), pass, panelKey)
+                val sh = ServerShell(resolved, user.trim(), pass, panelKey,
+                    nativeLibDir = ctx.applicationInfo.nativeLibraryDir)
                 withContext(Dispatchers.IO) { sh.connect() }
                 prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
                 shell = sh
@@ -112,7 +114,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     }) {
         if (shell == null) {
             SectionCard("Connect", Icons.Filled.Dns, subtitle = "الاتصال يمر بنفس طريق سيرفر SSH المختار (عبر Cloudflare)، فيعمل حتى لو IP السيرفر محجوب.") {
-                if (ssh.isEmpty()) Hint("أضف سيرفراً من نوع SSH (مثل SSH-TLS-Payload) أولاً.", error = true)
+                if (ssh.isEmpty()) Hint("أضف سيرفراً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
                 else {
                     ComboField("Server", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) }, { selId = it }, allowCustom = false)
                     ComboField("SSH user", user, listOf(Opt("root", "root")), { user = it })

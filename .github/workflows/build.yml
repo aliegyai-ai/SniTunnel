@@ -113,24 +113,6 @@ jobs:
             cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libxray.so"
           done
 
-      - name: Build vaydns-client for android (arm64 + armv7)
-        run: |
-          set -e
-          git clone -q --depth 1 --branch v0.2.8 https://github.com/net2share/vaydns.git /tmp/vaydns
-          cd /tmp/vaydns
-          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export GOOS=android CGO_ENABLED=1
-          for abi in arm64-v8a armeabi-v7a; do
-            if [ "$abi" = arm64-v8a ]; then
-              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
-            else
-              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
-            fi
-            go build -trimpath -ldflags "-s -w" -o out-bin ./vaydns-client
-            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
-            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libvaydnsclient.so"
-          done
-
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'
