@@ -47,39 +47,83 @@ fun HunterScreen(onBack: () -> Unit) {
     val store = remember { ProfileStore.get(ctx) }
     val scope = rememberCoroutineScope()
     val main = remember { Handler(Looper.getMainLooper()) }
-    var hits by remember { mutableStateOf(CloudflareHunter.saved(ctx)) }
-    var running by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(Triple(0, 0, "")) }
-    var sample by remember { mutableStateOf("120") }
+    val netState = com.redteam.snitunnel.ui.components.rememberNetState()
+    var hits by remember(netState.key) { mutableStateOf(CloudflareHunter.saved(ctx)) }
+    var report by remember(netState.key) { mutableStateOf<CloudflareHunter.Report?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var progress by remember { mutableStateOf(CloudflareHunter.Progress(0, 0, "")) }
+    val hasHistory = remember(netState.key, hits) { hits.isNotEmpty() }
+    var mode by remember(netState.key) { mutableStateOf(if (hasHistory) CloudflareHunter.Mode.QUICK else CloudflareHunter.Mode.NORMAL) }
     var applyIp by remember { mutableStateOf<String?>(null) }
+    val running = job != null
 
     LabScaffold("Cloudflare Hunter", onBack) {
-        Text("يجرّب عناوين عشوائية من كل نطاقات Cloudflare بدل القائمة الثابتة، ويتأكد أن كل عنوان يصل إلى دومينك، " +
-            "ثم يقيس السرعة الفعلية لأفضلها. أفضل 10 تُحفظ لهذه الشبكة وتظهر في اقتراحات العناوين.",
+        com.redteam.snitunnel.ui.components.WifiNamePrompt(netState)
+        Text("الشبكة: ${netState.label}", style = MaterialTheme.typography.titleSmall)
+        Text("بيدوّر على الشبكة الحالية بس، وبيبني على اللي نجح هنا قبل كده (جيرانه ونطاقه) بدل العشوائي. " +
+            "بيفلتر بسرعة، وبعدين بيتأكد إن أحسن العناوين بتوصل لسيرفرك فعلاً، وبيختبر ثباتها 3 مرات.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ComboField("Addresses to try", sample, listOf("60", "120", "250", "500").map { Opt(it, it) }, { sample = it.filter(Char::isDigit) },
-            keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
-        Button(enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
-            running = true
-            scope.launch {
-                hits = CloudflareHunter.hunt(ctx, (sample.toIntOrNull() ?: 120).coerceIn(20, 1000)) { d, t, stage ->
-                    main.post { progress = Triple(d, t, stage) }
-                }
-                running = false
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CloudflareHunter.Mode.values().forEach { m ->
+                FilterChip(mode == m, { if (!running) mode = m }, { Text(m.title) })
+            }
+        }
+        Text(mode.desc + if (mode == CloudflareHunter.Mode.QUICK && !hasHistory) " — الشبكة دي جديدة، فهيبدأ بعينة متوازنة" else "",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
+            if (running) { job?.cancel(); return@Button }
+            job = scope.launch {
+                try {
+                    val r = CloudflareHunter.hunt(ctx, mode) { p -> main.post { progress = p } }
+                    report = r
+                    hits = r.hits
+                } catch (_: kotlinx.coroutines.CancellationException) {
+                    Toast.makeText(ctx, "اتوقف — اللي اتأكّد اتسجّل في الدفتر", Toast.LENGTH_SHORT).show()
+                    hits = CloudflareHunter.saved(ctx)
+                } finally { job = null }
             }
         }) {
             if (running) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp))
-                Text(if (progress.third == "speed") "Speed ${progress.first + 1}/${progress.second}…" else "Checking ${progress.first}/${progress.second}…")
-            } else { Icon(Icons.Filled.TravelExplore, null); Spacer(Modifier.width(6.dp)); Text("Start hunting") }
+                Text("${progress.stage} ${progress.done}/${progress.total} · إيقاف")
+            } else { Icon(Icons.Filled.TravelExplore, null); Spacer(Modifier.width(6.dp)); Text("ابدأ الصيد") }
         }
-        if (running && progress.second > 0) LinearProgressIndicator(progress = { progress.first.toFloat() / progress.second }, Modifier.fillMaxWidth())
+        if (running && progress.total > 0) LinearProgressIndicator(progress = { progress.done.toFloat() / progress.total }, Modifier.fillMaxWidth())
+
+        report?.let { r ->
+            SectionCard("ملخّص الشبكة", Icons.Filled.Insights,
+                subtitle = "اتجرّب ${r.tried} عنوان على ${r.net}" + if (r.newNetwork) " · شبكة جديدة" else "") {
+                r.ranges.take(8).forEach { st ->
+                    Text(st.line, fontSize = 12.sp, color = when {
+                        st.server > 0 -> BrandSuccess
+                        st.tried >= 4 && st.answered == 0 -> BrandError
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    })
+                }
+            }
+        }
         if (hits.isNotEmpty()) {
-            SectionCard("Best addresses", Icons.Filled.EmojiEvents, subtitle = "اضغط على عنوان لاستخدامه في سيرفر") {
-                hits.take(15).forEachIndexed { i, h ->
+            SectionCard("أحسن العناوين", Icons.Filled.EmojiEvents, subtitle = "اضغط على عنوان لاستخدامه في سيرفر") {
+                hits.take(20).forEachIndexed { i, h ->
+                    val color = when (h.verdict) {
+                        com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER -> BrandSuccess
+                        com.redteam.snitunnel.net.AddressProbe.Verdict.CF_ONLY -> BrandWarn
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     Row(Modifier.fillMaxWidth().clickable { applyIp = h.ip }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", modifier = Modifier.width(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(h.ip, Modifier.weight(1f), fontWeight = if (i < 3) FontWeight.SemiBold else FontWeight.Normal)
+                        Column(Modifier.weight(1f)) {
+                            Text(h.ip, fontWeight = if (i < 3) FontWeight.SemiBold else FontWeight.Normal, color = color)
+                            Text(listOfNotNull(
+                                when (h.verdict) {
+                                    com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER -> if (h.stable > 0) "سيرفرك رد ${h.stable}/3" else "سيرفرك رد"
+                                    com.redteam.snitunnel.net.AddressProbe.Verdict.CF_ONLY -> "Cloudflare بس: ${h.reason}"
+                                    com.redteam.snitunnel.net.AddressProbe.Verdict.DEAD -> "مقطوع: ${h.reason}"
+                                    null -> "مصافحة بس"
+                                },
+                                h.colo.takeIf { it.isNotBlank() }, h.why.takeIf { it.isNotBlank() }
+                            ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Column(horizontalAlignment = Alignment.End) {
                             if (h.mbps != null) Text(mbps(h.mbps), fontSize = 12.sp, color = BrandSuccess)
                             Text("${h.ms} ms", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -87,8 +131,9 @@ fun HunterScreen(onBack: () -> Unit) {
                     }
                     HorizontalDivider()
                 }
+                Hint("السرعة هنا سرعة Cloudflare من العنوان ده (مؤشر) — مش سرعة سيرفرك نفسه.")
             }
-        } else if (!running) Hint("لم يتم الصيد على هذه الشبكة بعد.")
+        } else if (!running) Hint("مفيش عناوين شغّالة متسجّلة على ${netState.label} لسه — ابدأ الصيد.")
         Spacer(Modifier.height(16.dp))
     }
 

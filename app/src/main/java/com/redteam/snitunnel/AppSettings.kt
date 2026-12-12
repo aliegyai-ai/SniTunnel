@@ -70,11 +70,17 @@ class AppSettings(context: Context) {
         get() = com.redteam.snitunnel.net.AddressBook.hosts(appCtx, 40)
         set(v) { com.redteam.snitunnel.net.AddressBook.add(appCtx, v, "scan") }
 
-    /** عناوين نجحت في فحص على الشبكة الحالية */
-    fun addWorking(list: List<String>) {
+    /**
+     * عناوين نجحت في فحص على الشبكة الحالية. [real]=true لو الفحص وصل لسيرفرك فعلاً (رد 101/SSH)؛
+     * false لو كان مصافحة TLS بس — ساعتها بتتسجّل أصفر لحد ما الفحص الحقيقي يأكّد.
+     */
+    fun addWorking(list: List<String>, real: Boolean = true) {
         if (list.isEmpty()) return
         com.redteam.snitunnel.net.AddressBook.add(appCtx, list, "scan")
-        list.forEach { com.redteam.snitunnel.net.AddressBook.record(appCtx, it, true) }
+        list.forEach {
+            if (real) com.redteam.snitunnel.net.AddressBook.record(appCtx, it, true, why = "نجح في Scanner")
+            else com.redteam.snitunnel.net.AddressBook.recordCf(appCtx, it, "مصافحة TLS بس — لسه ماتأكدش إنه بيوصل لسيرفرك")
+        }
     }
 
     /** مكتبة Payload: الاسم ← النص (المحفوظة من المستخدم) */

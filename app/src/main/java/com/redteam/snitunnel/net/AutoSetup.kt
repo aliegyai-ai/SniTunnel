@@ -98,8 +98,8 @@ object AutoSetup {
 
         // ٢) العناوين: الدفتر (مرتّب للشبكة دي) + صيد جديد
         onProgress(Progress(Stage.HUNT, "Hunting Cloudflare addresses…", 0.1f))
-        if (!quick && (cf443 || cf80)) CloudflareHunter.hunt(ctx, sample = 80, speedTop = 4) { d, t, _ ->
-            onProgress(Progress(Stage.HUNT, "Hunting $d/$t…", 0.1f + 0.18f * d / t.coerceAtLeast(1)))
+        if (!quick && (cf443 || cf80)) CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { hp ->
+            onProgress(Progress(Stage.HUNT, "Hunting ${hp.stage} ${hp.done}/${hp.total}…", 0.1f + 0.18f * hp.done / hp.total.coerceAtLeast(1)))
         }
         val manualProfiles = store.profiles.value.filter { it.protocol.implemented && !it.name.startsWith(PREFIX) }
         val manualHosts = manualProfiles.flatMap { listOf(it.vServer, it.plProxy, it.plHost) }

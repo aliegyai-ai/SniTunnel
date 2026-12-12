@@ -1,0 +1,83 @@
+package com.redteam.snitunnel.net
+
+import com.redteam.snitunnel.net.payload.EngineResult
+import com.redteam.snitunnel.net.payload.Outcome
+import com.redteam.snitunnel.net.payload.PayloadEngine
+
+/**
+ * الفحص الحقيقي لعنوان: بنبعت طلب WebSocket من خلال العنوان لسيرفرك، والعنوان يتحسب شغّال
+ * بس لو بانر SSH رجع من سيرفرك (يعني الطريق رايح وجاي فعلاً).
+ *
+ * - SERVER  = سيرفرك رد (أخضر)
+ * - CF_ONLY = Cloudflare (أو المشغّل) بيرد بس الطلب مش واصل لسيرفرك (أصفر) — والسبب في [Result.reason]
+ * - DEAD    = مقطوع أو مفيش رد (أحمر)
+ */
+object AddressProbe {
+    enum class Verdict { SERVER, CF_ONLY, DEAD }
+
+    data class Result(
+        val verdict: Verdict,
+        val ms: Long?,
+        val reason: String,
+        /** البورت اللي نجح (443 أو 80) */
+        val port: Int? = null,
+        /** مركز بيانات Cloudflare اللي رد (من cf-ray) — مثلاً MRS */
+        val colo: String = ""
+    ) {
+        val ok get() = verdict == Verdict.SERVER
+    }
+
+    const val WS_PAYLOAD = "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]"
+
+    /** نتيجة محاولة واحدة → حكم */
+    internal fun classify(r: EngineResult): Verdict = when (r.outcome) {
+        Outcome.REACHED_SSH -> Verdict.SERVER
+        Outcome.CF_ERROR, Outcome.REJECTED, Outcome.HTTP_OK, Outcome.CARRIER_PAGE -> Verdict.CF_ONLY
+        // المصافحة نجحت بس محدش رد على الطلب: Cloudflare موجود والطريق لسيرفرك مقفول
+        Outcome.TIMEOUT, Outcome.RESET, Outcome.ERROR ->
+            if (r.phases.any { it.name == "TLS" && it.ok }) Verdict.CF_ONLY else Verdict.DEAD
+        Outcome.TLS_FAIL, Outcome.TCP_FAIL, Outcome.DNS_FAIL -> Verdict.DEAD
+    }
+
+    internal fun reasonOf(r: EngineResult, port: Int): String = when (r.outcome) {
+        Outcome.CF_ERROR -> "Cloudflare رد ${r.code ?: "52x"} — مش واصل لسيرفرك"
+        Outcome.REJECTED -> "اترفض (${r.code ?: "?"}) على $port"
+        Outcome.HTTP_OK -> "رد ${r.code ?: "HTTP"} من غير SSH"
+        Outcome.CARRIER_PAGE -> "المشغّل خطف الطلب (صفحته)"
+        Outcome.TIMEOUT -> if (r.phases.any { it.name == "TLS" && it.ok }) "المصافحة نجحت بس محدش رد" else "مفيش رد"
+        Outcome.RESET -> "الاتصال اتقفل فجأة"
+        else -> r.verdict
+    }
+
+    /** "cf-ray: 8f1a2b3c4d5e6f70-MRS" → MRS */
+    internal fun coloOf(headers: String?): String =
+        Regex("(?im)^cf-ray:\\s*\\S+-([A-Z]{3})\\s*$").find(headers ?: "")?.groupValues?.get(1) ?: ""
+
+    /**
+     * يفحص [host] لسيرفرك [domain]. [preferPort] = البورت اللي يتجرّب الأول (443 أو 80) —
+     * مفيد للعناوين الشبيهة بعنوان نجح على بورت معيّن.
+     */
+    fun real(
+        host: String, domain: String, preferPort: Int = 80,
+        engine: PayloadEngine = PayloadEngine(null, connectTimeoutMs = 3500, readTimeoutMs = 4500, bannerTimeoutMs = 3500),
+        ports: (Int) -> Int = { it }
+    ): Result {
+        val order = if (preferPort == 80) listOf(80, 443) else listOf(443, 80)
+        var best: Pair<EngineResult, Int>? = null
+        for (p in order) {
+            val tls = p == 443
+            val r = engine.run(PayloadEngine.Request(
+                tcpHost = host, tcpPort = ports(p), sshHost = domain, sshPort = p,
+                payload = WS_PAYLOAD, useProxy = !tls, useTls = tls, sni = domain))
+            val v = classify(r)
+            if (v == Verdict.SERVER)
+                return Result(Verdict.SERVER, r.totalMs, "سيرفرك رد على $p", p, coloOf(r.headers))
+            // نحتفظ بأوضح رد (أصفر أحسن من أحمر)
+            if (best == null || (v == Verdict.CF_ONLY && classify(best.first) != Verdict.CF_ONLY)) best = r to p
+            // لو مفيش TCP خالص على أول بورت، التاني غالباً هيفشل برضه — بس بنجرّبه (فودافون أحياناً بتقفل 443 بس)
+        }
+        val (r, p) = best!!
+        val v = classify(r)
+        return Result(v, if (v == Verdict.CF_ONLY) r.totalMs else null, reasonOf(r, p), null, coloOf(r.headers))
+    }
+}

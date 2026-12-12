@@ -26,7 +26,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/scanner", "Scanner", "فحص عناوين Cloudflare ومنافذها لأي سيرفر", Icons.Filled.Radar, Color(0xFF60A5FA)),
     LabTool("lab/resolvers", "DNS Resolvers", "يلاقي resolvers على الشبكة دي توصل لسيرفر DNSTT — وDNSTT يبدأ بأسرعهم", Icons.Filled.Dns, Color(0xFFF59E0B)),
     LabTool("lab/book", "Address Book", "دفتر العناوين: كل عنوان بسرعته وزمنه على كل شبكة — حذف وإضافة وتثبيت وفحص", Icons.Filled.Contacts, Color(0xFF2DD4BF)),
-    LabTool("lab/hunter", "Cloudflare Hunter", "يبحث في كل نطاقات Cloudflare عن أسرع عناوين تصل لسيرفرك على شبكتك", Icons.Filled.TravelExplore, Color(0xFFF97316)),
+    LabTool("lab/hunter", "Cloudflare Hunter", "يوسّع من العناوين اللي نجحت على شبكتك، ويتأكد إنها بتوصل لسيرفرك فعلاً", Icons.Filled.TravelExplore, Color(0xFFF97316)),
     LabTool("lab/speed", "Speed Test", "سرعة الشبكة مباشرة وعبر النفق، مع التذبذب والسجل", Icons.Filled.Speed, Color(0xFF22D3EE)),
     LabTool("lab/tournament", "Tournament", "يختبر كل سيرفراتك بتحميل حقيقي ويرتّبها", Icons.Filled.EmojiEvents, Color(0xFFFACC15)),
     LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Filled.Terminal, Color(0xFFFBBF24)),
@@ -42,6 +42,9 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         Text("Lab", style = MaterialTheme.typography.headlineSmall)
         Text("أدوات لفحص الشبكة والسيرفر واختيار أفضل إعداد.", fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val net = com.redteam.snitunnel.ui.components.rememberNetState()
+        com.redteam.snitunnel.ui.components.WifiNamePrompt(net)
+        NetRecoCard(net)
         (LAB_TOOLS + extraTools).forEach { t ->
             Card(onClick = { onOpen(t.route) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

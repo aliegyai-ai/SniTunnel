@@ -10,7 +10,7 @@ import org.json.JSONObject
  * ذاكرة لكل شبكة: أنهي سيرفر نجح/فشل على الواي فاي وعلى داتا كل شركة،
  * ومدة ثباته وعدد مرات انقطاعه — عشان نرتّب السيرفرات ونختار البديل الصح.
  *
- * المفتاح: "wifi" أو "cell:<اسم الشبكة>" (من غير SSID لأنه محتاج صلاحية الموقع).
+ * المفتاح: "wifi:<اسم الواي فاي>" (أو "wifi" لو الاسم مش متاح) أو "cell:<اسم الشركة>".
  */
 object NetworkMemory {
     private const val PREF = "network_memory"
@@ -49,24 +49,112 @@ object NetworkMemory {
         }
     }
 
-    /** الشبكة الحقيقية تحت الـ VPN: (المفتاح، اسم للعرض) */
+    /**
+     * الشبكة الحقيقية تحت الـ VPN: (المفتاح، اسم للعرض).
+     * - واي فاي: "wifi:<اسم الشبكة>" لو صلاحية الموقع متاحة، وإلا "wifi".
+     * - داتا: "cell:<شركة شريحة الداتا>" — في الموبايل أبو شريحتين بناخد الشريحة اللي عليها الداتا.
+     */
     fun current(ctx: Context): Pair<String, String> {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         @Suppress("DEPRECATION")
         // ممكن الواي فاي والداتا يبقوا شغالين مع بعض — أندرويد بيفضّل الواي فاي، فإحنا كمان
-        val all = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
-            .filter { !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
-        val caps = all.firstOrNull { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
-            ?: all.firstOrNull { it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
-            ?: all.firstOrNull()
-        val op = try { ctx.getSystemService(TelephonyManager::class.java).networkOperatorName.orEmpty() } catch (_: Exception) { "" }
+        val nets = cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
+            .filter { (_, c) -> !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+        val pick = nets.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+            ?: nets.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
+            ?: nets.firstOrNull()
+        val caps = pick?.second
         return when {
             caps == null -> "none" to "No network"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi" to "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell:${op.lowercase()}" to "Mobile data${if (op.isNotBlank()) " · $op" else ""}"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> wifi(ctx, pick.first.networkHandle)
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+                val (op, gen) = cellInfo(ctx)
+                "cell:${op.lowercase()}" to ("Mobile data" + (if (op.isNotBlank()) " · $op" else "") + (gen?.let { " · $it" } ?: ""))
+            }
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "eth" to "Ethernet"
             else -> "other" to "Other"
         }
+    }
+
+    /** اسم شبكة الواي فاي (محتاج صلاحية الموقع والموقع شغّال) — null لو مش متاح */
+    fun wifiSsid(ctx: Context): String? = try {
+        @Suppress("DEPRECATION")
+        val s = ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.connectionInfo?.ssid
+        cleanSsid(s)
+    } catch (_: Exception) { null }
+
+    internal fun cleanSsid(raw: String?): String? {
+        val s = raw?.trim()?.removeSurrounding("\"")?.trim() ?: return null
+        if (s.isEmpty() || s.equals("<unknown ssid>", true) || s == "0x") return null
+        // المفتاح بيتخزّن في JSON وأسماء prefs — نشيل أي رموز تحكّم
+        return s.filter { it >= ' ' }.take(32).ifBlank { null }
+    }
+
+    /** هل الواي فاي الحالي اسمه معروف؟ (لو لأ، الواجهة بتطلب صلاحية الموقع) */
+    fun wifiNamed(ctx: Context): Boolean = current(ctx).first.let { !it.startsWith("wifi") || it.startsWith("wifi:") }
+
+    private fun wifi(ctx: Context, handle: Long): Pair<String, String> {
+        val sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val ssid = wifiSsid(ctx)
+        if (ssid != null) {
+            val key = "wifi:$ssid"
+            sp.edit().putLong("wifi_handle", handle).putString("wifi_key", key).apply()
+            claimLegacyWifi(ctx, key)
+            return key to "Wi-Fi · $ssid"
+        }
+        // الاسم مش متاح دلوقتي (الموقع اتقفل مثلاً) بس لسه على نفس الاتصال → نفس المفتاح
+        val last = sp.getString("wifi_key", null)
+        if (last != null && sp.getLong("wifi_handle", -1) == handle) return last to "Wi-Fi · ${last.removePrefix("wifi:")}"
+        return "wifi" to "Wi-Fi"
+    }
+
+    /**
+     * أول مرة نعرف اسم واي فاي: إحصائيات "wifi" القديمة (من غير اسم) بتتنقل له،
+     * لأنها غالباً كانت من نفس الشبكة (واي فاي البيت).
+     */
+    @Synchronized
+    private fun claimLegacyWifi(ctx: Context, key: String) {
+        val sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        if (sp.getBoolean("legacy_wifi_done", false)) return
+        sp.edit().putBoolean("legacy_wifi_done", true).apply()
+        try {
+            val root = load(ctx)
+            root.keys().asSequence().toList().filter { it == "wifi" || it.startsWith("wifi@") }.forEach { k ->
+                val nk = key + k.removePrefix("wifi")
+                if (!root.has(nk)) root.put(nk, root.getJSONObject(k))
+                root.remove(k)
+            }
+            save(ctx, root)
+            com.redteam.snitunnel.net.AddressBook.renameNet(ctx, "wifi", key)
+            val ev = ctx.getSharedPreferences("evolve_memory", Context.MODE_PRIVATE)
+            val e = ev.edit()
+            listOf("tls", "http").forEach { m ->
+                ev.getString("m_wifi_$m", null)?.let { v -> e.putString("m_${key}_$m", v).remove("m_wifi_$m") }
+            }
+            e.apply()
+        } catch (ex: Exception) { AppLog.w("NetMem", "نقل إحصائيات الواي فاي القديمة فشل", ex) }
+    }
+
+    /** (اسم شركة شريحة الداتا، نوع الإشارة لو متاح) */
+    private fun cellInfo(ctx: Context): Pair<String, String?> {
+        val base = try { ctx.getSystemService(TelephonyManager::class.java) } catch (_: Exception) { null } ?: return "" to null
+        val tm = try {
+            val sub = android.telephony.SubscriptionManager.getDefaultDataSubscriptionId()
+            if (sub != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) base.createForSubscriptionId(sub) else base
+        } catch (_: Exception) { base }
+        val op = try { tm.networkOperatorName.orEmpty().ifBlank { tm.simOperatorName.orEmpty() } } catch (_: Exception) { "" }
+        val gen = try {
+            @Suppress("DEPRECATION", "MissingPermission")
+            when (tm.dataNetworkType) {
+                TelephonyManager.NETWORK_TYPE_NR -> "5G"
+                TelephonyManager.NETWORK_TYPE_LTE -> "4G"
+                TelephonyManager.NETWORK_TYPE_HSPAP, TelephonyManager.NETWORK_TYPE_HSPA, TelephonyManager.NETWORK_TYPE_HSDPA,
+                TelephonyManager.NETWORK_TYPE_HSUPA, TelephonyManager.NETWORK_TYPE_UMTS -> "3G"
+                TelephonyManager.NETWORK_TYPE_EDGE, TelephonyManager.NETWORK_TYPE_GPRS -> "2G"
+                else -> null
+            }
+        } catch (_: Exception) { null }   // من أندرويد 11 محتاج صلاحية الهاتف — لو مش متاحة مانعرضوش
+        return op to gen
     }
 
     @Synchronized

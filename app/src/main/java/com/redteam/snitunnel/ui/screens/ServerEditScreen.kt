@@ -195,8 +195,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                 // Reality بيتصل بـ IP السيرفر مباشرة، فمفيش عناوين Cloudflare نفحصها
                 val reality = p.vSecurity.equals("reality", true)
                 val scannable = (family == Family.SSH && p.protocol.usesProxy) || (p.protocol.isXray && !reality)
-                if (scannable) AddressScan(p, onPick = { p = it }) { ok ->
-                    settings.addWorking(ok); working = settings.workingAddresses
+                if (scannable) AddressScan(p, onPick = { p = it }) { ok, real ->
+                    settings.addWorking(ok, real); working = settings.workingAddresses
                 }
                 if (p.protocol.isXray && !reality && p.protocol != ProtocolType.SMART) PortScan(p) { p = p.copy(vPort = it) }
                 TestButton(p)
@@ -722,7 +722,7 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
 }
 
 @Composable
-internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWorking: (List<String>) -> Unit) {
+internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWorking: (List<String>, Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Pair<String, TestResult>>?>(null) }
@@ -739,7 +739,9 @@ internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWo
                 else -> ServerTester.scanCloudflareXray(p)
             }
             results = r.filter { it.second.ok }
-            onWorking(results!!.map { it.first.substringBefore(':') })
+            // SSH وWebSocket وxhttp بيأكّدوا إن سيرفرك رد؛ gRPC/TLS لوحده بيأكّد الشهادة بس
+            val real = !xray || wsLike || p.vNetwork in setOf("httpupgrade", "xhttp")
+            onWorking(results!!.map { it.first.substringBefore(':') }, real)
             running = false
         }
     }) {

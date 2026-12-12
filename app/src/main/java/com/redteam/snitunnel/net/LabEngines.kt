@@ -27,8 +27,6 @@ import javax.net.ssl.SSLSocketFactory
 // ───────────────────────── Cloudflare Hunter ─────────────────────────
 
 object CloudflareHunter {
-    data class Hit(val ip: String, val ms: Long, val mbps: Double? = null)
-
     private fun domain(ctx: Context) = CredentialsRepository(ctx).loadAll().firstOrNull { it.domain.isNotBlank() }?.domain?.trim() ?: "snitunnel.site"
 
     /** TLS لعنوان بـ SNI دومينك + التأكد من الشهادة = العنوان ده بيوصل لسيرفرك عبر Cloudflare */
@@ -66,49 +64,169 @@ object CloudflareHunter {
         }
     } catch (_: Exception) { null }
 
-    /**
-     * يختار [sample] عنوان عشوائي من نطاقات Cloudflare + القايمة المعروفة، يقيس الاستجابة،
-     * وبعدين يقيس السرعة الفعلية لأحسن [speedTop]. onProgress(تم، الكل، مرحلة)
-     */
-    suspend fun hunt(ctx: Context, sample: Int = 120, speedTop: Int = 8,
-                     onProgress: (Int, Int, String) -> Unit): List<Hit> = withContext(Dispatchers.IO) {
-        val sni = domain(ctx)
-        val ips = (ServerTester.CF_IPS + AddressPool.randomCloudflare(sample)).distinct()
-        var done = 0
-        val sem = Semaphore(24)
-        val first = coroutineScope {
-            ips.map { ip -> async { sem.withPermit {
-                val ms = probe(ip, sni, 3000)
-                synchronized(this@CloudflareHunter) { done++; onProgress(done, ips.size, "latency") }
-                ms?.let { Hit(ip, it) }
-            } } }.awaitAll().filterNotNull()
-        }.sortedBy { it.ms }
-        val top = first.take(speedTop)
-        val withSpeed = top.mapIndexed { i, h ->
-            onProgress(i, top.size, "speed")
-            h.copy(mbps = speed(h.ip))
-        }
-        val ranked = withSpeed.sortedWith(compareByDescending<Hit> { it.mbps ?: 0.0 }.thenBy { it.ms }) + first.drop(speedTop)
-        save(ctx, ranked.take(10))
-        ranked
+    enum class Mode(val title: String, val desc: String) {
+        QUICK("سريع", "يوسّع من العناوين اللي نجحت على الشبكة دي (~30 ثانية)"),
+        NORMAL("عادي", "اللي نجح + خريطة متوازنة من كل نطاقات Cloudflare"),
+        DEEP("عميق", "كل النطاقات بعينة كبيرة — بياخد وقت")
     }
 
-    private fun key(ctx: Context) = "hunted_" + NetworkMemory.current(ctx).first
+    /**
+     * verdict: SERVER = سيرفرك رد (أخضر)، CF_ONLY = Cloudflare بس (أصفر)، null = عدّى المصافحة بس (ماتأكّدش).
+     * stable = كام مرة من 3 وصل لسيرفرك.
+     */
+    data class Hit(
+        val ip: String, val ms: Long, val mbps: Double? = null,
+        val verdict: AddressProbe.Verdict? = null, val why: String = "", val colo: String = "",
+        val stable: Int = 0, val reason: String = ""
+    )
 
-    private fun save(ctx: Context, hits: List<Hit>) {
-        val a = JSONArray(); hits.forEach { a.put(JSONObject().put("ip", it.ip).put("ms", it.ms).put("mbps", it.mbps ?: -1.0)) }
-        ctx.getSharedPreferences("lab", Context.MODE_PRIVATE).edit().putString(key(ctx), a.toString()).apply()
-        // كل نتايج الصيد بتتسجّل في دفتر العناوين بزمنها وسرعتها على الشبكة الحالية
-        AddressBook.add(ctx, hits.map { it.ip }, "hunter")
-        hits.forEach { AddressBook.record(ctx, it.ip, true, it.ms, it.mbps) }
+    data class Progress(val done: Int, val total: Int, val stage: String)
+    /** ملخّص نطاق: كام اتجرّب، كام رد، كام وصل لسيرفرك */
+    data class RangeStat(val label: String, val tried: Int, val answered: Int, val server: Int) {
+        val line: String get() = when {
+            tried >= 4 && answered == 0 -> "$label: مقفول غالباً ($tried اتجرّبوا، ولا واحد رد)"
+            server > 0 -> "$label: شغّال ✓ ($server وصلوا لسيرفرك من $tried)"
+            answered > 0 -> "$label: Cloudflare بيرد ($answered من $tried) بس ولا واحد اتأكّد"
+            else -> "$label: $tried اتجرّبوا من غير رد"
+        }
+    }
+    data class Report(val hits: List<Hit>, val ranges: List<RangeStat>, val mode: Mode,
+                      val tried: Int, val newNetwork: Boolean, val net: String)
+
+    /**
+     * الهنتر الذكي — على الشبكة الحالية بس:
+     * ١) مرشحين: جيران العناوين اللي نجحت هنا (من الدفتر وذاكرة الهنتر)، وبعدها خريطة متوازنة لكل النطاقات
+     *    (من غير الشبكات اللي اتقفلت قريب). العشوائي آخر حل لو الشبكة جديدة خالص.
+     * ٢) فلتر سريع بالمصافحة (10 مع بعض).
+     * ٣) أحسن 15 → فحص حقيقي (بانر SSH من سيرفرك).
+     * ٤) أحسن 5 ناجحين → يتفحصوا 3 مرات (ثبات).
+     * ٥) أحسن 3 ثابتين → سرعة.
+     * النتايج بتتسجّل في الدفتر: الأخضر اللي اتأكّد بس، والأصفر بسببه.
+     */
+    suspend fun hunt(ctx: Context, mode: Mode = Mode.NORMAL, onProgress: (Progress) -> Unit = {}): Report = withContext(Dispatchers.IO) {
+        val sni = domain(ctx)
+        val (netKey, netName) = AddressBook.net(ctx)
+        val mem = HunterMemory(ctx)
+        val rnd = java.util.Random()
+        val avoid = mem.dead(netKey)
+
+        // البذور: عناوين IP شغّالة على الشبكة دي من الدفتر، وبعدها شبكات نجحت في ذاكرة الهنتر
+        val bookSeeds = AddressBook.ranked(ctx, netKey).filter { it.isIp && AddressBook.usable(it, netKey) }.map { it.host }
+        val memSeeds = mem.good(netKey).take(8).map { "$it.${1 + rnd.nextInt(254)}" }
+        val seeds = (bookSeeds.take(8) + memSeeds).distinct().take(10)
+        val newNetwork = seeds.isEmpty()
+
+        val cand = LinkedHashMap<String, String>()   // عنوان ← سبب ترشيحه
+        fun addAll(l: List<Pair<String, String>>, cap: Int) { for ((ip, why) in l) { if (cand.size >= cap) break; cand.putIfAbsent(ip, why) } }
+        val (nearCap, total) = when (mode) {
+            Mode.QUICK -> 60 to 60
+            Mode.NORMAL -> 60 to 220
+            Mode.DEEP -> 90 to 650
+        }
+        seeds.forEach { cand.putIfAbsent(it, "نجح هنا قبل كده") }
+        seeds.forEach { s -> addAll(HuntPlanner.neighbors(s, n24 = 4, n20 = 3, n16 = 1, avoid = avoid, rnd = rnd), nearCap) }
+        val randomCount = when {
+            mode == Mode.QUICK && !newNetwork -> 0
+            mode == Mode.QUICK -> 80             // شبكة جديدة: عينة متوازنة صغيرة
+            else -> total - cand.size
+        }
+        if (randomCount > 0) addAll(HuntPlanner.balanced(randomCount, avoid + cand.keys.map { HuntPlanner.key24(it) }.toSet(), rnd)
+            .map { it to "عينة متوازنة" }, cand.size + randomCount)
+        val ips = cand.keys.toList()
+
+        // ٢) فلتر سريع
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        val sem = Semaphore(10)
+        val first = coroutineScope {
+            ips.map { ip -> async { sem.withPermit {
+                val ms = probe(ip, sni, 4000)
+                onProgress(Progress(done.incrementAndGet(), ips.size, "فلتر سريع"))
+                ip to ms
+            } } }.awaitAll()
+        }
+        val answered = first.filter { it.second != null }.map { it.first to it.second!! }.sortedBy { it.second }
+        // لو ولا عنوان رد: النت غالباً واقع — مانسجّلش فشل في الذاكرة
+        if (answered.isNotEmpty()) mem.update(netKey, first.map { it.first to (it.second != null) })
+
+        // ٣) فحص حقيقي لأحسن 15 (البذور وجيرانها ليهم أولوية لو قريبين في الزمن)
+        val top = answered.sortedWith(compareBy<Pair<String, Long>> { if (cand[it.first] == "عينة متوازنة") 1 else 0 }
+            .thenBy { it.second / 150 }.thenBy { it.second }).take(15)
+        val preferPort = AddressBook.preferredPort(netKey)
+        val done2 = java.util.concurrent.atomic.AtomicInteger()
+        val sem2 = Semaphore(5)
+        val real = coroutineScope {
+            top.map { (ip, ms) -> async { sem2.withPermit {
+                val r = AddressProbe.real(ip, sni, preferPort)
+                onProgress(Progress(done2.incrementAndGet(), top.size, "تأكيد حقيقي"))
+                Triple(ip, ms, r)
+            } } }.awaitAll()
+        }
+        mem.update(netKey, emptyList(), real.filter { it.third.ok }.map { it.first })
+
+        // ٤) ثبات: أحسن 5 ناجحين يتفحصوا مرتين كمان
+        val winners = real.filter { it.third.ok }.sortedBy { it.third.ms ?: Long.MAX_VALUE }.take(5)
+        val done3 = java.util.concurrent.atomic.AtomicInteger()
+        val stab = coroutineScope {
+            winners.map { (ip, _, r0) -> async { sem2.withPermit {
+                val more = (1..2).map { AddressProbe.real(ip, sni, r0.port ?: 443) }
+                onProgress(Progress(done3.incrementAndGet(), winners.size, "اختبار ثبات"))
+                val all = listOf(r0) + more
+                val oks = all.filter { it.ok }
+                ip to (oks.size to (oks.mapNotNull { it.ms }.sorted().let { l -> l.getOrNull(l.size / 2) } ?: r0.ms ?: 0L))
+            } } }.awaitAll().toMap()
+        }
+
+        // ٥) سرعة لأحسن 3 ثابتين (سرعة Cloudflare من العنوان ده — مؤشر)
+        val ranked = winners.sortedWith(compareByDescending<Triple<String, Long, AddressProbe.Result>> { stab[it.first]?.first ?: 1 }
+            .thenBy { stab[it.first]?.second ?: Long.MAX_VALUE })
+        val speeds = HashMap<String, Double?>()
+        ranked.take(3).forEachIndexed { i, (ip, _, _) ->
+            onProgress(Progress(i, 3.coerceAtMost(ranked.size), "سرعة"))
+            speeds[ip] = speed(ip)
+        }
+
+        // النتيجة
+        val hits = ArrayList<Hit>()
+        ranked.forEach { (ip, _, r) ->
+            val (st, med) = stab[ip] ?: (1 to (r.ms ?: 0L))
+            hits += Hit(ip, med, speeds[ip], AddressProbe.Verdict.SERVER, cand[ip].orEmpty(), r.colo, st, r.reason)
+        }
+        real.filter { it.first !in stab.keys }.forEach { (ip, ms, r) ->
+            hits += Hit(ip, r.ms ?: ms, null, r.verdict, cand[ip].orEmpty(), r.colo, if (r.ok) 1 else 0, r.reason)
+        }
+        answered.filter { a -> top.none { it.first == a.first } }.take(10).forEach { (ip, ms) ->
+            hits += Hit(ip, ms, null, null, cand[ip].orEmpty(), "", 0, "عدّى المصافحة بس — لسه ماتفحصش فحص حقيقي")
+        }
+        save(ctx, netKey, hits)
+
+        val byRange = ips.groupBy { HuntPlanner.rangeOf(it)?.label ?: "غير Cloudflare" }.map { (label, l) ->
+            val set = l.toSet()
+            RangeStat(label, l.size, answered.count { it.first in set }, real.count { it.first in set && it.third.ok })
+        }.sortedWith(compareByDescending<RangeStat> { it.server }.thenByDescending { it.answered }.thenByDescending { it.tried })
+
+        Report(hits, byRange, mode, ips.size, newNetwork, netName)
+    }
+
+    private fun save(ctx: Context, netKey: String, hits: List<Hit>) {
+        // الأخضر: اللي اتأكّد إنه بيوصل لسيرفرك. الأصفر: أول 5 Cloudflare بس (بسببهم). اللي ماتأكّدش مايتضافش
+        hits.filter { it.verdict == AddressProbe.Verdict.SERVER }.forEach { h ->
+            AddressBook.add(ctx, listOf(h.ip), "hunter", h.why)
+            AddressBook.record(ctx, h.ip, true, h.ms, h.mbps, netKey, colo = h.colo,
+                why = if (h.stable >= 3) "ثابت 3/3" else "نجح ${h.stable}/3")
+        }
+        hits.filter { it.verdict == AddressProbe.Verdict.CF_ONLY }.take(5).forEach { h ->
+            AddressBook.add(ctx, listOf(h.ip), "hunter", h.why)
+            AddressBook.recordCf(ctx, h.ip, h.reason, h.ms, netKey, colo = h.colo)
+        }
     }
 
     /** أحسن عناوين IP شغّالة على الشبكة الحالية — من دفتر العناوين (المصدر الوحيد) */
     fun saved(ctx: Context): List<Hit> {
         val net = AddressBook.net(ctx).first
-        return AddressBook.ranked(ctx, net).filter { it.isIp && AddressBook.health(it, net) == 1 }.take(10).map { e ->
+        return AddressBook.ranked(ctx, net).filter { it.isIp && AddressBook.usable(it, net) }.take(10).map { e ->
             val st = e.on(net)!!
-            Hit(e.host, st.ms.coerceAtLeast(0), st.mbps.takeIf { it > 0 })
+            Hit(e.host, st.ms.coerceAtLeast(0), st.mbps.takeIf { it > 0 }, AddressProbe.Verdict.SERVER, e.why, st.colo,
+                reason = AddressBook.summary(e, net))
         }
     }
 }

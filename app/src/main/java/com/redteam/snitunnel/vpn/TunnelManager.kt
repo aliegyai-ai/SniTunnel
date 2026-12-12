@@ -430,7 +430,8 @@ class TunnelManager(
             udpOverUdpgw = true
             dnsViaUdpgw = false
             activeSni = "${cfg.vProto.uppercase()} (${bridge.connectedIp})"
-            lastAddresses = bridge.connectedIp?.split('+')?.filter { it.isNotBlank() }.orEmpty()
+            // العنوان الأساسي بس — هو اللي الاتصال عدّى منه فعلاً (الاحتياطي مايتحسبش نجاح)
+            lastAddresses = bridge.connectedIp?.split('+')?.firstOrNull { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
             AppLog.i(TAG, "نجح Xray — أول طلب عبر النفق خد ${ms}ms")
         } catch (e: Exception) {

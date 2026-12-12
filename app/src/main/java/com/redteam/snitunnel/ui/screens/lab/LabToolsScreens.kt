@@ -88,8 +88,8 @@ fun LabScannerScreen(onBack: () -> Unit) {
         }
         if (p != null) {
             SectionCard("Addresses", Icons.Filled.Radar, subtitle = "أي عناوين Cloudflare تصل إلى سيرفرك على هذه الشبكة") {
-                AddressScan(p, onPick = { store.upsert(it); Toast.makeText(ctx, "Saved | تم الحفظ", Toast.LENGTH_SHORT).show() }) { ok ->
-                    settings.addWorking(ok)
+                AddressScan(p, onPick = { store.upsert(it); Toast.makeText(ctx, "Saved | تم الحفظ", Toast.LENGTH_SHORT).show() }) { ok, real ->
+                    settings.addWorking(ok, real)
                 }
             }
             if (p.protocol.isXray && p.protocol != ProtocolType.SMART) {

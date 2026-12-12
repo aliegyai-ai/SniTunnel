@@ -23,7 +23,9 @@ import org.json.JSONObject
  * نجاح وفشل وفشل متتالي وزمن الاستجابة والسرعة وآخر فحص.
  *
  * - القايمة بتترتّب حسب الشبكة الحالية (الأحسن فوق، والمثبّت الأول).
- * - العنوان اللي فشل 3 مرات متتالية على شبكة بيختفي منها (إلا لو مثبّت).
+ * - العنوان اللي فشل 3 مرات متتالية على شبكة بيتستبعد منها (إلا لو مثبّت).
+ * - الفحص حقيقي (راجع [AddressProbe]): أخضر = سيرفرك رد، أصفر = Cloudflare بس، أحمر = مقطوع،
+ *   والأخضر بيبقى "محتاج فحص" بعد 6 ساعات.
  * - التنظيف بيمسح اللي مانجحش في أي شبكة من أسبوعين (إلا المثبّت).
  * - القيمة "auto" في خانة العنوان = أحسن عناوين الدفتر وقت الاتصال.
  */
@@ -32,18 +34,38 @@ object AddressBook {
     private const val PREF = "address_book"
     const val AUTO = "auto"
     private const val DAY = 24 * 3600_000L
-    private const val MAX_UNPINNED = 60
+    private const val MAX_UNPINNED = 150
+    /** الأخضر بيقدم بعد 6 ساعات ويبقى "محتاج فحص" */
+    const val STALE_MS = 6 * 3600_000L
 
+    /**
+     * last: آخر نتيجة على الشبكة — "ok" سيرفرك رد، "cf" Cloudflare بس، "fail" مقطوع،
+     * "" = بيانات قديمة من قبل الفحص الحقيقي (بتتعامل "محتاج فحص").
+     */
     data class NetStat(
         val ok: Int = 0, val fail: Int = 0, val streak: Int = 0,
-        val ms: Long = -1, val mbps: Double = -1.0, val at: Long = 0, val okAt: Long = 0
+        val ms: Long = -1, val mbps: Double = -1.0, val at: Long = 0, val okAt: Long = 0,
+        val cf: Int = 0, val last: String = "", val why: String = "", val colo: String = "", val port: Int = 0
     ) {
+        val tries get() = ok + fail + cf
         fun toJson(): JSONObject = JSONObject().put("ok", ok).put("f", fail).put("st", streak)
             .put("ms", ms).put("mb", mbps).put("at", at).put("okAt", okAt)
+            .put("cf", cf).put("l", last).put("w", why).put("c", colo).put("pt", port)
         companion object {
             fun from(o: JSONObject) = NetStat(o.optInt("ok"), o.optInt("f"), o.optInt("st"),
-                o.optLong("ms", -1), o.optDouble("mb", -1.0), o.optLong("at"), o.optLong("okAt"))
+                o.optLong("ms", -1), o.optDouble("mb", -1.0), o.optLong("at"), o.optLong("okAt"),
+                o.optInt("cf"), o.optString("l"), o.optString("w"), o.optString("c"), o.optInt("pt"))
         }
+    }
+
+    /** لون العنوان على الشبكة الحالية */
+    enum class Health(val rank: Int) {
+        GREEN(6),      // سيرفرك رد في آخر 6 ساعات
+        STALE(5),      // نجح قبل كده بس من زمان (أو فحص قديم) — محتاج فحص
+        UNKNOWN(4),    // ماتجرّبش خالص
+        OTHER_NET(3),  // اشتغل على شبكة تانية، لسه ماتجرّبش هنا
+        YELLOW(2),     // Cloudflare بيرد بس مش واصل لسيرفرك
+        RED(1)         // مقطوع
     }
 
     data class Entry(
@@ -51,15 +73,18 @@ object AddressBook {
         val pinned: Boolean = false,
         val added: Long = System.currentTimeMillis(),
         val source: String = "scan",
-        val nets: Map<String, NetStat> = emptyMap()
+        val nets: Map<String, NetStat> = emptyMap(),
+        /** ليه اتضاف (مثلاً "جار 104.18.5.20" أو "فرعي من x.com") */
+        val why: String = ""
     ) {
         val isIp get() = AddressPool.v4(host) != null
         fun on(net: String): NetStat? = nets[net]
+        /** مستبعد على الشبكة دي: فشل 3 مرات ورا بعض (المثبّت عمره ما يستبعد) */
         fun hiddenOn(net: String) = !pinned && (nets[net]?.streak ?: 0) >= 3
         /** أعلى = أحسن. null = ماتفحصش على الشبكة دي */
         fun score(net: String): Double? {
             val s = nets[net] ?: return null
-            val tries = s.ok + s.fail
+            val tries = s.tries
             if (tries == 0) return null
             val ratio = s.ok.toDouble() / tries
             val age = System.currentTimeMillis() - s.okAt
@@ -70,13 +95,13 @@ object AddressBook {
                 (if (s.okAt > 0 && age < 3600_000) 10.0 else if (s.okAt > 0 && age < DAY) 5.0 else 0.0)
         }
         fun bestAnywhere(): Double = nets.keys.mapNotNull { score(it) }.maxOrNull() ?: -1000.0
-        fun toJson(): JSONObject = JSONObject().put("h", host).put("p", pinned).put("a", added).put("s", source)
+        fun toJson(): JSONObject = JSONObject().put("h", host).put("p", pinned).put("a", added).put("s", source).put("y", why)
             .put("n", JSONObject().apply { nets.forEach { (k, v) -> put(k, v.toJson()) } })
         companion object {
             fun from(o: JSONObject): Entry {
                 val n = o.optJSONObject("n") ?: JSONObject()
                 return Entry(o.getString("h"), o.optBoolean("p"), o.optLong("a"), o.optString("s", "scan"),
-                    n.keys().asSequence().associateWith { NetStat.from(n.getJSONObject(it)) })
+                    n.keys().asSequence().associateWith { NetStat.from(n.getJSONObject(it)) }, o.optString("y"))
             }
         }
     }
@@ -157,30 +182,82 @@ object AddressBook {
 
     // ───────────────────────── تعديل ─────────────────────────
 
-    /** يضيف عناوين جديدة (من غير تكرار) — بيرجّع عدد الجديد */
-    fun add(ctx: Context, hosts: List<String>, source: String = "user"): Int {
+    /** يضيف عناوين جديدة (من غير تكرار) — بيرجّع عدد الجديد. [why] = سبب الإضافة (يظهر جنب العنوان) */
+    fun add(ctx: Context, hosts: List<String>, source: String = "user", why: String = ""): Int {
         var n = 0
         edit(ctx) { l ->
             hosts.mapNotNull { normalize(it) }.distinct().forEach { h ->
-                if (l.none { it.host == h }) { l += Entry(h, source = source); n++ }
+                if (l.none { it.host == h }) { l += Entry(h, source = source, why = why); n++ }
             }
         }
         return n
     }
 
-    /** يسجّل نتيجة فحص/اتصال — ok=true يصفّر الفشل المتتالي */
+    /**
+     * يسجّل نتيجة: ok=true معناها سيرفرك رد فعلاً (فحص حقيقي أو اتصال نجح) — بيصفّر الفشل المتتالي.
+     * ok=false = مقطوع.
+     */
     fun record(ctx: Context, host: String, ok: Boolean, ms: Long? = null, mbps: Double? = null,
-               netKey: String = net(ctx).first, addIfMissing: Boolean = ok) {
+               netKey: String = net(ctx).first, addIfMissing: Boolean = ok,
+               colo: String = "", port: Int = 0, why: String = "") {
         val h = normalize(host) ?: return
         edit(ctx) { l ->
             var i = l.indexOfFirst { it.host == h }
             if (i < 0) { if (!addIfMissing) return@edit; l += Entry(h); i = l.lastIndex }
             val e = l[i]; val s = e.nets[netKey] ?: NetStat(); val now = System.currentTimeMillis()
             val ns = if (ok) s.copy(ok = s.ok + 1, streak = 0, ms = ms ?: s.ms,
-                    mbps = if (mbps != null && mbps > 0) mbps else s.mbps, at = now, okAt = now)
-                else s.copy(fail = s.fail + 1, streak = s.streak + 1, at = now)
+                    mbps = if (mbps != null && mbps > 0) mbps else s.mbps, at = now, okAt = now, last = "ok",
+                    why = why, colo = colo.ifBlank { s.colo }, port = if (port > 0) port else s.port)
+                else s.copy(fail = s.fail + 1, streak = s.streak + 1, at = now, last = "fail", why = why)
             l[i] = e.copy(nets = e.nets + (netKey to ns))
         }
+    }
+
+    /** Cloudflare (أو المشغّل) بيرد بس مش واصل لسيرفرك — أصفر. مش مقطوع، فبيصفّر الفشل المتتالي (ويرجع من المستبعدين) */
+    fun recordCf(ctx: Context, host: String, why: String, ms: Long? = null,
+                 netKey: String = net(ctx).first, addIfMissing: Boolean = false, colo: String = "") {
+        val h = normalize(host) ?: return
+        edit(ctx) { l ->
+            var i = l.indexOfFirst { it.host == h }
+            if (i < 0) { if (!addIfMissing) return@edit; l += Entry(h); i = l.lastIndex }
+            val e = l[i]; val s = e.nets[netKey] ?: NetStat()
+            l[i] = e.copy(nets = e.nets + (netKey to s.copy(cf = s.cf + 1, streak = 0, ms = ms ?: s.ms,
+                at = System.currentTimeMillis(), last = "cf", why = why, colo = colo.ifBlank { s.colo })))
+        }
+    }
+
+    /** يسجّل نتيجة فحص حقيقي */
+    fun recordResult(ctx: Context, host: String, r: AddressProbe.Result, mbps: Double? = null,
+                     netKey: String = net(ctx).first, addIfMissing: Boolean = false) = when (r.verdict) {
+        AddressProbe.Verdict.SERVER -> record(ctx, host, true, r.ms, mbps, netKey, addIfMissing, r.colo, r.port ?: 0, r.reason)
+        AddressProbe.Verdict.CF_ONLY -> recordCf(ctx, host, r.reason, r.ms, netKey, addIfMissing, r.colo)
+        AddressProbe.Verdict.DEAD -> record(ctx, host, false, netKey = netKey, addIfMissing = addIfMissing, why = r.reason)
+    }
+
+    /** نقل إحصائيات شبكة لاسم جديد (الواي فاي القديم "wifi" ← "wifi:اسم الشبكة") */
+    fun renameNet(ctx: Context, from: String, to: String) = edit(ctx) { l ->
+        for (i in l.indices) {
+            val e = l[i]; val s = e.nets[from] ?: continue
+            if (e.nets.containsKey(to)) continue
+            l[i] = e.copy(nets = e.nets - from + (to to s))
+        }
+    }
+
+    /**
+     * يمسح المستبعدين على الشبكة دي — إلا المثبّت واللي شغّال على شبكة تانية.
+     * بيرجّع (اتمسح، اتساب لأنه شغّال على شبكة تانية)
+     */
+    fun removeExcluded(ctx: Context, netKey: String = net(ctx).first): Pair<Int, Int> {
+        var removed = 0; var kept = 0
+        edit(ctx) { l ->
+            val ex = l.filter { it.hiddenOn(netKey) }
+            val keep = ex.filter { e -> e.nets.any { (k, s) -> k != netKey && s.ok > 0 } }
+            kept = keep.size
+            val drop = (ex - keep.toSet()).toSet()
+            removed = drop.size
+            l.removeAll(drop)
+        }
+        return removed to kept
     }
 
     fun remove(ctx: Context, host: String) = edit(ctx) { l -> l.removeAll { it.host == host } }
@@ -207,12 +284,12 @@ object AddressBook {
 
     // ───────────────────────── ترتيب ─────────────────────────
 
-    /** مرتّبة للشبكة الحالية: المثبّت، وبعده المجرّب (الأحسن فوق)، وبعده اللي ماتجربش هنا */
+    /** مرتّبة للشبكة الحالية: المثبّت، وبعده حسب اللون (أخضر ← محتاج فحص ← جديد ← أصفر ← أحمر)، وبعده التقييم */
     fun ranked(ctx: Context, netKey: String = net(ctx).first, includeHidden: Boolean = false): List<Entry> {
         ensure(ctx)
         return _items.value.filter { includeHidden || !it.hiddenOn(netKey) }
             .sortedWith(compareByDescending<Entry> { it.pinned }
-                .thenByDescending { it.score(netKey) != null }
+                .thenByDescending { health(it, netKey).rank }
                 .thenByDescending { it.score(netKey) ?: it.bestAnywhere() })
     }
 
@@ -233,6 +310,7 @@ object AddressBook {
 
     fun netLabel(key: String): String = when {
         key == "wifi" -> "واي فاي"
+        key.startsWith("wifi:") -> "واي فاي ${key.removePrefix("wifi:")}"
         key.startsWith("cell:") -> "داتا ${key.removePrefix("cell:").ifBlank { "الموبايل" }}"
         key == "eth" -> "إيثرنت"
         else -> key
@@ -241,24 +319,44 @@ object AddressBook {
     /** سطر وصف العنوان على شبكة معيّنة */
     fun summary(e: Entry, netKey: String): String {
         val s = e.on(netKey)
-        if (s == null || s.ok + s.fail == 0) {
+        val h = health(e, netKey)
+        val extra = listOfNotNull(e.why.takeIf { it.isNotBlank() })
+        if (s == null || s.tries == 0) {
             val other = e.nets.filter { it.value.ok > 0 }.keys.firstOrNull()
-            return if (other != null) "ماتفحصش هنا · شغّال على ${netLabel(other)}" else "ماتفحصش لسه"
+            return (listOf(if (other != null) "اشتغل على ${netLabel(other)}، لسه ماتجرّبش هنا" else "ماتفحصش لسه") + extra)
+                .joinToString(" · ")
         }
-        if (s.streak > 0 && s.ok == 0) return "فشل ${s.streak} مرة · ${ago(s.at)}"
-        return listOfNotNull(
-            s.ms.takeIf { it > 0 }?.let { "${it}ms" },
-            s.mbps.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f ميجا", it) },
-            if (s.streak > 0) "فشل آخر ${s.streak}" else null,
-            ago(s.okAt.takeIf { it > 0 } ?: s.at)
-        ).joinToString(" · ")
+        val head = when (h) {
+            Health.YELLOW -> "Cloudflare بس: ${s.why.ifBlank { "مش واصل لسيرفرك" }}"
+            Health.RED -> if (s.streak > 0) "فشل ${s.streak} مرة${s.why.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}" else "مقطوع"
+            Health.STALE -> if (s.last.isEmpty()) "محتاج فحص (فحص قديم)" else "محتاج فحص · آخر نجاح ${ago(s.okAt)}"
+            else -> null
+        }
+        return (listOfNotNull(
+            head,
+            s.ms.takeIf { it > 0 && h != Health.RED }?.let { "${it}ms" },
+            s.mbps.takeIf { it > 0 && h == Health.GREEN }?.let { String.format(java.util.Locale.US, "%.1f ميجا", it) },
+            s.colo.takeIf { it.isNotBlank() },
+            if (h == Health.GREEN) ago(s.okAt) else if (h != Health.STALE) ago(s.at) else null
+        ) + extra).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
-    /** حالة اللون: 1 شغّال، 0 مش معروف، -1 بيفشل */
-    fun health(e: Entry, netKey: String): Int {
-        val s = e.on(netKey) ?: return 0
-        return when { s.streak >= 2 -> -1; s.ok > 0 && s.streak == 0 -> 1; s.ok + s.fail == 0 -> 0; else -> -1 }
+    /** لون العنوان على الشبكة دي */
+    fun health(e: Entry, netKey: String, now: Long = System.currentTimeMillis()): Health {
+        val s = e.on(netKey)
+        if (s == null || s.tries == 0)
+            return if (e.nets.any { it.key != netKey && it.value.ok > 0 }) Health.OTHER_NET else Health.UNKNOWN
+        return when (s.last) {
+            "ok" -> if (now - s.okAt > STALE_MS) Health.STALE else Health.GREEN
+            "cf" -> Health.YELLOW
+            "fail" -> Health.RED
+            // بيانات قديمة (قبل الفحص الحقيقي): اللي كان ناجح بقى "محتاج فحص"
+            else -> if (s.streak == 0 && s.ok > 0) Health.STALE else Health.RED
+        }
     }
+
+    /** شغّال فعلاً (أخضر أو محتاج فحص) — للاقتراحات */
+    fun usable(e: Entry, netKey: String) = health(e, netKey).let { it == Health.GREEN || it == Health.STALE }
 
     // ───────────────────────── فحص ─────────────────────────
 
@@ -266,43 +364,65 @@ object AddressBook {
         CredentialsRepository(ctx).loadAll().firstOrNull { it.domain.isNotBlank() }?.domain?.trim() ?: "snitunnel.site"
 
     /**
-     * يفحص عنوان: TLS على 443 بـ SNI دومينك مع التحقق من الشهادة (= بيوصل لسيرفرك فعلاً)،
-     * ولو فشل يجرّب HTTP على 80. السرعة اختيارية (بتستهلك شوية داتا).
+     * يفحص عنوان فحص حقيقي (بانر SSH من سيرفرك — راجع [AddressProbe]) ويسجّل النتيجة.
+     * السرعة اختيارية (بتستهلك شوية داتا) وبتتقاس بس لو العنوان وصل لسيرفرك.
      */
-    suspend fun test(ctx: Context, host: String, withSpeed: Boolean = false): Pair<Long?, Double?> {
-        val r = probe(ctx, host, withSpeed)
-        record(ctx, host, r.first != null, r.first, r.second, addIfMissing = false)
-        return r
+    suspend fun test(ctx: Context, host: String, withSpeed: Boolean = false): Pair<AddressProbe.Result, Double?> {
+        val netKey = net(ctx).first
+        val r = probe(ctx, host, netKey)
+        val mb = if (r.ok && withSpeed) withContext(Dispatchers.IO) { CloudflareHunter.speed(host) } else null
+        recordResult(ctx, host, r, mb, netKey)
+        return r to mb
     }
 
-    private suspend fun probe(ctx: Context, host: String, withSpeed: Boolean): Pair<Long?, Double?> = withContext(Dispatchers.IO) {
-        val sni = domain(ctx)
-        val ms = CloudflareHunter.probe(host, sni, 5000) ?: http80(host, sni)
-        val mb = if (ms != null && withSpeed) CloudflareHunter.speed(host) else null
-        ms to mb
+    private suspend fun probe(ctx: Context, host: String, netKey: String): AddressProbe.Result = withContext(Dispatchers.IO) {
+        val own = _items.value.firstOrNull { it.host == host }?.on(netKey)?.port?.takeIf { it == 80 || it == 443 }
+        AddressProbe.real(host, domain(ctx), own ?: preferredPort(netKey))
     }
 
-    private fun http80(host: String, domain: String): Long? = try {
-        val t = System.nanoTime()
-        java.net.Socket().use { s ->
-            s.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(host), 80), 5000)
-            s.soTimeout = 5000
-            s.getOutputStream().write("HEAD / HTTP/1.1\r\nHost: $domain\r\nConnection: close\r\n\r\n".toByteArray())
-            val b = ByteArray(16); val n = s.getInputStream().read(b)
-            if (n > 0 && String(b, 0, n).startsWith("HTTP/1.")) (System.nanoTime() - t) / 1_000_000 else null
+    /** البورت اللي أغلب العناوين الشغّالة على الشبكة دي نجحت عليه (80 لو مفيش تاريخ — زي إعداد البايلود الافتراضي) */
+    fun preferredPort(netKey: String): Int {
+        val ports = _items.value.mapNotNull { e -> e.on(netKey)?.takeIf { it.last == "ok" }?.port?.takeIf { it == 80 || it == 443 } }
+        if (ports.isEmpty()) return 80
+        return if (ports.count { it == 443 } > ports.count { it == 80 }) 443 else 80
+    }
+
+    data class Bulk(val server: Int, val cf: Int, val dead: Int, val total: Int, val recordedDead: Boolean)
+
+    /**
+     * يفحص قايمة بالتوازي (8 مع بعض). كل عنوان بيتلوّن أول ما يخلص (أخضر/أصفر)؛
+     * المقطوع بيتسجّل في الآخر — ولو كله مقطوع (النت واقع) مابيسجّلش فشل.
+     * لو اتلغى في النص: اللي خلص بيفضل متسجّل.
+     */
+    suspend fun testAll(ctx: Context, hosts: List<String>, onEach: (Int, Int) -> Unit = { _, _ -> }): Bulk {
+        val netKey = net(ctx).first
+        val sem = Semaphore(8)
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        val alive = java.util.concurrent.atomic.AtomicInteger()
+        val cf = java.util.concurrent.atomic.AtomicInteger()
+        val dead = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
+        var recorded = false
+        try {
+            coroutineScope {
+                hosts.map { h -> async(Dispatchers.IO) { sem.withPermit {
+                    val r = probe(ctx, h, netKey)
+                    when (r.verdict) {
+                        AddressProbe.Verdict.DEAD -> dead += h to r.reason
+                        AddressProbe.Verdict.CF_ONLY -> { cf.incrementAndGet(); recordResult(ctx, h, r, null, netKey) }
+                        AddressProbe.Verdict.SERVER -> { alive.incrementAndGet(); recordResult(ctx, h, r, null, netKey) }
+                    }
+                    onEach(done.incrementAndGet(), hosts.size)
+                } } }.awaitAll()
+            }
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                if (alive.get() + cf.get() > 0) {
+                    dead.forEach { (h, why) -> record(ctx, h, false, netKey = netKey, addIfMissing = false, why = why) }
+                    recorded = true
+                }
+            }
         }
-    } catch (_: Exception) { null }
-
-    /** يفحص قايمة بالتوازي (8 مع بعض) — onEach(تم، الكل) */
-    /** بيرجّع عدد اللي نجح. لو كله فشل (النت واقع) مابيسجّلش فشل على العناوين */
-    suspend fun testAll(ctx: Context, hosts: List<String>, onEach: (Int, Int) -> Unit = { _, _ -> }): Int = coroutineScope {
-        val sem = Semaphore(8); var done = 0
-        val res = hosts.map { h -> async(Dispatchers.IO) { sem.withPermit {
-            val r = probe(ctx, h, false); synchronized(this@AddressBook) { done++; onEach(done, hosts.size) }; h to r
-        } } }.awaitAll()
-        val okCount = res.count { it.second.first != null }
-        res.forEach { (h, r) -> if (r.first != null || okCount > 0) record(ctx, h, r.first != null, r.first, null, addIfMissing = false) }
-        okCount
+        return Bulk(alive.get(), cf.get(), dead.size, hosts.size, recorded)
     }
 
     // ───────────────────────── "تلقائي" وقت الاتصال ─────────────────────────
@@ -321,7 +441,11 @@ object AddressBook {
         val pxAuto = isAuto(cfg.plProxy)
         val hAuto = isAuto(cfg.plHost)
         if (!vAuto && !pxAuto && !hAuto) return cfg
-        val best = (hosts(ctx, 8) + BUILTIN).distinct()
+        val netKey = net(ctx).first
+        // الأخضر والمحتاج فحص الأول، وبعدهم الجديد — الأصفر والأحمر مايتحطوش في "تلقائي" إلا لو مفيش غيرهم
+        val book = ranked(ctx, netKey)
+        val good = book.filter { health(it, netKey).rank >= Health.OTHER_NET.rank }.map { it.host }.take(8)
+        val best = (good.ifEmpty { book.map { it.host }.take(4) } + BUILTIN).distinct()
         AppLog.i(TAG, "تلقائي على ${net(ctx).second}: ${best.take(4).joinToString()}")
         var c = cfg
         if (vAuto) c = c.copy(vServer = best.first(), backupAddresses = (best.drop(1) + cfg.backupAddresses).distinct())

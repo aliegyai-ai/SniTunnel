@@ -248,7 +248,7 @@ class PayloadEngine(
                 isCarrierPage(e.header + body) -> Outcome.CARRIER_PAGE
                 else -> Outcome.REJECTED
             }
-            return EngineResult(oc, phases, e.line, headers, null, body, addr, ms, e.line)
+            return EngineResult(oc, phases, e.line, e.header.ifEmpty { headers ?: "" }, null, body, addr, ms, e.line)
         }
         val oc = when (e) {
             is SocketTimeoutException -> Outcome.TIMEOUT
