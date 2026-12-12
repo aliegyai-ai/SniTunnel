@@ -58,6 +58,7 @@ object ConfigBuilder {
             vHost = p.vHost.trim(), vSni = p.vSni.trim(),
             stream = stream,
             vMux = p.vMux,
+            vFragment = p.vFragment,
             vProto = outs.joinToString("+") { it.proto },
             xrayOuts = outs,
             sshFallback = fallback,

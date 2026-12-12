@@ -35,7 +35,9 @@ object AutoSetup {
 
     data class Progress(val stage: Stage, val text: String, val fraction: Float)
 
-    data class Candidate(val profile: ServerProfile, val desc: String, val result: TestResult? = null, val quickMs: Long? = null)
+    data class Candidate(val profile: ServerProfile, val desc: String, val result: TestResult? = null, val quickMs: Long? = null,
+                         /** سيرفر إنت عامله بإيدك — بيتجرّب ويترتّب، بس مابيتنسخش كسيرفر Auto */
+                         val manual: Boolean = false)
 
     data class Outcome(
         val netLabel: String,
@@ -55,6 +57,7 @@ object AutoSetup {
                 append(" ").append(when (p.vNetwork.ifBlank { "ws" }) { "ws" -> "WS"; "xhttp" -> "XHTTP"; "grpc" -> "gRPC"; "httpupgrade" -> "HTTPUpgrade"; else -> "TCP" })
             append(" · ").append(p.vServer).append(":").append(p.vPort)
             if (!p.vSecurity.equals("none", true)) append(" ").append(p.vSecurity.uppercase(Locale.US))
+            if (p.vFragment) append(" · Fragment")
         }
         p.protocol.sshMode != null -> "${p.protocol.label} · " + (if (p.protocol.usesProxy) p.plProxy else "${p.plHost}:${p.plPort}") +
             (if (p.protocol.usesPayload) " · payload#${(p.plPayload.hashCode() and 0xfff).toString(16)}" else "")
@@ -69,6 +72,9 @@ object AutoSetup {
     }
 
     /** بطاقة السيرفر الحالية (لو موجودة) */
+    /** دومين السيرفر نفسه (عشان مانستخدموش كعنوان — ده بيتحط في SNI/Host مش في العنوان) */
+    private fun cc0Domain(ctx: Context): String = card(ctx)?.second?.domain?.lowercase()?.takeIf { it.isNotBlank() } ?: "\u0000"
+
     fun card(ctx: Context) = CredentialsRepository(ctx).loadAll()
         .firstNotNullOfOrNull { c -> ServerCard.of(c)?.let { c to it } }
 
@@ -94,7 +100,12 @@ object AutoSetup {
         if (!quick && (cf443 || cf80)) CloudflareHunter.hunt(ctx, sample = 80, speedTop = 4) { d, t, _ ->
             onProgress(Progress(Stage.HUNT, "Hunting $d/$t…", 0.1f + 0.18f * d / t.coerceAtLeast(1)))
         }
-        val addrs = AddressBook.hosts(ctx, 6).ifEmpty { listOf("www.speedtest.net", "www.payfort.com") }
+        val manualProfiles = store.profiles.value.filter { it.protocol.implemented && !it.name.startsWith(PREFIX) }
+        val manualHosts = manualProfiles.flatMap { listOf(it.vServer, it.plProxy, it.plHost) }
+            .map { it.trim().substringBefore(':').lowercase() }
+            .filter { it.contains('.') && AddressPool.v4(it) == null && it != "auto" && !it.endsWith(cc0Domain(ctx)) }
+        val addrs = (manualHosts + AddressBook.hosts(ctx, 6)).distinct()
+            .ifEmpty { listOf("www.speedtest.net", "www.payfort.com") }
             .take(if (quick) 2 else 3)
 
         // ٣) التوليد من بطاقة السيرفر
@@ -128,11 +139,13 @@ object AutoSetup {
             }
             if (f.dns) CardGen.dnsTemplate(cred, card)?.let {
                 // قبل اختبار DNSTT: نلاقي أحسن resolvers على الشبكة دي (لو مافيش فحص حديث)
-                if (!ResolverScanner.isFresh(ctx)) {
+                val r = if (!ResolverScanner.isFresh(ctx)) {
                     onProgress(Progress(Stage.GEN, "Scanning DNS resolvers…", 0.4f))
-                    val r = ResolverScanner.scan(ctx, it.dnsttNameserver)
-                    notes += "باحث الـ resolvers: ${r.count { x -> x.usable }} شغّال من ${r.size} على الشبكة دي."
-                }
+                    ResolverScanner.scan(ctx, it.dnsttNameserver)
+                } else ResolverScanner.saved(ctx)
+                val best = r.filter { x -> x.usable }.minByOrNull { x -> x.ms }
+                notes += "باحث الـ resolvers: ${r.count { x -> x.usable }} شغّال من ${r.size} على الشبكة دي" +
+                    (best?.let { b -> " — الأسرع ${b.ip} (${b.ms}ms)." } ?: ".")
                 pool += Candidate(it, "")
             }
         } else notes += "مفيش بطاقة سيرفر — بجرّب أنواع سيرفراتك المحفوظة بس. شغّل make-card.sh على السيرفر عشان المولّد يبني كل حاجة من الصفر."
@@ -186,7 +199,7 @@ object AutoSetup {
         val probed = quickRes.filter { it.quickMs != SKIP_PROBE }
         if (probed.any { it.quickMs != null }) CardGen.remember(ctx, netKey,
             probed.associate { CardGen.signature(it.profile) to (it.quickMs != null) })
-        else if (probed.isNotEmpty()) notes += "ولا تركيبة ردّت في الفحص السريع — غالباً النت نفسه واقع دلوقتي، فماسجّلتش فشل على أي واحدة."
+        val quickAllFailed = probed.isNotEmpty() && probed.none { it.quickMs != null }
         // DNS/الأنواع اللي مالهاش فحص سريع بتعدّي على طول للاختبار الحقيقي
         val passed = quickRes.filter { it.quickMs != null }.sortedBy { if (it.quickMs == SKIP_PROBE) Long.MAX_VALUE else it.quickMs }
         // تنويع: أحسن واحد من كل عائلة الأول، وبعدين الباقي بالأسرع
@@ -196,7 +209,8 @@ object AutoSetup {
         val label = netLabel.replace("Mobile data · ", "")
         val oldAuto = store.profiles.value.filter { it.name.startsWith("$PREFIX$label") }
         val oldCands = oldAuto.map { Candidate(it, describe(it), quickMs = SKIP_PROBE) }
-        val finalists = (oldCands + diverse.take(if (quick) 6 else 10)).distinctBy { CardGen.signature(it.profile) }
+        val manualCands = manualProfiles.take(if (quick) 3 else 6).map { Candidate(it, "★ ${it.name} · " + describe(it), quickMs = SKIP_PROBE, manual = true) }
+        val finalists = (manualCands + oldCands + diverse.take(if (quick) 6 else 10)).distinctBy { CardGen.signature(it.profile) }
 
         // ٥) اختبار حقيقي (نفق فعلي) لأحسن 10
         val tested = mutableListOf<Candidate>()
@@ -207,6 +221,10 @@ object AutoSetup {
         if (tested.any { it.result?.ok == true })
             CardGen.remember(ctx, netKey, tested.associate { CardGen.signature(it.profile) to (it.result?.ok == true) })
         val okOnes = tested.filter { it.result?.ok == true }.sortedBy { it.result!!.latencyMs }
+        if (quickAllFailed && okOnes.isEmpty())
+            notes += "ولا تركيبة اشتغلت — غالباً النت نفسه واقع دلوقتي، فماسجّلتش فشل على أي واحدة."
+        else if (quickAllFailed)
+            notes += "التركيبات الجديدة ماردّتش في الفحص السريع، بس ${okOnes.size} اشتغل في الاختبار الحقيقي."
 
         // ٦) السرعة لأحسن 4
         val withSpeed = if (quick) okOnes else okOnes.take(4).mapIndexed { i, c ->
@@ -221,8 +239,9 @@ object AutoSetup {
 
         // ٧) الحفظ: أحسن 3 من عائلات مختلفة كسيرفرات "Auto · الشبكة #n"
         onProgress(Progress(Stage.SAVE, "Saving best configs…", 0.97f))
-        val pick = (okRanked.groupBy { CardGen.family(it.profile) }.values.map { it.first() }
-            .sortedByDescending { score(it) } + okRanked).distinctBy { CardGen.signature(it.profile) }.take(3)
+        val autoRanked = okRanked.filter { !it.manual }
+        val pick = (autoRanked.groupBy { CardGen.family(it.profile) }.values.map { it.first() }
+            .sortedByDescending { score(it) } + autoRanked).distinctBy { CardGen.signature(it.profile) }.take(3)
         val pickSigs = pick.map { CardGen.signature(it.profile) }.toSet()
         val failedIds = tested.filter { it.result?.ok != true }.map { it.profile.id }.toSet()
         var kept = 0
@@ -241,7 +260,12 @@ object AutoSetup {
             NetworkMemory.recordSuccess(ctx, netKey, p.id, c.result!!.latencyMs)
             p
         }
-        saved.firstOrNull()?.let { store.setActive(it.id) }
+        val bestManual = okRanked.firstOrNull()?.takeIf { it.manual }
+        if (bestManual != null) {
+            store.setActive(bestManual.profile.id)
+            NetworkMemory.recordSuccess(ctx, netKey, bestManual.profile.id, bestManual.result!!.latencyMs)
+            notes += "الأحسن على الشبكة دي سيرفرك «${bestManual.profile.name}» — خليته هو النشط."
+        } else saved.firstOrNull()?.let { store.setActive(it.id) }
         onProgress(Progress(Stage.DONE, "Done", 1f))
         Outcome(netLabel, doctor.verdicts, addrs, ranked, saved, notes, generated = fresh.size)
     }

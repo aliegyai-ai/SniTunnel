@@ -63,12 +63,17 @@ class XrayBridge(
     private val mux: Boolean = true,
     private val blockQuic: Boolean = false,
     /** توزيع الاتصالات على أكتر من عنوان ناجح */
-    private val multi: Boolean = false
+    private val multi: Boolean = false,
+    /** Fragment: Xray بيقسّم الـ ClientHello (TLS بس) */
+    private val fragment: Boolean = false
 ) {
     companion object {
         const val TAG = "XRAY"
         const val SS_METHOD = "2022-blake3-aes-128-gcm"
+        const val FRAG_TAG = "frag"
     }
+    /** التقسيم ليه معنى بس مع TLS (من غير TLS مفيش SNI يتقري) */
+    private val fragOn get() = fragment && stream.security == "tls"
     private val wsPath get() = outs.firstOrNull()?.path ?: "/"
     private val wsHost get() = stream.host
     private val tls get() = stream.tls
@@ -230,6 +235,7 @@ class XrayBridge(
         // Mux مايشتغلش مع flow (Vision) وبيتعارض مع gRPC/XHTTP اللي بيعملوا multiplexing لوحدهم
         val muxOk = mux && o.proto != "shadowsocks" && o.flow.isBlank() && stream.network !in setOf("grpc", "xhttp")
         if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
+        if (fragOn) (ob.getJSONObject("streamSettings")).put("sockopt", JSONObject().put("dialerProxy", FRAG_TAG))
         return ob
     }
 
@@ -246,6 +252,10 @@ class XrayBridge(
         val outbounds = JSONArray().apply {
             outs.forEach { put(outbound(it)) }
             if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
+            // مخرج التقسيم: كل مخارج البروكسي بتطلع من خلاله (dialerProxy) فأول رسالة TLS تتقسم
+            if (fragOn) put(JSONObject().put("tag", FRAG_TAG).put("protocol", "freedom")
+                .put("settings", JSONObject().put("fragment", JSONObject()
+                    .put("packets", "tlshello").put("length", "100-200").put("interval", "10-20"))))
         }
         val root = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))

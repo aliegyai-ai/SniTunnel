@@ -76,7 +76,13 @@ object NetworkDoctor {
 
     suspend fun run(ctx: Context, onUpdate: (Check) -> Unit): Report = withContext(Dispatchers.IO) {
         val (domain, ip) = targets(ctx)
-        val cfAddrs = (AddressBook.hosts(ctx, 8).filter { AddressPool.v4(it) != null }.take(4) +
+        // عناوين IP + أسماء مواقع: فودافون ممكن يقفل عناوين IP معيّنة ويسيب أسماء مواقع شغّالة (nagwa/payfort/speedtest…)
+        val book = AddressBook.hosts(ctx, 12)
+        val names = (ProfileStore.get(ctx).profiles.value.flatMap { listOf(it.vServer, it.plHost, it.serverIp) } + book)
+            .map { it.trim().substringBefore(':').lowercase() }
+            .filter { it.contains('.') && AddressPool.v4(it) == null && !it.startsWith("[") && it != "auto" }
+            .distinct().take(4)
+        val cfAddrs = (book.filter { AddressPool.v4(it) != null }.take(3) + names +
             listOf("104.16.0.1", "104.18.0.1", "172.67.0.1")).distinct()
         val env = Env(underlying(ctx), domain, ip,
             com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTED, cfAddrs)
@@ -101,7 +107,8 @@ object NetworkDoctor {
                 async { step("udp", "UDP (DNS :53)") { udpCheck(env) } },
                 async { step("quic", "QUIC (UDP 443)") { quicCheck(env) } },
                 async { step("ipv6", "IPv6") { ipv6Check(ctx, env) } },
-                async { step("icmp", "Ping (ICMP)") { icmpCheck(env) } }
+                async { step("icmp", "Ping (ICMP)") { icmpCheck(env) } },
+                async { step("dnsleak", "DNS leak") { dnsLeakCheck(ctx, env) } }
             ).awaitAll()
         }.toMutableList()
         var mtu: Int? = null
@@ -151,7 +158,37 @@ object NetworkDoctor {
         }
     }
 
+    /**
+     * تسريب الـ DNS: بيقرا إعدادات شبكة الـ VPN نفسها (التطبيق مستثنى من النفق، فاختبار حي من جوّاه مش هيوري اللي التطبيقات التانية بتعمله).
+     * - الـ VPN لازم يحدّد DNS، وإلا الطلبات تطلع على DNS فودافون مباشرة
+     * - لو الشبكة فيها IPv6 والنفق مابيغطيهوش، طلبات IPv6 ممكن تخرج برّه
+     */
+    private fun dnsLeakCheck(ctx: Context, env: Env): Pair<State, String> {
+        if (!env.vpnOn) return State.SKIP to "اتصل الأول، وبعدين اعمل الفحص ده عشان يتأكد إن DNS ماشي جوه النفق."
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        val vpn = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+            ?: return State.SKIP to "مش لاقي شبكة الـ VPN."
+        val lp = cm.getLinkProperties(vpn) ?: return State.SKIP to "مش قادر أقرا إعدادات الـ VPN."
+        val dns = lp.dnsServers.map { it.hostAddress.orEmpty() }
+        if (dns.isEmpty()) return State.FAIL to "الـ VPN مش محدّد DNS — طلبات أسماء المواقع بتطلع برّه النفق على DNS الشبكة."
+        val under = env.net?.let { cm.getLinkProperties(it) }
+        val netHasV6 = under?.linkAddresses?.any { it.address is java.net.Inet6Address && !it.address.isLinkLocalAddress } == true
+        val vpnHasV6 = lp.routes.any { it.destination.address is java.net.Inet6Address && it.destination.prefixLength == 0 } ||
+            lp.linkAddresses.any { it.address is java.net.Inet6Address }
+        val notes = mutableListOf<String>()
+        if (android.os.Build.VERSION.SDK_INT >= 28 && under?.isPrivateDnsActive == true)
+            notes += "Private DNS شغّال (${under.privateDnsServerName ?: "تلقائي"}) — طلباته بتعدّي جوه النفق برضه."
+        return when {
+            netHasV6 && !vpnHasV6 -> State.WARN to "DNS جوه النفق (${dns.joinToString()}), بس الشبكة فيها IPv6 والنفق مابيغطيهوش — طلبات IPv6 ممكن تخرج برّه. " + notes.joinToString(" ")
+            else -> State.OK to "مفيش تسريب: كل طلبات DNS ماشية جوه النفق (${dns.joinToString()}). " + notes.joinToString(" ")
+        }
+    }
+
     private val CF_PROBE = "104.16.0.1"
+
+    /** عنوان IP بيتجرّب بـ SNI محايد، واسم موقع بـ SNI دومينك (زي ما النفق بيعمل فعلاً) */
+    private fun sniFor(env: Env, a: String) = if (AddressPool.v4(a) != null) "www.cloudflare.com" else env.domain
 
     private fun tls(env: Env, ip: String, sni: String): SSLSocket {
         val raw = env.tcp(InetAddress.getByName(ip), 443)
@@ -172,10 +209,10 @@ object NetworkDoctor {
     }
 
     private fun cfTls(env: Env): Pair<State, String> {
-        val (first, n) = anyAddr(env) { a -> tls(env, a, "www.cloudflare.com").close() }
+        val (first, n) = anyAddr(env) { a -> tls(env, a, sniFor(env, a)).close() }
         if (first != null) env.cfWorking = first
         return when {
-            first == null -> State.FAIL to "TLS لـ Cloudflare مابيوصلش من ولا عنوان من ${env.cfAddrs.size} (منهم أحسن عناوين الدفتر)."
+            first == null -> State.FAIL to "TLS لـ Cloudflare مابيوصلش من ولا عنوان من ${env.cfAddrs.size} (عناوين IP وأسماء مواقع من سيرفراتك والدفتر)."
             n < env.cfAddrs.size -> State.WARN to "TLS بيوصل عبر $n من ${env.cfAddrs.size} عناوين (مثلاً $first) — في عناوين محجوبة بس Cloudflare شغّال."
             else -> State.OK to "TLS إلى Cloudflare يعمل على كل العناوين (${env.cfAddrs.size})."
         }
@@ -197,7 +234,7 @@ object NetworkDoctor {
     }
 
     private fun sniCheck(env: Env): Pair<State, String> {
-        val probe = env.cfWorking ?: env.cfAddrs.firstOrNull { a -> runCatching { tls(env, a, "www.cloudflare.com").close() }.isSuccess }
+        val probe = env.cfWorking ?: env.cfAddrs.firstOrNull { a -> runCatching { tls(env, a, sniFor(env, a)).close() }.isSuccess }
         val control = probe != null
         val mine = runCatching {
             tls(env, probe ?: CF_PROBE, env.domain).use { s ->
@@ -362,6 +399,8 @@ object NetworkDoctor {
         if (st("dns") == State.FAIL) v += "DNS الشبكة متلاعَب به — اضبط VPN DNS في الإعدادات على 1.1.1.1."
         if (st("udp") == State.FAIL) v += "UDP محجوب — في DNSTT اختر وضع DoH أو DoT."
         if (st("ipv6") == State.WARN) v += "IPv6 لا يعمل جيداً — فعّل Block IPv6 لتجنّب التأخير."
+        if (st("dnsleak") == State.FAIL) v += "DNS بيتسرّب برّه النفق — فعّل DNS مخصص في الإعدادات أو بلّغني."
+        if (st("dnsleak") == State.WARN) v += "IPv6 ممكن يسرّب DNS — فعّل Block IPv6 من الإعدادات."
         if (st("icmp") == State.OK && st("direct") == State.FAIL)
             v += "الـ ping بيوصل لسيرفرك رغم إن TCP عليه محجوب — نفق ICMP ممكن يشتغل كحل أخير."
         return v

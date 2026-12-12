@@ -32,7 +32,7 @@ object CardGen {
 
     /** بصمة التركيبة — بتتسجّل في ذاكرة الشبكة */
     fun signature(p: ServerProfile): String = when {
-        p.protocol.isXray -> "${family(p)}|${p.vServer}|${p.vPort}"
+        p.protocol.isXray -> "${family(p)}|${p.vServer}|${p.vPort}" + if (p.vFragment) "|frag" else ""
         p.protocol.sshMode != null -> "${family(p)}|${p.plProxy.ifBlank { "${p.plHost}:${p.plPort}" }}|${p.plPayload.hashCode()}"
         else -> family(p)
     }
@@ -58,6 +58,8 @@ object CardGen {
         card.ss?.let { both(base.copy(protocol = ProtocolType.SHADOWSOCKS, ssPassword = it.secret, vSsPath = it.path, vNetwork = "ws")) }
         card.xhttp?.let { if (f.cf443) out += base.copy(protocol = ProtocolType.VLESS, vUuid = it.uuid, vPath = it.path,
             vNetwork = "xhttp", vSecurity = "tls", vPort = 443, vMux = false) }
+        // نسخة Fragment من كل قالب TLS — لو الشبكة بتقرا الـ SNI وتقطع
+        out += out.filter { it.vSecurity == "tls" }.map { it.copy(vFragment = true) }
         return out
     }
 

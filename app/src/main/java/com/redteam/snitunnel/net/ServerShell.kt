@@ -97,6 +97,7 @@ class ServerShell(
             port = b.start()
             stopBridge = { b.stop() }
         }
+        CryptoInit.ensure()   // أندرويد فيه BC ناقص (من غير X25519) — لازم نبدّله قبل أي SSH حتى لو النفق ماشتغلش
         val conf = DefaultConfig()
         conf.keepAliveProvider = net.schmizz.keepalive.KeepAliveProvider.KEEP_ALIVE
         val c = SSHClient(conf)

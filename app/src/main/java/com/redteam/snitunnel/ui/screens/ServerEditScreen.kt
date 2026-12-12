@@ -507,6 +507,8 @@ private fun XraySections(
         }
         if (p.protocol != ProtocolType.SHADOWSOCKS) {
             SwitchRow("Mux", p.vMux, "تجميع الاتصالات في خطوط قليلة لتسريع فتح الصفحات") { onChange(p.copy(vMux = it)) }
+            if (p.vSecurity.equals("tls", true))
+                SwitchRow("Fragment", p.vFragment, "يقسّم أول رسالة TLS لحتت صغيرة عشان فلتر الشبكة مايقراش اسم الموقع — جرّبه لو TLS بيتقطع") { onChange(p.copy(vFragment = it)) }
         }
         FallbackField(p, working, onChange)
         HorizontalDivider()

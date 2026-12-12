@@ -102,6 +102,8 @@ data class ServerProfile(
     val vSni: String = "snitunnel.site",
     val vPassword: String = "",   // Trojan
     val vMux: Boolean = true,
+    /** تقسيم أول رسالة TLS (ClientHello) لحتت صغيرة عشان فلتر الـ SNI مايقراش اسم الموقع */
+    val vFragment: Boolean = false,
     /** payload بيتبعت قبل اتصال Xray — نفس فكرة ssh80 (اختياري) */
     val vPayload: String = "",
     val vTrojanPath: String = "/trojan",
@@ -148,7 +150,7 @@ data class ServerProfile(
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
         put("vHost", vHost); put("vSni", vSni); put("vPassword", vPassword)
-        put("vMux", vMux); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
+        put("vMux", vMux); put("vFragment", vFragment); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
         put("vSsPath", vSsPath); put("smartSshId", smartSshId)
         put("vNetwork", vNetwork); put("vServiceName", vServiceName); put("vFlow", vFlow); put("vFp", vFp)
         put("vAlpn", vAlpn); put("vPbk", vPbk); put("vSid", vSid); put("vSpx", vSpx)
@@ -208,6 +210,7 @@ data class ServerProfile(
             vSni = o.optString("vSni", "snitunnel.site"),
             vPassword = o.optString("vPassword", ""),
             vMux = o.optBoolean("vMux", true),
+            vFragment = o.optBoolean("vFragment", false),
             vPayload = o.optString("vPayload", ""),
             vTrojanPath = o.optString("vTrojanPath", "/trojan"),
             vSsPath = o.optString("vSsPath", "/ss"),
