@@ -24,6 +24,7 @@ object CardGen {
     /** "عائلة" الإعداد — عشان نختار أحسن 3 من عائلات مختلفة (لو واحدة اتقفلت التانية تفضل) */
     fun family(p: ServerProfile): String = when {
         p.protocol == ProtocolType.SSH_DNSTT -> "dns"
+        p.protocol == ProtocolType.GOOSE -> "goose"
         p.protocol.sshMode != null -> if (p.protocol.usesTls) "ssh-tls" else "ssh-http"
         p.vSecurity.equals("reality", true) -> "reality"
         p.vNetwork == "xhttp" -> "xhttp"

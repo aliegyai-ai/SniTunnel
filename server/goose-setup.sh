@@ -69,6 +69,9 @@ echo ""
 echo -e "${G}======================================================${N}"
 echo -e "${G} goose-server شغّال على البورت $PORT${N}"
 systemctl is-active $SVC >/dev/null && echo -e "${G} الحالة: شغّال ✓${N}" || echo -e "${R} الحالة: مش شغّال — شوف: journalctl -u $SVC -n 30${N}"
+if curl -fs -m 5 "http://127.0.0.1:$PORT/healthz" >/dev/null; then echo -e "${G} /healthz رد ✓${N}"; else echo -e "${R} /healthz مارد — شوف: journalctl -u $SVC -n 30${N}"; fi
+PUB=$(curl -fs -m 5 https://api.ipify.org 2>/dev/null || true)
+[ -n "$PUB" ] && [ "$PUB" != "77.216.199.156" ] && echo -e "${Y} تنبيه: IP السيرفر $PUB مش زي اللي في goose-Code.gs (77.216.199.156) — عدّله في Code.gs${N}"
 echo -e "${G}------------------------------------------------------${N}"
 echo -e " tunnel_key بتاعك (هتحطه في التطبيق):"
 echo -e "${Y} $KEY${N}"

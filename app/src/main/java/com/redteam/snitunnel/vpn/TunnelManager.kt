@@ -39,6 +39,10 @@ class TunnelManager(
     /** بورت SOCKS المحلي — 1080 للاتصال، وبورت حر لكل اختبار */
     val socksPort: Int = 1080
 ) {
+    /** تحذير من آخر اتصال (مثلاً فحص GooseRelay المسبق فشل) — بيتعرض لو الترافيك مامرّش */
+    @Volatile var lastWarning: String? = null
+        private set
+
     /** العناوين اللي آخر اتصال ناجح عدّى منها — بتتسجّل في دفتر العناوين */
     @Volatile var lastAddresses: List<String> = emptyList()
         private set
@@ -72,6 +76,7 @@ class TunnelManager(
     @Volatile private var plBridge: PayloadSshBridge? = null
     @Volatile private var dnsttBridge: com.redteam.snitunnel.net.DnsttBridge? = null
     @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
+    @Volatile private var goose: com.redteam.snitunnel.net.GooseBridge? = null
     val usesXray: Boolean get() = xray != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
@@ -93,7 +98,7 @@ class TunnelManager(
                     "بصمة السيرفر (host key) مطلوبة"
                 }
             TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
-            TransportMode.XRAY -> {}
+            TransportMode.XRAY, TransportMode.GOOSE -> {}
         }
 
         when (cfg.transport) {
@@ -105,6 +110,7 @@ class TunnelManager(
             TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
             TransportMode.SMART -> connectSmart(cfg)
             TransportMode.XRAY -> connectXray(cfg)
+            TransportMode.GOOSE -> connectGoose(cfg)
         }
     }
 
@@ -113,6 +119,35 @@ class TunnelManager(
      * بنشغّل sslocal (+ v2ray-plugin كعملية فرعية منه) كمحرّك حقيقي، وبيفتح
      * SOCKS5 محلي على نفس بورت التطبيق — من غير SSH خالص في الوضع ده.
      */
+    /**
+     * GooseRelay: goose-client بيفتح SOCKS5 على socksPort بنفسه (زي sslocal)،
+     * وبيبعت كل حاجة HTTPS لـ Google → Apps Script → goose-server على السيرفر.
+     * TCP بس (مفيش UDP) — الـ DNS بيتحل عن طريق mapdns بالاسم جوه النفق.
+     */
+    private fun connectGoose(cfg: TunnelConfig) {
+        val t0 = System.nanoTime()
+        val bridge = com.redteam.snitunnel.net.GooseBridge(
+            nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
+            scriptIds = cfg.gooseScriptIds, tunnelKey = cfg.gooseKey,
+            googleHost = cfg.gooseGoogleHost.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_GOOGLE_HOST },
+            sni = cfg.gooseSni.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_SNI }
+        )
+        try {
+            bridge.start()
+            goose = bridge
+            activeSni = "GooseRelay (Google ${cfg.gooseGoogleHost.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_GOOGLE_HOST }})"
+            lastAddresses = emptyList()
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            lastWarning = bridge.preflight
+            bridge.preflight?.let { AppLog.w(TAG, "GooseRelay: $it") }
+            AppLog.i(TAG, "نجح GooseRelay خلال ${lastConnectMs}ms")
+        } catch (e: Exception) {
+            AppLog.e(TAG, "فشل GooseRelay — ${bridge.diag()}", e)
+            try { bridge.stop() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
     private fun connectShadowsocks(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
         AppLog.i(TAG, "وضع Shadowsocks → ${cfg.ssServer}:${cfg.ssPort} (SNI=${cfg.ssSni})")
@@ -503,6 +538,8 @@ class TunnelManager(
         dnsttBridge = null
         try { xray?.stop() } catch (_: Exception) {}
         xray = null
+        try { goose?.stop() } catch (_: Exception) {}
+        goose = null
         socks = null
         ssh = null
         wsBridge = null

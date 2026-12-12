@@ -62,6 +62,7 @@ object AutoSetup {
         p.protocol.sshMode != null -> "${p.protocol.label} · " + (if (p.protocol.usesProxy) p.plProxy else "${p.plHost}:${p.plPort}") +
             (if (p.protocol.usesPayload) " · payload#${(p.plPayload.hashCode() and 0xfff).toString(16)}" else "")
         p.protocol.isDnstt -> "${p.protocol.label} · ${p.dnsttNameserver}"
+        p.protocol.isGoose -> "GooseRelay · Google"
         else -> p.protocol.label
     }
 

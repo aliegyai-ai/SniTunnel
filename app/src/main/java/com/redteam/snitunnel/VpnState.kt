@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY, GOOSE }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -70,6 +70,11 @@ data class TunnelConfig(
     val dnsttPubkey: String = "",
     /** أحسن resolvers لقاها الباحث على الشبكة الحالية (بيتملا في buildCfg) */
     val dnsttScanned: List<String> = emptyList(),
+    // GooseRelay
+    val gooseScriptIds: String = "",
+    val gooseKey: String = "",
+    val gooseGoogleHost: String = "",
+    val gooseSni: String = "",
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",

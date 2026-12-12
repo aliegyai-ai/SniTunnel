@@ -35,7 +35,8 @@ private enum class Family(val title: String, val group: String, val note: String
     VMESS("VMess", "Xray", "VMess عبر WebSocket أو gRPC أو XHTTP"),
     TROJAN("Trojan", "Xray", "بديل لـ VLESS بنفس الطريقة"),
     AUTO("Auto", "Xray", "يقيس كل البروتوكولات ويستخدم الأسرع، وينتقل تلقائياً عند التعطل"),
-    SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare");
+    SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare"),
+    GOOSE("GooseRelay", "Google", "عبر Google Apps Script — بيشتغل حتى لو Cloudflare وIP السيرفر محجوبين");
 }
 
 private fun familyOf(t: ProtocolType): Family = when {
@@ -45,6 +46,7 @@ private fun familyOf(t: ProtocolType): Family = when {
     t == ProtocolType.VMESS -> Family.VMESS
     t == ProtocolType.TROJAN -> Family.TROJAN
     t == ProtocolType.SMART -> Family.AUTO
+    t == ProtocolType.GOOSE -> Family.GOOSE
     else -> Family.SHADOWSOCKS
 }
 
@@ -59,6 +61,7 @@ private fun Family.toType(current: ProtocolType): ProtocolType = when (this) {
     Family.TROJAN -> ProtocolType.TROJAN
     Family.AUTO -> ProtocolType.SMART
     Family.SHADOWSOCKS -> ProtocolType.SHADOWSOCKS
+    Family.GOOSE -> ProtocolType.GOOSE
 }
 
 private const val MANAGE = "__manage__"
@@ -179,6 +182,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                 Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads },
                     onOpenLab = { showLab = true })
                 Family.DNSTT -> DnsttSections(p, creds) { p = it }
+                Family.GOOSE -> GooseSections(p) { p = it }
                 Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
                     val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
                     XraySections(p, domains, working, sshServers) { p = it }
@@ -207,6 +211,7 @@ private fun autoName(p: ServerProfile): String {
     val addr = when {
         p.protocol.isXray -> p.vServer
         p.protocol.isDnstt -> p.dnsttNameserver
+        p.protocol.isGoose -> "Google"
         p.protocol.usesProxy -> p.plProxy.substringBefore(':')
         p.protocol.sshMode != null -> p.plHost
         else -> p.serverIp
@@ -405,6 +410,34 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
         OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) }, label = { Text("Public Key") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         SshCredentialFields(p, onChange)
+    }
+}
+
+// ───────────────────────── GooseRelay ─────────────────────────
+
+@Composable
+private fun GooseSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    SectionCard("Connection", Icons.Filled.Lan) {
+        OutlinedTextField(p.gooseScriptIds, { onChange(p.copy(gooseScriptIds = it)) },
+            label = { Text("Deployment ID") },
+            placeholder = { Text("AKfycb…") },
+            supportingText = { Text("من Apps Script: Deploy → Manage deployments. لو عندك أكتر من واحد حط كل واحد في سطر") },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp))
+        OutlinedTextField(p.gooseKey, { onChange(p.copy(gooseKey = it.trim())) },
+            label = { Text("tunnel_key") },
+            supportingText = { Text("64 حرف — بيطلع في آخر goose-setup.sh على السيرفر") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        com.redteam.snitunnel.net.GooseBridge.validate(p.gooseScriptIds, p.gooseKey)?.let { Hint(it, error = true) }
+        Hint("الموبايل مابيكلّمش غير Google، فبيشتغل لما Cloudflare وIP السيرفر يتقفلوا. " +
+            "أبطأ من Cloudflare، وكل Deployment ليه حد يومي من Google.")
+    }
+    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+        OutlinedTextField(p.gooseGoogleHost, { onChange(p.copy(gooseGoogleHost = it.trim())) },
+            label = { Text("Google IP") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("الافتراضي 216.239.38.120 — غيّره لو اتقفل") })
+        OutlinedTextField(p.gooseSni, { onChange(p.copy(gooseSni = it)) },
+            label = { Text("SNI") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("أسماء Google مفصولة بفاصلة") })
     }
 }
 

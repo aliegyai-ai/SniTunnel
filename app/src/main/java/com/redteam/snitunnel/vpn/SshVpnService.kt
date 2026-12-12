@@ -190,6 +190,7 @@ class SshVpnService : VpnService() {
                 (if (cfg.sshFallback != null) " +ssh-fallback" else "")
             TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
             TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
+            TransportMode.GOOSE -> "GOOSE google=${cfg.gooseGoogleHost} deployments=${com.redteam.snitunnel.net.GooseBridge.parseIds(cfg.gooseScriptIds).size}"
         }
         AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
     }

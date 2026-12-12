@@ -25,11 +25,14 @@ enum class ProtocolType(
     VLESS("VLESS", true),
     TROJAN("Trojan", true),
     SMART("Auto (VLESS → Trojan → SSH)", true),
-    VMESS("VMess", true);
+    VMESS("VMess", true),
+    /** GooseRelay: الترافيك بيعدّي عبر Google Apps Script — مابيكلّمش غير Google */
+    GOOSE("GooseRelay (Google)", true);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
     val isDnstt get() = this == SSH_DNSTT
+    val isGoose get() = this == GOOSE
     /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/VMess/Trojan/Shadowsocks) */
     val isXray get() = this == VLESS || this == TROJAN || this == SMART || this == SHADOWSOCKS || this == VMESS
     val usesProxy get() = sshMode?.first == true
@@ -81,6 +84,14 @@ data class ServerProfile(
     val dnsttResolver: String = "auto",
     val dnsttNameserver: String = "t.snitunnel.site",
     val dnsttPubkey: String = "",
+
+    // GooseRelay
+    /** Deployment IDs بتاعة Apps Script (AKfycb…) — سطر لكل واحد */
+    val gooseScriptIds: String = "",
+    /** tunnel_key (64 hex) — نفس اللي على السيرفر */
+    val gooseKey: String = "",
+    val gooseGoogleHost: String = "216.239.38.120",
+    val gooseSni: String = "www.google.com, mail.google.com, accounts.google.com",
 
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
@@ -146,6 +157,8 @@ data class ServerProfile(
         put("plProxy", plProxy); put("plPayload", plPayload); put("plTlsVersion", plTlsVersion); put("plSni", plSni)
         put("dnsttMode", dnsttMode); put("dnsttResolver", dnsttResolver)
         put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey)
+        put("gooseScriptIds", gooseScriptIds); put("gooseKey", gooseKey)
+        put("gooseGoogleHost", gooseGoogleHost); put("gooseSni", gooseSni)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -195,6 +208,10 @@ data class ServerProfile(
             dnsttResolver = o.optString("dnsttResolver", "8.8.8.8:53"),
             dnsttNameserver = o.optString("dnsttNameserver", "t.snitunnel.site"),
             dnsttPubkey = o.optString("dnsttPubkey", ""),
+            gooseScriptIds = o.optString("gooseScriptIds", ""),
+            gooseKey = o.optString("gooseKey", ""),
+            gooseGoogleHost = o.optString("gooseGoogleHost", "216.239.38.120"),
+            gooseSni = o.optString("gooseSni", "www.google.com, mail.google.com, accounts.google.com"),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),

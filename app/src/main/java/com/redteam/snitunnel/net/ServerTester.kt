@@ -90,7 +90,7 @@ object ServerTester {
      * وبعدين طلب حقيقي عبر النفق لقياس زمن الاستجابة، واختيارياً السرعة، وبعدها بيقفل.
      */
     suspend fun test(p: ServerProfile, measureSpeed: Boolean = false): TestResult = withContext(Dispatchers.IO) {
-        withTimeoutOrNull(TEST_TIMEOUT_MS + if (measureSpeed) 15_000 else 0) { realTest(p, measureSpeed) }
+        withTimeoutOrNull(TEST_TIMEOUT_MS + (if (measureSpeed) 15_000 else 0) + (if (p.protocol.isGoose) 25_000 else 0)) { realTest(p, measureSpeed) }
             ?: TestResult(false, TEST_TIMEOUT_MS, listOf(TestStep(false,
                 "Timeout | انتهت المهلة (${TEST_TIMEOUT_MS / 1000} ثانية) دون اتصال")), "Timeout")
     }
@@ -116,7 +116,8 @@ object ServerTester {
             // طلب HTTPS حقيقي بالاسم جوه النفق (TLS كامل + ترجمة الاسم زي ما الموبايل بيعمل) —
             // بورت 80 كان بينجح وسيرفرات مابتعدّيش HTTPS فعلاً، فالتصفّح الحقيقي كان بيقع
             val latency = try { httpsLatency(port) } catch (e: Exception) {
-                steps += TestStep(false, "No real traffic | النفق فتح بس صفحة HTTPS حقيقية مامرّتش — التصفّح مش هيشتغل: ${e.describe()}")
+                steps += TestStep(false, "No real traffic | النفق فتح بس صفحة HTTPS حقيقية مامرّتش — التصفّح مش هيشتغل: ${e.describe()}" +
+                    (mgr.lastWarning?.let { "\n$it" } ?: ""))
                 return TestResult(false, connectMs, steps, "Failed", via = mgr.activeSni ?: "")
             }
             steps += TestStep(true, "HTTPS · $latency ms")

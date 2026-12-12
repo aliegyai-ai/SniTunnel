@@ -17,8 +17,23 @@ object ConfigBuilder {
     /** @param lookup يجيب سيرفر محفوظ بالمعرّف (لـ SSH الاحتياطي في Auto) */
     fun build(p: ServerProfile, lookup: (String) -> ServerProfile? = { null }): TunnelConfig = when {
         p.protocol.isXray -> xray(p, lookup)
+        p.protocol.isGoose -> goose(p)
         else -> ssh(p)
     }
+
+    /** GooseRelay: مفيش SSH ولا IP سيرفر — الموبايل بيكلّم Google بس */
+    private fun goose(p: ServerProfile): TunnelConfig = TunnelConfig(
+        serverIp = p.gooseGoogleHost.trim(),
+        port = 443,
+        username = "", password = "",
+        sniList = listOf("www.google.com"),
+        hostKeyFingerprint = "",
+        transport = TransportMode.GOOSE,
+        gooseScriptIds = p.gooseScriptIds,
+        gooseKey = p.gooseKey.trim(),
+        gooseGoogleHost = p.gooseGoogleHost.trim(),
+        gooseSni = p.gooseSni
+    )
 
     private fun xray(p: ServerProfile, lookup: (String) -> ServerProfile?): TunnelConfig {
         val outs = when (p.protocol) {
