@@ -291,11 +291,9 @@ private fun pickAddress(v: String, apply: (String) -> Unit) {
     else apply(v)
 }
 
-private fun portOpts(): List<Opt> = listOf(
-    Opt("80", "80", "HTTP"), Opt("443", "443", "HTTPS / TLS"),
-    Opt("8080", "8080", "HTTP (Cloudflare)"), Opt("8443", "8443", "HTTPS (Cloudflare)"),
-    Opt("2052", "2052", "HTTP (Cloudflare)"), Opt("2053", "2053", "HTTPS (Cloudflare)")
-)
+private fun portOpts(): List<Opt> =
+    com.redteam.snitunnel.net.PayloadLab.CF_TLS_PORTS.map { Opt("$it", "$it", if (it == 443) "HTTPS / TLS" else "HTTPS (Cloudflare)") } +
+    com.redteam.snitunnel.net.PayloadLab.CF_HTTP_PORTS.map { Opt("$it", "$it", if (it == 80) "HTTP" else "HTTP (Cloudflare)") }
 
 private fun domainOpts(domains: List<String>): List<Opt> = domains.map { Opt(it, it, "Server Profile domain") }
 

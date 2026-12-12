@@ -116,7 +116,23 @@ object AutoSetup {
         if (cc != null) {
             val (cred, card) = cc
             val f = CardGen.Flags(cf443 || cfDoubt, cf80 || cfDoubt, directOk, dns = full || cfDoubt)
-            val ports = { tls: Boolean -> (if (tls) listOf(443, 2053, 8443) else listOf(80, 8080, 2052)).take(if (quick || cfDoubt) 1 else 3) }
+            // اكتشاف البورتات: نجرّب كل بورتات Cloudflare بقالب واحد وعنوان واحد (بالتوازي)،
+            // ونبني التركيبات على اللي وصل لسيرفرنا بس — بدل ما نضاعف التركيبات على بورتات ميتة
+            val openPorts = if (quick || cfDoubt) emptyMap() else {
+                onProgress(Progress(Stage.GEN, "Discovering Cloudflare ports…", 0.31f))
+                discoverPorts(CardGen.xrayTemplates(cred, card, f), addrs.first())
+            }
+            if (openPorts.isNotEmpty()) {
+                val extra = openPorts.filterKeys { it != 80 && it != 443 }
+                if (extra.isNotEmpty()) notes += "بورتات Cloudflare الإضافية الشغّالة على الشبكة دي: " +
+                    extra.entries.sortedBy { it.value }.joinToString { "${it.key} (${it.value}ms)" }
+            }
+            val ports = { tls: Boolean ->
+                val all = if (tls) PayloadLab.CF_TLS_PORTS else PayloadLab.CF_HTTP_PORTS
+                val found = all.filter { it in openPorts }.sortedBy { openPorts[it] }
+                // لو الاكتشاف مالقاش حاجة (أو اتخطّى) نرجع للبورت الأساسي
+                (found.ifEmpty { listOf(all.first()) }).take(if (quick || cfDoubt) 1 else 3)
+            }
             val xAddrs = if (cfDoubt) addrs.take(2) else addrs
             if (cfDoubt) notes += "Doctor قال Cloudflare مقفول — جرّبت عينة صغيرة من تركيبات Cloudflare برضه للتأكد."
             CardGen.xrayTemplates(cred, card, f).forEach { t ->
@@ -130,7 +146,7 @@ object AutoSetup {
                 val modes = listOfNotNull(if ((cf443 || cfDoubt) && card.ssh.tls) true else null, if (cf80 || cfDoubt) false else null)
                 var tries = 0
                 for (tls in modes) {
-                    val port = if (tls) 443 else 80
+                    val port = ports(tls).first()   // أسرع بورت شغّال (443/80 لو مفيش غيرهم)
                     val hits = CardGen.evolvePayloads(card.domain, addrs.first(), port, tls) {
                         tries++; onProgress(Progress(Stage.GEN, "Evolving payloads… ($tries)", 0.3f + 0.1f * minOf(tries, 20) / 20f))
                     }
@@ -269,6 +285,16 @@ object AutoSetup {
         } else saved.firstOrNull()?.let { store.setActive(it.id) }
         onProgress(Progress(Stage.DONE, "Done", 1f))
         Outcome(netLabel, doctor.verdicts, addrs, ranked, saved, notes, generated = fresh.size)
+    }
+
+    /** بيرجّع البورتات اللي وصلت لسيرفرنا فعلاً (port → ms) — قالب TLS لبورتات HTTPS وقالب HTTP لبورتات HTTP */
+    private suspend fun discoverPorts(templates: List<ServerProfile>, addr: String): Map<Int, Long> = coroutineScope {
+        val tlsT = templates.firstOrNull { it.vSecurity.equals("tls", true) && it.vNetwork.ifBlank { "ws" } == "ws" }
+        val httpT = templates.firstOrNull { it.vSecurity.equals("none", true) && it.vNetwork.ifBlank { "ws" } == "ws" }
+        val jobs = (tlsT?.let { t -> PayloadLab.CF_TLS_PORTS.map { p -> p to t } }.orEmpty() +
+                    httpT?.let { t -> PayloadLab.CF_HTTP_PORTS.map { p -> p to t } }.orEmpty())
+        jobs.map { (p, t) -> async(Dispatchers.IO) { p to runCatching { quickProbe(t.copy(vServer = addr, vPort = p)) }.getOrNull() } }
+            .awaitAll().mapNotNull { (p, ms) -> ms?.takeIf { it >= 0 }?.let { p to it } }.toMap()
     }
 
     /** قيمة خاصة: النوع ده مالوش فحص سريع (DNS / Reality) — يعدّي للاختبار الحقيقي */

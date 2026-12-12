@@ -316,5 +316,6 @@ object PayloadLab {
 
     /** بورتات Cloudflare المدعومة */
     val CF_HTTP_PORTS = listOf(80, 8080, 8880, 2052, 2082, 2086, 2095)
-    val CF_TLS_PORTS = listOf(443, 8443, 2053, 2083, 2087, 2096)
+    /** 8443 في الآخر: على سيرفرنا Caddy ماسكها (vpn.)، فغالباً مش هتشتغل مع الدومين الأساسي */
+    val CF_TLS_PORTS = listOf(443, 2053, 2083, 2087, 2096, 8443)
 }
