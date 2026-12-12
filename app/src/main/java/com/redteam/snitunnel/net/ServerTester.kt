@@ -113,11 +113,13 @@ object ServerTester {
             val connectMs = (System.nanoTime() - t0) / 1_000_000
             steps += TestStep(true, "Connected · ${mgr.activeSni ?: ""} · $connectMs ms")
 
-            val latency = try { httpLatency(port) } catch (e: Exception) {
-                steps += TestStep(false, "No traffic through tunnel | الاتصال تم لكن لم يمر أي طلب: ${e.describe()}")
+            // طلب HTTPS حقيقي بالاسم جوه النفق (TLS كامل + ترجمة الاسم زي ما الموبايل بيعمل) —
+            // بورت 80 كان بينجح وسيرفرات مابتعدّيش HTTPS فعلاً، فالتصفّح الحقيقي كان بيقع
+            val latency = try { httpsLatency(port) } catch (e: Exception) {
+                steps += TestStep(false, "No real traffic | النفق فتح بس صفحة HTTPS حقيقية مامرّتش — التصفّح مش هيشتغل: ${e.describe()}")
                 return TestResult(false, connectMs, steps, "Failed", via = mgr.activeSni ?: "")
             }
-            steps += TestStep(true, "Latency · $latency ms")
+            steps += TestStep(true, "HTTPS · $latency ms")
 
             var mbps: Double? = null
             if (measureSpeed) {
@@ -137,6 +139,32 @@ object ServerTester {
     }
 
     internal fun socksProxy(port: Int) = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
+
+    /** طلب HTTPS حقيقي بالاسم عبر النفق (socks5h): مصافحة TLS كاملة + طلب 204 — زي التصفّح الحقيقي */
+    private fun httpsLatency(port: Int): Long {
+        var best = Long.MAX_VALUE; var lastErr: Exception? = null
+        repeat(2) {
+            try {
+                val t = System.nanoTime()
+                Socket(socksProxy(port)).use { raw ->
+                    raw.soTimeout = 12_000
+                    raw.connect(InetSocketAddress.createUnresolved("www.gstatic.com", 443), 12_000)
+                    val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
+                        .createSocket(raw, "www.gstatic.com", 443, true) as javax.net.ssl.SSLSocket
+                    ssl.soTimeout = 12_000
+                    ssl.startHandshake()
+                    ssl.outputStream.apply {
+                        write("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n".toByteArray()); flush()
+                    }
+                    val line = ssl.inputStream.bufferedReader().readLine() ?: throw java.io.IOException("empty response")
+                    if (!line.contains(" 204") && !line.contains(" 200")) throw java.io.IOException(line)
+                }
+                best = minOf(best, (System.nanoTime() - t) / 1_000_000)
+            } catch (e: Exception) { lastErr = e }
+        }
+        if (best == Long.MAX_VALUE) throw (lastErr ?: java.io.IOException("فشل"))
+        return best
+    }
 
     /** زمن طلب صغير عبر النفق (أفضل من محاولتين) — Socket مباشر عبر SOCKS */
     private fun httpLatency(port: Int): Long {
