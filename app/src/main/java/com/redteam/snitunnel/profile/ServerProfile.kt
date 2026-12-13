@@ -103,6 +103,8 @@ data class ServerProfile(
     val hySni: String = "www.youtube.com",
     val hyPin: String = "",
     val hyObfs: String = "",
+    /** تنقّل البورتات (مدى UDP على السيرفر) — بيطلع في آخر hy2-setup.sh */
+    val hyHop: String = "",
 
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
@@ -171,7 +173,7 @@ data class ServerProfile(
         put("gooseScriptIds", gooseScriptIds); put("gooseKey", gooseKey)
         put("gooseGoogleHost", gooseGoogleHost); put("gooseSni", gooseSni)
         put("hyServer", hyServer); put("hyPort", hyPort); put("hyPassword", hyPassword)
-        put("hySni", hySni); put("hyPin", hyPin); put("hyObfs", hyObfs)
+        put("hySni", hySni); put("hyPin", hyPin); put("hyObfs", hyObfs); put("hyHop", hyHop)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -231,6 +233,7 @@ data class ServerProfile(
             hySni = o.optString("hySni", "www.youtube.com"),
             hyPin = o.optString("hyPin", ""),
             hyObfs = o.optString("hyObfs", ""),
+            hyHop = o.optString("hyHop", ""),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),

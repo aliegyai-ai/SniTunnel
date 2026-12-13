@@ -355,7 +355,9 @@ object AddressBook {
                 .joinToString(" · ")
         }
         val head = when (h) {
-            Health.YELLOW -> "Cloudflare بيرد بس: ${s.why.ifBlank { "مابيوصّلش لسيرفرك" }}"
+            // Cloudflare بيبان من cf-ray (colo)؛ غير كده الرد جاي من الموقع نفسه
+            Health.YELLOW -> (if (s.colo.isNotBlank()) "Cloudflare بيرد بس: " else "الموقع رد بس مش هيوصّلك لسيرفرك: ") +
+                s.why.ifBlank { "مابيوصّلش لسيرفرك" }
             Health.RED -> (s.why.ifBlank { "مابيوصّلش لسيرفرك" }) + if (s.streak > 1) " · ${s.streak} مرات ورا بعض" else ""
             Health.STALE -> if (s.last.isEmpty()) "محتاج فحص (فحص قديم)" else "محتاج فحص · آخر نجاح ${ago(s.okAt)}"
             else -> null
@@ -397,7 +399,8 @@ object AddressBook {
     /** لون النقطة جنب العنوان: أحسن الاتنين (كعنوان أو كـ SNI) */
     fun displayHealth(e: Entry, netKey: String): Health {
         val a = health(e, netKey); val b = sniHealth(e, netKey) ?: return a
-        return if (b.rank > a.rank) b else a
+        // الـ SNI بيرفع اللون بس لو اتأكد إنه شغّال — "ماتجرّبش" مايخفيش الأصفر
+        return if ((b == Health.GREEN || b == Health.STALE) && b.rank > a.rank) b else a
     }
 
     /** سطر "كـ SNI" */
@@ -454,21 +457,67 @@ object AddressBook {
      * للدومينات: الموقع نفسه بيفتح؟ + الاسم كـ SNI لسيرفرك. [ipUp] = نتيجة فحص IP السيرفر لو اتعمل قبل كده
      * (في "افحص الكل" بيتعمل مرة واحدة). بيرجّع نتيجة SNI أو null لو ماتجرّبش.
      */
+    /** إعداد Hysteria2 لاختبار الأسماء كـ SNI: من أول سيرفر Hysteria2 محفوظ، وإلا من Server Profile */
+    data class HyCfg(val server: String, val port: Int, val password: String, val pin: String, val obfs: String)
+
+    fun hyConfig(ctx: Context): HyCfg? {
+        com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.value
+            .firstOrNull { it.protocol.isHysteria && it.hyServer.isNotBlank() && it.hyPassword.isNotBlank() }
+            ?.let { return HyCfg(it.hyServer.trim(), it.hyPort, it.hyPassword.trim(), it.hyPin.trim(), it.hyObfs.trim()) }
+        val c = CredentialsRepository(ctx).loadAll().firstOrNull { it.serverIp.isNotBlank() && it.hyPassword.isNotBlank() } ?: return null
+        return HyCfg(c.serverIp.trim(), 443, c.hyPassword.trim(), c.hyPin.trim(), "")
+    }
+
+    /**
+     * الاسم كـ SNI على Hysteria2 (QUIC/UDP): بنشغّل العميل بالاسم ده ونشوف بيتصل بسيرفرك ولا لأ.
+     * ده الاختبار الصح لما TCP للسيرفر محجوب (اختبار TLS العادي مش هيوصل أصلاً).
+     */
+    fun hySni(ctx: Context, cfg: HyCfg, name: String): AddressProbe.SniResult {
+        val port = try { java.net.ServerSocket(0).use { it.localPort } } catch (_: Exception) { 18500 + (name.hashCode() and 0xff) }
+        val b = HysteriaBridge(ctx.applicationInfo.nativeLibraryDir, ctx.cacheDir.absolutePath, port,
+            cfg.server, cfg.port, cfg.password, name, cfg.pin, cfg.obfs)
+        val t0 = System.currentTimeMillis()
+        return try {
+            b.start(12000)
+            AddressProbe.SniResult("ok", System.currentTimeMillis() - t0, "عدّى على Hysteria2 (UDP) ووصل لسيرفرك")
+        } catch (e: Exception) {
+            val msg = (b.lastError ?: e.message ?: "").lowercase()
+            when {
+                "udp" in msg || "timeout" in msg || "network activity" in msg ->
+                    AddressProbe.SniResult("blocked", null, "Hysteria2 بالاسم ده مارجّعش (UDP)")
+                else -> AddressProbe.SniResult("fail", null, (b.lastError ?: e.message ?: "فشل").take(120))
+            }
+        } finally { b.stop() }
+    }
+
+    /** الطريق اللي اختبار SNI هيمشي فيه دلوقتي: Hysteria2 (لو متسجّل) أو TLS على 443 */
+    private fun sniTester(ctx: Context): Pair<String, (String) -> AddressProbe.SniResult>? {
+        hyConfig(ctx)?.let { hy -> return "hy2" to { n: String -> hySni(ctx, hy, n) } }
+        val ip = serverIp(ctx).ifBlank { return null }
+        return "tls" to { n: String -> AddressProbe.sni(n, ip) }
+    }
+
+    /** السيرفر واصل على الطريق ده؟ (Hysteria2: اتصال باسم يوتيوب المعروف إنه شغّال؛ TLS: TCP على 443) */
+    private fun baselineUp(ctx: Context, kind: String): Boolean =
+        if (kind == "hy2") hyConfig(ctx)?.let { hySni(ctx, it, "www.youtube.com").ok } ?: false
+        else AddressProbe.ipReachable(serverIp(ctx))
+
     private suspend fun sniAndSite(ctx: Context, host: String, netKey: String, ipUp: Boolean?,
                                    sniGate: (suspend (suspend () -> AddressProbe.SniResult) -> AddressProbe.SniResult?)? = null): AddressProbe.SniResult? =
         withContext(Dispatchers.IO) {
             recordSite(ctx, host, CloudflareHunter.probe(host, host, 4000) != null, netKey)
-            val ip = serverIp(ctx)
-            if (ip.isBlank()) return@withContext null
+            val (kind, test) = sniTester(ctx) ?: return@withContext null
+            val down = AddressProbe.SniResult("ipdown", null,
+                if (kind == "hy2") "سيرفرك مش بيرد على Hysteria2 (UDP) دلوقتي" else "IP السيرفر نفسه مش واصل دلوقتي")
             if (sniGate != null) {
-                // "افحص الكل": الاتصالات بـ IP سيرفرك بتعدّي من بوابة (2 مع بعض وبينهم فاصل) عشان مانلفتش النظر
-                val r = sniGate { if (ipUp == false) AddressProbe.SniResult("ipdown", null, "IP السيرفر نفسه مش واصل دلوقتي") else AddressProbe.sni(host, ip) }
-                    ?: return@withContext null
+                // "افحص الكل": الاتصالات بسيرفرك بتعدّي من بوابة (2 مع بعض وبينهم فاصل) عشان مانلفتش النظر
+                val r = sniGate { if (ipUp == false) down else test(host) } ?: return@withContext null
                 recordSni(ctx, host, r, netKey)
                 return@withContext r
             }
-            val up = ipUp ?: AddressProbe.ipReachable(ip)
-            val r = if (up) AddressProbe.sni(host, ip) else AddressProbe.SniResult("ipdown", null, "IP السيرفر نفسه مش واصل دلوقتي")
+            // فحص عنوان واحد: نجرّب الاسم؛ لو فشل نتأكد إن السيرفر نفسه واصل قبل ما نحكم على الاسم
+            var r = test(host)
+            if (!r.ok && host != "www.youtube.com" && !baselineUp(ctx, kind)) r = down
             recordSni(ctx, host, r, netKey)
             r
         }
@@ -487,7 +536,8 @@ object AddressBook {
 
     /** sniOk/sniBad = نتايج الأسماء كـ SNI. ipDown = IP السيرفر كان مش واصل فماتجرّبتش الأسماء كـ SNI */
     data class Bulk(val server: Int, val cf: Int, val dead: Int, val total: Int, val recordedDead: Boolean,
-                    val sniOk: Int = 0, val sniBad: Int = 0, val ipDown: Boolean = false, val noServerIp: Boolean = false)
+                    val sniOk: Int = 0, val sniBad: Int = 0, val ipDown: Boolean = false, val noServerIp: Boolean = false,
+                    val viaHysteria: Boolean = false)
 
     /**
      * يفحص قايمة بالتوازي (8 مع بعض). كل عنوان بيتلوّن أول ما يخلص (أخضر/أصفر)؛
@@ -497,9 +547,9 @@ object AddressBook {
      */
     suspend fun testAll(ctx: Context, hosts: List<String>, onEach: (Int, Int) -> Unit = { _, _ -> }): Bulk {
         val netKey = net(ctx).first
-        val ip = serverIp(ctx)
+        val tester = sniTester(ctx)
         val hasDomains = hosts.any { AddressPool.v4(it) == null }
-        val ipUp = if (ip.isNotBlank() && hasDomains) withContext(Dispatchers.IO) { AddressProbe.ipReachable(ip) } else false
+        val ipUp = if (tester != null && hasDomains) withContext(Dispatchers.IO) { baselineUp(ctx, tester.first) } else false
         val sem = Semaphore(8)
         val sniSem = Semaphore(2)
         val sniStop = java.util.concurrent.atomic.AtomicBoolean(!ipUp)
@@ -543,8 +593,8 @@ object AddressBook {
             }
         }
         return Bulk(alive.get(), cf.get(), dead.size, hosts.size, recorded, sniOk.get(), sniBad.get(),
-            ipDown = hasDomains && ip.isNotBlank() && (!ipUp || sniStop.get() && sniOk.get() + sniBad.get() == 0),
-            noServerIp = hasDomains && ip.isBlank())
+            ipDown = hasDomains && tester != null && (!ipUp || sniStop.get() && sniOk.get() + sniBad.get() == 0),
+            noServerIp = hasDomains && tester == null, viaHysteria = tester?.first == "hy2")
     }
 
     // ───────────────────────── "تلقائي" وقت الاتصال ─────────────────────────

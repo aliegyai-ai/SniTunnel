@@ -27,6 +27,8 @@ data class ServerCredentials(
     /** Hysteria2: الباسوورد وبصمة الشهادة — من آخر سطور hy2-setup.sh */
     val hyPassword: String = "",
     val hyPin: String = "",
+    /** مدى تنقّل البورتات (HOP=… من hy2-setup.sh) */
+    val hyHop: String = "",
     /** بطاقة السيرفر (JSON) — من make-card.sh */
     val card: String = ""
 ) {
@@ -35,7 +37,7 @@ data class ServerCredentials(
         put("sshUser", sshUser); put("sshPass", sshPass); put("hostKey", hostKey)
         put("vlessUuid", vlessUuid); put("trojanPass", trojanPass)
         put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey); put("ssKey", ssKey)
-        put("hyPassword", hyPassword); put("hyPin", hyPin)
+        put("hyPassword", hyPassword); put("hyPin", hyPin); put("hyHop", hyHop)
         put("card", card)
     }
 
@@ -55,6 +57,7 @@ data class ServerCredentials(
             ssKey = o.optString("ssKey", ""),
             hyPassword = o.optString("hyPassword", ""),
             hyPin = o.optString("hyPin", ""),
+            hyHop = o.optString("hyHop", ""),
             card = o.optString("card", "")
         )
     }
@@ -81,7 +84,8 @@ fun ServerProfile.applyCredentials(c: ServerCredentials): ServerProfile {
         ssPassword = pick(c.ssKey, ssPassword),
         hyServer = pick(c.serverIp, hyServer),
         hyPassword = pick(c.hyPassword, hyPassword),
-        hyPin = pick(c.hyPin, hyPin)
+        hyPin = pick(c.hyPin, hyPin),
+        hyHop = pick(c.hyHop, hyHop)
     )
 }
 

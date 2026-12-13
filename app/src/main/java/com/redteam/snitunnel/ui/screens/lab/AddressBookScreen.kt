@@ -105,7 +105,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
             testing = testing - h
             val addr = when (r.verdict) {
                 AddressProbe.Verdict.SERVER -> "كعنوان: سيرفرك رد ✓ ${r.ms}ms${mb?.let { " · %.1f ميجا".format(it) } ?: ""}"
-                AddressProbe.Verdict.CF_ONLY -> "كعنوان: Cloudflare بيرد بس — ${r.reason}"
+                AddressProbe.Verdict.CF_ONLY -> "كعنوان: " + (if (r.colo.isNotBlank()) "Cloudflare بيرد بس" else "الموقع رد بس مش هيوصّلك لسيرفرك") + " — ${r.reason}"
                 AddressProbe.Verdict.DEAD -> "كعنوان: ${r.reason}"
             }
             val sni = o.sni?.let { sr -> when (sr.state) {
@@ -141,9 +141,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
                 val r = AddressBook.testAll(ctx, targets) { d, t -> bulk = "$d/$t" }
                 ipDownNote = r.ipDown
                 val sniLine = when {
-                    r.ipDown -> "\nكـ SNI: ماتجرّبش — IP سيرفرك مش واصل على الشبكة دي دلوقتي"
+                    r.ipDown -> if (r.viaHysteria) "\nكـ SNI: ماتجرّبش — سيرفرك مش بيرد على Hysteria2 (UDP) دلوقتي"
+                        else "\nكـ SNI: ماتجرّبش — IP سيرفرك مش واصل على الشبكة دي دلوقتي"
                     r.noServerIp -> "\nكـ SNI: ماتجرّبش — حط IP السيرفر في ملف السيرفر"
-                    r.sniOk + r.sniBad > 0 -> "\nكـ SNI: ✓ ${r.sniOk} شغّال · ✗ ${r.sniBad} محجوب"
+                    r.sniOk + r.sniBad > 0 -> "\nكـ SNI" + (if (r.viaHysteria) " على Hysteria2" else "") + ": ✓ ${r.sniOk} شغّال · ✗ ${r.sniBad} محجوب"
                     else -> ""
                 }
                 Toast.makeText(ctx, (if (r.server + r.cf + r.sniOk > 0)
@@ -197,7 +198,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
             }) { Text("امسحهم", color = BrandError, fontSize = 12.sp) }
         }
         similar?.let { Hint("بدوّر على شبيه $it…") }
-        if (ipDownNote) Text("IP سيرفرك كان مش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI (مش ذنبها). " +
+        if (ipDownNote) Text("سيرفرك ماكانش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI (مش ذنبها). " +
             "استخدم Cloudflare أو GooseRelay دلوقتي، وجرّب تاني بعدين.", fontSize = 12.sp, color = BrandWarn)
         Hint("كل دومين بيتجرّب بطريقتين: كعنوان (التطبيق بيتصل بيه) وكـ SNI (التطبيق بيتصل بسيرفرك ويكتب اسمه). " +
             "🟢 سيرفرك رد (آخر 6 ساعات) · 🟡 Cloudflare بيرد بس · 🔴 مابيوصّلش لسيرفرك · ⚪ محتاج فحص. " +
@@ -230,6 +231,15 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
                     onTest = { testOne(e.host, false) },
                     onSpeed = { testOne(e.host, true) },
                     onSimilar = if (similar == null) ({ findSimilar(e.host) }) else null,
+                    onUseAsSni = if (!e.isIp && e.on(netKey)?.sl == "ok") ({
+                        val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
+                        val hy = store.profiles.value.filter { it.protocol.isHysteria }
+                        if (hy.isEmpty()) Toast.makeText(ctx, "مفيش سيرفر Hysteria2 — اعمل واحد الأول", Toast.LENGTH_SHORT).show()
+                        else {
+                            hy.forEach { store.upsert(it.copy(hySni = e.host)) }
+                            Toast.makeText(ctx, "سيرفرات Hysteria2 بقت بتستخدم ${e.host} كـ SNI", Toast.LENGTH_LONG).show()
+                        }
+                    }) else null,
                     onCopy = { clipboard.setText(AnnotatedString(e.host)); Toast.makeText(ctx, "اتنسخ", Toast.LENGTH_SHORT).show() },
                     onDelete = { AddressBook.remove(ctx, e.host) })
             }
@@ -258,7 +268,8 @@ internal fun healthColor(h: AddressBook.Health): Color = when (h) {
 @Composable
 private fun AddressRow(
     e: AddressBook.Entry, netKey: String, tick: Int, testing: Boolean, onClick: (() -> Unit)?,
-    onPin: () -> Unit, onTest: () -> Unit, onSpeed: () -> Unit, onSimilar: (() -> Unit)?, onCopy: () -> Unit, onDelete: () -> Unit
+    onPin: () -> Unit, onTest: () -> Unit, onSpeed: () -> Unit, onSimilar: (() -> Unit)?, onCopy: () -> Unit, onDelete: () -> Unit,
+    onUseAsSni: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     val h = remember(e, netKey, tick) { AddressBook.displayHealth(e, netKey) }
@@ -301,6 +312,8 @@ private fun AddressRow(
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("افحص دلوقتي") }, { menu = false; onTest() }, leadingIcon = { Icon(Icons.Filled.NetworkPing, null) })
                 DropdownMenuItem({ Text("افحص + سرعة (~5 ميجا)") }, { menu = false; onSpeed() }, leadingIcon = { Icon(Icons.Filled.Speed, null) })
+                if (onUseAsSni != null) DropdownMenuItem({ Text("استخدمه كـ SNI في Hysteria2") }, { menu = false; onUseAsSni() },
+                    leadingIcon = { Icon(Icons.Filled.Speed, null) })
                 if (onSimilar != null) DropdownMenuItem({ Text("دوّر على شبيه") }, { menu = false; onSimilar() },
                     leadingIcon = { Icon(Icons.Filled.TravelExplore, null) })
                 DropdownMenuItem({ Text("نسخ") }, { menu = false; onCopy() }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) })

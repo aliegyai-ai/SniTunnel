@@ -145,6 +145,7 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
                 SecretField("Password", c.hyPassword, { c = c.copy(hyPassword = it.trim()) },
                     hint = "آخر سطور hy2-setup.sh على السيرفر (PASSWORD=…)")
                 Field("بصمة الشهادة (pinSHA256)", c.hyPin, "PIN=… من آخر hy2-setup.sh") { c = c.copy(hyPin = it.trim()) }
+                Field("تنقّل البورتات", c.hyHop, "HOP=… من آخر hy2-setup.sh (مثلاً 20000-40000)") { c = c.copy(hyHop = it.trim()) }
             }
             SectionCard("DNSTT", Icons.Filled.Public, collapsible = true, initiallyExpanded = false) {
                 Field("Nameserver", c.dnsttNameserver, "مثل t.snitunnel.site") { c = c.copy(dnsttNameserver = it.trim()) }

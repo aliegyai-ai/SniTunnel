@@ -26,17 +26,26 @@ class HysteriaBridge(
     private val sni: String,
     /** "AB:CD:…" أو hex من غير نقطتين — فاضي = من غير تحقق (للتجربة بس) */
     private val pin: String,
-    private val obfs: String = ""
+    private val obfs: String = "",
+    /** تنقّل البورتات: "20000-40000" — العميل بيغيّر البورت كل 20-60 ثانية (والسيرفر بيحوّل المدى ده لـ 443) */
+    private val hop: String = ""
 ) {
     companion object {
         private const val TAG = "HY2"
 
         /** رسالة خطأ بالعربي لو الإعداد ناقص، أو null لو تمام */
-        fun validate(server: String, password: String, pin: String): String? = when {
+        fun validate(server: String, password: String, pin: String, hop: String = ""): String? = when {
             server.isBlank() -> "حط IP السيرفر"
             password.isBlank() -> "حط باسوورد Hysteria2 — بيطلع في آخر hy2-setup.sh على السيرفر"
             pin.isNotBlank() && normalizePin(pin).length != 64 -> "بصمة الشهادة لازم تكون SHA256 (64 حرف hex، بنقط أو من غير)"
+            !validHop(hop) -> "مدى البورتات لازم يبقى زي 20000-40000"
             else -> null
+        }
+
+        /** "20000-40000" أو "20000-30000,40000-45000" */
+        fun validHop(h: String) = h.isBlank() || h.split(',').all { part ->
+            val m = Regex("^\\s*(\\d{1,5})\\s*-\\s*(\\d{1,5})\\s*$").find(part) ?: return@all false
+            val (a, b) = m.destructured; a.toInt() in 1..65535 && b.toInt() in 1..65535 && a.toInt() < b.toInt()
         }
 
         fun normalizePin(p: String) = p.replace(":", "").replace(" ", "").trim().lowercase()
@@ -67,14 +76,15 @@ class HysteriaBridge(
     /** "2026-12-13T08:39:53Z  INFO  client mode" → "INFO client mode" */
     private fun body(line: String) = line.replace(Regex("^\\d{4}-\\d{2}-\\d{2}T\\S+\\s+"), "").replace(Regex("\\s+"), " ").trim()
 
-    fun diag(): String = "server=$server:$port sni=$sni pin=${if (pin.isBlank()) "-" else "yes"} alive=${isAlive()} err=${lastError ?: "-"}"
+    fun diag(): String = "server=$server:$port${if (hop.isNotBlank()) " hop=$hop" else ""} sni=$sni pin=${if (pin.isBlank()) "-" else "yes"} alive=${isAlive()} err=${lastError ?: "-"}"
 
     /** إعداد العميل (YAML — القيم بتتكتب كنصوص JSON فمفيش مشاكل مع الرموز) */
     fun configYaml(): String {
         fun q(s: String) = JSONObject.quote(s)
         val p = normalizePin(pin)
         val sb = StringBuilder()
-        sb.append("server: ").append(q("$server:$port")).append('\n')
+        val ports = if (hop.isBlank()) "$port" else "$port," + hop.replace(" ", "")
+        sb.append("server: ").append(q("$server:$ports")).append('\n')
         sb.append("auth: ").append(q(password)).append('\n')
         sb.append("tls:\n")
         sb.append("  sni: ").append(q(sni)).append('\n')
@@ -84,6 +94,7 @@ class HysteriaBridge(
         if (obfs.isNotBlank()) {
             sb.append("obfs:\n  type: salamander\n  salamander:\n    password: ").append(q(obfs)).append('\n')
         }
+        if (hop.isNotBlank()) sb.append("transport:\n  udp:\n    minHopInterval: 20s\n    maxHopInterval: 60s\n")
         sb.append("socks5:\n  listen: ").append(q("127.0.0.1:$socksPort")).append('\n')
         return sb.toString()
     }
@@ -96,7 +107,7 @@ class HysteriaBridge(
     fun start(readyTimeoutMs: Int = 15000) {
         val bin = File(nativeLibDir, "libhysteria.so")
         require(bin.exists()) { "libhysteria.so missing | مكوّن Hysteria2 مش موجود في النسخة دي أو المعالج ده. حدّث التطبيق." }
-        validate(server, password, pin)?.let { throw IllegalArgumentException(it) }
+        validate(server, password, pin, hop)?.let { throw IllegalArgumentException(it) }
         if (pin.isBlank()) AppLog.w(TAG, "من غير بصمة شهادة — الاتصال مش متحقق منه. حط البصمة من hy2-setup.sh")
 
         val dir = File(workDir.ifBlank { nativeLibDir }, "hysteria").apply { mkdirs() }

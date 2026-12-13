@@ -165,7 +165,7 @@ class TunnelManager(
         val bridge = com.redteam.snitunnel.net.HysteriaBridge(
             nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
             server = cfg.hyServer, port = cfg.hyPort, password = cfg.hyPassword,
-            sni = cfg.hySni.ifBlank { "www.youtube.com" }, pin = cfg.hyPin, obfs = cfg.hyObfs
+            sni = cfg.hySni.ifBlank { "www.youtube.com" }, pin = cfg.hyPin, obfs = cfg.hyObfs, hop = cfg.hyHop
         )
         // UDP بيعدّي في SOCKS5 بتاع hysteria نفسه (UDP ASSOCIATE) — مفيش udpgw
         udpOverUdpgw = true

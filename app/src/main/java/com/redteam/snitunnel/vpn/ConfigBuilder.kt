@@ -49,7 +49,8 @@ object ConfigBuilder {
         hyPassword = p.hyPassword.trim(),
         hySni = p.hySni.trim().ifBlank { "www.youtube.com" },
         hyPin = p.hyPin.trim(),
-        hyObfs = p.hyObfs.trim()
+        hyObfs = p.hyObfs.trim(),
+        hyHop = p.hyHop.trim()
     )
 
     private fun xray(p: ServerProfile, lookup: (String) -> ServerProfile?): TunnelConfig {

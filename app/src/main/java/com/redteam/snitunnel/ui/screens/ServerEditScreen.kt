@@ -463,7 +463,11 @@ private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit
         OutlinedTextField(p.hyPin, { onChange(p.copy(hyPin = it.trim())) },
             label = { Text("بصمة الشهادة (pinSHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("من آخر hy2-setup.sh — بتمنع أي حد يعمل نفسه سيرفرك") })
-        com.redteam.snitunnel.net.HysteriaBridge.validate(p.hyServer, p.hyPassword, p.hyPin)?.let { Hint(it, error = true) }
+        OutlinedTextField(p.hyHop, { onChange(p.copy(hyHop = it.trim())) },
+            label = { Text("تنقّل البورتات (Port Hopping)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("20000-40000") },
+            supportingText = { Text("لو اتملا: البورت بيتغيّر كل 20-60 ثانية — لو بورت اتحجب الاتصال يكمّل. HOP=… من hy2-setup.sh") })
+        com.redteam.snitunnel.net.HysteriaBridge.validate(p.hyServer, p.hyPassword, p.hyPin, p.hyHop)?.let { Hint(it, error = true) }
         if (p.hyPin.isBlank()) Hint("من غير بصمة الاتصال هيشتغل بس مش متحقق منه — حطها من hy2-setup.sh.", error = true)
         Hint("بيتصل بسيرفرك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، وبيشتغل لما TCP للسيرفر يتحجب — " +
             "بس لو الشبكة قفلت UDP كمان مش هيعدّي، وساعتها GooseRelay أو DNSTT.")

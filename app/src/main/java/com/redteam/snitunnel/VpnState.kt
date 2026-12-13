@@ -84,6 +84,8 @@ data class TunnelConfig(
     val hyPin: String = "",
     /** باسوورد تشويش salamander (اختياري — لازم يطابق السيرفر) */
     val hyObfs: String = "",
+    /** تنقّل البورتات: مدى بورتات UDP (مثلاً 20000-40000) — فاضي = بورت واحد */
+    val hyHop: String = "",
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",
