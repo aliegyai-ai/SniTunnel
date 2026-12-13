@@ -1,0 +1,179 @@
+package com.redteam.snitunnel.net
+
+import com.redteam.snitunnel.AppLog
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.net.Socket
+
+/**
+ * Hysteria2: بيشغّل عميل hysteria (مبني جوه التطبيق كـ libhysteria.so) كعملية فرعية.
+ * الاتصال QUIC على UDP (زي يوتيوب بالظبط) لسيرفرك، والعميل بيفتح SOCKS5 (TCP + UDP) على socksPort.
+ *
+ * الأمان: الشهادة على السيرفر self-signed، فبنثبّت بصمتها (pinSHA256) — أي سيرفر تاني بيترفض.
+ * التطبيق مستثنى من الـ VPN، والعملية الفرعية بنفس الـ UID، فمش محتاجين protect.
+ */
+class HysteriaBridge(
+    private val nativeLibDir: String,
+    private val workDir: String,
+    private val socksPort: Int,
+    private val server: String,
+    private val port: Int,
+    private val password: String,
+    private val sni: String,
+    /** "AB:CD:…" أو hex من غير نقطتين — فاضي = من غير تحقق (للتجربة بس) */
+    private val pin: String,
+    private val obfs: String = ""
+) {
+    companion object {
+        private const val TAG = "HY2"
+
+        /** رسالة خطأ بالعربي لو الإعداد ناقص، أو null لو تمام */
+        fun validate(server: String, password: String, pin: String): String? = when {
+            server.isBlank() -> "حط IP السيرفر"
+            password.isBlank() -> "حط باسوورد Hysteria2 — بيطلع في آخر hy2-setup.sh على السيرفر"
+            pin.isNotBlank() && normalizePin(pin).length != 64 -> "بصمة الشهادة لازم تكون SHA256 (64 حرف hex، بنقط أو من غير)"
+            else -> null
+        }
+
+        fun normalizePin(p: String) = p.replace(":", "").replace(" ", "").trim().lowercase()
+
+        /** ترجمة أخطاء العميل الشائعة لخطوة واضحة */
+        fun explain(raw: String): String {
+            val r = raw.lowercase()
+            return when {
+                "no recent network activity" in r || "timeout" in r ->
+                    "السيرفر مارجّعش على UDP $raw — يا UDP محجوب على الشبكة دي، يا hysteria-server واقف (systemctl status hysteria-server)"
+                "authentication" in r || "auth" in r && "fail" in r -> "الباسوورد غلط — انسخه تاني من آخر hy2-setup.sh"
+                "certificate" in r || "pin" in r -> "بصمة الشهادة مش مطابقة — انسخها تاني من آخر hy2-setup.sh (ولو أعدت التسطيب البصمة اتغيرت)"
+                else -> raw
+            }
+        }
+    }
+
+    @Volatile private var process: Process? = null
+    @Volatile var lastError: String? = null
+        private set
+
+    fun isAlive(): Boolean = process?.isAlive == true
+
+    private val tail = java.util.ArrayDeque<String>()
+    private fun remember(line: String) = synchronized(tail) { tail.addLast(body(line)); while (tail.size > 10) tail.removeFirst() }
+    private fun tailText(): String = synchronized(tail) { tail.joinToString(" | ") }
+
+    /** "2026-12-13T08:39:53Z  INFO  client mode" → "INFO client mode" */
+    private fun body(line: String) = line.replace(Regex("^\\d{4}-\\d{2}-\\d{2}T\\S+\\s+"), "").replace(Regex("\\s+"), " ").trim()
+
+    fun diag(): String = "server=$server:$port sni=$sni pin=${if (pin.isBlank()) "-" else "yes"} alive=${isAlive()} err=${lastError ?: "-"}"
+
+    /** إعداد العميل (YAML — القيم بتتكتب كنصوص JSON فمفيش مشاكل مع الرموز) */
+    fun configYaml(): String {
+        fun q(s: String) = JSONObject.quote(s)
+        val p = normalizePin(pin)
+        val sb = StringBuilder()
+        sb.append("server: ").append(q("$server:$port")).append('\n')
+        sb.append("auth: ").append(q(password)).append('\n')
+        sb.append("tls:\n")
+        sb.append("  sni: ").append(q(sni)).append('\n')
+        // الشهادة self-signed: التحقق العادي هيرفضها، فبنعدّيه ونعتمد على تثبيت البصمة
+        sb.append("  insecure: true\n")
+        if (p.length == 64) sb.append("  pinSHA256: ").append(q(p.chunked(2).joinToString(":").uppercase())).append('\n')
+        if (obfs.isNotBlank()) {
+            sb.append("obfs:\n  type: salamander\n  salamander:\n    password: ").append(q(obfs)).append('\n')
+        }
+        sb.append("socks5:\n  listen: ").append(q("127.0.0.1:$socksPort")).append('\n')
+        return sb.toString()
+    }
+
+    private fun portFree(): Boolean = try {
+        java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", socksPort)) }; true
+    } catch (_: Exception) { false }
+
+    /** بيشغّل العميل ويستنى SOCKS يفتح (العميل بيتصل بالسيرفر الأول، ولو فشل بيقفل بـ FATAL) */
+    fun start(readyTimeoutMs: Int = 15000) {
+        val bin = File(nativeLibDir, "libhysteria.so")
+        require(bin.exists()) { "libhysteria.so missing | مكوّن Hysteria2 مش موجود في النسخة دي أو المعالج ده. حدّث التطبيق." }
+        validate(server, password, pin)?.let { throw IllegalArgumentException(it) }
+        if (pin.isBlank()) AppLog.w(TAG, "من غير بصمة شهادة — الاتصال مش متحقق منه. حط البصمة من hy2-setup.sh")
+
+        val dir = File(workDir.ifBlank { nativeLibDir }, "hysteria").apply { mkdirs() }
+        val cfgFile = File(dir, "client_$socksPort.yaml")
+        cfgFile.writeText(configYaml())
+
+        val freeBy = System.currentTimeMillis() + 3000
+        while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
+        if (!portFree()) throw IOException("بورت $socksPort لسه مشغول بنسخة قديمة")
+        synchronized(tail) { tail.clear() }
+        lastError = null
+
+        AppLog.i(TAG, "تشغيل hysteria → $server:$port (SNI $sni) على 127.0.0.1:$socksPort")
+        val pb = ProcessBuilder(bin.absolutePath, "client", "-c", cfgFile.absolutePath, "--disable-update-check")
+        pb.redirectErrorStream(true)
+        pb.directory(dir)
+        pb.environment()["HOME"] = dir.absolutePath
+        pb.environment()["NO_COLOR"] = "1"
+        pb.environment()["HYSTERIA_LOG_FORMAT"] = "console"
+        val proc = pb.start()
+        process = proc
+
+        Thread {
+            try {
+                BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
+                    lines.forEach { raw ->
+                        val line = raw.replace(Regex("\u001B\\[[0-9;]*m"), "").trim()
+                        if (line.isNotBlank()) {
+                            AppLog.i(TAG, "hy: $line")
+                            remember(line)
+                            if (line.contains("FATAL") || line.contains("ERROR")) {
+                                val err = Regex("\"error\":\\s*\"([^\"]+)\"").find(line)?.groupValues?.get(1) ?: body(line)
+                                lastError = explain(err)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }.apply { isDaemon = true; start() }
+
+        Thread {
+            try {
+                val code = proc.waitFor()
+                Thread.sleep(200)
+                if (process === proc) {
+                    val killed = if (code == 137 || code == 9 || code == 143) " — غالباً أندرويد قفله" else ""
+                    if (lastError == null) lastError = "hysteria وقف (exit=$code$killed)" + tailText().takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                    AppLog.w(TAG, "hysteria وقف (exit=$code$killed) — ${lastError}")
+                }
+            } catch (_: InterruptedException) {}
+        }.apply { isDaemon = true; start() }
+
+        val deadline = System.currentTimeMillis() + readyTimeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (!proc.isAlive) break
+            try {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", socksPort), 300) }
+                Thread.sleep(500)
+                if (!proc.isAlive) break
+                AppLog.i(TAG, "hysteria جاهز على 127.0.0.1:$socksPort")
+                return
+            } catch (_: Exception) { Thread.sleep(150) }
+        }
+        Thread.sleep(300)
+        val why = lastError ?: tailText().ifBlank { "بدون رسالة" }
+        stop()
+        throw IOException(if (!proc.isAlive) "Hysteria2 فشل — $why" else "Hysteria2 ماستجابش — $why")
+    }
+
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) */
+    fun stop() {
+        val p = process ?: return
+        process = null
+        try {
+            p.destroy()
+            val until = System.currentTimeMillis() + 3000
+            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
+        } catch (_: Exception) {}
+    }
+}

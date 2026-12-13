@@ -18,6 +18,7 @@ object ConfigBuilder {
     fun build(p: ServerProfile, lookup: (String) -> ServerProfile? = { null }): TunnelConfig = when {
         p.protocol.isXray -> xray(p, lookup)
         p.protocol.isGoose -> goose(p)
+        p.protocol.isHysteria -> hysteria(p)
         else -> ssh(p)
     }
 
@@ -33,6 +34,22 @@ object ConfigBuilder {
         gooseKey = p.gooseKey.trim(),
         gooseGoogleHost = p.gooseGoogleHost.trim(),
         gooseSni = p.gooseSni
+    )
+
+    /** Hysteria2: QUIC على UDP — مفيش SSH، العميل بيفتح SOCKS5 (TCP+UDP) بنفسه */
+    private fun hysteria(p: ServerProfile): TunnelConfig = TunnelConfig(
+        serverIp = p.hyServer.trim(),
+        port = p.hyPort,
+        username = "", password = "",
+        sniList = listOf(p.hySni.trim().ifBlank { "www.youtube.com" }),
+        hostKeyFingerprint = "",
+        transport = TransportMode.HYSTERIA,
+        hyServer = p.hyServer.trim(),
+        hyPort = p.hyPort,
+        hyPassword = p.hyPassword.trim(),
+        hySni = p.hySni.trim().ifBlank { "www.youtube.com" },
+        hyPin = p.hyPin.trim(),
+        hyObfs = p.hyObfs.trim()
     )
 
     private fun xray(p: ServerProfile, lookup: (String) -> ServerProfile?): TunnelConfig {

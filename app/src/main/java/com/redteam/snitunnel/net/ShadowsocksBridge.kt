@@ -58,6 +58,12 @@ class ShadowsocksBridge(
             // جديد لكل اتصال فرعي — ده اللي بيبطّئ النت جدًا من غيره (كل صورة/سكريبت = اتصال جديد كامل)
             "--plugin-opts", "tls;host=$sni;certRaw=$certRaw;mux=8"
         )
+        // لو نسخة قديمة لسه ماسكة البورت، الجديدة هتقفل فوراً — نستنى لحد 3 ثواني يفضى
+        fun portFree() = try {
+            java.net.ServerSocket().use { it.reuseAddress = true; it.bind(java.net.InetSocketAddress("127.0.0.1", localPort)) }; true
+        } catch (_: Exception) { false }
+        val freeBy = System.currentTimeMillis() + 3000
+        while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
         AppLog.i(TAG, "تشغيل Shadowsocks → $serverIp:$serverPort (SNI=$sni, method=$method)")
 
         val pb = ProcessBuilder(args)
@@ -106,8 +112,14 @@ class ShadowsocksBridge(
 
     fun isAlive(): Boolean = process?.isAlive == true
 
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) قبل ما نرجع — زي GooseRelay */
     fun stop() {
-        try { process?.destroy() } catch (_: Exception) {}
+        val p = process ?: return
         process = null
+        try {
+            p.destroy()
+            val until = System.currentTimeMillis() + 3000
+            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
+        } catch (_: Exception) {}
     }
 }

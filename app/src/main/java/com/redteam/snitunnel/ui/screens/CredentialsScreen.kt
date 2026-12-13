@@ -80,7 +80,8 @@ fun CredentialsScreen(onBack: () -> Unit) {
                                 "VLESS".takeIf { c.vlessUuid.isNotBlank() },
                                 "Trojan".takeIf { c.trojanPass.isNotBlank() },
                                 "Shadowsocks".takeIf { c.ssKey.isNotBlank() },
-                                "DNSTT".takeIf { c.dnsttPubkey.isNotBlank() }
+                                "DNSTT".takeIf { c.dnsttPubkey.isNotBlank() },
+                                "Hysteria2".takeIf { c.hyPassword.isNotBlank() }
                             ).joinToString(" · ").ifBlank { "Empty" }, fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.tertiary)
                         }
@@ -139,6 +140,11 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
                     hint = "على السيرفر: cat /etc/trojan-ws-pass.txt")
                 SecretField("Shadowsocks 2022 Key", c.ssKey, { c = c.copy(ssKey = it.trim()) },
                     hint = "على السيرفر: cat /etc/ss-ws-key.txt")
+            }
+            SectionCard("Hysteria2", Icons.Filled.Speed, collapsible = true, initiallyExpanded = c.hyPassword.isBlank()) {
+                SecretField("Password", c.hyPassword, { c = c.copy(hyPassword = it.trim()) },
+                    hint = "آخر سطور hy2-setup.sh على السيرفر (PASSWORD=…)")
+                Field("بصمة الشهادة (pinSHA256)", c.hyPin, "PIN=… من آخر hy2-setup.sh") { c = c.copy(hyPin = it.trim()) }
             }
             SectionCard("DNSTT", Icons.Filled.Public, collapsible = true, initiallyExpanded = false) {
                 Field("Nameserver", c.dnsttNameserver, "مثل t.snitunnel.site") { c = c.copy(dnsttNameserver = it.trim()) }

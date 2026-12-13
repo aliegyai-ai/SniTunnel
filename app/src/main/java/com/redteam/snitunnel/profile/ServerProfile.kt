@@ -27,12 +27,15 @@ enum class ProtocolType(
     SMART("Auto (VLESS → Trojan → SSH)", true),
     VMESS("VMess", true),
     /** GooseRelay: الترافيك بيعدّي عبر Google Apps Script — مابيكلّمش غير Google */
-    GOOSE("GooseRelay (Google)", true);
+    GOOSE("GooseRelay (Google)", true),
+    /** Hysteria2: QUIC على UDP 443 بنفس شكل يوتيوب — سريع وبيعدّي لما TCP للسيرفر يتحجب */
+    HYSTERIA2("Hysteria2 (QUIC)", true);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
     val isDnstt get() = this == SSH_DNSTT
     val isGoose get() = this == GOOSE
+    val isHysteria get() = this == HYSTERIA2
     /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/VMess/Trojan/Shadowsocks) */
     val isXray get() = this == VLESS || this == TROJAN || this == SMART || this == SHADOWSOCKS || this == VMESS
     val usesProxy get() = sshMode?.first == true
@@ -92,6 +95,14 @@ data class ServerProfile(
     val gooseKey: String = "",
     val gooseGoogleHost: String = "216.239.38.120",
     val gooseSni: String = "www.google.com, mail.google.com, accounts.google.com",
+
+    // Hysteria2
+    val hyServer: String = "",
+    val hyPort: Int = 443,
+    val hyPassword: String = "",
+    val hySni: String = "www.youtube.com",
+    val hyPin: String = "",
+    val hyObfs: String = "",
 
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
@@ -159,6 +170,8 @@ data class ServerProfile(
         put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey)
         put("gooseScriptIds", gooseScriptIds); put("gooseKey", gooseKey)
         put("gooseGoogleHost", gooseGoogleHost); put("gooseSni", gooseSni)
+        put("hyServer", hyServer); put("hyPort", hyPort); put("hyPassword", hyPassword)
+        put("hySni", hySni); put("hyPin", hyPin); put("hyObfs", hyObfs)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -212,6 +225,12 @@ data class ServerProfile(
             gooseKey = o.optString("gooseKey", ""),
             gooseGoogleHost = o.optString("gooseGoogleHost", "216.239.38.120"),
             gooseSni = o.optString("gooseSni", "www.google.com, mail.google.com, accounts.google.com"),
+            hyServer = o.optString("hyServer", ""),
+            hyPort = o.optInt("hyPort", 443),
+            hyPassword = o.optString("hyPassword", ""),
+            hySni = o.optString("hySni", "www.youtube.com"),
+            hyPin = o.optString("hyPin", ""),
+            hyObfs = o.optString("hyObfs", ""),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),

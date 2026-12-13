@@ -190,6 +190,7 @@ class SshVpnService : VpnService() {
                 (if (cfg.sshFallback != null) " +ssh-fallback" else "")
             TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
             TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
+            TransportMode.HYSTERIA -> "HYSTERIA2 ${cfg.hyServer}:${cfg.hyPort} SNI=${cfg.hySni} pin=${if (cfg.hyPin.isBlank()) "-" else "yes"}"
             TransportMode.GOOSE -> "GOOSE google=${cfg.gooseGoogleHost} deployments=${com.redteam.snitunnel.net.GooseBridge.parseIds(cfg.gooseScriptIds).size}"
         }
         AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
@@ -303,7 +304,7 @@ class SshVpnService : VpnService() {
                 // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
                 val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
                     .ifEmpty { if (cfg.lite) listOf(LITE_DNS) else emptyList() }
-                if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray)) {
+                if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria)) {
                     // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
                     customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
                 } else if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
@@ -403,7 +404,7 @@ class SshVpnService : VpnService() {
                             AppLog.i(TAG, "على $label هنستخدم ${bp.name} (الأنجح هنا)") } catch (_: Exception) {}
                     }
                 }
-                reconnect(activeCfg)
+                activeCfg = reconnect(activeCfg)
                 healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
                 continue
             }
@@ -411,8 +412,16 @@ class SshVpnService : VpnService() {
             val rx = VpnStateHolder.stats.value.rxBytes
             if (rx != lastRxSeen) { lastRxSeen = rx; lastRxChangeAt = System.currentTimeMillis(); healthFails = 0 }
             val idleMs = System.currentTimeMillis() - lastRxChangeAt
-            if (tick % 30 == 0 && idleMs > 25_000 && tunnelManager?.isConnected() == true) {
-                val ok = healthProbe(tunnelManager!!.socksPort, if (tunnelManager!!.usesGoose) 20_000 else 10_000)
+            // GooseRelay: كل فحص بياكل من حصة Apps Script — فبنفحص كل 3 دقايق بدل 30 ثانية
+            // (وقوع البرنامج نفسه بيتلاحظ كل 5 ثواني تحت)
+            val tm = tunnelManager
+            val every = if (tm?.usesGoose == true) 180 else 30
+            if (tick % every == 0 && idleMs > (every - 5) * 1000L && tm?.isConnected() == true) {
+                val ok = healthProbe(tm.socksPort, when {
+                    tm.usesGoose -> 20_000
+                    tm.usesDnstt -> 25_000   // DNSTT بطيء — 10 ثواني كانت بتعمل إعادة اتصال على الفاضي
+                    else -> 10_000
+                })
                 if (ok) { healthFails = 0; lastRxChangeAt = System.currentTimeMillis() }
                 else {
                     healthFails++
@@ -422,7 +431,7 @@ class SshVpnService : VpnService() {
                         com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
                         VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                         setState(VpnStatus.CONNECTING, "Connection stalled — reconnecting | توقف الاتصال، جارٍ إعادة الاتصال")
-                        reconnect(activeCfg)
+                        activeCfg = reconnect(activeCfg)
                         healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
                         continue
                     }
@@ -450,7 +459,7 @@ class SshVpnService : VpnService() {
                 if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
-                reconnect(activeCfg)
+                activeCfg = reconnect(activeCfg)
             }
         }
     }
@@ -504,8 +513,7 @@ class SshVpnService : VpnService() {
         memProfileId = next.id
         fallbackName = null
         store.setActive(next.id)
-        reconnect(cfg)
-        return cfg
+        return reconnect(cfg)
     }
 
     /** الإشعار: اسم السيرفر + السرعة اللحظية + أزرار Switch / Disconnect */
@@ -563,10 +571,18 @@ class SshVpnService : VpnService() {
         } catch (_: Throwable) {}
     }
 
-    /** إعادة المحاولة بانتظار متزايد: 2 → 4 → 8 ... لحد 30 ثانية */
-    private fun reconnect(cfg: TunnelConfig) {
+    /**
+     * إعادة المحاولة بانتظار متزايد: 2 → 4 → 8 ... لحد 30 ثانية.
+     * بعد 3 محاولات فاشلة على نفس السيرفر (والبديل التلقائي مفعّل) بننتقل للسيرفر اللي بعده
+     * في ترتيب الشبكة الحالية — بدل ما نفضل نخبط على طريق محجوب للأبد.
+     * بيرجّع الإعداد اللي اتوصل بيه فعلاً (ممكن يكون بديل).
+     */
+    private fun reconnect(cfg0: TunnelConfig): TunnelConfig {
+        var cfg = cfg0
         var delayMs = 2000L
         var attempt = 0
+        var failsHere = 0
+        val tried = mutableSetOf(memProfileId)
         while (shouldRun) {
             attempt++
             try {
@@ -577,23 +593,58 @@ class SshVpnService : VpnService() {
                     networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
                     workDir = cacheDir.absolutePath)
                 mgr.connect(cfg)
-                if (!shouldRun) { mgr.disconnect(); return }
+                if (!shouldRun) { mgr.disconnect(); return cfg }
                 tunnelManager = mgr
+                if (memProfileId.isNotBlank())
+                    com.redteam.snitunnel.NetworkMemory.recordSuccess(this, memNet, memProfileId, mgr.lastConnectMs)
                 VpnStateHolder.updateStats {
                     it.copy(connectedSinceMs = System.currentTimeMillis(), lastConnectMs = mgr.lastConnectMs)
                 }
-                setState(VpnStatus.CONNECTED, "متصل عبر ${mgr.activeSni ?: cfg.sniList.first()}")
+                setState(VpnStatus.CONNECTED, "متصل عبر ${mgr.activeSni ?: cfg.sniList.firstOrNull() ?: ""}" +
+                    (fallbackName?.let { " · بديل: $it" } ?: ""))
                 AppLog.i(TAG, "✔ رجع الاتصال بعد $attempt محاولة (${mgr.lastConnectMs}ms)")
-                return
+                return cfg
             } catch (e: Exception) {
-                if (!shouldRun) return
+                if (!shouldRun) return cfg
                 AppLog.w(TAG, "محاولة إعادة الاتصال $attempt فشلت", e)
                 recordFailure(e)
+                if (memProfileId.isNotBlank()) com.redteam.snitunnel.NetworkMemory.recordFailure(this, memNet, memProfileId)
+                failsHere++
+                val next = if (failsHere >= 3) nextFallback(tried) else null
+                if (next != null) {
+                    val (p, c) = next
+                    AppLog.w(TAG, "↪ 3 محاولات فشلت — بنتقل لـ ${p.name} (التالي في ترتيب الشبكة دي)")
+                    setState(VpnStatus.CONNECTING, "بجرّب ${p.name}… | تبديل تلقائي")
+                    cfg = c; memProfileId = p.id; fallbackName = p.name; tried += p.id
+                    failsHere = 0; delayMs = 2000L
+                    try { Thread.sleep(1000) } catch (_: InterruptedException) { return cfg }
+                    continue
+                }
                 setState(VpnStatus.CONNECTING, "إعادة المحاولة بعد ${delayMs / 1000} ث... (${e.hint() ?: "فشل"})")
-                try { Thread.sleep(delayMs) } catch (_: InterruptedException) { return }
+                try { Thread.sleep(delayMs) } catch (_: InterruptedException) { return cfg }
                 delayMs = (delayMs * 2).coerceAtMost(30000L)
             }
         }
+        return cfg
+    }
+
+    /** السيرفر اللي بعده في ترتيب الشبكة الحالية (الأنجح الأول) — بيلف من الأول لو جرّبنا الكل */
+    private fun nextFallback(tried: MutableSet<String>): Pair<ServerProfile, TunnelConfig>? {
+        if (!com.redteam.snitunnel.AppSettings(this).autoFallback) return null
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        val ids = store.profiles.value.filter { it.protocol.implemented }.map { it.id }
+        if (ids.size < 2) return null
+        var ranked = com.redteam.snitunnel.NetworkMemory.rank(this, ids, memNet).filter { it !in tried }
+        if (ranked.isEmpty()) {
+            tried.clear(); tried += memProfileId
+            ranked = com.redteam.snitunnel.NetworkMemory.rank(this, ids, memNet).filter { it != memProfileId }
+        }
+        for (id in ranked) {
+            val p = store.get(id) ?: continue
+            val c = try { buildCfg(p) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${p.name}", e); tried += id; continue }
+            return p to c
+        }
+        return null
     }
 
     private fun writeTproxyConfig(socksPort: Int, udpgw: Boolean, mapDns: Boolean): String {

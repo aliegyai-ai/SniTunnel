@@ -36,7 +36,8 @@ private enum class Family(val title: String, val group: String, val note: String
     TROJAN("Trojan", "Xray", "بديل لـ VLESS بنفس الطريقة"),
     AUTO("Auto", "Xray", "يقيس كل البروتوكولات ويستخدم الأسرع، وينتقل تلقائياً عند التعطل"),
     SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare"),
-    GOOSE("GooseRelay", "Google", "عبر Google Apps Script — بيشتغل حتى لو Cloudflare وIP السيرفر محجوبين");
+    GOOSE("GooseRelay", "Google", "عبر Google Apps Script — بيشتغل حتى لو Cloudflare وIP السيرفر محجوبين"),
+    HYSTERIA("Hysteria2", "QUIC", "زي يوتيوب: QUIC على UDP 443 — سريع، وبيعدّي لما TCP للسيرفر يتحجب");
 }
 
 private fun familyOf(t: ProtocolType): Family = when {
@@ -47,6 +48,7 @@ private fun familyOf(t: ProtocolType): Family = when {
     t == ProtocolType.TROJAN -> Family.TROJAN
     t == ProtocolType.SMART -> Family.AUTO
     t == ProtocolType.GOOSE -> Family.GOOSE
+    t == ProtocolType.HYSTERIA2 -> Family.HYSTERIA
     else -> Family.SHADOWSOCKS
 }
 
@@ -62,6 +64,7 @@ private fun Family.toType(current: ProtocolType): ProtocolType = when (this) {
     Family.AUTO -> ProtocolType.SMART
     Family.SHADOWSOCKS -> ProtocolType.SHADOWSOCKS
     Family.GOOSE -> ProtocolType.GOOSE
+    Family.HYSTERIA -> ProtocolType.HYSTERIA2
 }
 
 private const val MANAGE = "__manage__"
@@ -183,6 +186,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                     onOpenLab = { showLab = true })
                 Family.DNSTT -> DnsttSections(p, creds) { p = it }
                 Family.GOOSE -> GooseSections(p) { p = it }
+                Family.HYSTERIA -> HysteriaSections(p) { p = it }
                 Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
                     val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
                     XraySections(p, domains, working, sshServers) { p = it }
@@ -436,6 +440,38 @@ private fun GooseSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         OutlinedTextField(p.gooseSni, { onChange(p.copy(gooseSni = it)) },
             label = { Text("SNI") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("أسماء Google مفصولة بفاصلة") })
+    }
+}
+
+// ───────────────────────── Hysteria2 ─────────────────────────
+
+@Composable
+private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
+    SectionCard("Connection", Icons.Filled.Lan) {
+        OutlinedTextField(p.hyServer, { onChange(p.copy(hyServer = it.trim())) },
+            label = { Text("Server IP") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("IP السيرفر (بيتملا من Server Profile)") })
+        OutlinedTextField(p.hyPort.toString(), { v -> v.toIntOrNull()?.let { onChange(p.copy(hyPort = it)) } },
+            label = { Text("Port (UDP)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number))
+        OutlinedTextField(p.hyPassword, { onChange(p.copy(hyPassword = it.trim())) },
+            label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("بيطلع في آخر hy2-setup.sh على السيرفر") })
+        OutlinedTextField(p.hySni, { onChange(p.copy(hySni = it.trim())) },
+            label = { Text("SNI") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("الاسم اللي الشبكة بتشوفه — الافتراضي www.youtube.com") })
+        OutlinedTextField(p.hyPin, { onChange(p.copy(hyPin = it.trim())) },
+            label = { Text("بصمة الشهادة (pinSHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("من آخر hy2-setup.sh — بتمنع أي حد يعمل نفسه سيرفرك") })
+        com.redteam.snitunnel.net.HysteriaBridge.validate(p.hyServer, p.hyPassword, p.hyPin)?.let { Hint(it, error = true) }
+        if (p.hyPin.isBlank()) Hint("من غير بصمة الاتصال هيشتغل بس مش متحقق منه — حطها من hy2-setup.sh.", error = true)
+        Hint("بيتصل بسيرفرك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، وبيشتغل لما TCP للسيرفر يتحجب — " +
+            "بس لو الشبكة قفلت UDP كمان مش هيعدّي، وساعتها GooseRelay أو DNSTT.")
+    }
+    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+        OutlinedTextField(p.hyObfs, { onChange(p.copy(hyObfs = it.trim())) },
+            label = { Text("Obfs (salamander)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("اختياري — لازم يطابق السيرفر. لما يتفعّل الـ SNI مابيبانش") })
     }
 }
 

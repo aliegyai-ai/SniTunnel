@@ -120,8 +120,14 @@ class DnsttBridge(
         throw IOException(if (!proc.isAlive) "dnstt-client وقف فجأة — $why" else "dnstt-client ماستجابش — $why")
     }
 
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) قبل ما نرجع — زي GooseRelay */
     fun stop() {
-        try { process?.destroy() } catch (_: Exception) {}
+        val p = process ?: return
         process = null
+        try {
+            p.destroy()
+            val until = System.currentTimeMillis() + 3000
+            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
+        } catch (_: Exception) {}
     }
 }

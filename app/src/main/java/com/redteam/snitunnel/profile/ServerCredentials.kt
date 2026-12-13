@@ -24,6 +24,9 @@ data class ServerCredentials(
     val dnsttPubkey: String = "",
     /** مفتاح Shadowsocks 2022 (base64) */
     val ssKey: String = "",
+    /** Hysteria2: الباسوورد وبصمة الشهادة — من آخر سطور hy2-setup.sh */
+    val hyPassword: String = "",
+    val hyPin: String = "",
     /** بطاقة السيرفر (JSON) — من make-card.sh */
     val card: String = ""
 ) {
@@ -32,6 +35,7 @@ data class ServerCredentials(
         put("sshUser", sshUser); put("sshPass", sshPass); put("hostKey", hostKey)
         put("vlessUuid", vlessUuid); put("trojanPass", trojanPass)
         put("dnsttNameserver", dnsttNameserver); put("dnsttPubkey", dnsttPubkey); put("ssKey", ssKey)
+        put("hyPassword", hyPassword); put("hyPin", hyPin)
         put("card", card)
     }
 
@@ -49,6 +53,8 @@ data class ServerCredentials(
             dnsttNameserver = o.optString("dnsttNameserver", ""),
             dnsttPubkey = o.optString("dnsttPubkey", ""),
             ssKey = o.optString("ssKey", ""),
+            hyPassword = o.optString("hyPassword", ""),
+            hyPin = o.optString("hyPin", ""),
             card = o.optString("card", "")
         )
     }
@@ -72,7 +78,10 @@ fun ServerProfile.applyCredentials(c: ServerCredentials): ServerProfile {
         vPassword = pick(c.trojanPass, vPassword),
         dnsttNameserver = pick(c.dnsttNameserver, dnsttNameserver),
         dnsttPubkey = pick(c.dnsttPubkey, dnsttPubkey),
-        ssPassword = pick(c.ssKey, ssPassword)
+        ssPassword = pick(c.ssKey, ssPassword),
+        hyServer = pick(c.serverIp, hyServer),
+        hyPassword = pick(c.hyPassword, hyPassword),
+        hyPin = pick(c.hyPin, hyPin)
     )
 }
 

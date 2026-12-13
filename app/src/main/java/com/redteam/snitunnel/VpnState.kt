@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY, GOOSE }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY, GOOSE, HYSTERIA }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -75,6 +75,15 @@ data class TunnelConfig(
     val gooseKey: String = "",
     val gooseGoogleHost: String = "",
     val gooseSni: String = "",
+    // Hysteria2 (QUIC على UDP — زي يوتيوب)
+    val hyServer: String = "",
+    val hyPort: Int = 443,
+    val hyPassword: String = "",
+    val hySni: String = "",
+    /** بصمة SHA256 لشهادة السيرفر — بتمنع أي حد يعمل نفسه السيرفر */
+    val hyPin: String = "",
+    /** باسوورد تشويش salamander (اختياري — لازم يطابق السيرفر) */
+    val hyObfs: String = "",
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",

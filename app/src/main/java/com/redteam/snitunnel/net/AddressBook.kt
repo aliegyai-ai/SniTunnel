@@ -454,11 +454,19 @@ object AddressBook {
      * للدومينات: الموقع نفسه بيفتح؟ + الاسم كـ SNI لسيرفرك. [ipUp] = نتيجة فحص IP السيرفر لو اتعمل قبل كده
      * (في "افحص الكل" بيتعمل مرة واحدة). بيرجّع نتيجة SNI أو null لو ماتجرّبش.
      */
-    private suspend fun sniAndSite(ctx: Context, host: String, netKey: String, ipUp: Boolean?): AddressProbe.SniResult? =
+    private suspend fun sniAndSite(ctx: Context, host: String, netKey: String, ipUp: Boolean?,
+                                   sniGate: (suspend (suspend () -> AddressProbe.SniResult) -> AddressProbe.SniResult?)? = null): AddressProbe.SniResult? =
         withContext(Dispatchers.IO) {
             recordSite(ctx, host, CloudflareHunter.probe(host, host, 4000) != null, netKey)
             val ip = serverIp(ctx)
             if (ip.isBlank()) return@withContext null
+            if (sniGate != null) {
+                // "افحص الكل": الاتصالات بـ IP سيرفرك بتعدّي من بوابة (2 مع بعض وبينهم فاصل) عشان مانلفتش النظر
+                val r = sniGate { if (ipUp == false) AddressProbe.SniResult("ipdown", null, "IP السيرفر نفسه مش واصل دلوقتي") else AddressProbe.sni(host, ip) }
+                    ?: return@withContext null
+                recordSni(ctx, host, r, netKey)
+                return@withContext r
+            }
             val up = ipUp ?: AddressProbe.ipReachable(ip)
             val r = if (up) AddressProbe.sni(host, ip) else AddressProbe.SniResult("ipdown", null, "IP السيرفر نفسه مش واصل دلوقتي")
             recordSni(ctx, host, r, netKey)
@@ -493,6 +501,8 @@ object AddressBook {
         val hasDomains = hosts.any { AddressPool.v4(it) == null }
         val ipUp = if (ip.isNotBlank() && hasDomains) withContext(Dispatchers.IO) { AddressProbe.ipReachable(ip) } else false
         val sem = Semaphore(8)
+        val sniSem = Semaphore(2)
+        val sniStop = java.util.concurrent.atomic.AtomicBoolean(!ipUp)
         val done = java.util.concurrent.atomic.AtomicInteger()
         val alive = java.util.concurrent.atomic.AtomicInteger()
         val cf = java.util.concurrent.atomic.AtomicInteger()
@@ -510,7 +520,15 @@ object AddressBook {
                         AddressProbe.Verdict.SERVER -> { alive.incrementAndGet(); recordResult(ctx, h, r, null, netKey) }
                     }
                     if (AddressPool.v4(h) == null) {
-                        val sr = sniAndSite(ctx, h, netKey, ipUp)
+                        val sr = sniAndSite(ctx, h, netKey, ipUp) { test ->
+                            // بوابة SNI: اتنين بس مع بعض، فاصل 0.4 ثانية، ونقف لو IP السيرفر اتقفل في النص
+                            if (sniStop.get()) null else sniSem.withPermit {
+                                if (sniStop.get()) null else test().also {
+                                    if (it.state == "ipdown") sniStop.set(true)
+                                    kotlinx.coroutines.delay(400)
+                                }
+                            }
+                        }
                         if (sr?.ok == true) sniOk.incrementAndGet() else if (sr != null && sr.state != "ipdown") sniBad.incrementAndGet()
                     }
                     onEach(done.incrementAndGet(), hosts.size)
@@ -525,7 +543,8 @@ object AddressBook {
             }
         }
         return Bulk(alive.get(), cf.get(), dead.size, hosts.size, recorded, sniOk.get(), sniBad.get(),
-            ipDown = hasDomains && ip.isNotBlank() && !ipUp, noServerIp = hasDomains && ip.isBlank())
+            ipDown = hasDomains && ip.isNotBlank() && (!ipUp || sniStop.get() && sniOk.get() + sniBad.get() == 0),
+            noServerIp = hasDomains && ip.isBlank())
     }
 
     // ───────────────────────── "تلقائي" وقت الاتصال ─────────────────────────
