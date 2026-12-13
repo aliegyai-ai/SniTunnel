@@ -134,6 +134,8 @@ data class ServerProfile(
     /** حزمة التمويه الأولى I1: none | youtube | vodafone | custom */
     val awgI1Mode: String = AwgPresets.YOUTUBE,
     val awgI1Custom: String = "",
+    /** اسم الموقع اللي حزمة QUIC بتتبني بيه (لما I1 = sni) */
+    val awgI1Sni: String = "www.google.com",
     /** سطور إضافية للـ [Interface] (I2 … I5) زي ما هي */
     val awgExtra: String = "",
 
@@ -211,7 +213,7 @@ data class ServerProfile(
         put("awgJc", awgJc); put("awgJmin", awgJmin); put("awgJmax", awgJmax)
         put("awgS1", awgS1); put("awgS2", awgS2); put("awgS3", awgS3); put("awgS4", awgS4)
         put("awgH1", awgH1); put("awgH2", awgH2); put("awgH3", awgH3); put("awgH4", awgH4)
-        put("awgI1Mode", awgI1Mode); put("awgI1Custom", awgI1Custom); put("awgExtra", awgExtra)
+        put("awgI1Mode", awgI1Mode); put("awgI1Custom", awgI1Custom); put("awgI1Sni", awgI1Sni); put("awgExtra", awgExtra)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -287,6 +289,7 @@ data class ServerProfile(
             awgH3 = o.optString("awgH3", ""), awgH4 = o.optString("awgH4", ""),
             awgI1Mode = o.optString("awgI1Mode", AwgPresets.YOUTUBE),
             awgI1Custom = o.optString("awgI1Custom", ""),
+            awgI1Sni = o.optString("awgI1Sni", "www.google.com"),
             awgExtra = o.optString("awgExtra", ""),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),

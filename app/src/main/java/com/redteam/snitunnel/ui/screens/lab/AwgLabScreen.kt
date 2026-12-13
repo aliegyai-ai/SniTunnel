@@ -25,6 +25,6 @@ fun AwgLabScreen(onBack: () -> Unit) {
             else ComboField("AmneziaWG server", selId ?: "", awg.map { Opt(it.id, it.name, it.awgEndpoint) },
                 { selId = it }, allowCustom = false)
         }
-        p?.let { AwgTestCard(it) }
+        p?.let { AwgTestCard(it, onUse = { updated -> store.upsert(updated) }) }
     }
 }

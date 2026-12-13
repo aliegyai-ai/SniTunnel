@@ -91,7 +91,7 @@ object AwgConf {
             "S1" to p.awgS1, "S2" to p.awgS2, "S3" to p.awgS3, "S4" to p.awgS4,
             "H1" to p.awgH1, "H2" to p.awgH2, "H3" to p.awgH3, "H4" to p.awgH4
         ).forEach { (k, v) -> if (v.isNotBlank()) append(k).append(" = ").append(v.trim()).append('\n') }
-        AwgPresets.i1For(p.awgI1Mode, p.awgI1Custom)?.let { append("I1 = ").append(it).append('\n') }
+        AwgPresets.i1For(p.awgI1Mode, p.awgI1Custom, p.awgI1Sni)?.let { append("I1 = ").append(it).append('\n') }
         p.awgExtra.lineSequence().map { it.trim() }.filter { it.contains('=') }.forEach { append(it).append('\n') }
         append("\n[Peer]\n")
         append("PublicKey = ").append(p.awgPublicKey.trim()).append('\n')
@@ -123,6 +123,7 @@ object AwgConf {
             listOf(p.awgH1, p.awgH2, p.awgH3, p.awgH4)
                 .any { it.isNotBlank() && !Regex("^\\d+(-\\d+)?$").matches(it.trim()) } -> "قيم H1–H4 يجب أن تكون رقماً أو نطاقاً مثل 100-200"
             p.awgI1Mode == AwgPresets.CUSTOM && p.awgI1Custom.isBlank() -> "اخترت حزمة I1 مخصصة لكن الخانة فارغة"
+            p.awgI1Mode == AwgPresets.SNI && !QuicInitial.validSni(p.awgI1Sni) -> "اكتب اسم موقع صحيح لحزمة I1 (مثل www.google.com)"
             else -> null
         }
     }

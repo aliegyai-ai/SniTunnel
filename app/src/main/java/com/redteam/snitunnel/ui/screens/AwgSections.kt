@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 val AWG_I1_OPTIONS = listOf(
     Opt(AwgPresets.YOUTUBE, "YouTube (QUIC)", "أول حزمة تظهر كأنها فتح www.youtube.com"),
     Opt(AwgPresets.VODAFONE, "Vodafone (QUIC)", "أول حزمة تظهر كأنها فتح web.vodafone.com.eg"),
+    Opt(AwgPresets.SNI, "Custom SNI", "حزمة QUIC يبنيها التطبيق باسم الموقع الذي تختاره"),
     Opt(AwgPresets.NONE, "None", "بدون حزمة تمويه أولى"),
     Opt(AwgPresets.CUSTOM, "Custom", "حزمة مخصصة بصيغة <b 0x…>")
 )
@@ -110,6 +111,11 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         ComboField("I1 — First packet", p.awgI1Mode, AWG_I1_OPTIONS,
             { onChange(p.copy(awgI1Mode = it)) }, allowCustom = false,
             hint = "حزمة QUIC حقيقية تُرسل قبل الاتصال، فتظهر بداية الاتصال للشبكة كأنها فتح الموقع المختار")
+        if (p.awgI1Mode == AwgPresets.SNI) {
+            ComboField("Site name (SNI)", p.awgI1Sni, AwgPresets.SUGGESTED_SNI.map { Opt(it) },
+                { onChange(p.copy(awgI1Sni = it.trim().lowercase())) }, allowCustom = true,
+                hint = "اختر موقعاً من القائمة أو اكتب أي اسم — جرّب عدة أسماء بزر Compare أدناه")
+        }
         if (p.awgI1Mode == AwgPresets.CUSTOM) {
             OutlinedTextField(p.awgI1Custom, { onChange(p.copy(awgI1Custom = it.trim())) },
                 label = { Text("I1 (custom)") }, placeholder = { Text("<b 0x…>") },
@@ -155,7 +161,7 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
             supportingText = { Text("سطور إضافية لقسم [Interface] كما هي — اختياري") })
     }
 
-    AwgTestCard(p)
+    AwgTestCard(p, onUse = onChange)
 }
 
 @Composable
@@ -171,22 +177,27 @@ private fun NumRow(items: List<Triple<String, String, (String) -> ServerProfile>
 
 /** اختبار المصافحة ومقارنة حزم التمويه على الشبكة الحالية — من غير تشغيل الـ VPN */
 @Composable
-fun AwgTestCard(p: ServerProfile) {
+fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
-    var results by remember(p.id) { mutableStateOf(emptyList<Pair<String, com.redteam.snitunnel.net.AwgProbeResult>>()) }
+    var results by remember(p.id) { mutableStateOf(emptyList<Triple<String, ServerProfile, com.redteam.snitunnel.net.AwgProbeResult>>()) }
+    var names by remember(p.id) {
+        mutableStateOf((listOf(p.awgI1Sni) + listOf("www.google.com", "www.instagram.com", "www.facebook.com"))
+            .filter { it.isNotBlank() }.distinct().joinToString(", "))
+    }
     val vpn by VpnStateHolder.status.collectAsState()
 
-    fun run(modes: List<String>) {
+    fun label(v: ServerProfile) = if (v.awgI1Mode == AwgPresets.SNI) "SNI: ${v.awgI1Sni}" else awgI1Title(v.awgI1Mode)
+
+    fun run(variants: List<ServerProfile>) {
         running = true; results = emptyList()
         scope.launch {
-            for (m in modes) {
+            for (v in variants) {
                 val r = withContext(Dispatchers.IO) {
-                    AwgBridge.probe(ctx.applicationInfo.nativeLibraryDir, ctx.cacheDir.absolutePath,
-                        AwgConf.build(p.copy(awgI1Mode = m)))
+                    AwgBridge.probe(ctx.applicationInfo.nativeLibraryDir, ctx.cacheDir.absolutePath, AwgConf.build(v))
                 }
-                results = results + (awgI1Title(m) to r)
+                results = results + Triple(label(v), v, r)
             }
             running = false
         }
@@ -195,32 +206,43 @@ fun AwgTestCard(p: ServerProfile) {
     SectionCard("Handshake Test", Icons.Filled.NetworkCheck,
         subtitle = "يختبر المصافحة وDNS داخل النفق على الشبكة الحالية بدون تشغيل الـ VPN") {
         val invalid = AwgConf.validate(p)
+        OutlinedTextField(names, { names = it }, label = { Text("Names to compare (SNI)") },
+            modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3,
+            supportingText = { Text("أسماء مواقع مفصولة بفاصلة — تُبنى لكل اسم حزمة QUIC وتُجرَّب") })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = { run(listOf(p.awgI1Mode)) }, enabled = !running && invalid == null, modifier = Modifier.weight(1f)) {
+            Button(onClick = { run(listOf(p)) }, enabled = !running && invalid == null, modifier = Modifier.weight(1f)) {
                 Text("Test")
             }
-            OutlinedButton(onClick = { run(listOf(AwgPresets.YOUTUBE, AwgPresets.VODAFONE, AwgPresets.NONE)) },
-                enabled = !running && invalid == null, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = {
+                val snis = names.split(',', '\n', ' ').map { it.trim().lowercase() }
+                    .filter { com.redteam.snitunnel.profile.QuicInitial.validSni(it) }.distinct()
+                run(listOf(p.copy(awgI1Mode = AwgPresets.YOUTUBE), p.copy(awgI1Mode = AwgPresets.VODAFONE)) +
+                    snis.map { p.copy(awgI1Mode = AwgPresets.SNI, awgI1Sni = it) } +
+                    p.copy(awgI1Mode = AwgPresets.NONE))
+            }, enabled = !running && invalid == null, modifier = Modifier.weight(1f)) {
                 Text("Compare I1")
             }
         }
         if (vpn == VpnStatus.CONNECTED || vpn == VpnStatus.CONNECTING)
             Hint("إذا كان هذا السيرفر نفسه متصلاً الآن فقد ينقطع لحظياً أثناء الاختبار لأن المفتاح نفسه يُستخدم مرتين.")
         if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
-        results.forEach { (label, r) ->
+        results.forEach { (lbl, v, r) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (r.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null,
                     tint = if (r.ok) BrandSuccess else BrandError, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(label + (r.handshakeMs?.let { " — مصافحة ${it}ms" } ?: "") + (r.dnsMs?.let { " · DNS ${it}ms" } ?: ""))
+                Column(Modifier.weight(1f)) {
+                    Text(lbl + (r.handshakeMs?.let { " — مصافحة ${it}ms" } ?: "") + (r.dnsMs?.let { " · DNS ${it}ms" } ?: ""))
                     Text(r.message, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (r.ok && onUse != null && results.size > 1)
+                    TextButton(onClick = { onUse(p.copy(awgI1Mode = v.awgI1Mode, awgI1Sni = v.awgI1Sni)) }) { Text("Use") }
             }
         }
         if (!running && results.size > 1) {
-            val best = results.filter { it.second.ok }.minByOrNull { it.second.handshakeMs ?: Long.MAX_VALUE }
-            Hint(best?.let { "الأسرع على هذه الشبكة: ${it.first}" } ?: "لم تنجح أي حزمة — غالباً UDP محجوب على هذه الشبكة، جرّب Hysteria2 أو DNSTT.",
+            val best = results.filter { it.third.ok }.minByOrNull { it.third.handshakeMs ?: Long.MAX_VALUE }
+            Hint(best?.let { "الأسرع على هذه الشبكة: ${it.first} — اضغط Use لاعتماده" }
+                ?: "لم تنجح أي حزمة — غالباً UDP محجوب على هذه الشبكة، جرّب Hysteria2 أو DNSTT.",
                 error = best == null)
         }
     }

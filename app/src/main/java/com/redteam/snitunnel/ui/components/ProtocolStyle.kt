@@ -37,6 +37,7 @@ fun ServerProfile.displayAddress(): String = when {
     protocol.isAwg -> awgEndpoint + when (awgI1Mode) {
         com.redteam.snitunnel.profile.AwgPresets.YOUTUBE -> " · YouTube"
         com.redteam.snitunnel.profile.AwgPresets.VODAFONE -> " · Vodafone"
+        com.redteam.snitunnel.profile.AwgPresets.SNI -> " · $awgI1Sni"
         else -> ""
     }
     protocol.usesProxy -> plProxy.ifBlank { "$plHost:$plPort" }

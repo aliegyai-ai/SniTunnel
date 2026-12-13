@@ -10,6 +10,14 @@ object AwgPresets {
     const val YOUTUBE = "youtube"
     const val VODAFONE = "vodafone"
     const val CUSTOM = "custom"
+    /** حزمة QUIC بتتبني جوه التطبيق باسم موقع تختاره */
+    const val SNI = "sni"
+
+    /** أسماء مقترحة — مواقع بتستخدم QUIC كتير في مصر */
+    val SUGGESTED_SNI = listOf(
+        "www.google.com", "www.youtube.com", "www.instagram.com", "www.facebook.com",
+        "web.whatsapp.com", "i.ytimg.com", "www.gstatic.com", "web.vodafone.com.eg"
+    )
 
     /** طول الحزمة الكامل بالـ hex (1200 بايت) */
     private const val FULL_HEX = 2400
@@ -20,10 +28,11 @@ object AwgPresets {
     private fun full(h: String) = h.padEnd(FULL_HEX, '0')
 
     /** سطر I1 الجاهز لكل اختيار (null = من غير I1) */
-    fun i1For(mode: String, custom: String): String? = when (mode) {
+    fun i1For(mode: String, custom: String, sni: String = ""): String? = when (mode) {
         YOUTUBE -> "<b 0x${full(YOUTUBE_HEX)}>"
         VODAFONE -> "<b 0x${full(VODAFONE_HEX)}>"
         CUSTOM -> custom.trim().ifBlank { null }
+        SNI -> if (QuicInitial.validSni(sni)) QuicInitial.i1(sni) else null
         else -> null
     }
 
