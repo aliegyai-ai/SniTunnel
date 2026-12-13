@@ -37,7 +37,8 @@ private enum class Family(val title: String, val group: String, val note: String
     AUTO("Auto", "Xray", "يقيس كل البروتوكولات ويستخدم الأسرع، وينتقل تلقائياً عند التعطل"),
     SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare"),
     GOOSE("GooseRelay", "Google", "عبر Google Apps Script — بيشتغل حتى لو Cloudflare وIP السيرفر محجوبين"),
-    HYSTERIA("Hysteria2", "QUIC", "زي يوتيوب: QUIC على UDP 443 — سريع، وبيعدّي لما TCP للسيرفر يتحجب");
+    HYSTERIA("Hysteria2", "QUIC", "زي يوتيوب: QUIC على UDP 443 — سريع، وبيعدّي لما TCP للسيرفر يتحجب"),
+    AMNEZIAWG("AmneziaWG", "WireGuard", "WireGuard مموّه على UDP — حزم عشوائية وحزمة QUIC مزيفة قبل الاتصال");
 }
 
 private fun familyOf(t: ProtocolType): Family = when {
@@ -49,6 +50,7 @@ private fun familyOf(t: ProtocolType): Family = when {
     t == ProtocolType.SMART -> Family.AUTO
     t == ProtocolType.GOOSE -> Family.GOOSE
     t == ProtocolType.HYSTERIA2 -> Family.HYSTERIA
+    t == ProtocolType.AMNEZIAWG -> Family.AMNEZIAWG
     else -> Family.SHADOWSOCKS
 }
 
@@ -65,6 +67,7 @@ private fun Family.toType(current: ProtocolType): ProtocolType = when (this) {
     Family.SHADOWSOCKS -> ProtocolType.SHADOWSOCKS
     Family.GOOSE -> ProtocolType.GOOSE
     Family.HYSTERIA -> ProtocolType.HYSTERIA2
+    Family.AMNEZIAWG -> ProtocolType.AMNEZIAWG
 }
 
 private const val MANAGE = "__manage__"
@@ -187,6 +190,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                 Family.DNSTT -> DnsttSections(p, creds) { p = it }
                 Family.GOOSE -> GooseSections(p) { p = it }
                 Family.HYSTERIA -> HysteriaSections(p) { p = it }
+                Family.AMNEZIAWG -> AwgSections(p) { p = it }
                 Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
                     val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
                     XraySections(p, domains, working, sshServers) { p = it }
@@ -216,6 +220,8 @@ private fun autoName(p: ServerProfile): String {
         p.protocol.isXray -> p.vServer
         p.protocol.isDnstt -> p.dnsttNameserver
         p.protocol.isGoose -> "Google"
+        p.protocol.isAwg -> p.awgEndpoint.substringBeforeLast(':')
+        p.protocol.isHysteria -> p.hyServer
         p.protocol.usesProxy -> p.plProxy.substringBefore(':')
         p.protocol.sshMode != null -> p.plHost
         else -> p.serverIp

@@ -191,6 +191,7 @@ class SshVpnService : VpnService() {
             TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
             TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
             TransportMode.HYSTERIA -> "HYSTERIA2 ${cfg.hyServer}:${cfg.hyPort} SNI=${cfg.hySni} pin=${if (cfg.hyPin.isBlank()) "-" else "yes"}"
+            TransportMode.AMNEZIAWG -> "AMNEZIAWG ${cfg.awgEndpoint}"
             TransportMode.GOOSE -> "GOOSE google=${cfg.gooseGoogleHost} deployments=${com.redteam.snitunnel.net.GooseBridge.parseIds(cfg.gooseScriptIds).size}"
         }
         AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
@@ -304,7 +305,7 @@ class SshVpnService : VpnService() {
                 // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
                 val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
                     .ifEmpty { if (cfg.lite) listOf(LITE_DNS) else emptyList() }
-                if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria)) {
+                if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria || manager.usesAwg)) {
                     // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
                     customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
                 } else if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)

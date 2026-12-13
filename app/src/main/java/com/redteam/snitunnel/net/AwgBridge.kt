@@ -1,0 +1,196 @@
+package com.redteam.snitunnel.net
+
+import com.redteam.snitunnel.AppLog
+import java.io.BufferedReader
+import java.io.File
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.util.concurrent.TimeUnit
+
+/**
+ * AmneziaWG: بيشغّل libawg.so (المحرّك الرسمي amneziawg-go جوه netstack) كعملية فرعية.
+ * النفق بيتعمل جوه العملية نفسها (من غير TUN تاني)، وبيفتح SOCKS5 (TCP + UDP) على socksPort —
+ * فالتطبيق بيوصّله بـ hev-socks5-tunnel زي Hysteria2 بالظبط.
+ *
+ * التطبيق مستثنى من الـ VPN، فحزم UDP للسيرفر بتطلع من الشبكة العادية مش من جوه النفق.
+ */
+/** نتيجة اختبار سريع (مصافحة + DNS) */
+class AwgProbeResult(val ok: Boolean, val handshakeMs: Long?, val dnsMs: Long?, val message: String)
+
+class AwgBridge(
+    private val nativeLibDir: String,
+    private val workDir: String,
+    private val socksPort: Int,
+    /** ملف .conf كامل (من AwgConf.build) */
+    private val conf: String,
+    private val endpoint: String,
+    private val handshakeTimeoutSec: Int = 12
+) {
+    companion object {
+        private const val TAG = "AWG"
+        const val BIN = "libawg.so"
+
+        /** ترجمة أخطاء المحرّك لخطوة واضحة */
+        fun explain(raw: String): String {
+            val r = raw.lowercase()
+            return when {
+                "no handshake" in r ->
+                    "السيرفر لم يرد على المصافحة — إمّا أن UDP محجوب على هذه الشبكة، أو أن الخدمة متوقفة على السيرفر " +
+                        "(systemctl status awg-quick@awg0)، أو أن قيم التمويه (Jc/S/H) لا تطابق السيرفر"
+                "مش قادر أحل اسم" in r -> "تعذّر تحويل اسم السيرفر إلى IP — استخدم IP مباشرة في Endpoint"
+                "privatekey" in r || "publickey" in r || "presharedkey" in r -> "أحد المفاتيح غير صحيح — انسخه مرة أخرى من ملف awg-client.conf"
+                "rejected" in r || "رفض الإعداد" in r -> "المحرّك رفض الإعداد: $raw"
+                "address already in use" in r -> "المنفذ $raw مشغول بنسخة قديمة — أعد المحاولة"
+                else -> raw
+            }
+        }
+
+        /**
+         * اختبار سريع من غير VPN: مصافحة + استعلام DNS جوه النفق، وبعدين العملية بتقفل.
+         * بيستخدمه المختبر لمقارنة حزم التمويه.
+         */
+        fun probe(nativeLibDir: String, workDir: String, conf: String, timeoutSec: Int = 8): AwgProbeResult {
+            val bin = File(nativeLibDir, BIN)
+            if (!bin.exists()) return AwgProbeResult(false, null, null, "مكوّن AmneziaWG غير موجود في هذه النسخة — حدّث التطبيق")
+            val f = writeConf(workDir, "probe_${System.nanoTime()}", conf)
+            return try {
+                val proc = ProcessBuilder(bin.absolutePath, "-c", f.absolutePath, "-test", "-timeout", timeoutSec.toString())
+                    .redirectErrorStream(true).directory(f.parentFile).start()
+                val out = StringBuilder()
+                val reader = Thread {
+                    try { proc.inputStream.bufferedReader().forEachLine { out.appendLine(it) } } catch (_: Exception) {}
+                }.apply { isDaemon = true; start() }
+                if (!proc.waitFor(timeoutSec + 10L, TimeUnit.SECONDS)) proc.destroyForcibly()
+                reader.join(1000)
+                val text = out.toString()
+                val test = text.lineSequence().firstOrNull { it.startsWith("TEST ") }
+                val fatal = text.lineSequence().firstOrNull { it.startsWith("FATAL ") }?.removePrefix("FATAL ")
+                fun num(key: String) = test?.let { Regex("$key=(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
+                when {
+                    test?.startsWith("TEST ok") == true ->
+                        AwgProbeResult(true, num("handshake_ms"), num("dns_ms"), "المصافحة نجحت و DNS يعمل داخل النفق")
+                    test?.startsWith("TEST partial") == true ->
+                        AwgProbeResult(true, num("handshake_ms"), null, "المصافحة نجحت لكن DNS لم يرد داخل النفق — راجع خانة DNS")
+                    fatal != null -> AwgProbeResult(false, null, null, explain(fatal))
+                    else -> AwgProbeResult(false, null, null, text.trim().takeLast(200).ifBlank { "لم يصل أي رد من المحرّك" })
+                }
+            } catch (e: Exception) {
+                AwgProbeResult(false, null, null, e.message ?: e.javaClass.simpleName)
+            } finally {
+                f.delete()
+            }
+        }
+
+        /** الملف فيه المفتاح السري: بنكتبه بصلاحية للتطبيق بس، وبيتمسح أول ما المحرّك يقراه */
+        private fun writeConf(workDir: String, name: String, conf: String): File {
+            val dir = File(workDir, "awg").apply { mkdirs() }
+            val f = File(dir, "$name.conf")
+            f.writeText(conf)
+            f.setReadable(false, false); f.setReadable(true, true)
+            f.setWritable(false, false); f.setWritable(true, true)
+            return f
+        }
+    }
+
+    @Volatile private var process: Process? = null
+    @Volatile var lastError: String? = null
+        private set
+    @Volatile var handshakeMs: Long = 0
+        private set
+    @Volatile private var readyOk = false
+
+    fun isAlive(): Boolean = process?.isAlive == true
+
+    private val tail = java.util.ArrayDeque<String>()
+    private fun remember(line: String) = synchronized(tail) { tail.addLast(line); while (tail.size > 10) tail.removeFirst() }
+    private fun tailText(): String = synchronized(tail) { tail.joinToString(" | ") }
+
+    fun diag(): String = "endpoint=$endpoint alive=${isAlive()} handshake=${handshakeMs}ms err=${lastError ?: "-"}"
+
+    private fun portFree(): Boolean = try {
+        java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", socksPort)) }; true
+    } catch (_: Exception) { false }
+
+    /** بيشغّل المحرّك ويستنى سطر READY (يعني المصافحة نجحت والـ SOCKS فتح) */
+    fun start() {
+        val bin = File(nativeLibDir, BIN)
+        require(bin.exists()) { "libawg.so missing | مكوّن AmneziaWG غير موجود في هذه النسخة أو هذا المعالج — حدّث التطبيق" }
+
+        val freeBy = System.currentTimeMillis() + 3000
+        while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
+        if (!portFree()) throw IOException("المنفذ $socksPort ما زال مشغولاً بنسخة قديمة")
+        synchronized(tail) { tail.clear() }
+        lastError = null
+        readyOk = false
+
+        val cfgFile = writeConf(workDir.ifBlank { nativeLibDir }, "client_$socksPort", conf)
+        AppLog.i(TAG, "تشغيل AmneziaWG → $endpoint على 127.0.0.1:$socksPort")
+        val pb = ProcessBuilder(bin.absolutePath, "-c", cfgFile.absolutePath,
+            "-listen", "127.0.0.1:$socksPort", "-timeout", handshakeTimeoutSec.toString())
+        pb.redirectErrorStream(true)
+        pb.directory(cfgFile.parentFile)
+        val proc = pb.start()
+        process = proc
+
+        val ready = java.util.concurrent.CountDownLatch(1)
+        Thread {
+            try {
+                BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
+                    lines.forEach { raw ->
+                        val line = raw.trim()
+                        if (line.isBlank()) return@forEach
+                        AppLog.i(TAG, "awg: $line")
+                        remember(line)
+                        when {
+                            line.startsWith("READY") -> {
+                                handshakeMs = Regex("handshake_ms=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0
+                                readyOk = true
+                                ready.countDown()
+                            }
+                            line.startsWith("FATAL ") -> lastError = explain(line.removePrefix("FATAL "))
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+            ready.countDown()
+        }.apply { isDaemon = true; start() }
+
+        Thread {
+            try {
+                val code = proc.waitFor()
+                Thread.sleep(200)
+                if (process === proc) {
+                    val killed = if (code == 137 || code == 9 || code == 143) " — غالباً أندرويد أوقفه" else ""
+                    if (lastError == null) lastError = "المحرّك توقف (exit=$code$killed)" +
+                        tailText().takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                    AppLog.w(TAG, "AmneziaWG توقف (exit=$code$killed) — $lastError")
+                }
+            } catch (_: InterruptedException) {}
+        }.apply { isDaemon = true; start() }
+
+        ready.await(handshakeTimeoutSec + 8L, TimeUnit.SECONDS)
+        // المحرّك قرا الملف خلاص — نمسحه عشان المفتاح السري مايفضلش على الجهاز
+        cfgFile.delete()
+        if (proc.isAlive && readyOk) {
+            AppLog.i(TAG, "AmneziaWG جاهز (مصافحة ${handshakeMs}ms) على 127.0.0.1:$socksPort")
+            return
+        }
+        Thread.sleep(200)
+        val why = lastError ?: tailText().ifBlank { "بدون رسالة" }
+        stop()
+        throw IOException("AmneziaWG فشل — $why")
+    }
+
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) */
+    fun stop() {
+        val p = process ?: return
+        process = null
+        try {
+            p.destroy()
+            val until = System.currentTimeMillis() + 3000
+            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
+            if (p.isAlive) p.destroyForcibly()
+        } catch (_: Exception) {}
+    }
+}

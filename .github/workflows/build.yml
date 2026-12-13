@@ -152,6 +152,26 @@ jobs:
             cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libhysteria.so"
           done
 
+      # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
+      # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root
+      - name: Build AmneziaWG client (awgsocks) for android (arm64 + armv7)
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE/native/awgsocks"
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export GOOS=android CGO_ENABLED=1 GOTOOLCHAIN=auto
+          for abi in arm64-v8a armeabi-v7a; do
+            if [ "$abi" = arm64-v8a ]; then
+              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
+            else
+              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
+            fi
+            go build -trimpath -ldflags "-s -w -buildid=" -o out-bin ./
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libawg.so"
+          done
+          rm -f out-bin
+
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'

@@ -26,6 +26,7 @@ object CardGen {
         p.protocol == ProtocolType.SSH_DNSTT -> "dns"
         p.protocol == ProtocolType.GOOSE -> "goose"
         p.protocol == ProtocolType.HYSTERIA2 -> "hysteria"
+        p.protocol == ProtocolType.AMNEZIAWG -> "amneziawg"
         p.protocol.sshMode != null -> if (p.protocol.usesTls) "ssh-tls" else "ssh-http"
         p.vSecurity.equals("reality", true) -> "reality"
         p.vNetwork == "xhttp" -> "xhttp"

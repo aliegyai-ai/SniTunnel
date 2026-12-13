@@ -29,6 +29,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/hunter", "Cloudflare Hunter", "يوسّع من العناوين اللي نجحت على شبكتك، ويتأكد إنها بتوصل لسيرفرك فعلاً", Icons.Filled.TravelExplore, Color(0xFFF97316)),
     LabTool("lab/speed", "Speed Test", "سرعة الشبكة مباشرة وعبر النفق، مع التذبذب والسجل", Icons.Filled.Speed, Color(0xFF22D3EE)),
     LabTool("lab/tournament", "Tournament", "يختبر كل سيرفراتك بتحميل حقيقي ويرتّبها", Icons.Filled.EmojiEvents, Color(0xFFFACC15)),
+    LabTool("lab/awg", "AmneziaWG Test", "يختبر مصافحة AmneziaWG ويقارن حزم التمويه (YouTube / Vodafone / بدون) على الشبكة الحالية", Icons.Filled.VpnLock, Color(0xFFE879F9)),
     LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Filled.Terminal, Color(0xFFFBBF24)),
     LabTool("lab/data", "Data Monitor", "أي تطبيق يستهلك باقتك أكثر — على الداتا والواي فاي", Icons.Filled.DataUsage, Color(0xFFF472B6)),
 )

@@ -71,6 +71,16 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
             scope.launch { snackbar.showSnackbar("Server card saved | اتحفظت بطاقة السيرفر: ${card.features().joinToString(" · ")} — شغّل Auto Setup من المختبر") }
             return
         }
+        // ملف AmneziaWG (.conf) — من awg-setup.sh أو تطبيق AmneziaWG
+        if (com.redteam.snitunnel.profile.AwgConf.looksLike(text)) {
+            val msg = try {
+                val p = com.redteam.snitunnel.profile.AwgConf.parse(text)
+                store.upsert(p)
+                "Imported AmneziaWG | تم استيراد ${p.name}"
+            } catch (e: Exception) { "AmneziaWG: ${e.message}" }
+            scope.launch { snackbar.showSnackbar(msg) }
+            return
+        }
         val results = ShareLink.parseAll(text)
         if (results.isEmpty()) {
             scope.launch { snackbar.showSnackbar("No valid link found | لم يتم العثور على رابط صالح") }
@@ -99,6 +109,14 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
         if (uri != null) {
             val text = com.redteam.snitunnel.ui.components.QrCode.decode(ctx, uri)
             if (text == null) scope.launch { snackbar.showSnackbar("No QR code found in image | لا يوجد رمز QR في الصورة") }
+            else importText(text)
+        }
+    }
+
+    val confLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+            if (text.isNullOrBlank()) scope.launch { snackbar.showSnackbar("Cannot read file | تعذّرت قراءة الملف") }
             else importText(text)
         }
     }
@@ -156,6 +174,9 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
                             }
                             MenuItem("Import QR from Image", Icons.Filled.Image) {
                                 importMenu = false; imageLauncher.launch("image/*")
+                            }
+                            MenuItem("Import .conf File (AmneziaWG)", Icons.Filled.FileOpen) {
+                                importMenu = false; confLauncher.launch(arrayOf("*/*"))
                             }
                         }
                     }

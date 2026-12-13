@@ -23,6 +23,7 @@ fun ProtocolType.style(): ProtoStyle = when {
     sshMode != null -> ProtoStyle("SSH", "SSH", Icons.Filled.Terminal, Color(0xFF4ADE80))
     this == ProtocolType.SSH_DNSTT -> ProtoStyle("DNS", "DNSTT", Icons.Filled.Public, Color(0xFFFBBF24))
     this == ProtocolType.HYSTERIA2 -> ProtoStyle("Other", "Hysteria2", Icons.Filled.Speed, Color(0xFFFB923C))
+    this == ProtocolType.AMNEZIAWG -> ProtoStyle("Other", "AmneziaWG", Icons.Filled.VpnLock, Color(0xFFE879F9))
     this == ProtocolType.GOOSE -> ProtoStyle("Other", "GooseRelay", Icons.Filled.Cloud, Color(0xFF93C5FD))
     this == ProtocolType.SHADOWSOCKS -> ProtoStyle("Xray", "Shadowsocks", Icons.Filled.Lock, Color(0xFF22D3EE))
     else -> ProtoStyle("Legacy", label.substringBefore(' '), Icons.Filled.History, Color(0xFF9CA3AF))
@@ -33,6 +34,11 @@ fun ServerProfile.displayAddress(): String = when {
     protocol.isXray -> "${vServer}:${vPort}"
     protocol.isDnstt -> dnsttNameserver
     protocol.isHysteria -> "$hyServer:$hyPort · ${hySni}"
+    protocol.isAwg -> awgEndpoint + when (awgI1Mode) {
+        com.redteam.snitunnel.profile.AwgPresets.YOUTUBE -> " · YouTube"
+        com.redteam.snitunnel.profile.AwgPresets.VODAFONE -> " · Vodafone"
+        else -> ""
+    }
     protocol.usesProxy -> plProxy.ifBlank { "$plHost:$plPort" }
     protocol.sshMode != null -> "$plHost:$plPort"
     protocol == ProtocolType.SSH_WS -> wsUrl

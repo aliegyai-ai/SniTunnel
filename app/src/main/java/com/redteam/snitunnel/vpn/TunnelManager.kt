@@ -78,6 +78,9 @@ class TunnelManager(
     @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
     @Volatile private var goose: com.redteam.snitunnel.net.GooseBridge? = null
     @Volatile private var hysteria: com.redteam.snitunnel.net.HysteriaBridge? = null
+    @Volatile private var awg: com.redteam.snitunnel.net.AwgBridge? = null
+    /** AmneziaWG: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه */
+    val usesAwg: Boolean get() = awg != null
     /** Hysteria2: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه زي Xray */
     val usesHysteria: Boolean get() = hysteria != null
     val usesXray: Boolean get() = xray != null
@@ -105,7 +108,7 @@ class TunnelManager(
                     "بصمة السيرفر (host key) مطلوبة"
                 }
             TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
-            TransportMode.XRAY, TransportMode.GOOSE, TransportMode.HYSTERIA -> {}
+            TransportMode.XRAY, TransportMode.GOOSE, TransportMode.HYSTERIA, TransportMode.AMNEZIAWG -> {}
         }
 
         when (cfg.transport) {
@@ -119,6 +122,7 @@ class TunnelManager(
             TransportMode.XRAY -> connectXray(cfg)
             TransportMode.GOOSE -> connectGoose(cfg)
             TransportMode.HYSTERIA -> connectHysteria(cfg)
+            TransportMode.AMNEZIAWG -> connectAwg(cfg)
         }
     }
 
@@ -179,6 +183,30 @@ class TunnelManager(
             AppLog.i(TAG, "نجح Hysteria2 خلال ${lastConnectMs}ms")
         } catch (e: Exception) {
             AppLog.e(TAG, "فشل Hysteria2 — ${bridge.diag()}", e)
+            try { bridge.stop() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    /** AmneziaWG: المحرّك بيعمل المصافحة على UDP ويفتح SOCKS5 (TCP+UDP) على socksPort */
+    private fun connectAwg(cfg: TunnelConfig) {
+        val t0 = System.nanoTime()
+        val bridge = com.redteam.snitunnel.net.AwgBridge(
+            nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
+            conf = cfg.awgConf, endpoint = cfg.awgEndpoint
+        )
+        // UDP بيعدّي في SOCKS5 بتاع المحرّك نفسه (UDP ASSOCIATE) — مفيش udpgw
+        udpOverUdpgw = true
+        dnsViaUdpgw = false
+        try {
+            bridge.start()
+            awg = bridge
+            activeSni = "AmneziaWG (${cfg.awgEndpoint})"
+            lastAddresses = emptyList()
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            AppLog.i(TAG, "نجح AmneziaWG خلال ${lastConnectMs}ms (مصافحة ${bridge.handshakeMs}ms)")
+        } catch (e: Exception) {
+            AppLog.e(TAG, "فشل AmneziaWG — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
             throw e
         }
@@ -550,6 +578,7 @@ class TunnelManager(
     fun isConnected(): Boolean {
         goose?.let { return it.isAlive() }
         hysteria?.let { return it.isAlive() }
+        awg?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
         ssBridge?.let { return it.isAlive() }
         val c = ssh ?: return false
@@ -560,6 +589,7 @@ class TunnelManager(
     fun diag(): String {
         goose?.let { return "goose ${it.diag()}" }
         hysteria?.let { return "hysteria ${it.diag()}" }
+        awg?.let { return "amneziawg ${it.diag()}" }
         xray?.let { return "vless ${it.diag()}" }
         ssBridge?.let { return "shadowsocks alive=${it.isAlive()} lastError=${it.lastError}" }
         val c = ssh ?: return "ssh=null"
@@ -582,6 +612,8 @@ class TunnelManager(
         try { goose?.stop() } catch (_: Exception) {}
         try { hysteria?.stop() } catch (_: Exception) {}
         hysteria = null
+        try { awg?.stop() } catch (_: Exception) {}
+        awg = null
         goose = null
         socks = null
         ssh = null

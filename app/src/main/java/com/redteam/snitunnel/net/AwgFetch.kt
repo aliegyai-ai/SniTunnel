@@ -1,0 +1,63 @@
+package com.redteam.snitunnel.net
+
+import android.content.Context
+import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.profile.AwgConf
+import com.redteam.snitunnel.profile.ServerProfile
+
+/**
+ * بيجيب إعداد AmneziaWG من السيرفر مباشرة: بيدخل SSH من نفس طريق سيرفر SSH محفوظ
+ * (عبر Cloudflare — فيشتغل حتى لو IP السيرفر محجوب) ويقرا /root/awg-client.conf اللي awg-setup.sh عمله.
+ * من غير Termux ومن غير scp.
+ */
+object AwgFetch {
+    private const val TAG = "AwgFetch"
+    const val CLIENT_PATH = "/root/awg-client.conf"
+    private const val PREFS = "server_panel"   // نفس بيانات الدخول بتاعة لوحة السيرفر
+
+    class Result(val profile: ServerProfile?, val serviceActive: Boolean?, val message: String)
+
+    /** بيانات الدخول المحفوظة من لوحة السيرفر (لو موجودة) */
+    fun savedLogin(ctx: Context, sshId: String): Pair<String, String> {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return (prefs.getString("user_$sshId", null) ?: "root") to (prefs.getString("pass_$sshId", null) ?: "")
+    }
+
+    /** بيشتغل على thread خلفي (بيعمل اتصال شبكة) */
+    fun fetch(ctx: Context, ssh: ServerProfile, user: String, pass: String): Result {
+        val book = AddressBook
+        val best = book.hosts(ctx, 1).firstOrNull() ?: "www.speedtest.net"
+        val resolved = ssh.copy(
+            plProxy = if (book.isAuto(ssh.plProxy)) "$best:${ssh.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else ssh.plProxy,
+            plHost = if (book.isAuto(ssh.plHost)) best else ssh.plHost)
+        val key = PanelKey.get(ctx)
+        val sh = ServerShell(resolved, user.trim(), pass, key,
+            nativeLibDir = ctx.applicationInfo.nativeLibraryDir,
+            scannedResolvers = ResolverScanner.best(ctx))
+        return try {
+            sh.connect()
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("user_${ssh.id}", user.trim()).putString("pass_${ssh.id}", pass).apply()
+            if (sh.restricted) return Result(null, null, "الحساب لا يملك صلاحية تنفيذ الأوامر — استخدم root")
+            val state = sh.execRoot("systemctl is-active awg-quick@awg0 2>/dev/null").out.trim()
+            val active = state == "active"
+            val cat = sh.execRoot("cat $CLIENT_PATH 2>/dev/null")
+            if (cat.code != 0 || !AwgConf.looksLike(cat.out)) {
+                return Result(null, active,
+                    "لم يُعثر على $CLIENT_PATH على السيرفر — شغّل awg-setup.sh على السيرفر مرة واحدة ثم أعد المحاولة")
+            }
+            val p = AwgConf.parse(cat.out)
+            AppLog.i(TAG, "اتجاب إعداد AmneziaWG من السيرفر (${p.awgEndpoint}) — الخدمة: $state")
+            Result(p, active,
+                if (active) "تم جلب الإعداد — خدمة AmneziaWG تعمل على السيرفر ✓"
+                else "تم جلب الإعداد، لكن خدمة AmneziaWG متوقفة على السيرفر ($state) — شغّلها من لوحة السيرفر (awg-quick@awg0)")
+        } catch (e: IllegalArgumentException) {
+            Result(null, null, e.message ?: "ملف الإعداد على السيرفر غير مكتمل")
+        } catch (e: Exception) {
+            AppLog.w(TAG, "فشل جلب إعداد AmneziaWG", e)
+            Result(null, null, ServerShell.explain(e, user.trim(), key != null))
+        } finally {
+            runCatching { sh.close() }
+        }
+    }
+}

@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY, GOOSE, HYSTERIA }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY, GOOSE, HYSTERIA, AMNEZIAWG }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -86,6 +86,9 @@ data class TunnelConfig(
     val hyObfs: String = "",
     /** تنقّل البورتات: مدى بورتات UDP (مثلاً 20000-40000) — فاضي = بورت واحد */
     val hyHop: String = "",
+    // AmneziaWG — ملف .conf كامل (من AwgConf.build)
+    val awgConf: String = "",
+    val awgEndpoint: String = "",
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",

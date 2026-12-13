@@ -19,6 +19,7 @@ object ConfigBuilder {
         p.protocol.isXray -> xray(p, lookup)
         p.protocol.isGoose -> goose(p)
         p.protocol.isHysteria -> hysteria(p)
+        p.protocol.isAwg -> awg(p)
         else -> ssh(p)
     }
 
@@ -52,6 +53,22 @@ object ConfigBuilder {
         hyObfs = p.hyObfs.trim(),
         hyHop = p.hyHop.trim()
     )
+
+    /** AmneziaWG: WireGuard مموّه على UDP — المحرّك بيفتح SOCKS5 (TCP+UDP) بنفسه */
+    private fun awg(p: ServerProfile): TunnelConfig {
+        com.redteam.snitunnel.profile.AwgConf.validate(p)?.let { throw IllegalArgumentException(it) }
+        val ep = p.awgEndpoint.trim()
+        return TunnelConfig(
+            serverIp = ep.substringBeforeLast(':'),
+            port = ep.substringAfterLast(':').toIntOrNull() ?: 0,
+            username = "", password = "",
+            sniList = emptyList(),
+            hostKeyFingerprint = "",
+            transport = TransportMode.AMNEZIAWG,
+            awgConf = com.redteam.snitunnel.profile.AwgConf.build(p),
+            awgEndpoint = ep
+        )
+    }
 
     private fun xray(p: ServerProfile, lookup: (String) -> ServerProfile?): TunnelConfig {
         val outs = when (p.protocol) {

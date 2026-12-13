@@ -29,13 +29,16 @@ enum class ProtocolType(
     /** GooseRelay: الترافيك بيعدّي عبر Google Apps Script — مابيكلّمش غير Google */
     GOOSE("GooseRelay (Google)", true),
     /** Hysteria2: QUIC على UDP 443 بنفس شكل يوتيوب — سريع وبيعدّي لما TCP للسيرفر يتحجب */
-    HYSTERIA2("Hysteria2 (QUIC)", true);
+    HYSTERIA2("Hysteria2 (QUIC)", true),
+    /** AmneziaWG: WireGuard مموّه (حزم عشوائية + حزمة QUIC مزيفة في الأول) على UDP */
+    AMNEZIAWG("AmneziaWG", true);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
     val isDnstt get() = this == SSH_DNSTT
     val isGoose get() = this == GOOSE
     val isHysteria get() = this == HYSTERIA2
+    val isAwg get() = this == AMNEZIAWG
     /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/VMess/Trojan/Shadowsocks) */
     val isXray get() = this == VLESS || this == TROJAN || this == SMART || this == SHADOWSOCKS || this == VMESS
     val usesProxy get() = sshMode?.first == true
@@ -106,6 +109,34 @@ data class ServerProfile(
     /** تنقّل البورتات (مدى UDP على السيرفر) — بيطلع في آخر hy2-setup.sh */
     val hyHop: String = "",
 
+    // AmneziaWG — نفس خانات ملف .conf بتاع تطبيق AmneziaWG
+    /** host:port بتاع السيرفر (UDP) */
+    val awgEndpoint: String = "",
+    val awgPrivateKey: String = "",
+    val awgPublicKey: String = "",
+    val awgPsk: String = "",
+    val awgAddress: String = "10.66.66.2/32",
+    val awgDns: String = "1.1.1.1, 8.8.8.8",
+    val awgMtu: Int = 1280,
+    val awgKeepalive: Int = 25,
+    /** قيم التمويه — لازم تطابق السيرفر بالظبط (فاضي = مش مستخدم) */
+    val awgJc: String = "",
+    val awgJmin: String = "",
+    val awgJmax: String = "",
+    val awgS1: String = "",
+    val awgS2: String = "",
+    val awgS3: String = "",
+    val awgS4: String = "",
+    val awgH1: String = "",
+    val awgH2: String = "",
+    val awgH3: String = "",
+    val awgH4: String = "",
+    /** حزمة التمويه الأولى I1: none | youtube | vodafone | custom */
+    val awgI1Mode: String = AwgPresets.YOUTUBE,
+    val awgI1Custom: String = "",
+    /** سطور إضافية للـ [Interface] (I2 … I5) زي ما هي */
+    val awgExtra: String = "",
+
     // Shadowsocks (+ تمويه TLS عن طريق v2ray-plugin، مع SNI قابل للتغيير)
     val ssServer: String = "",
     val ssPort: Int = 443,
@@ -174,6 +205,13 @@ data class ServerProfile(
         put("gooseGoogleHost", gooseGoogleHost); put("gooseSni", gooseSni)
         put("hyServer", hyServer); put("hyPort", hyPort); put("hyPassword", hyPassword)
         put("hySni", hySni); put("hyPin", hyPin); put("hyObfs", hyObfs); put("hyHop", hyHop)
+        put("awgEndpoint", awgEndpoint); put("awgPrivateKey", awgPrivateKey); put("awgPublicKey", awgPublicKey)
+        put("awgPsk", awgPsk); put("awgAddress", awgAddress); put("awgDns", awgDns)
+        put("awgMtu", awgMtu); put("awgKeepalive", awgKeepalive)
+        put("awgJc", awgJc); put("awgJmin", awgJmin); put("awgJmax", awgJmax)
+        put("awgS1", awgS1); put("awgS2", awgS2); put("awgS3", awgS3); put("awgS4", awgS4)
+        put("awgH1", awgH1); put("awgH2", awgH2); put("awgH3", awgH3); put("awgH4", awgH4)
+        put("awgI1Mode", awgI1Mode); put("awgI1Custom", awgI1Custom); put("awgExtra", awgExtra)
         put("ssServer", ssServer); put("ssPort", ssPort); put("ssSni", ssSni)
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
@@ -234,6 +272,22 @@ data class ServerProfile(
             hyPin = o.optString("hyPin", ""),
             hyObfs = o.optString("hyObfs", ""),
             hyHop = o.optString("hyHop", ""),
+            awgEndpoint = o.optString("awgEndpoint", ""),
+            awgPrivateKey = o.optString("awgPrivateKey", ""),
+            awgPublicKey = o.optString("awgPublicKey", ""),
+            awgPsk = o.optString("awgPsk", ""),
+            awgAddress = o.optString("awgAddress", "10.66.66.2/32"),
+            awgDns = o.optString("awgDns", "1.1.1.1, 8.8.8.8"),
+            awgMtu = o.optInt("awgMtu", 1280),
+            awgKeepalive = o.optInt("awgKeepalive", 25),
+            awgJc = o.optString("awgJc", ""), awgJmin = o.optString("awgJmin", ""), awgJmax = o.optString("awgJmax", ""),
+            awgS1 = o.optString("awgS1", ""), awgS2 = o.optString("awgS2", ""),
+            awgS3 = o.optString("awgS3", ""), awgS4 = o.optString("awgS4", ""),
+            awgH1 = o.optString("awgH1", ""), awgH2 = o.optString("awgH2", ""),
+            awgH3 = o.optString("awgH3", ""), awgH4 = o.optString("awgH4", ""),
+            awgI1Mode = o.optString("awgI1Mode", AwgPresets.YOUTUBE),
+            awgI1Custom = o.optString("awgI1Custom", ""),
+            awgExtra = o.optString("awgExtra", ""),
             ssServer = o.optString("ssServer", ""),
             ssPort = o.optInt("ssPort", 443),
             ssSni = o.optString("ssSni", "www.microsoft.com"),
