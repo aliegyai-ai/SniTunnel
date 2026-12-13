@@ -11,10 +11,11 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 72
-        versionName "2.48.0"
+        versionCode 73
+        versionName "2.49.0"
+        // arm64 بس: كل الموبايلات من 2017 وطالع. نسخة 32-bit كانت بتزوّد ~40 ميجا ومحدش بيستخدمها
         ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            abiFilters 'arm64-v8a'
         }
     }
 
@@ -31,7 +32,10 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // R8: بيشيل الكود والأيقونات والموارد اللي مش مستخدمة (من غير تغيير الأسماء — السجلات تفضل مقروءة)
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
         }
     }
@@ -54,7 +58,9 @@ android {
                 'META-INF/INDEX.LIST',
                 'META-INF/versions/9/OSGI-INF/MANIFEST.MF',
                 'META-INF/BCKEY.SF', 'META-INF/BCKEY.DSA',
-                'module-info.class'
+                'module-info.class',
+                // جداول خوارزمية Picnic (تشفير تجريبي ما بعد الكمّي) — مش مستخدمة في SSH، ~1.2 ميجا
+                'org/bouncycastle/pqc/crypto/picnic/**'
             ]
             pickFirsts += ['META-INF/*']
         }
