@@ -48,6 +48,10 @@ object AppLog {
             if (loaded.isNotEmpty()) _entries.value = loaded
             if (f.length() > MAX_FILE_BYTES) rewrite(f, loaded)
         }
+        // لو التطبيق وقع المرة اللي فاتت — نعرض السبب في السجل
+        CrashCatcher.takeLast(ctx)?.let { (time, text) ->
+            log(LogLevel.ERROR, "Crash", "التطبيق انهار في ${fullFmt.format(Date(time))} — $text")
+        }
     }
 
     fun i(tag: String, msg: String) = log(LogLevel.INFO, tag, msg)
