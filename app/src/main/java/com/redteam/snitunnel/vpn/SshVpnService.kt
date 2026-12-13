@@ -368,6 +368,7 @@ class SshVpnService : VpnService() {
         var lastRxChangeAt = System.currentTimeMillis()
         var healthFails = 0
         var activeCfg = cfg
+        val drops = ArrayDeque<Long>()   // أوقات آخر وقعات — عشان مانعيدش كل 5 ثواني بلا نهاية
         while (shouldRun) {
             try { Thread.sleep(1000) } catch (_: InterruptedException) { return }
             if (!shouldRun) return
@@ -431,7 +432,19 @@ class SshVpnService : VpnService() {
             if (tick % 5 != 0) continue
             val mgr = tunnelManager
             if (mgr == null || !mgr.isConnected()) {
-                AppLog.w(TAG, "النفق وقع — ${mgr?.diag() ?: "manager=null"}")
+                val why = mgr?.diag() ?: "manager=null"
+                AppLog.w(TAG, "النفق وقع — $why")
+                val now = System.currentTimeMillis()
+                drops.addLast(now); while (drops.isNotEmpty() && now - drops.first() > 60_000) drops.removeFirst()
+                if (drops.size >= 3) {
+                    // وقع 3 مرات أو أكتر في دقيقة: إعادة الاتصال على طول مش هتفيد — نستنى أطول ونقول السبب
+                    val waitSec = minOf(60, 10 * (drops.size - 2))
+                    AppLog.w(TAG, "النفق بيقع على طول (${drops.size} مرات في دقيقة) — هستنى ${waitSec}ث قبل المحاولة الجاية")
+                    setState(VpnStatus.CONNECTING, "بيقع على طول — محاولة بعد ${waitSec}ث (${why.take(120)})")
+                    var w = 0
+                    while (shouldRun && w < waitSec) { try { Thread.sleep(1000) } catch (_: InterruptedException) { return }; w++ }
+                    if (!shouldRun) return
+                }
                 com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
                 val since = VpnStateHolder.stats.value.connectedSinceMs
                 if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)

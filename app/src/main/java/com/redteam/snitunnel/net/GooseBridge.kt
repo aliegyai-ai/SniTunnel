@@ -79,6 +79,18 @@ class GooseBridge(
 
     fun isAlive(): Boolean = process?.isAlive == true
 
+    /** آخر سطور قالها goose-client — بتتسجّل لو العملية وقفت عشان نعرف السبب */
+    private val tail = java.util.ArrayDeque<String>()
+    private fun remember(line: String) = synchronized(tail) {
+        tail.addLast(body(line)); while (tail.size > 10) tail.removeFirst()
+    }
+    private fun tailText(): String = synchronized(tail) { tail.joinToString(" | ") }
+
+    /** البورت فاضي؟ (النسخة القديمة سابته) */
+    private fun portFree(): Boolean = try {
+        java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", socksPort)) }; true
+    } catch (_: Exception) { false }
+
     fun diag(): String = "google=$googleHost ids=${parseIds(scriptIds).size} port=$socksPort alive=${isAlive()} err=${lastError ?: "-"}"
 
     fun configJson(): String {
@@ -116,6 +128,12 @@ class GooseBridge(
         val cfgFile = File(dir, "client_config_$socksPort.json")
         cfgFile.writeText(configJson())
 
+        // لو نسخة قديمة لسه ماسكة البورت، الجديدة هتقفل فوراً — نستنى لحد 3 ثواني يفضى
+        val freeBy = System.currentTimeMillis() + 3000
+        while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
+        if (!portFree()) throw IOException("بورت $socksPort لسه مشغول بنسخة قديمة من goose-client")
+        synchronized(tail) { tail.clear() }
+
         AppLog.i(TAG, "تشغيل goose-client → Google $googleHost (${parseIds(scriptIds).size} deployment) على 127.0.0.1:$socksPort")
         val pb = ProcessBuilder(bin.absolutePath, "-config", cfgFile.absolutePath)
         pb.redirectErrorStream(true)
@@ -135,6 +153,7 @@ class GooseBridge(
                         val line = raw.replace(Regex("\u001B\\[[0-9;]*m"), "").trim()
                         if (line.isNotBlank() && line.any { it.isLetterOrDigit() && it.code < 0x2800 }) {
                             AppLog.i(TAG, "goose: $line")
+                            remember(line)
                             when {
                                 line.contains("pre-flight FAILED") -> { inFail = true; failLines.clear() }
                                 line.contains("continuing anyway") || line.contains("pre-flight OK") -> {
@@ -155,11 +174,26 @@ class GooseBridge(
             } catch (_: Exception) {}
         }.apply { isDaemon = true; start() }
 
+        // لما العملية تقف: نسجّل كود الخروج وآخر كلامها
+        Thread {
+            try {
+                val code = proc.waitFor()
+                Thread.sleep(200)   // نسيب قارئ السجل يلحق آخر السطور
+                if (process === proc) {
+                    val killed = if (code == 137 || code == 9 || code == 143) " — غالباً أندرويد قفله (توفير بطارية/عمليات في الخلفية)" else ""
+                    lastError = "goose-client وقف (exit=$code$killed)" + tailText().takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                    AppLog.w(TAG, lastError!!)
+                }
+            } catch (_: InterruptedException) {}
+        }.apply { isDaemon = true; start() }
+
         val deadline = System.currentTimeMillis() + readyTimeoutMs
         while (System.currentTimeMillis() < deadline) {
             try {
                 Socket().use { it.connect(InetSocketAddress("127.0.0.1", socksPort), 300) }
-                Thread.sleep(250)   // نسيب قارئ السجل يلحق نتيجة الفحص المسبق
+                // نتأكد إن النسخة الجديدة هي اللي فاتحة البورت وفضلت عايشة ثانية
+                Thread.sleep(1000)
+                if (!proc.isAlive) break
                 AppLog.i(TAG, "goose-client جاهز على 127.0.0.1:$socksPort" + (preflight?.let { " — تحذير: $it" } ?: ""))
                 return
             } catch (_: Exception) {
@@ -167,13 +201,20 @@ class GooseBridge(
                 Thread.sleep(150)
             }
         }
-        val why = lastError ?: "بدون رسالة"
+        Thread.sleep(300)
+        val why = lastError ?: tailText().ifBlank { "بدون رسالة" }
         stop()
         throw IOException(if (!proc.isAlive) "goose-client وقف فجأة — $why" else "goose-client ماستجابش — $why")
     }
 
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) قبل ما نرجع */
     fun stop() {
-        try { process?.destroy() } catch (_: Exception) {}
+        val p = process ?: return
         process = null
+        try {
+            p.destroy()
+            val until = System.currentTimeMillis() + 3000
+            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
+        } catch (_: Exception) {}
     }
 }
