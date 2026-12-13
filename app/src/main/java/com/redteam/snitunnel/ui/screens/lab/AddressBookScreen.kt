@@ -27,6 +27,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.border
 import com.redteam.snitunnel.net.AddressBook
 import com.redteam.snitunnel.net.AddressProbe
+import com.redteam.snitunnel.net.AddressPool
 import com.redteam.snitunnel.net.SimilarFinder
 import com.redteam.snitunnel.ui.components.WifiNamePrompt
 import com.redteam.snitunnel.ui.components.rememberNetState
@@ -83,6 +84,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
     var bulk by remember { mutableStateOf<String?>(null) }  // نص التقدم في "افحص الكل"
     var bulkJob by remember { mutableStateOf<Job?>(null) }
     var similar by remember { mutableStateOf<String?>(null) } // العنوان اللي بندوّر على شبيهه
+    var ipDownNote by remember { mutableStateOf(false) }      // IP السيرفر كان مش واصل في آخر فحص
     var showAdd by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     // نحدّث الألوان كل دقيقة (الأخضر بيقدم بعد 6 ساعات)
@@ -91,19 +93,28 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
 
     val ranked = remember(items, netKey, showHidden, tick) { AddressBook.ranked(ctx, netKey, includeHidden = showHidden) }
     val list = ranked.filter { when (filter) { "ip" -> it.isIp; "domain" -> !it.isIp; else -> true } }
-    val counts = remember(items, netKey, tick) { items.groupingBy { AddressBook.health(it, netKey) }.eachCount() }
+        .sortedWith(compareByDescending<AddressBook.Entry> { it.pinned }.thenByDescending { AddressBook.displayHealth(it, netKey).rank })
+    val counts = remember(items, netKey, tick) { items.groupingBy { AddressBook.displayHealth(it, netKey) }.eachCount() }
     val excluded = remember(items, netKey) { items.count { it.hiddenOn(netKey) } }
 
     fun testOne(h: String, speed: Boolean) {
         testing = testing + h
         scope.launch {
-            val (r, mb) = AddressBook.test(ctx, h, speed)
+            val o = AddressBook.test(ctx, h, speed)
+            val r = o.addr; val mb = o.mbps
             testing = testing - h
-            val msg = when (r.verdict) {
-                AddressProbe.Verdict.SERVER -> "$h: سيرفرك رد ✓ ${r.ms}ms${mb?.let { " · %.1f ميجا".format(it) } ?: ""}"
-                AddressProbe.Verdict.CF_ONLY -> "$h: Cloudflare بس — ${r.reason}"
-                AddressProbe.Verdict.DEAD -> "$h: مقطوع (${r.reason})"
+            val addr = when (r.verdict) {
+                AddressProbe.Verdict.SERVER -> "كعنوان: سيرفرك رد ✓ ${r.ms}ms${mb?.let { " · %.1f ميجا".format(it) } ?: ""}"
+                AddressProbe.Verdict.CF_ONLY -> "كعنوان: Cloudflare بيرد بس — ${r.reason}"
+                AddressProbe.Verdict.DEAD -> "كعنوان: ${r.reason}"
             }
+            val sni = o.sni?.let { sr -> when (sr.state) {
+                "ok" -> "\nكـ SNI: ✓ عدّى ووصل لسيرفرك"
+                "ipdown" -> "\nكـ SNI: ماتجرّبش — ${sr.reason}"
+                else -> "\nكـ SNI: ✗ ${sr.reason}"
+            } } ?: if (AddressPool.v4(h) == null && AddressBook.serverIp(ctx).isBlank())
+                "\nكـ SNI: ماتجرّبش — حط IP السيرفر في ملف السيرفر (My Server)" else ""
+            val msg = "$h\n$addr$sni"
             Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
         }
     }
@@ -128,9 +139,16 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
         bulkJob = scope.launch {
             try {
                 val r = AddressBook.testAll(ctx, targets) { d, t -> bulk = "$d/$t" }
-                Toast.makeText(ctx, if (r.server + r.cf > 0)
-                    "🟢 ${r.server} سيرفرك رد · 🟡 ${r.cf} Cloudflare بس · 🔴 ${r.dead} مقطوع"
-                    else "ولا عنوان رد — غالباً النت واقع، فماسجّلتش فشل", Toast.LENGTH_LONG).show()
+                ipDownNote = r.ipDown
+                val sniLine = when {
+                    r.ipDown -> "\nكـ SNI: ماتجرّبش — IP سيرفرك مش واصل على الشبكة دي دلوقتي"
+                    r.noServerIp -> "\nكـ SNI: ماتجرّبش — حط IP السيرفر في ملف السيرفر"
+                    r.sniOk + r.sniBad > 0 -> "\nكـ SNI: ✓ ${r.sniOk} شغّال · ✗ ${r.sniBad} محجوب"
+                    else -> ""
+                }
+                Toast.makeText(ctx, (if (r.server + r.cf + r.sniOk > 0)
+                    "كعنوان: 🟢 ${r.server} سيرفرك رد · 🟡 ${r.cf} Cloudflare بس · 🔴 ${r.dead} مابيوصّلش"
+                    else "ولا عنوان رد — غالباً النت واقع، فماسجّلتش فشل") + sniLine, Toast.LENGTH_LONG).show()
             } catch (_: kotlinx.coroutines.CancellationException) {
                 Toast.makeText(ctx, "اتوقف — اللي اتفحص اتسجّل", Toast.LENGTH_SHORT).show()
             } finally { bulk = null; bulkJob = null }
@@ -179,7 +197,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
             }) { Text("امسحهم", color = BrandError, fontSize = 12.sp) }
         }
         similar?.let { Hint("بدوّر على شبيه $it…") }
-        Hint("🟢 سيرفرك رد (آخر 6 ساعات) · 🟡 Cloudflare بيرد بس مش واصل لسيرفرك · 🔴 مقطوع · ⚪ محتاج فحص. " +
+        if (ipDownNote) Text("IP سيرفرك كان مش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI (مش ذنبها). " +
+            "استخدم Cloudflare أو GooseRelay دلوقتي، وجرّب تاني بعدين.", fontSize = 12.sp, color = BrandWarn)
+        Hint("كل دومين بيتجرّب بطريقتين: كعنوان (التطبيق بيتصل بيه) وكـ SNI (التطبيق بيتصل بسيرفرك ويكتب اسمه). " +
+            "🟢 سيرفرك رد (آخر 6 ساعات) · 🟡 Cloudflare بيرد بس · 🔴 مابيوصّلش لسيرفرك · ⚪ محتاج فحص. " +
             "\"افحص الكل\" بيبعت طلب حقيقي لسيرفرك من كل عنوان (8 مع بعض). اسحب العنوان عشان تحذفه · ⭐ للتثبيت.")
     }
 
@@ -240,7 +261,9 @@ private fun AddressRow(
     onPin: () -> Unit, onTest: () -> Unit, onSpeed: () -> Unit, onSimilar: (() -> Unit)?, onCopy: () -> Unit, onDelete: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
-    val h = remember(e, netKey, tick) { AddressBook.health(e, netKey) }
+    val h = remember(e, netKey, tick) { AddressBook.displayHealth(e, netKey) }
+    val ah = remember(e, netKey, tick) { AddressBook.health(e, netKey) }
+    val sh = remember(e, netKey, tick) { AddressBook.sniHealth(e, netKey) }
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
         .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
         .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -251,8 +274,22 @@ private fun AddressRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(e.host, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            Text(AddressBook.summary(e, netKey) + (if (e.isIp) "" else " · دومين"),
-                fontSize = 11.sp, color = if (h == AddressBook.Health.YELLOW) BrandWarn else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text((if (e.isIp) "" else "كعنوان: ") + AddressBook.summary(e, netKey),
+                fontSize = 11.sp, color = when (ah) {
+                    AddressBook.Health.YELLOW -> BrandWarn
+                    AddressBook.Health.GREEN -> BrandSuccess
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                })
+            AddressBook.sniSummary(e, netKey)?.let { t ->
+                Text(t, fontSize = 11.sp, color = when (sh) {
+                    AddressBook.Health.GREEN -> BrandSuccess
+                    AddressBook.Health.RED -> BrandError
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                })
+            }
+            AddressBook.siteSummary(e, netKey)?.let { t ->
+                Text(t, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         IconButton(onClick = onPin) {

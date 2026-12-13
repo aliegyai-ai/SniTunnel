@@ -45,16 +45,22 @@ object AddressBook {
     data class NetStat(
         val ok: Int = 0, val fail: Int = 0, val streak: Int = 0,
         val ms: Long = -1, val mbps: Double = -1.0, val at: Long = 0, val okAt: Long = 0,
-        val cf: Int = 0, val last: String = "", val why: String = "", val colo: String = "", val port: Int = 0
+        val cf: Int = 0, val last: String = "", val why: String = "", val colo: String = "", val port: Int = 0,
+        /** كـ SNI (للدومينات): "ok" | "blocked" | "fail" | "ipdown" | "" */
+        val sl: String = "", val sms: Long = -1, val sat: Long = 0, val sw: String = "",
+        /** الموقع نفسه بيفتح؟ "up" | "down" | "" */
+        val site: String = "", val siteAt: Long = 0
     ) {
         val tries get() = ok + fail + cf
         fun toJson(): JSONObject = JSONObject().put("ok", ok).put("f", fail).put("st", streak)
             .put("ms", ms).put("mb", mbps).put("at", at).put("okAt", okAt)
             .put("cf", cf).put("l", last).put("w", why).put("c", colo).put("pt", port)
+            .put("sl", sl).put("sms", sms).put("sat", sat).put("sw", sw).put("su", site).put("suAt", siteAt)
         companion object {
             fun from(o: JSONObject) = NetStat(o.optInt("ok"), o.optInt("f"), o.optInt("st"),
                 o.optLong("ms", -1), o.optDouble("mb", -1.0), o.optLong("at"), o.optLong("okAt"),
-                o.optInt("cf"), o.optString("l"), o.optString("w"), o.optString("c"), o.optInt("pt"))
+                o.optInt("cf"), o.optString("l"), o.optString("w"), o.optString("c"), o.optInt("pt"),
+                o.optString("sl"), o.optLong("sms", -1), o.optLong("sat"), o.optString("sw"), o.optString("su"), o.optLong("suAt"))
         }
     }
 
@@ -80,7 +86,7 @@ object AddressBook {
         val isIp get() = AddressPool.v4(host) != null
         fun on(net: String): NetStat? = nets[net]
         /** مستبعد على الشبكة دي: فشل 3 مرات ورا بعض (المثبّت عمره ما يستبعد) */
-        fun hiddenOn(net: String) = !pinned && (nets[net]?.streak ?: 0) >= 3
+        fun hiddenOn(net: String) = !pinned && (nets[net]?.streak ?: 0) >= 3 && nets[net]?.sl != "ok"
         /** أعلى = أحسن. null = ماتفحصش على الشبكة دي */
         fun score(net: String): Double? {
             val s = nets[net] ?: return null
@@ -234,6 +240,28 @@ object AddressBook {
         AddressProbe.Verdict.DEAD -> record(ctx, host, false, netKey = netKey, addIfMissing = addIfMissing, why = r.reason)
     }
 
+    /** نتيجة اختبار الاسم كـ SNI ("ipdown" مابيتسجّلش — مالوش دعوة بالاسم) */
+    fun recordSni(ctx: Context, host: String, r: AddressProbe.SniResult, netKey: String = net(ctx).first) {
+        if (r.state == "ipdown") return
+        val h = normalize(host) ?: return
+        edit(ctx) { l ->
+            val i = l.indexOfFirst { it.host == h }; if (i < 0) return@edit
+            val e = l[i]; val st = e.nets[netKey] ?: NetStat()
+            l[i] = e.copy(nets = e.nets + (netKey to st.copy(sl = r.state, sms = r.ms ?: st.sms,
+                sat = System.currentTimeMillis(), sw = r.reason)))
+        }
+    }
+
+    /** الموقع نفسه بيفتح؟ */
+    fun recordSite(ctx: Context, host: String, up: Boolean, netKey: String = net(ctx).first) {
+        val h = normalize(host) ?: return
+        edit(ctx) { l ->
+            val i = l.indexOfFirst { it.host == h }; if (i < 0) return@edit
+            val e = l[i]; val st = e.nets[netKey] ?: NetStat()
+            l[i] = e.copy(nets = e.nets + (netKey to st.copy(site = if (up) "up" else "down", siteAt = System.currentTimeMillis())))
+        }
+    }
+
     /** نقل إحصائيات شبكة لاسم جديد (الواي فاي القديم "wifi" ← "wifi:اسم الشبكة") */
     fun renameNet(ctx: Context, from: String, to: String) = edit(ctx) { l ->
         for (i in l.indices) {
@@ -327,8 +355,8 @@ object AddressBook {
                 .joinToString(" · ")
         }
         val head = when (h) {
-            Health.YELLOW -> "Cloudflare بس: ${s.why.ifBlank { "مش واصل لسيرفرك" }}"
-            Health.RED -> if (s.streak > 0) "فشل ${s.streak} مرة${s.why.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}" else "مقطوع"
+            Health.YELLOW -> "Cloudflare بيرد بس: ${s.why.ifBlank { "مابيوصّلش لسيرفرك" }}"
+            Health.RED -> (s.why.ifBlank { "مابيوصّلش لسيرفرك" }) + if (s.streak > 1) " · ${s.streak} مرات ورا بعض" else ""
             Health.STALE -> if (s.last.isEmpty()) "محتاج فحص (فحص قديم)" else "محتاج فحص · آخر نجاح ${ago(s.okAt)}"
             else -> null
         }
@@ -355,6 +383,46 @@ object AddressBook {
         }
     }
 
+    /** لون الاسم كـ SNI (للدومينات بس — null للـ IP) */
+    fun sniHealth(e: Entry, netKey: String, now: Long = System.currentTimeMillis()): Health? {
+        if (e.isIp) return null
+        val s = e.on(netKey) ?: return Health.UNKNOWN
+        return when (s.sl) {
+            "ok" -> if (now - s.sat > STALE_MS) Health.STALE else Health.GREEN
+            "blocked", "fail" -> Health.RED
+            else -> Health.UNKNOWN
+        }
+    }
+
+    /** لون النقطة جنب العنوان: أحسن الاتنين (كعنوان أو كـ SNI) */
+    fun displayHealth(e: Entry, netKey: String): Health {
+        val a = health(e, netKey); val b = sniHealth(e, netKey) ?: return a
+        return if (b.rank > a.rank) b else a
+    }
+
+    /** سطر "كـ SNI" */
+    fun sniSummary(e: Entry, netKey: String): String? {
+        if (e.isIp) return null
+        val s = e.on(netKey)
+        return when (s?.sl.orEmpty()) {
+            "ok" -> "كـ SNI: ✓ عدّى ووصل لسيرفرك" + (s!!.sms.takeIf { it > 0 }?.let { " · ${it}ms" } ?: "") +
+                (if (System.currentTimeMillis() - s.sat > STALE_MS) " · محتاج فحص" else " · ${ago(s.sat)}")
+            "blocked" -> "كـ SNI: ✗ ${s!!.sw.ifBlank { "اتقطع" }}"
+            "fail" -> "كـ SNI: ✗ ${s!!.sw}"
+            else -> "كـ SNI: ماتجرّبش هنا لسه"
+        }
+    }
+
+    /** سطر "الموقع نفسه" */
+    fun siteSummary(e: Entry, netKey: String): String? {
+        if (e.isIp) return null
+        return when (e.on(netKey)?.site.orEmpty()) {
+            "up" -> "الموقع نفسه شغّال ✓"
+            "down" -> "الموقع نفسه مش بيفتح من الشبكة دي ✗"
+            else -> null
+        }
+    }
+
     /** شغّال فعلاً (أخضر أو محتاج فحص) — للاقتراحات */
     fun usable(e: Entry, netKey: String) = health(e, netKey).let { it == Health.GREEN || it == Health.STALE }
 
@@ -367,13 +435,35 @@ object AddressBook {
      * يفحص عنوان فحص حقيقي (بانر SSH من سيرفرك — راجع [AddressProbe]) ويسجّل النتيجة.
      * السرعة اختيارية (بتستهلك شوية داتا) وبتتقاس بس لو العنوان وصل لسيرفرك.
      */
-    suspend fun test(ctx: Context, host: String, withSpeed: Boolean = false): Pair<AddressProbe.Result, Double?> {
+    data class TestOutcome(val addr: AddressProbe.Result, val mbps: Double?, val sni: AddressProbe.SniResult?)
+
+    suspend fun test(ctx: Context, host: String, withSpeed: Boolean = false): TestOutcome {
         val netKey = net(ctx).first
         val r = probe(ctx, host, netKey)
         val mb = if (r.ok && withSpeed) withContext(Dispatchers.IO) { CloudflareHunter.speed(host) } else null
         recordResult(ctx, host, r, mb, netKey)
-        return r to mb
+        val sn = if (AddressPool.v4(host) == null) sniAndSite(ctx, host, netKey, null) else null
+        return TestOutcome(r, mb, sn)
     }
+
+    /** IP السيرفر من ملف السيرفر (لاختبار الأسماء كـ SNI) — فاضي لو مش متسجّل */
+    fun serverIp(ctx: Context): String =
+        CredentialsRepository(ctx).loadAll().firstOrNull { it.serverIp.isNotBlank() }?.serverIp?.trim().orEmpty()
+
+    /**
+     * للدومينات: الموقع نفسه بيفتح؟ + الاسم كـ SNI لسيرفرك. [ipUp] = نتيجة فحص IP السيرفر لو اتعمل قبل كده
+     * (في "افحص الكل" بيتعمل مرة واحدة). بيرجّع نتيجة SNI أو null لو ماتجرّبش.
+     */
+    private suspend fun sniAndSite(ctx: Context, host: String, netKey: String, ipUp: Boolean?): AddressProbe.SniResult? =
+        withContext(Dispatchers.IO) {
+            recordSite(ctx, host, CloudflareHunter.probe(host, host, 4000) != null, netKey)
+            val ip = serverIp(ctx)
+            if (ip.isBlank()) return@withContext null
+            val up = ipUp ?: AddressProbe.ipReachable(ip)
+            val r = if (up) AddressProbe.sni(host, ip) else AddressProbe.SniResult("ipdown", null, "IP السيرفر نفسه مش واصل دلوقتي")
+            recordSni(ctx, host, r, netKey)
+            r
+        }
 
     private suspend fun probe(ctx: Context, host: String, netKey: String): AddressProbe.Result = withContext(Dispatchers.IO) {
         val own = _items.value.firstOrNull { it.host == host }?.on(netKey)?.port?.takeIf { it == 80 || it == 443 }
@@ -387,19 +477,27 @@ object AddressBook {
         return if (ports.count { it == 443 } > ports.count { it == 80 }) 443 else 80
     }
 
-    data class Bulk(val server: Int, val cf: Int, val dead: Int, val total: Int, val recordedDead: Boolean)
+    /** sniOk/sniBad = نتايج الأسماء كـ SNI. ipDown = IP السيرفر كان مش واصل فماتجرّبتش الأسماء كـ SNI */
+    data class Bulk(val server: Int, val cf: Int, val dead: Int, val total: Int, val recordedDead: Boolean,
+                    val sniOk: Int = 0, val sniBad: Int = 0, val ipDown: Boolean = false, val noServerIp: Boolean = false)
 
     /**
      * يفحص قايمة بالتوازي (8 مع بعض). كل عنوان بيتلوّن أول ما يخلص (أخضر/أصفر)؛
      * المقطوع بيتسجّل في الآخر — ولو كله مقطوع (النت واقع) مابيسجّلش فشل.
+     * الدومينات كمان بتتجرّب كـ SNI (بعد ما نتأكد مرة واحدة إن IP السيرفر واصل) وبنشوف الموقع نفسه بيفتح.
      * لو اتلغى في النص: اللي خلص بيفضل متسجّل.
      */
     suspend fun testAll(ctx: Context, hosts: List<String>, onEach: (Int, Int) -> Unit = { _, _ -> }): Bulk {
         val netKey = net(ctx).first
+        val ip = serverIp(ctx)
+        val hasDomains = hosts.any { AddressPool.v4(it) == null }
+        val ipUp = if (ip.isNotBlank() && hasDomains) withContext(Dispatchers.IO) { AddressProbe.ipReachable(ip) } else false
         val sem = Semaphore(8)
         val done = java.util.concurrent.atomic.AtomicInteger()
         val alive = java.util.concurrent.atomic.AtomicInteger()
         val cf = java.util.concurrent.atomic.AtomicInteger()
+        val sniOk = java.util.concurrent.atomic.AtomicInteger()
+        val sniBad = java.util.concurrent.atomic.AtomicInteger()
         val dead = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
         var recorded = false
         try {
@@ -411,18 +509,23 @@ object AddressBook {
                         AddressProbe.Verdict.CF_ONLY -> { cf.incrementAndGet(); recordResult(ctx, h, r, null, netKey) }
                         AddressProbe.Verdict.SERVER -> { alive.incrementAndGet(); recordResult(ctx, h, r, null, netKey) }
                     }
+                    if (AddressPool.v4(h) == null) {
+                        val sr = sniAndSite(ctx, h, netKey, ipUp)
+                        if (sr?.ok == true) sniOk.incrementAndGet() else if (sr != null && sr.state != "ipdown") sniBad.incrementAndGet()
+                    }
                     onEach(done.incrementAndGet(), hosts.size)
                 } } }.awaitAll()
             }
         } finally {
             withContext(kotlinx.coroutines.NonCancellable) {
-                if (alive.get() + cf.get() > 0) {
+                if (alive.get() + cf.get() + sniOk.get() > 0) {
                     dead.forEach { (h, why) -> record(ctx, h, false, netKey = netKey, addIfMissing = false, why = why) }
                     recorded = true
                 }
             }
         }
-        return Bulk(alive.get(), cf.get(), dead.size, hosts.size, recorded)
+        return Bulk(alive.get(), cf.get(), dead.size, hosts.size, recorded, sniOk.get(), sniBad.get(),
+            ipDown = hasDomains && ip.isNotBlank() && !ipUp, noServerIp = hasDomains && ip.isBlank())
     }
 
     // ───────────────────────── "تلقائي" وقت الاتصال ─────────────────────────

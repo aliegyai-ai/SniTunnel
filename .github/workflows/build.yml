@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # عشان يعمل GitHub Release (اللي Obtainium بيقرا منه التحديثات)
     steps:
       - uses: actions/checkout@v4
 
@@ -142,3 +144,18 @@ jobs:
         with:
           name: SniTunnel-apk
           path: app/build/outputs/apk/release/*.apk
+
+      # Release واحد لكل رقم نسخة: لما versionName يتغيّر في app/build.gradle بيتعمل v<النسخة> ومعاه الـ APK.
+      # الـ commits اللي ماغيّرتش رقم النسخة مابتعملش Release (عشان Obtainium مايبعتش تحديث على كل تعديل صغير).
+      - name: Publish GitHub Release (once per version)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VER=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)
+          TAG="v$VER"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG موجود — مفيش Release جديد"; exit 0; fi
+          cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER.apk"
+          git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d' > notes.md
+          gh release create "$TAG" "SniTunnel-$VER.apk" --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"

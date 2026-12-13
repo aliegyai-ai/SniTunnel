@@ -44,7 +44,7 @@ object AddressProbe {
         Outcome.REJECTED -> "اترفض (${r.code ?: "?"}) على $port"
         Outcome.HTTP_OK -> "رد ${r.code ?: "HTTP"} من غير SSH"
         Outcome.CARRIER_PAGE -> "المشغّل خطف الطلب (صفحته)"
-        Outcome.TIMEOUT -> if (r.phases.any { it.name == "TLS" && it.ok }) "المصافحة نجحت بس محدش رد" else "مفيش رد"
+        Outcome.TIMEOUT -> if (r.phases.any { it.name == "TLS" && it.ok }) "مابيوصّلش لسيرفرك (المصافحة نجحت بس محدش رد)" else "مابيوصّلش لسيرفرك (مفيش رد)"
         Outcome.RESET -> "الاتصال اتقفل فجأة"
         else -> r.verdict
     }
@@ -79,5 +79,42 @@ object AddressProbe {
         val (r, p) = best!!
         val v = classify(r)
         return Result(v, if (v == Verdict.CF_ONLY) r.totalMs else null, reasonOf(r, p), null, coloOf(r.headers))
+    }
+
+    // ───────────────────────── كـ SNI ─────────────────────────
+
+    /**
+     * نتيجة اختبار اسم كـ SNI: state = "ok" (عدّى ووصل لسيرفرك) | "blocked" (الاتصال اتقطع بعد الاسم)
+     * | "fail" (عدّى بس مفيش SSH — مشكلة في السيرفر) | "ipdown" (IP السيرفر نفسه مش واصل — مالوش دعوة بالاسم)
+     */
+    data class SniResult(val state: String, val ms: Long?, val reason: String) {
+        val ok get() = state == "ok"
+    }
+
+    /** IP السيرفر واصل على 443؟ (قبل ما نحكم على الأسماء) */
+    fun ipReachable(ip: String, port: Int = 443, timeoutMs: Int = 4000): Boolean = try {
+        java.net.Socket().use { it.connect(java.net.InetSocketAddress(ip, port), timeoutMs) }; true
+    } catch (_: Exception) { false }
+
+    /**
+     * الاسم كـ SNI: بنتصل بـ IP سيرفرك على 443 ونكتب في المصافحة [name] بدل اسم سيرفرك،
+     * ونستنى بانر SSH (السيرفر بيبعت أي اسم غير دومينه لـ stunnel ← SSH).
+     */
+    fun sni(
+        name: String, serverIp: String, port: Int = 443,
+        engine: PayloadEngine = PayloadEngine(null, connectTimeoutMs = 4000, readTimeoutMs = 4500, bannerTimeoutMs = 4000),
+        ports: (Int) -> Int = { it }
+    ): SniResult {
+        val r = engine.run(PayloadEngine.Request(
+            tcpHost = serverIp, tcpPort = ports(port), sshHost = serverIp, sshPort = port,
+            payload = "", useProxy = false, useTls = true, sni = name))
+        val tcpOk = r.phases.any { it.name == "TCP" && it.ok }
+        val tlsOk = r.phases.any { it.name == "TLS" && it.ok }
+        return when {
+            r.outcome == Outcome.REACHED_SSH -> SniResult("ok", r.totalMs, "عدّى ووصل لسيرفرك")
+            !tcpOk -> SniResult("ipdown", null, "IP السيرفر نفسه مش واصل — مالوش دعوة بالاسم")
+            !tlsOk -> SniResult("blocked", null, "الاتصال اتقطع أول ما الاسم اتبعت — غالباً الاسم ده محجوب كـ SNI")
+            else -> SniResult("fail", r.totalMs, "الاسم عدّى بس السيرفر مارجّعش SSH — راجع stunnel على السيرفر")
+        }
     }
 }
