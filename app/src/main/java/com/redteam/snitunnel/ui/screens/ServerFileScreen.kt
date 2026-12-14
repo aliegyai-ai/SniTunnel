@@ -98,6 +98,8 @@ fun ServerFileScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            HunterCard(serverKey, group.profiles)
+
             // ---- الرأس ----
             val c = group.cred
             if (c != null) {
@@ -178,6 +180,54 @@ private fun MethodRow(
                 }
             }
             IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Edit") }
+        }
+    }
+}
+
+
+/** كارت الصيّاد: «دوّر لحد ما يشتغل» */
+@Composable
+private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
+    val ctx = LocalContext.current
+    val st by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
+    val mine = st.serverKey == serverKey
+    val running = mine && st.running
+    val eligible = methods.count { com.redteam.snitunnel.net.ConnectionHunter.eligible(it) }
+    SectionCard("Hunter", Icons.Filled.TravelExplore, subtitle = "دوّر لحد ما يشتغل") {
+        if (eligible == 0) {
+            Hint("الصيّاد يحتاج طريقة VLESS أو Trojan أو VMess عبر Cloudflare في هذا السيرفر — شغّل Auto Setup أولاً.")
+            return@SectionCard
+        }
+        Hint("يجرّب العناوين والبورتات مع طرق السيرفر ($eligible) حتى تفتح صفحة حقيقية من داخل النفق، ثم يحفظ التركيبة لهذه الشبكة ويتصل بها. حد الاستهلاك 50 ميجا.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (running) {
+                Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onError)
+                    Spacer(Modifier.width(8.dp)); Text("Stop")
+                }
+            } else if (mine && st.budgetHit) {
+                Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, serverKey) }, modifier = Modifier.weight(1f)) {
+                    Text("Continue (+50 MB)")
+                }
+            } else {
+                Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, serverKey) }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.TravelExplore, null); Spacer(Modifier.width(6.dp)); Text("Start hunting")
+                }
+            }
+        }
+        if (mine) {
+            if (st.status.isNotBlank()) Text(st.status, fontSize = 13.sp,
+                color = if (st.winner != null) BrandSuccess else MaterialTheme.colorScheme.onSurface)
+            if (st.net.isNotBlank()) Text("${st.net} · جولة ${st.round} · ${st.tried} تجربة · البورت ${st.passed1} · المصافحة ${st.passed2} · ~${"%.1f".format(st.bytes / 1048576.0)} ميجا",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            st.error?.let { Hint(it, error = true) }
+            st.recent.forEach { a ->
+                Text("${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}",
+                    fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (a.ok) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (st.winner != null) Hint("اتحفظت كطريقة «⚡ Hunter» وبقت النشطة. لو إذن الـ VPN متاخد قبل كده، الاتصال بيبدأ لوحده — وإلا اضغط الاتصال من Connect.")
         }
     }
 }
