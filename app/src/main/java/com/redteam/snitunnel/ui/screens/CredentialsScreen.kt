@@ -54,7 +54,7 @@ fun CredentialsScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Server Profiles") },
+            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("Server Profiles") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } })
         },
         floatingActionButton = {
@@ -102,7 +102,7 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
     var fetchMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text(c.name.ifBlank { "Server Profile" }) },
+        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(c.name.ifBlank { "Server Profile" }) },
             navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             actions = { TextButton(onClick = { onSave(c) }) { Text("Save") } })
     }) { pad ->

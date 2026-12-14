@@ -56,7 +56,7 @@ fun AddressBookScreen(onBack: () -> Unit) {
 fun AddressBookDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(topBar = {
-            TopAppBar(title = { Text("دفتر العناوين") },
+            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("دفتر العناوين") },
                 navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, null) } })
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),

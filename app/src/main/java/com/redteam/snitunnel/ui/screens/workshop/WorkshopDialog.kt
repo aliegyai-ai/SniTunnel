@@ -88,7 +88,7 @@ fun WorkshopDialog(
         Scaffold(
             topBar = {
                 Column {
-                    TopAppBar(
+                    TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                         title = { Text("ورشة البايلود") },
                         navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close") } },
                         actions = { TextButton(onClick = { onApply(p.copy(plPayload = editor.text)); onDismiss() }) { Text("Apply") } }

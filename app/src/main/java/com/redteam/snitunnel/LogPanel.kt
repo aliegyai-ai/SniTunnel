@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -122,25 +125,32 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                             (tag == null || e.tag == tag)
                     }
                 }
+                val tf = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
                 LazyColumn(
                     Modifier.fillMaxWidth().height(if (showTitle) 320.dp else 480.dp)
-                        .background(Color(0xFF111114), RoundedCornerShape(8.dp)).padding(8.dp)
+                        .background(com.redteam.snitunnel.ui.theme.SigBg, RoundedCornerShape(6.dp))
+                        .border(1.dp, com.redteam.snitunnel.ui.theme.SigLine, RoundedCornerShape(6.dp)).padding(10.dp)
                 ) {
                     if (shown.isEmpty()) {
-                        item { Text("لا توجد سجلات بعد", color = Color.Gray, fontSize = 12.sp) }
+                        item { Text("لا توجد سجلات بعد", color = com.redteam.snitunnel.ui.theme.SigMuted, fontSize = 12.sp) }
                     }
                     items(shown) { e ->
-                        Text(
-                            AppLog.formatLine(e),
-                            color = when (e.level) {
-                                LogLevel.ERROR -> Color(0xFFFF6B6B)
-                                LogLevel.WARN -> Color(0xFFFFC857)
-                                LogLevel.INFO -> Color(0xFFCCCCCC)
-                            },
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        )
+                        val c = when (e.level) {
+                            LogLevel.ERROR -> com.redteam.snitunnel.ui.theme.BrandError
+                            LogLevel.WARN -> com.redteam.snitunnel.ui.theme.BrandWarn
+                            LogLevel.INFO -> com.redteam.snitunnel.ui.theme.SigLime
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                            Text(tf.format(Date(e.time)), style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 10.sp,
+                                color = com.redteam.snitunnel.ui.theme.SigMuted)
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                            androidx.compose.foundation.layout.Box(Modifier.padding(top = 5.dp).size(6.dp)
+                                .background(c, androidx.compose.foundation.shape.CircleShape))
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                            Text(buildString { if (e.tag.isNotBlank()) append("[").append(e.tag).append("] "); append(e.msg) },
+                                style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 11.sp, lineHeight = 15.sp,
+                                color = if (e.level == LogLevel.INFO) com.redteam.snitunnel.ui.theme.SigText else c)
+                        }
                     }
                 }
 

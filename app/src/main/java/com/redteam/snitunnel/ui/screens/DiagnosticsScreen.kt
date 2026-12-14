@@ -72,7 +72,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             title = { Text("Diagnostics") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             actions = {

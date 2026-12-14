@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.riseIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,35 +43,68 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Tools", style = MaterialTheme.typography.headlineSmall)
-        Text("أدوات متقدمة لفحص الشبكة والسيرفر — الاستخدام اليومي من Connect وServers.", fontSize = 13.sp,
+        Text("أدوات متقدمة · الاستخدام اليومي من Connect", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         val net = com.redteam.snitunnel.ui.components.rememberNetState()
         com.redteam.snitunnel.ui.components.WifiNamePrompt(net)
         NetRecoCard(net)
-        (LAB_TOOLS + extraTools).forEach { t ->
-            Card(onClick = { onOpen(t.route) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = t.color.copy(alpha = 0.18f), modifier = Modifier.size(46.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(t.icon, null, tint = t.color) }
+        val all = LAB_TOOLS + extraTools
+        var idx = 0
+        TOOL_GROUPS.forEachIndexed { gi, (title, routes) ->
+            val tools = all.filter { it.route in routes } + if (gi == TOOL_GROUPS.lastIndex) all.filter { t -> TOOL_GROUPS.none { t.route in it.second } } else emptyList()
+            if (tools.isEmpty()) return@forEachIndexed
+            com.redteam.snitunnel.ui.components.SectionLabel(title, Modifier.padding(top = 6.dp))
+            tools.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { t ->
+                        val i = idx++
+                        com.redteam.snitunnel.ui.components.SigCard(
+                            Modifier.weight(1f).heightIn(min = 104.dp).riseIn(i), onClick = { onOpen(t.route) }) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(t.icon, null, tint = com.redteam.snitunnel.ui.theme.SigLime, modifier = Modifier.size(22.dp))
+                                Text(t.title, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+                                Text(TOOL_SHORT[t.route] ?: t.desc, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t.title, style = MaterialTheme.typography.titleMedium)
-                        Text(t.desc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
     }
 }
+
+/** ترتيب الأدوات في مجموعات (Tools) */
+private val TOOL_GROUPS = listOf(
+    "تشخيص" to setOf("logs", "lab/doctor", "lab/data", "lab/panel"),
+    "عناوين وشبكة" to setOf("lab/scanner", "lab/book", "lab/hunter", "lab/resolvers", "lab/speed"),
+    "معامل" to setOf("lab/auto", "lab/payload", "lab/awg", "lab/tournament")
+)
+
+private val TOOL_SHORT = mapOf(
+    "logs" to "فلترة بالمستوى والفئة",
+    "lab/doctor" to "فحص شامل للشبكة والسيرفر",
+    "lab/data" to "مين بيستهلك الباقة",
+    "lab/panel" to "خدمات السيرفر وسجلاته",
+    "lab/scanner" to "عناوين Cloudflare الشغالة",
+    "lab/book" to "العناوين حسب الشبكة",
+    "lab/hunter" to "جيران العناوين الناجحة",
+    "lab/resolvers" to "سيرفرات DNS الشغالة",
+    "lab/speed" to "السرعة مباشرة وعبر النفق",
+    "lab/auto" to "يعمل الطرق من البطاقة",
+    "lab/payload" to "ابني وجرّب Payloads",
+    "lab/awg" to "حزم تمويه AmneziaWG",
+    "lab/tournament" to "يرتّب سيرفراتك بتحميل حقيقي"
+)
 
 /** شريط علوي موحّد لشاشات المختبر */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LabScaffold(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = {
-        TopAppBar(title = { Text(title) },
+        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(title) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             actions = actions)
     }) { pad ->

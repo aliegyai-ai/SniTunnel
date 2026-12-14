@@ -120,7 +120,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 title = { Text(if (profileId == null) "New Server" else "Edit Server") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
                 actions = {
@@ -755,7 +755,7 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
             }
         )
         presets.forEach { (title, desc, make) ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onSet(make()); msg = "اخترت $title — راجع الحقول بالأسفل." }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onSet(make()); msg = "اخترت $title — راجع الحقول بالأسفل." }
                 .padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))

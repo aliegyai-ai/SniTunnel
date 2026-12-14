@@ -15,7 +15,7 @@ import com.redteam.snitunnel.LogPanel
 fun LogsScreen(onBack: (() -> Unit)? = null, onOpenDiagnostics: () -> Unit = {}) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 title = { Text("Logs") },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.Filled.ArrowBack, null) } } },
                 actions = {

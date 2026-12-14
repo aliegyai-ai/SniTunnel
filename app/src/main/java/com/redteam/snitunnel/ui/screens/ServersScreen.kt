@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.theme.*
+import androidx.compose.foundation.lazy.itemsIndexed
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -181,7 +184,7 @@ fun ServersScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
+            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 title = { Text("Servers") },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
@@ -193,7 +196,9 @@ fun ServersScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add") })
+            ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, null) },
+                text = { Text("إضافة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                shape = RoundedCornerShape(6.dp), containerColor = SigLime, contentColor = SigOnLime)
         }
     ) { pad ->
         if (profiles.isEmpty() && creds.isEmpty()) {
@@ -215,9 +220,11 @@ fun ServersScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (showBackupHint) item(key = "backup_hint") {
-                Card(onClick = onSettings, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Card(onClick = onSettings, shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth().riseIn(0),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    border = BorderStroke(1.dp, BrandWarn.copy(alpha = 0.7f))) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Backup, null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Filled.Backup, null, tint = BrandWarn)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(com.redteam.snitunnel.ui.screens.backupAgeText(ctx), fontSize = 13.sp)
@@ -230,25 +237,26 @@ fun ServersScreen(
             groups.forEach { g ->
                 item(key = "h_${g.key}") {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
+                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(6.dp))
                             .clickable { onOpenServer(g.key) }.padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Dns, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Filled.Dns, null, tint = SigLime, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(g.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                            Text(g.name, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOf(g.domain, "${g.profiles.size} methods").filter { it.isNotBlank() }.joinToString(" · "),
-                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(listOf(g.domain, "${g.profiles.size} طرق").filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MonoStyle, fontSize = 11.sp, color = SigMuted)
                         }
-                        Text("Server file ›", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        Text("ملف السيرفر ›", fontSize = 12.sp, color = SigLime)
                     }
                 }
                 if (g.profiles.isEmpty()) item(key = "e_${g.key}") {
                     Hint("لا توجد طرق اتصال لهذا السيرفر بعد — افتح ملفه وشغّل Auto Setup.")
                 }
-                items(g.profiles, key = { it.id }) { p ->
+                itemsIndexed(g.profiles, key = { _, it -> it.id }) { i, p ->
+                    Box(Modifier.riseIn(i + 1)) {
                     ServerCard(
                         p = p,
                         active = p.id == activeId,
@@ -261,38 +269,41 @@ fun ServersScreen(
                         onTest = { test(listOf(p)) },
                         onDelete = { if (AppSettings(ctx).confirmDelete) pendingDelete = p else store.delete(p.id) }
                     )
+                    }
                 }
             }
         }
     }
 
     if (addSheet) {
-        ModalBottomSheet(onDismissRequest = { addSheet = false }) {
+        ModalBottomSheet(onDismissRequest = { addSheet = false }, containerColor = SigSurface2,
+            shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add server", style = MaterialTheme.typography.titleMedium)
+                Text("إضافة سيرفر", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("من أي مكان — والتطبيق بيتعرّف على النوع لوحده", fontSize = 12.sp, color = SigMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AddTile("Clipboard", Icons.Filled.ContentPaste, Modifier.weight(1f)) {
+                    AddTile("From server", Icons.Filled.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("lab/panel") }
+                    AddTile("Clipboard", Icons.Filled.ContentPaste, Modifier.weight(1f).riseIn(1)) {
                         addSheet = false
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                         if (text.isBlank()) scope.launch { snackbar.showSnackbar("Clipboard is empty | الحافظة فارغة") }
                         else importText(text)
                     }
-                    AddTile("File", Icons.Filled.FileOpen, Modifier.weight(1f)) {
+                    AddTile("File", Icons.Filled.FileOpen, Modifier.weight(1f).riseIn(2)) {
                         addSheet = false; confLauncher.launch(arrayOf("*/*"))
                     }
-                    AddTile("Scan QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) {
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AddTile("Scan QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f).riseIn(3)) {
                         addSheet = false
                         scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setPrompt("Scan a server QR code").setBeepEnabled(false).setOrientationLocked(false))
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AddTile("QR image", Icons.Filled.Image, Modifier.weight(1f)) {
+                    AddTile("QR image", Icons.Filled.Image, Modifier.weight(1f).riseIn(4)) {
                         addSheet = false; imageLauncher.launch("image/*")
                     }
-                    AddTile("Manual", Icons.Filled.Edit, Modifier.weight(1f)) { addSheet = false; onAdd() }
-                    AddTile("From server", Icons.Filled.Terminal, Modifier.weight(1f)) { addSheet = false; onOpen("lab/panel") }
+                    AddTile("Manual", Icons.Filled.Edit, Modifier.weight(1f).riseIn(5)) { addSheet = false; onAdd() }
                 }
                 Hint("File يقبل: روابط السيرفرات، ملف AmneziaWG (.conf)، بطاقة السيرفر، أو نسخة احتياطية كاملة. From server يفتح لوحة السيرفر لجلب بطاقته.")
             }
@@ -306,12 +317,16 @@ object AddSheetRequest {
 }
 
 @Composable
-private fun AddTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, shape = RoundedCornerShape(14.dp), modifier = modifier) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(6.dp))
-            Text(label, fontSize = 12.sp)
+private fun AddTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier,
+                    highlight: Boolean = false, onClick: () -> Unit) {
+    Card(onClick = onClick, shape = RoundedCornerShape(6.dp), modifier = modifier.heightIn(min = 92.dp),
+        colors = CardDefaults.cardColors(containerColor = if (highlight) SigLime else SigSurface,
+            contentColor = if (highlight) SigOnLime else SigText),
+        border = if (highlight) null else BorderStroke(1.dp, SigLine)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = if (highlight) SigOnLime else SigLime)
+            Spacer(Modifier.height(8.dp))
+            Text(label, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 }
@@ -323,46 +338,40 @@ private fun ServerCard(
 ) {
     val st = p.protocol.style()
     var menu by remember { mutableStateOf(false) }
+    val border by androidx.compose.animation.animateColorAsState(if (active) SigLime else SigLine, label = "b")
     Card(
-        shape = RoundedCornerShape(16.dp),
-        border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onSelect)
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, border),
+        colors = CardDefaults.cardColors(containerColor = SigSurface),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(onClick = onSelect)
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).background(st.color.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) { Icon(st.icon, null, tint = st.color) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    ProtoTag(st.short, active)
+                    Spacer(Modifier.width(8.dp))
+                    Text(p.name, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (active) {
-                        Spacer(Modifier.width(6.dp))
-                        Chip("Active", MaterialTheme.colorScheme.primary)
-                    }
                 }
-                Text("${st.short} · ${p.displayAddress()}", fontSize = 12.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(p.displayAddress(), style = MonoStyle, fontSize = 11.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = SigMuted)
                 val ctxNet = LocalContext.current
                 val mem = remember(p.id, result) { com.redteam.snitunnel.NetworkMemory.stat(ctxNet, p.id) }
                 if (mem.tried && result == null && !testing) {
-                    Chip(if (mem.ok > 0) "Here: ${mem.ok}/${mem.ok + mem.fail} · score ${mem.score}" else "Here: failed ${mem.fail}×",
-                        if (mem.ok > 0) BrandSuccess else BrandError)
-                }
-                when {
-                    testing -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                        Spacer(Modifier.width(6.dp)); Text("Testing…", fontSize = 11.sp)
-                    }
-                    result?.ok == true -> Chip("Online · ${result.totalMs} ms", BrandSuccess)
-                    result != null -> Chip("Failed", BrandError)
+                    Text(if (mem.ok > 0) "هنا: ${mem.ok}/${mem.ok + mem.fail} نجاح" else "هنا: فشل ${mem.fail}×",
+                        style = MonoStyle, fontSize = 10.sp, color = if (mem.ok > 0) SigLime else BrandError)
                 }
             }
+            Spacer(Modifier.width(8.dp))
+            when {
+                testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
+                result?.ok == true -> Text("${result.totalMs} ms", style = MonoStyle, fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = SigLime)
+                result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = BrandError)
+            }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = SigMuted) }
                 DropdownMenu(menu, { menu = false }) {
                     MenuItem("Edit", Icons.Filled.Edit) { menu = false; onEdit() }
                     MenuItem("Share / QR", Icons.Filled.QrCode2) { menu = false; onShare() }

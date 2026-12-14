@@ -125,8 +125,9 @@ fun SectionCard(
 ) {
     var open by rememberSaveable(title) { mutableStateOf(initiallyExpanded || !collapsible) }
     Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(6.dp),
+        colors = CardDefaults.cardColors(containerColor = com.redteam.snitunnel.ui.theme.SigSurface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, com.redteam.snitunnel.ui.theme.SigLine),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

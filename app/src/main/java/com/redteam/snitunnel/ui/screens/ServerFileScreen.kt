@@ -1,6 +1,8 @@
 package com.redteam.snitunnel.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.font.FontWeight
+import com.redteam.snitunnel.ui.theme.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,7 +39,7 @@ import kotlinx.coroutines.launch
  * ملف السيرفر: كل حاجة تخص سيرفر حقيقي واحد في مكان واحد —
  * بياناته، وطرق الاتصال التابعة له، ولوحته، وبطاقته.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ServerFileScreen(
     serverKey: String,
@@ -79,7 +81,7 @@ fun ServerFileScreen(
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             title = { Text(group?.name ?: "Server", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             actions = {
@@ -98,19 +100,28 @@ fun ServerFileScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HunterCard(serverKey, group.profiles)
+            Box(Modifier.riseIn(0)) { HunterCard(serverKey, group.profiles) }
 
-            // ---- الرأس ----
+            // ---- بيانات السيرفر ----
             val c = group.cred
             if (c != null) {
-                SectionCard("Server", Icons.Filled.Dns) {
-                    InfoLine("Domain", c.domain.ifBlank { "—" })
-                    InfoLine("IP", c.serverIp.ifBlank { "—" })
-                    InfoLine("SSH user", c.sshUser.ifBlank { "—" })
-                    val card = remember(c) { ServerCard.of(c) }
-                    InfoLine("Server card", card?.features()?.joinToString(" · ") ?: "غير موجودة")
-                    OutlinedButton(onClick = { onOpen("credentials") }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Filled.Edit, null); Spacer(Modifier.width(6.dp)); Text("Edit server data")
+                SigCard(Modifier.fillMaxWidth().riseIn(1)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        InfoLine("Domain", c.domain.ifBlank { "—" })
+                        InfoLine("IP", c.serverIp.ifBlank { "—" })
+                        InfoLine("SSH user", c.sshUser.ifBlank { "—" })
+                        val card = remember(c) { ServerCard.of(c) }
+                        val feats = card?.features().orEmpty()
+                        if (feats.isNotEmpty()) {
+                            androidx.compose.foundation.layout.FlowRow(Modifier.padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                feats.forEach { ProtoTag(it, active = true) }
+                            }
+                        } else Text("مفيش بطاقة سيرفر — اجلبها من لوحة السيرفر", fontSize = 12.sp, color = SigMuted,
+                            modifier = Modifier.padding(vertical = 12.dp))
+                        TextButton(onClick = { onOpen("credentials") }) {
+                            Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("تعديل بيانات السيرفر")
+                        }
                     }
                 }
             } else {
@@ -118,26 +129,25 @@ fun ServerFileScreen(
             }
 
             // ---- طرق الاتصال ----
-            SectionCard("Connection methods", Icons.Filled.Lan, subtitle = "${group.profiles.size}") {
-                if (group.profiles.isEmpty()) {
-                    Hint("لا توجد طرق اتصال بعد. شغّل Auto Setup لإنشائها من بطاقة السيرفر، أو أضف طريقة يدوياً.")
-                }
-                group.profiles.forEach { p ->
+            SectionLabel("طرق الاتصال · ${group.profiles.size}", Modifier.padding(top = 6.dp))
+            if (group.profiles.isEmpty()) {
+                Hint("لا توجد طرق اتصال بعد. شغّل Auto Setup لإنشائها من بطاقة السيرفر، أو أضف طريقة يدوياً.")
+            }
+            group.profiles.forEachIndexed { i, p ->
+                Box(Modifier.riseIn(i + 2)) {
                     MethodRow(p, active = p.id == activeId, testing = p.id in testing, result = results[p.id],
                         onSelect = { store.setActive(p.id) }, onEdit = { onEdit(p.id) })
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("Add method") }
-                    OutlinedButton(onClick = { onOpen("lab/auto") }, modifier = Modifier.weight(1f)) { Text("Auto Setup") }
                 }
             }
 
             // ---- السيرفر نفسه ----
-            if (c != null) {
-                SectionCard("Server Panel", Icons.Filled.Terminal) {
-                    Hint("حالة الخدمات وسجلاتها، وجلب بطاقة السيرفر (Fetch Server Card).")
-                    Button(onClick = { onOpen("lab/panel") }, modifier = Modifier.fillMaxWidth()) { Text("Open Server Panel") }
-                }
+            SectionLabel("السيرفر نفسه", Modifier.padding(top = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (c != null) FileTile(Icons.Filled.Terminal, "لوحة السيرفر", "الخدمات والسجلات وجلب البطاقة", Modifier.weight(1f)) { onOpen("lab/panel") }
+                FileTile(Icons.Filled.AutoFixHigh, "Auto Setup", "يعمل الطرق من البطاقة", Modifier.weight(1f)) { onOpen("lab/auto") }
+            }
+            OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("إضافة طريقة يدوياً")
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -145,11 +155,24 @@ fun ServerFileScreen(
 }
 
 @Composable
-private fun InfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
-        Text(value, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun FileTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String,
+                     modifier: Modifier, onClick: () -> Unit) {
+    SigCard(modifier.heightIn(min = 92.dp), onClick = onClick) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, tint = SigLime)
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(sub, fontSize = 11.sp, color = SigMuted)
+        }
     }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, color = SigMuted, modifier = Modifier.weight(1f))
+        Text(value, style = MonoStyle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    HorizontalDivider(color = SigLine)
 }
 
 @Composable
@@ -158,76 +181,95 @@ private fun MethodRow(
     onSelect: () -> Unit, onEdit: () -> Unit
 ) {
     val st = p.protocol.style()
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onSelect)
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(st.color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Icon(st.icon, null, tint = st.color, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(p.name + if (active) "  ✓" else "", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${st.short} · ${p.displayAddress()}", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                when {
-                    testing -> Text("Testing…", fontSize = 11.sp)
-                    result?.ok == true -> Text("Online · ${result.totalMs} ms", fontSize = 11.sp, color = BrandSuccess)
-                    result != null -> Text("Failed", fontSize = 11.sp, color = BrandError)
+    SigCard(Modifier.fillMaxWidth(), border = if (active) SigLime else SigLine, onClick = onSelect) {
+        Row(Modifier.padding(start = 14.dp, end = 2.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProtoTag(st.short, active); Spacer(Modifier.width(8.dp))
+                    Text(p.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Text(p.displayAddress(), style = MonoStyle, fontSize = 11.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Edit") }
+            when {
+                testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
+                result?.ok == true -> Text("${result.totalMs} ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SigLime)
+                result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandError)
+            }
+            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Edit", tint = SigMuted) }
         }
     }
 }
 
-
-/** كارت الصيّاد: «دوّر لحد ما يشتغل» */
+/** كارت الصيّاد: «دوّر لحد ما يشتغل» — رادار، وأرقام الجولة، وشريط الاستهلاك، وسجل التجارب */
 @Composable
 private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
     val ctx = LocalContext.current
-    val st by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
+    val H = com.redteam.snitunnel.net.ConnectionHunter
+    val st by H.state.collectAsStateWithLifecycle()
     val mine = st.serverKey == serverKey
     val running = mine && st.running
-    val eligible = methods.count { com.redteam.snitunnel.net.ConnectionHunter.eligible(it) }
-    SectionCard("Hunter", Icons.Filled.TravelExplore, subtitle = "دوّر لحد ما يشتغل") {
-        if (eligible == 0) {
-            Hint("الصيّاد يحتاج طريقة واحدة على الأقل (VLESS أو Trojan أو VMess أو Hysteria2 أو AmneziaWG أو GooseRelay) — شغّل Auto Setup أولاً.")
-            return@SectionCard
-        }
-        Hint("يجرّب طرق السيرفر ($eligible) بعناوين Cloudflare وبورتاتها، وأسماء Hysteria2 وAmneziaWG، ثم GooseRelay كحل أخير — حتى تفتح صفحة حقيقية من داخل النفق. يحفظ التركيبة لهذه الشبكة ويتصل بها. حد الاستهلاك 50 ميجا.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (running) {
-                Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onError)
-                    Spacer(Modifier.width(8.dp)); Text("Stop")
+    val eligible = methods.count { H.eligible(it) }
+    val won = mine && !st.running && st.winner != null
+    SigCard(Modifier.fillMaxWidth(), border = SigLime) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(contentAlignment = Alignment.Center) {
+                    Radar(64.dp, running = running)
+                    Icon(Icons.Filled.TravelExplore, null, tint = SigLime, modifier = Modifier.size(22.dp))
                 }
-            } else if (mine && st.budgetHit) {
-                Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, serverKey) }, modifier = Modifier.weight(1f)) {
-                    Text("Continue (+50 MB)")
-                }
-            } else {
-                Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, serverKey) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.TravelExplore, null); Spacer(Modifier.width(6.dp)); Text("Start hunting")
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("الصيّاد", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(when {
+                        eligible == 0 -> "محتاج طريقة واحدة على الأقل — شغّل Auto Setup"
+                        mine && st.status.isNotBlank() -> st.status
+                        else -> "جاهز · بيجرّب $eligible طرق بعناوين وبورتات وحيل مختلفة"
+                    }, fontSize = 12.sp, color = if (won) SigLime else SigMuted, maxLines = 2)
                 }
             }
-        }
-        if (mine) {
-            if (st.status.isNotBlank()) Text(st.status, fontSize = 13.sp,
-                color = if (st.winner != null) BrandSuccess else MaterialTheme.colorScheme.onSurface)
-            if (st.net.isNotBlank()) Text("${st.net} · جولة ${st.round} · ${st.tried} تجربة · البورت ${st.passed1} · المصافحة ${st.passed2} · ~${"%.1f".format(st.bytes / 1048576.0)} ميجا",
-                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            st.error?.let { Hint(it, error = true) }
-            st.recent.forEach { a ->
-                Text("${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}",
-                    fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    color = if (a.ok) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (eligible == 0) return@Column
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBox(if (mine && st.round > 0) "${st.round}" else "—", "جولة", Modifier.weight(1f), small = true)
+                StatBox(if (mine) "${st.tried}" else "0", "تجربة", Modifier.weight(1f), small = true)
+                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميجا من 50", Modifier.weight(1f), small = true)
             }
-            if (st.winner != null) Hint("اتحفظت كطريقة «⚡ Hunter» وبقت النشطة. لو إذن الـ VPN متاخد قبل كده، الاتصال بيبدأ لوحده — وإلا اضغط الاتصال من Connect.")
+            val frac by androidx.compose.animation.core.animateFloatAsState(
+                if (!mine) 0f else if (won) 1f else (st.bytes.toFloat() / com.redteam.snitunnel.net.ConnectionHunter.BUDGET_BYTES).coerceIn(0f, 1f),
+                androidx.compose.animation.core.tween(800), label = "frac")
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
+                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(SigLime))
+            }
+            if (mine && st.recent.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    st.recent.forEach { a ->
+                        key(a.label + a.stage + a.ok + a.note) {
+                            Row(Modifier.riseIn(0)) {
+                                Text("[${a.stage}]", style = MonoStyle, fontSize = 11.sp, color = if (a.ok) SigLime else SigLine)
+                                Spacer(Modifier.width(6.dp))
+                                Text("${if (a.ok) "✓" else "✗"} ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}",
+                                    style = MonoStyle, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    color = if (a.ok) SigLime else SigMuted)
+                            }
+                        }
+                    }
+                }
+            }
+            if (mine) st.error?.let { Hint(it, error = true) }
+            when {
+                running -> OutlinedButton(onClick = { H.stop() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    border = BorderStroke(1.dp, BrandError), colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
+                    Text("إيقاف", fontWeight = FontWeight.Bold)
+                }
+                mine && st.budgetHit -> Button(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("كمّل (+50 ميجا)", fontWeight = FontWeight.Bold)
+                }
+                won -> OutlinedButton(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    border = BorderStroke(1.dp, SigLime)) { Text("دوّر تاني", fontWeight = FontWeight.Bold) }
+                else -> Button(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("ابدأ الصيد", fontWeight = FontWeight.Bold)
+                }
+            }
+            if (won) Text("اتحفظت كطريقة «⚡ Hunter» وبقت النشطة.", fontSize = 11.sp, color = SigMuted)
         }
     }
 }

@@ -54,7 +54,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     LabScaffold("Auto Setup", onBack) {
-        Card(shape = RoundedCornerShape(16.dp)) {
+        Card(shape = RoundedCornerShape(6.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("الشبكة الحالية: $netLabel", fontWeight = FontWeight.SemiBold)
                 Text("يفحص الشبكة، ويبحث عن أسرع عناوين Cloudflare، ويجرّب المنافذ وكل أنواع سيرفراتك المحفوظة، " +

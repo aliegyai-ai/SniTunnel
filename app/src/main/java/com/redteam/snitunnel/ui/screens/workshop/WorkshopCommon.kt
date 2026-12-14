@@ -180,7 +180,7 @@ internal fun MonoBox(text: String, maxLines: Int = 40) {
 @Composable
 internal fun VerdictBanner(r: EngineResult) {
     val c = r.outcome.color()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.12f)).padding(12.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.copy(alpha = 0.12f)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(r.outcome.icon(), null, tint = c, modifier = Modifier.size(22.dp))
@@ -275,7 +275,7 @@ internal fun CompareView(a: Pair<String, EngineResult>, b: Pair<String, EngineRe
 
 @Composable
 private fun Cell(title: String, r: EngineResult, m: Modifier) {
-    Column(m.clip(RoundedCornerShape(10.dp)).background(r.outcome.color().copy(alpha = 0.12f)).padding(8.dp)) {
+    Column(m.clip(RoundedCornerShape(6.dp)).background(r.outcome.color().copy(alpha = 0.12f)).padding(8.dp)) {
         Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(r.verdict, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = r.outcome.color(), maxLines = 2)
         Text("${r.totalMs}ms", fontSize = 11.sp)

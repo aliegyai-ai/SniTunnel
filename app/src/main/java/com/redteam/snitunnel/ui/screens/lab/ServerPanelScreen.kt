@@ -273,7 +273,7 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(topBar = {
-            TopAppBar(title = { Text(unit) },
+            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(unit) },
                 navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, null) } },
                 actions = {
                     FilterChip(selected = errorsOnly, onClick = { errorsOnly = !errorsOnly }, label = { Text("Errors only") })

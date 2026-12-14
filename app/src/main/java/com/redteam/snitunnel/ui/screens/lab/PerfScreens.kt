@@ -189,7 +189,7 @@ fun SpeedScreen(onBack: () -> Unit) {
             else { Icon(Icons.Filled.Speed, null); Spacer(Modifier.width(6.dp)); Text("Run speed test") }
         }
         history.firstOrNull()?.let { r ->
-            Card(shape = RoundedCornerShape(16.dp)) {
+            Card(shape = RoundedCornerShape(6.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("${r.net} · ${fmt.format(Date(r.at))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth()) {
@@ -283,7 +283,7 @@ fun TournamentScreen(onBack: () -> Unit) {
         val rows: List<Pair<ServerProfile, TestResult?>> = ranking?.map { it.profile to it.result }
             ?: all.filter { it.id in results.keys }.map { it to results[it.id] }
         rows.forEachIndexed { i, (p, r) ->
-            Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (ranking != null && r?.ok == true) "#${i + 1}" else "", modifier = Modifier.width(34.dp), fontWeight = FontWeight.Bold,
                         color = if (i == 0 && ranking != null) BrandWarn else MaterialTheme.colorScheme.onSurfaceVariant)

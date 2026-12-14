@@ -46,6 +46,10 @@ import com.redteam.snitunnel.ui.theme.BrandSuccess
 import com.redteam.snitunnel.ui.theme.BrandSurface
 import com.redteam.snitunnel.ui.theme.BrandWarn
 import com.redteam.snitunnel.vpn.SshVpnService
+import com.redteam.snitunnel.ui.components.*
+import com.redteam.snitunnel.ui.theme.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 
 @Composable
@@ -107,55 +111,56 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         else -> Color.Gray
     }
 
+    val (netLabel, netStat, bestHere) = netInfo
+    val hunting = hunt.running
+    val orbBg by androidx.compose.animation.animateColorAsState(
+        when { connected -> SigLime; hunting || busy -> SigBg; else -> SigSurface }, tween(450), label = "orbBg")
+    val orbFg by androidx.compose.animation.animateColorAsState(
+        when { connected -> SigOnLime; hunting || busy -> SigLime; status == VpnStatus.ERROR -> BrandError; else -> SigText }, tween(450), label = "orbFg")
+    val dotColor = when { connected -> SigLime; hunting || busy -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
+    val headline = when {
+        connected -> "متصل"
+        hunting -> "الصيّاد بيدوّر…"
+        busy -> "بيتصل…"
+        status == VpnStatus.ERROR -> "الاتصال فشل"
+        else -> "اضغط للاتصال"
+    }
+    val detail = when {
+        connected -> listOfNotNull(active?.protocol?.label, formatDuration(now - stats.connectedSinceMs)).joinToString(" · ")
+        hunting -> hunt.status
+        busy || status == VpnStatus.ERROR -> message
+        else -> "لو الطريق مقفول، الصيّاد هيلاقي غيره لوحده"
+    }
+
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("SNI Tunnel", style = MaterialTheme.typography.headlineSmall)
-            Row {
-                IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "Add server") }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, "Settings") }
+        // ---- الرأس ----
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("SNI Tunnel", style = MaterialTheme.typography.headlineSmall)
+                Text("v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}", style = MonoStyle, fontSize = 12.sp, color = SigMuted)
+            }
+            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "Add server") }
+            IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, "Settings") }
+        }
+
+        // ---- الشبكة الحالية ----
+        Spacer(Modifier.height(10.dp))
+        SigCard(Modifier.riseIn(0)) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                Spacer(Modifier.width(8.dp))
+                Text(buildString {
+                    append(netLabel)
+                    if (netStat != null && netStat.tried) append(" · ${netStat.ok}/${netStat.ok + netStat.fail} نجاح")
+                }, fontSize = 12.sp)
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-
-        // بطاقة السيرفر الحالي
-        Card(
-            onClick = onOpenServers,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = BrandSurface)
-        ) {
-            Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(active?.name ?: "No server — tap to add", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        active?.protocol?.label ?: "اضغط لإضافة سيرفر",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text("تغيير ›", color = MaterialTheme.colorScheme.primary)
-            }
-        }
-
-        // الشبكة الحالية + اقتراح أنجح سيرفر عليها
-        Spacer(Modifier.height(8.dp))
-        val (netLabel, netStat, bestHere) = netInfo
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.NetworkCheck, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(buildString {
-                append(netLabel)
-                if (netStat != null && netStat.tried) append(" · ${netStat.ok}/${netStat.ok + netStat.fail} نجاح")
-            }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (bestHere != null && !connected && !busy &&
+        if (bestHere != null && !connected && !busy && !hunting &&
             (netStat == null || netStat.ok == 0 || com.redteam.snitunnel.NetworkMemory.stat(ctx, bestHere.id).score > netStat.score + 10)) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             AssistChip(
                 onClick = { store.setActive(bestHere.id) },
                 label = { Text("الأفضل على هذه الشبكة: ${bestHere.name}", maxLines = 1) },
@@ -163,26 +168,15 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             )
         }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(36.dp))
 
-        // زرار الاتصال الدائري الكبير
-        val pulse = rememberInfiniteTransition(label = "pulse")
-        val scale by pulse.animateFloat(
-            initialValue = 1f, targetValue = if (busy) 1.08f else 1f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "scale"
-        )
-        Box(
-            Modifier
-                .size(220.dp)
-                .background(
-                    Brush.radialGradient(listOf(statusColor.copy(alpha = 0.25f), Color.Transparent)),
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+        // ---- زرار الاتصال: رادار وقت الصيد، وبرواز متقطّع بيلف وهو متصل ----
+        Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
+            if (hunting || busy) Radar(232.dp, running = true, rings = 2)
+            if (connected) DashedOrbit(222.dp)
             Surface(
                 onClick = {
-                    if (hunt.running) com.redteam.snitunnel.net.ConnectionHunter.stop()
+                    if (hunting) com.redteam.snitunnel.net.ConnectionHunter.stop()
                     else if (active == null) {
                         // مفيش طريقة محددة: لو فيه سيرفر الصيّاد يقدر يشتغل عليه، يدوّر هو
                         val key = com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)
@@ -191,66 +185,91 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     else if (connected || busy) onDisconnect() else onConnect()
                 },
                 shape = CircleShape,
-                color = BrandSurface,
-                border = androidx.compose.foundation.BorderStroke(3.dp, statusColor),
-                modifier = Modifier.size(170.dp * (if (busy) scale else 1f))
+                color = orbBg,
+                border = if (connected) null else androidx.compose.foundation.BorderStroke(1.dp, SigLine),
+                modifier = Modifier.size(184.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (busy) {
-                        CircularProgressIndicator(color = statusColor, strokeWidth = 3.dp, modifier = Modifier.size(48.dp))
-                    } else {
-                        Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, tint = statusColor, modifier = Modifier.size(56.dp))
-                    }
+                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = if (connected || busy) "قطع الاتصال" else "اتصال",
+                        tint = orbFg, modifier = Modifier.size(52.dp))
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Text(message, color = statusColor, style = MaterialTheme.typography.titleMedium)
-        if (hunt.running) {
-            Text("⚡ الصيّاد: ${hunt.status}", fontSize = 12.sp, color = BrandWarn, maxLines = 2)
-            Text("${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا · اضغط الزرار للإيقاف",
-                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (status == VpnStatus.ERROR && active != null) {
-            val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
-            if (key != null) {
-                Spacer(Modifier.height(6.dp))
-                AssistChip(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) },
-                    label = { Text("ابحث عن طريق يشتغل (Hunter)") },
-                    leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)) })
+        Spacer(Modifier.height(24.dp))
+        androidx.compose.animation.AnimatedContent(headline, label = "headline") { h ->
+            Text(h, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(detail, fontSize = 13.sp, color = SigMuted, maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+
+        Spacer(Modifier.height(24.dp))
+
+        // ---- الحالة: سجل الصيّاد / الأرقام / السيرفر ----
+        when {
+            hunting -> SigCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
+                        style = MonoStyle, fontSize = 11.sp, color = SigMuted)
+                    hunt.recent.take(4).forEach { a ->
+                        key(a.label + a.stage + a.ok) {
+                            Text("${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}",
+                                style = MonoStyle, fontSize = 12.sp, maxLines = 1,
+                                color = if (a.ok) SigLime else SigMuted, modifier = Modifier.riseIn(0))
+                        }
+                    }
+                }
+            }
+            connected -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatBox(formatDuration(now - stats.connectedSinceMs), "مدة الاتصال", Modifier.weight(1f).riseIn(0))
+                StatBox("${formatBytes(stats.rxRate)}/s", "↓ تنزيل", Modifier.weight(1f).riseIn(1))
+                StatBox("${formatBytes(stats.txRate)}/s", "↑ رفع", Modifier.weight(1f).riseIn(2))
+            }
+            else -> {
+                if (status == VpnStatus.ERROR && active != null) {
+                    val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
+                    if (key != null) {
+                        Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                            Text("ابحث عن طريق يشتغل")
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+                SigCard(Modifier.fillMaxWidth().riseIn(1), onClick = onOpenServers) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(active?.name ?: "مفيش سيرفر — اضغط للإضافة", fontSize = 14.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+                            Text(active?.let { "${it.protocol.label} · ${it.displayAddress()}" } ?: "من الحافظة أو ملف أو QR أو من السيرفر",
+                                style = MonoStyle, fontSize = 11.sp, color = SigMuted, maxLines = 1)
+                        }
+                        Text("تغيير ›", color = SigLime, fontSize = 12.sp)
+                    }
+                }
             }
         }
-        if (!hunt.running && hunt.winner != null && hunt.serverKey.isNotBlank()) {
-            Text("✅ ${hunt.winner}", fontSize = 11.sp, color = BrandSuccess, maxLines = 1)
-        }
-        if (connected) {
-            Text(formatDuration(now - stats.connectedSinceMs), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!hunting && hunt.winner != null && hunt.serverKey.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text("✓ الصيّاد: ${hunt.winner}", style = MonoStyle, fontSize = 11.sp, color = SigLime, maxLines = 1)
         }
 
-        Spacer(Modifier.height(20.dp))
-
-        // إحصائيات سريعة
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            MiniStat("↓ تنزيل", if (connected) "${formatBytes(stats.rxRate)}/s" else "—")
-            MiniStat("↑ رفع", if (connected) "${formatBytes(stats.txRate)}/s" else "—")
-        }
+        // ---- الباقة والمجموع ----
         com.redteam.snitunnel.DataPlan.status(ctx)?.let { dp ->
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.US)
             Text(buildString {
                 append("الباقة: ${formatBytes(dp.usedBytes)} / ${formatBytes(dp.quotaBytes)} (${dp.percent}%)")
                 dp.runOutAt?.let { if (it < dp.periodEnd) append(" · تنفد حوالي ${fmt.format(java.util.Date(it))}") else append(" · تكفي حتى التجديد") }
-            }, fontSize = 12.sp, color = if (dp.warn) BrandWarn else MaterialTheme.colorScheme.onSurfaceVariant)
+            }, fontSize = 12.sp, color = if (dp.warn) BrandWarn else SigMuted)
             if (dp.warn) Text("فعّل Lite Mode من الإعدادات لتقليل الاستهلاك.", fontSize = 11.sp, color = BrandWarn)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Text("المجموع ↓ ${formatBytes(stats.rxBytes)} · ↑ ${formatBytes(stats.txBytes)} · إعادة اتصال ${stats.reconnects}",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-        Spacer(Modifier.weight(1f))
+            style = MonoStyle, fontSize = 11.sp, color = SigMuted)
+        Spacer(Modifier.height(24.dp))
     }
 }
 

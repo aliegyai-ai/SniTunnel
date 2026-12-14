@@ -67,7 +67,7 @@ fun DoctorScreen(onBack: () -> Unit) {
         }
 
         report?.let { r ->
-            if (r.verdicts.isNotEmpty()) Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {
+            if (r.verdicts.isNotEmpty()) Card(shape = RoundedCornerShape(6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Lightbulb, null, tint = BrandWarn); Spacer(Modifier.width(8.dp))
@@ -87,7 +87,7 @@ fun DoctorScreen(onBack: () -> Unit) {
 
         val order = listOf("dns", "cf443", "cf80", "sni", "direct", "udp", "quic", "ipv6", "mtu")
         checks.sortedBy { order.indexOf(it.id) }.forEach { c ->
-            Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                     when (c.state) {
                         State.RUNNING -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

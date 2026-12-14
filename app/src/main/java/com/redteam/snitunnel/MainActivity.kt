@@ -36,6 +36,7 @@ import com.redteam.snitunnel.ui.screens.SettingsScreen
 import com.redteam.snitunnel.ui.screens.AppPickerScreen
 import com.redteam.snitunnel.ui.screens.CredentialsScreen
 import com.redteam.snitunnel.ui.theme.SniTunnelTheme
+import com.redteam.snitunnel.ui.theme.signalGrid
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,9 +46,14 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         }
+        window.decorView.setBackgroundColor(0xFF0B0C0A.toInt())
         setContent {
             SniTunnelTheme {
-                Surface(Modifier.fillMaxSize()) { AppNav() }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().signalGrid()) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides com.redteam.snitunnel.ui.theme.SigText
+                    ) { AppNav() }
+                }
             }
         }
     }
@@ -72,23 +78,37 @@ fun AppNav() {
     }
 
     androidx.compose.material3.Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (TABS.any { it.route == route }) {
-                androidx.compose.material3.NavigationBar {
-                    TABS.forEach { t ->
-                        NavigationBarItem(
-                            selected = route == t.route,
-                            onClick = { go(t.route) },
-                            icon = { androidx.compose.material3.Icon(t.icon, null) },
-                            label = { androidx.compose.material3.Text(t.label) }
-                        )
-                    }
-                }
+                com.redteam.snitunnel.ui.components.SigNavBar(
+                    TABS.map { Triple(it.route, it.label, it.icon) }, route) { go(it) }
             }
         }
     ) { pad ->
+        // حركة الانتقال: ظهور + طلوع خفيف (بتقف مع «تقليل الحركة» من إعدادات الموبايل)
+        val still = com.redteam.snitunnel.ui.theme.reducedMotion()
+        val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
         NavHost(navController = nav, startDestination = "home",
-            modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
+            modifier = Modifier.padding(bottom = pad.calculateBottomPadding()),
+            enterTransition = {
+                if (still) androidx.compose.animation.EnterTransition.None
+                else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, easing = ease)) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(320, easing = ease)) { it / 30 }
+            },
+            exitTransition = {
+                if (still) androidx.compose.animation.ExitTransition.None
+                else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+            },
+            popEnterTransition = {
+                if (still) androidx.compose.animation.EnterTransition.None
+                else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220))
+            },
+            popExitTransition = {
+                if (still) androidx.compose.animation.ExitTransition.None
+                else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                    androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220)) { it / 30 }
+            }) {
             composable("home") {
                 HomeScreen(onOpenServers = { go("servers") }, onOpenLogs = { nav.navigate("logs") },
                     onOpenSettings = { nav.navigate("settings") },
