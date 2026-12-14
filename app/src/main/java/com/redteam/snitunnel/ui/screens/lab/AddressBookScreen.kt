@@ -35,6 +35,11 @@ import com.redteam.snitunnel.ui.theme.BrandWarn
 import kotlinx.coroutines.Job
 import com.redteam.snitunnel.ui.components.Hint
 import com.redteam.snitunnel.ui.components.SectionCard
+import com.redteam.snitunnel.ui.components.SigCard
+import com.redteam.snitunnel.ui.components.SectionLabel
+import com.redteam.snitunnel.ui.theme.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import com.redteam.snitunnel.ui.theme.BrandError
 import com.redteam.snitunnel.ui.theme.BrandSuccess
 import kotlinx.coroutines.launch
@@ -91,10 +96,29 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); tick++ } }
 
-    val ranked = remember(items, netKey, showHidden, tick) { AddressBook.ranked(ctx, netKey, includeHidden = showHidden) }
-    val list = ranked.filter { when (filter) { "ip" -> it.isIp; "domain" -> !it.isIp; else -> true } }
-        .sortedWith(compareByDescending<AddressBook.Entry> { it.pinned }.thenByDescending { AddressBook.displayHealth(it, netKey).rank })
-    val counts = remember(items, netKey, tick) { items.groupingBy { AddressBook.displayHealth(it, netKey) }.eachCount() }
+    var tab by remember { mutableStateOf(0) }                // 0 شغّالة · 1 محتاجة فحص · 2 مقطوعة
+    var query by remember { mutableStateOf("") }
+    var limit by remember { mutableStateOf(60) }
+    var expanded by remember { mutableStateOf(setOf<String>()) }
+    var sheetFor by remember { mutableStateOf<String?>(null) }
+    var confirmClean by remember { mutableStateOf(0) }
+    LaunchedEffect(tab, query, filter) { limit = 60 }
+
+    // كل العناوين (بالمستبعدين) مرتّبة للشبكة دي
+    val ranked = remember(items, netKey, tick) { AddressBook.ranked(ctx, netKey, includeHidden = true) }
+    val matched = ranked.filter { e ->
+        (when (filter) { "ip" -> e.isIp; "domain" -> !e.isIp; else -> true }) &&
+            (query.isBlank() || e.host.contains(query.trim(), ignoreCase = true))
+    }
+    fun tabOf(e: AddressBook.Entry): Int = if (e.hiddenOn(netKey)) 2 else when (AddressBook.displayHealth(e, netKey)) {
+        AddressBook.Health.GREEN -> 0
+        AddressBook.Health.YELLOW, AddressBook.Health.RED -> 2
+        else -> 1
+    }
+    val pinned = matched.filter { it.pinned }
+    val byTab = remember(matched, netKey, tick) { matched.filter { !it.pinned }.groupBy { tabOf(it) } }
+    val tabCounts = listOf(0, 1, 2).map { byTab[it]?.size ?: 0 }
+    val list = byTab[tab].orEmpty()
     val excluded = remember(items, netKey) { items.count { it.hiddenOn(netKey) } }
 
     fun testOne(h: String, speed: Boolean) {
@@ -159,94 +183,174 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
     WifiNamePrompt(netState)
 
     // ── الشبكة + الأزرار ──
-    SectionCard(netName, Icons.Filled.NetworkCheck,
-        subtitle = "🟢 ${counts[AddressBook.Health.GREEN] ?: 0} · 🟡 ${counts[AddressBook.Health.YELLOW] ?: 0} · " +
-            "⚪ محتاج فحص ${(counts[AddressBook.Health.STALE] ?: 0) + (counts[AddressBook.Health.UNKNOWN] ?: 0) + (counts[AddressBook.Health.OTHER_NET] ?: 0)} · الكل ${items.size}") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { showAdd = true }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.Add, null); Spacer(Modifier.width(4.dp)); Text("إضافة")
+    SigCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(SigLime))
+                Spacer(Modifier.width(8.dp))
+                Text(netName, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${items.size} عنوان", style = MonoStyle, fontSize = 11.sp, color = SigMuted)
             }
-            if (bulk != null) OutlinedButton(onClick = { bulkJob?.cancel() }, modifier = Modifier.weight(1f)) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp))
-                Text("${bulk!!} · إيقاف")
-            } else OutlinedButton(enabled = items.isNotEmpty(), onClick = {
-                // الكل فعلاً — والمستبعدين كمان، عشان اللي رجع يشتغل يظهر تاني
-                testAllNow(AddressBook.ranked(ctx, netKey, includeHidden = true)
-                    .filter { when (filter) { "ip" -> it.isIp; "domain" -> !it.isIp; else -> true } }.map { it.host })
-            }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(4.dp)); Text("افحص الكل")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { showAdd = true }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("إضافة", fontWeight = FontWeight.Bold)
+                }
+                if (bulk != null) OutlinedButton(onClick = { bulkJob?.cancel() }, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BrandError),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = BrandError); Spacer(Modifier.width(6.dp))
+                    Text("${bulk!!} · إيقاف", style = MonoStyle, fontSize = 12.sp)
+                } else OutlinedButton(enabled = items.isNotEmpty(), onClick = {
+                    // التبويب الحالي (والمثبّت) بس — أسرع وأوفر في الباقة
+                    testAllNow((pinned + list).map { it.host })
+                }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                    Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("افحص دول")
+                }
+            }
+            similar?.let { Text("بدوّر على شبيه $it…", style = MonoStyle, fontSize = 11.sp, color = SigLime) }
+            if (ipDownNote) Text("سيرفرك ماكانش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI.", fontSize = 12.sp, color = BrandWarn)
+        }
+    }
+
+    // ── بحث + نوع ──
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
+            placeholder = { Text("دوّر على عنوان…", fontSize = 13.sp) },
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = SigMuted) },
+            trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, null) } }) else null,
+            textStyle = MonoStyle.copy(fontSize = 13.sp))
+        val label = when (filter) { "ip" -> "IP"; "domain" -> "دومين"; else -> "الكل" }
+        Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(6.dp))
+            .border(1.dp, if (filter == "all") SigLine else SigLime, RoundedCornerShape(6.dp))
+            .clickable { filter = when (filter) { "all" -> "ip"; "ip" -> "domain"; else -> "all" } }
+            .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                color = if (filter == "all") SigMuted else SigLime)
+        }
+    }
+
+    // ── التبويبات ──
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).border(1.dp, SigLine, RoundedCornerShape(6.dp)).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        listOf("شغّالة هنا", "محتاجة فحص", "مقطوعة").forEachIndexed { i, t ->
+            val sel = tab == i
+            val bg by androidx.compose.animation.animateColorAsState(if (sel) SigLime else Color.Transparent, label = "tb")
+            val fg by androidx.compose.animation.animateColorAsState(if (sel) SigOnLime else SigMuted, label = "tf")
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(bg).clickable { tab = i }
+                .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${tabCounts[i]}", style = MonoStyle, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = fg)
+                Text(t, fontSize = 11.sp, color = fg, maxLines = 1)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(filter == "all", { filter = "all" }, { Text("الكل") })
-            FilterChip(filter == "ip", { filter = "ip" }, { Text("IP") })
-            FilterChip(filter == "domain", { filter = "domain" }, { Text("دومينات") })
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                val n = AddressBook.cleanup(ctx)
-                Toast.makeText(ctx, if (n > 0) "اتمسح $n عنوان قديم" else "مفيش حاجة تتمسح", Toast.LENGTH_SHORT).show()
-            }) { Text("تنظيف") }
-        }
-        if (excluded > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { showHidden = !showHidden }, modifier = Modifier.weight(1f)) {
-                Text(if (showHidden) "إخفاء المستبعدين" else "مستبعد $excluded (فشلوا 3 مرات هنا) — اعرضهم", fontSize = 12.sp)
-            }
-            TextButton(onClick = {
-                val (rm, kept) = AddressBook.removeExcluded(ctx, netKey)
-                Toast.makeText(ctx, "اتمسح $rm" + (if (kept > 0) " · سبت $kept لأنهم شغّالين على شبكة تانية" else ""),
-                    Toast.LENGTH_LONG).show()
-            }) { Text("امسحهم", color = BrandError, fontSize = 12.sp) }
-        }
-        similar?.let { Hint("بدوّر على شبيه $it…") }
-        if (ipDownNote) Text("سيرفرك ماكانش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI (مش ذنبها). " +
-            "استخدم Cloudflare أو GooseRelay دلوقتي، وجرّب تاني بعدين.", fontSize = 12.sp, color = BrandWarn)
-        Hint("كل دومين بيتجرّب بطريقتين: كعنوان (التطبيق بيتصل بيه) وكـ SNI (التطبيق بيتصل بسيرفرك ويكتب اسمه). " +
-            "🟢 سيرفرك رد (آخر 6 ساعات) · 🟡 Cloudflare بيرد بس · 🔴 مابيوصّلش لسيرفرك · ⚪ محتاج فحص. " +
-            "\"افحص الكل\" بيبعت طلب حقيقي لسيرفرك من كل عنوان (8 مع بعض). اسحب العنوان عشان تحذفه · ⭐ للتثبيت.")
     }
 
     SnackbarHost(snack)
 
-    if (list.isEmpty()) Hint("الدفتر فاضي على الفلتر ده. اضغط \"إضافة\" والصق عناوين، أو شغّل Cloudflare Hunter.")
+    fun openRow(e: AddressBook.Entry) { if (pick != null) pick(e.host) else sheetFor = e.host }
 
-    list.forEach { e ->
-        key(e.host) {
-            val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-                if (v != SwipeToDismissBoxValue.Settled) {
-                    AddressBook.remove(ctx, e.host)
-                    scope.launch {
-                        val r = snack.showSnackbar("اتحذف ${e.host}", actionLabel = "تراجع", duration = SnackbarDuration.Short)
-                        if (r == SnackbarResult.ActionPerformed) AddressBook.restore(ctx, e)
-                    }
-                    true
-                } else false
-            })
-            SwipeToDismissBox(dismiss, backgroundContent = {
-                Box(Modifier.fillMaxSize().background(BrandError.copy(alpha = 0.25f)).padding(horizontal = 20.dp),
-                    contentAlignment = Alignment.CenterEnd) { Icon(Icons.Filled.Delete, null, tint = BrandError) }
-            }) {
-                AddressRow(e, netKey, tick, testing = e.host in testing,
-                    onClick = pick?.let { p -> { p(e.host) } },
-                    onPin = { AddressBook.togglePin(ctx, e.host) },
-                    onTest = { testOne(e.host, false) },
-                    onSpeed = { testOne(e.host, true) },
-                    onSimilar = if (similar == null) ({ findSimilar(e.host) }) else null,
-                    onUseAsSni = if (!e.isIp && e.on(netKey)?.sl == "ok") ({
-                        val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
-                        val hy = store.profiles.value.filter { it.protocol.isHysteria }
-                        if (hy.isEmpty()) Toast.makeText(ctx, "مفيش سيرفر Hysteria2 — اعمل واحد الأول", Toast.LENGTH_SHORT).show()
-                        else {
-                            hy.forEach { store.upsert(it.copy(hySni = e.host)) }
-                            Toast.makeText(ctx, "سيرفرات Hysteria2 بقت بتستخدم ${e.host} كـ SNI", Toast.LENGTH_LONG).show()
-                        }
-                    }) else null,
-                    onCopy = { clipboard.setText(AnnotatedString(e.host)); Toast.makeText(ctx, "اتنسخ", Toast.LENGTH_SHORT).show() },
-                    onDelete = { AddressBook.remove(ctx, e.host) })
+    // ── المثبّتة ──
+    if (pinned.isNotEmpty()) {
+        SectionLabel("المثبّتة ⭐ ${pinned.size}")
+        SigCard(Modifier.fillMaxWidth()) {
+            pinned.forEachIndexed { i, e ->
+                if (i > 0) HorizontalDivider(color = SigLine)
+                AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host })
             }
         }
-        HorizontalDivider()
+    }
+
+    // ── القايمة (مع تجميع العناوين القريبة) ──
+    val units = remember(list) { groupUnits(list) }
+    if (units.isEmpty()) Hint(when {
+        query.isNotBlank() -> "مفيش عنوان فيه \"$query\" في التبويب ده."
+        tab == 0 -> "مفيش عناوين اتأكدنا إنها شغّالة على الشبكة دي لسه — افتح «محتاجة فحص» ودوس «افحص دول»."
+        tab == 1 -> "كل العناوين اتفحصت على الشبكة دي ✓"
+        else -> "مفيش عناوين مقطوعة 👌"
+    })
+    else SigCard(Modifier.fillMaxWidth()) {
+        units.take(limit).forEachIndexed { i, u ->
+            if (i > 0) HorizontalDivider(color = SigLine)
+            key(u.key) {
+                if (u.members.size == 1) {
+                    val e = u.members[0]
+                    AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host })
+                } else {
+                    val open = u.key in expanded
+                    GroupRow(u, netKey, open) { expanded = if (open) expanded - u.key else expanded + u.key }
+                    androidx.compose.animation.AnimatedVisibility(open) {
+                        Column(Modifier.background(SigBg.copy(alpha = 0.5f)).padding(start = 18.dp)) {
+                            u.members.forEach { e ->
+                                HorizontalDivider(color = SigLine)
+                                AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (units.size > limit) OutlinedButton(onClick = { limit += 60 }, modifier = Modifier.fillMaxWidth()) {
+        Text("عرض ${minOf(60, units.size - limit)} كمان · فاضل ${units.size - limit}")
+    }
+
+    // ── تنضيف (في تبويب المقطوعة) ──
+    if (tab == 2) {
+        val deadAll = remember(items) { AddressBook.countDeadEverywhere() }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = deadAll > 0, onClick = { confirmClean = deadAll }, modifier = Modifier.weight(1f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (deadAll > 0) BrandError else SigLine),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
+                Text("نضّف المقطوع ($deadAll)")
+            }
+            if (excluded > 0) TextButton(onClick = {
+                val (rm, kept) = AddressBook.removeExcluded(ctx, netKey)
+                Toast.makeText(ctx, "اتمسح $rm" + (if (kept > 0) " · سبت $kept لأنهم شغّالين على شبكة تانية" else ""),
+                    Toast.LENGTH_LONG).show()
+            }, modifier = Modifier.weight(1f)) { Text("امسح مستبعدين الشبكة دي ($excluded)", fontSize = 12.sp, color = SigMuted) }
+        }
+        Hint("«نضّف المقطوع» بيمسح بس العناوين اللي ماشتغلتش ولا مرة على أي شبكة وفشلت 3 مرات ورا بعض. المثبّت مابيتمسحش.")
     }
     Spacer(Modifier.height(24.dp))
+
+    if (confirmClean > 0) AlertDialog(onDismissRequest = { confirmClean = 0 },
+        title = { Text("نضّف المقطوع؟") },
+        text = { Text("هيتمسح $confirmClean عنوان ماشتغلوش ولا مرة على أي شبكة. المثبّت مش هيتمسح.") },
+        confirmButton = { TextButton(onClick = {
+            val n = AddressBook.removeDeadEverywhere(ctx); confirmClean = 0
+            Toast.makeText(ctx, "اتمسح $n عنوان", Toast.LENGTH_SHORT).show()
+        }) { Text("امسح", color = BrandError) } },
+        dismissButton = { TextButton(onClick = { confirmClean = 0 }) { Text("إلغاء") } })
+
+    // ── لوحة تفاصيل العنوان ──
+    sheetFor?.let { host ->
+        val e = items.firstOrNull { it.host == host }
+        if (e == null) { sheetFor = null; return@let }
+        AddressSheet(e, netKey, testing = host in testing, pickMode = pick != null,
+            onDismiss = { sheetFor = null },
+            onPick = { sheetFor = null; pick?.invoke(host) },
+            onTest = { testOne(host, false) },
+            onSpeed = { testOne(host, true) },
+            onSimilar = if (similar == null) ({ sheetFor = null; findSimilar(host) }) else null,
+            onUseAsSni = if (!e.isIp && e.on(netKey)?.sl == "ok") ({
+                val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
+                val hy = store.profiles.value.filter { it.protocol.isHysteria }
+                if (hy.isEmpty()) Toast.makeText(ctx, "مفيش سيرفر Hysteria2 — اعمل واحد الأول", Toast.LENGTH_SHORT).show()
+                else {
+                    hy.forEach { store.upsert(it.copy(hySni = host)) }
+                    Toast.makeText(ctx, "سيرفرات Hysteria2 بقت بتستخدم $host كـ SNI", Toast.LENGTH_LONG).show()
+                }
+            }) else null,
+            onCopy = { clipboard.setText(AnnotatedString(host)); Toast.makeText(ctx, "اتنسخ", Toast.LENGTH_SHORT).show() },
+            onPin = { AddressBook.togglePin(ctx, host) },
+            onDelete = {
+                sheetFor = null
+                AddressBook.remove(ctx, host)
+                scope.launch {
+                    val r = snack.showSnackbar("اتحذف $host", actionLabel = "تراجع", duration = SnackbarDuration.Short)
+                    if (r == SnackbarResult.ActionPerformed) AddressBook.restore(ctx, e)
+                }
+            })
+    }
 
     if (showAdd) AddDialog(onDismiss = { showAdd = false }) { text, test ->
         val hosts = AddressBook.parse(text)
@@ -259,67 +363,186 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
 
 /** لون كل حالة */
 internal fun healthColor(h: AddressBook.Health): Color = when (h) {
-    AddressBook.Health.GREEN -> BrandSuccess
+    AddressBook.Health.GREEN -> SigLime
     AddressBook.Health.YELLOW -> BrandWarn
     AddressBook.Health.RED -> BrandError
-    else -> Color.Gray
+    else -> SigMuted
+}
+
+/** وحدة في القايمة: عنوان لوحده، أو مجموعة IPs من نفس النطاق (/24) */
+private class RowUnit(val key: String, val label: String, val members: List<AddressBook.Entry>)
+
+/** بيجمّع الـ IPs اللي من نفس النطاق لو 3 أو أكتر، ومكان المجموعة هو مكان أحسن واحد فيها */
+private fun groupUnits(list: List<AddressBook.Entry>): List<RowUnit> {
+    fun prefix(e: AddressBook.Entry) = if (e.isIp) e.host.substringBeforeLast('.') else null
+    val counts = list.mapNotNull { prefix(it) }.groupingBy { it }.eachCount()
+    val out = ArrayList<RowUnit>(); val seen = HashSet<String>()
+    for (e in list) {
+        val p = prefix(e)
+        if (p != null && (counts[p] ?: 0) >= 3) {
+            if (seen.add(p)) out += RowUnit("g:$p", "$p.x", list.filter { prefix(it) == p })
+        } else out += RowUnit(e.host, e.host, listOf(e))
+    }
+    return out
+}
+
+/** وسم صغير بخط تقني */
+@Composable
+private fun Tag(text: String, color: Color) {
+    Text(text, style = MonoStyle, fontSize = 10.sp, color = color, maxLines = 1,
+        modifier = Modifier.border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+}
+
+@Composable
+private fun HealthDot(h: AddressBook.Health) {
+    val c = healthColor(h)
+    if (h == AddressBook.Health.STALE || h == AddressBook.Health.OTHER_NET)
+        Box(Modifier.size(9.dp).clip(CircleShape).border(1.5.dp, c, CircleShape))
+    else Box(Modifier.size(9.dp).clip(CircleShape).background(c))
+}
+
+/** أحسن زمن معروف للعنوان على الشبكة دي (كعنوان أو كـ SNI) */
+private fun bestMs(e: AddressBook.Entry, netKey: String): Long? {
+    val s = e.on(netKey) ?: return null
+    val a = s.ms.takeIf { it > 0 && s.last == "ok" }
+    val b = s.sms.takeIf { it > 0 && s.sl == "ok" }
+    return listOfNotNull(a, b).minOrNull()
 }
 
 @Composable
 private fun AddressRow(
-    e: AddressBook.Entry, netKey: String, tick: Int, testing: Boolean, onClick: (() -> Unit)?,
-    onPin: () -> Unit, onTest: () -> Unit, onSpeed: () -> Unit, onSimilar: (() -> Unit)?, onCopy: () -> Unit, onDelete: () -> Unit,
-    onUseAsSni: (() -> Unit)? = null
+    e: AddressBook.Entry, netKey: String, tick: Int, testing: Boolean,
+    onClick: () -> Unit, onMore: () -> Unit
 ) {
-    var menu by remember { mutableStateOf(false) }
     val h = remember(e, netKey, tick) { AddressBook.displayHealth(e, netKey) }
-    val ah = remember(e, netKey, tick) { AddressBook.health(e, netKey) }
     val sh = remember(e, netKey, tick) { AddressBook.sniHealth(e, netKey) }
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val c = healthColor(h)
-        if (h == AddressBook.Health.STALE || h == AddressBook.Health.OTHER_NET)
-            Box(Modifier.size(10.dp).clip(CircleShape).border(2.dp, c, CircleShape))
-        else Box(Modifier.size(10.dp).clip(CircleShape).background(c))
+    val s = e.on(netKey)
+    val ms = bestMs(e, netKey)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        HealthDot(h)
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(e.host, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            Text((if (e.isIp) "" else "كعنوان: ") + AddressBook.summary(e, netKey),
-                fontSize = 11.sp, color = when (ah) {
-                    AddressBook.Health.YELLOW -> BrandWarn
-                    AddressBook.Health.GREEN -> BrandSuccess
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                })
-            AddressBook.sniSummary(e, netKey)?.let { t ->
-                Text(t, fontSize = 11.sp, color = when (sh) {
-                    AddressBook.Health.GREEN -> BrandSuccess
-                    AddressBook.Health.RED -> BrandError
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                })
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(e.host, style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (e.pinned) { Spacer(Modifier.width(4.dp)); Icon(Icons.Filled.Star, null, Modifier.size(13.dp), tint = BrandWarn) }
             }
-            AddressBook.siteSummary(e, netKey)?.let { t ->
-                Text(t, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val tags = buildList {
+                if (!e.isIp) when (sh) {
+                    AddressBook.Health.GREEN, AddressBook.Health.STALE -> add("SNI ✓" to SigLime)
+                    AddressBook.Health.RED -> add("SNI ✗" to BrandError)
+                    else -> {}
+                }
+                when (AddressBook.health(e, netKey)) {
+                    AddressBook.Health.YELLOW -> add("CF بس" to BrandWarn)
+                    AddressBook.Health.OTHER_NET -> add("شبكة تانية" to SigMuted)
+                    AddressBook.Health.UNKNOWN -> add("جديد" to SigMuted)
+                    AddressBook.Health.STALE -> add("قديم" to SigMuted)
+                    else -> {}
+                }
+                s?.colo?.takeIf { it.isNotBlank() }?.let { add(it to SigMuted) }
+                if (s?.site == "down") add("الموقع ✗" to SigMuted)
+                if (e.hiddenOn(netKey)) add("فشل ${s?.streak ?: 3}×" to BrandError)
+            }
+            if (tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { tags.take(4).forEach { (t, c) -> Tag(t, c) } }
+        }
+        when {
+            testing -> CircularProgressIndicator(Modifier.padding(horizontal = 6.dp).size(14.dp), strokeWidth = 1.5.dp, color = SigLime)
+            ms != null -> Text("${ms}ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                color = if (h == AddressBook.Health.GREEN) SigLime else SigMuted, modifier = Modifier.padding(start = 6.dp))
+        }
+        IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "تفاصيل", tint = SigMuted) }
+    }
+}
+
+@Composable
+private fun GroupRow(u: RowUnit, netKey: String, open: Boolean, onToggle: () -> Unit) {
+    val ok = u.members.count { AddressBook.displayHealth(it, netKey) == AddressBook.Health.GREEN }
+    val best = u.members.mapNotNull { bestMs(it, netKey) }.minOrNull()
+    val h = AddressBook.displayHealth(u.members.first(), netKey)
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "rot")
+    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        HealthDot(h)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(u.label, style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("${u.members.size} عناوين" + (if (ok > 0) " · $ok شغّالة" else ""), fontSize = 11.sp, color = SigMuted)
+        }
+        best?.let { Text("${it}ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            color = if (ok > 0) SigLime else SigMuted) }
+        Icon(Icons.Filled.ExpandMore, null, tint = SigMuted,
+            modifier = Modifier.padding(horizontal = 12.dp).graphicsLayer { rotationZ = rot })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddressSheet(
+    e: AddressBook.Entry, netKey: String, testing: Boolean, pickMode: Boolean,
+    onDismiss: () -> Unit, onPick: () -> Unit, onTest: () -> Unit, onSpeed: () -> Unit,
+    onSimilar: (() -> Unit)?, onUseAsSni: (() -> Unit)?, onCopy: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SigSurface2,
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HealthDot(AddressBook.displayHealth(e, netKey))
+                Spacer(Modifier.width(10.dp))
+                Text(e.host, style = MonoStyle, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (testing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
+            }
+            SigCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DetailLine(if (e.isIp) "الحالة" else "كعنوان", AddressBook.summary(e, netKey),
+                        healthColor(AddressBook.health(e, netKey)))
+                    AddressBook.sniSummary(e, netKey)?.let { DetailLine("كـ SNI", it.removePrefix("كـ SNI: "),
+                        AddressBook.sniHealth(e, netKey)?.let { h -> healthColor(h) } ?: SigMuted) }
+                    AddressBook.siteSummary(e, netKey)?.let { DetailLine("الموقع", it.removePrefix("الموقع نفسه "), SigMuted) }
+                    val others = e.nets.filter { (k, v) -> k != netKey && v.ok > 0 }.keys
+                    if (others.isNotEmpty()) DetailLine("اشتغل على", others.joinToString(" · ") { AddressBook.netLabel(it) }, SigMuted)
+                }
+            }
+            if (pickMode) Button(onClick = onPick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("استخدم العنوان ده", fontWeight = FontWeight.Bold)
+            }
+            val actions = buildList {
+                add(Triple("افحص", Icons.Filled.NetworkPing, onTest))
+                add(Triple("سرعة ~5 ميجا", Icons.Filled.Speed, onSpeed))
+                onSimilar?.let { add(Triple("دوّر على شبيه", Icons.Filled.TravelExplore, it)) }
+                onUseAsSni?.let { add(Triple("SNI في Hysteria2", Icons.Filled.Shield, it)) }
+                add(Triple("نسخ", Icons.Filled.ContentCopy, onCopy))
+                add(Triple(if (e.pinned) "إلغاء التثبيت" else "تثبيت", if (e.pinned) Icons.Filled.Star else Icons.Filled.StarBorder, onPin))
+            }
+            actions.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (t, ic, f) ->
+                        SigCard(Modifier.weight(1f).heightIn(min = 76.dp), onClick = f) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(ic, null, tint = SigLime, modifier = Modifier.size(20.dp))
+                                Text(t, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, BrandError),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
+                Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("حذف العنوان")
             }
         }
-        if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        IconButton(onClick = onPin) {
-            Icon(if (e.pinned) Icons.Filled.Star else Icons.Filled.StarBorder, "Pin",
-                tint = if (e.pinned) Color(0xFFFACC15) else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, null) }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text("افحص دلوقتي") }, { menu = false; onTest() }, leadingIcon = { Icon(Icons.Filled.NetworkPing, null) })
-                DropdownMenuItem({ Text("افحص + سرعة (~5 ميجا)") }, { menu = false; onSpeed() }, leadingIcon = { Icon(Icons.Filled.Speed, null) })
-                if (onUseAsSni != null) DropdownMenuItem({ Text("استخدمه كـ SNI في Hysteria2") }, { menu = false; onUseAsSni() },
-                    leadingIcon = { Icon(Icons.Filled.Speed, null) })
-                if (onSimilar != null) DropdownMenuItem({ Text("دوّر على شبيه") }, { menu = false; onSimilar() },
-                    leadingIcon = { Icon(Icons.Filled.TravelExplore, null) })
-                DropdownMenuItem({ Text("نسخ") }, { menu = false; onCopy() }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) })
-                DropdownMenuItem({ Text("حذف") }, { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Filled.Delete, null) })
-            }
-        }
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String, color: Color) {
+    Row {
+        Text(label, fontSize = 11.sp, color = SigMuted, modifier = Modifier.width(72.dp))
+        Text(value, fontSize = 12.sp, color = color, lineHeight = 17.sp)
     }
 }
 

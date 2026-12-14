@@ -201,3 +201,39 @@ fun NumberComboField(
         digits.toIntOrNull()?.takeIf { it in min..65535 }?.let { if (it != value) onChange(it) }
     }, hint = hint, keyboard = KeyboardType.Number)
 }
+
+/**
+ * خانة رقم بسيطة: النص محفوظ محلياً عشان تقدر تمسحها لحد ما تفضى وتكتب غيرها.
+ * القيمة بتتبعت بس لما تبقى رقم صحيح جوه [range]، وإلا بيظهر سطر أحمر تحتها.
+ */
+@Composable
+fun NumField(
+    label: String,
+    value: Int,
+    range: IntRange,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    hint: String? = null,
+    errorText: String = "اكتب رقم من ${range.first} لـ ${range.last}"
+) {
+    var text by remember { mutableStateOf(value.toString()) }
+    // لو القيمة اتغيرت من برّه (مثلاً Server Profile) والنص الحالي صحيح ومختلف، نحدّثه
+    LaunchedEffect(value) { if (text.toIntOrNull() != value) text = value.toString() }
+    val parsed = text.toIntOrNull()
+    val bad = parsed == null || parsed !in range
+    OutlinedTextField(
+        value = text,
+        onValueChange = { v ->
+            val digits = v.filter { it.isDigit() }.take(range.last.toString().length)
+            text = digits
+            digits.toIntOrNull()?.takeIf { it in range }?.let { if (it != value) onChange(it) }
+        },
+        label = { Text(label) }, singleLine = true, modifier = modifier, isError = bad,
+        supportingText = when {
+            bad -> ({ Text(errorText) })
+            hint != null -> ({ Text(hint) })
+            else -> null
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    )
+}

@@ -288,6 +288,19 @@ object AddressBook {
         return removed to kept
     }
 
+    /** مقطوع في كل حتة: مش مثبّت، ومانجحش ولا مرة على أي شبكة، وفشل 3 مرات ورا بعض على كل شبكة اتجرّب عليها */
+    fun deadEverywhere(e: Entry): Boolean = !e.pinned && e.nets.isNotEmpty() &&
+        e.nets.values.all { it.ok == 0 && it.sl != "ok" && it.streak >= 3 }
+
+    fun countDeadEverywhere(): Int = _items.value.count { deadEverywhere(it) }
+
+    /** يمسح المقطوع في كل حتة — بيرجّع العدد */
+    fun removeDeadEverywhere(ctx: Context): Int {
+        var n = 0
+        edit(ctx) { l -> val d = l.filter { deadEverywhere(it) }.toSet(); n = d.size; l.removeAll(d) }
+        return n
+    }
+
     fun remove(ctx: Context, host: String) = edit(ctx) { l -> l.removeAll { it.host == host } }
 
     fun togglePin(ctx: Context, host: String) = edit(ctx) { l ->

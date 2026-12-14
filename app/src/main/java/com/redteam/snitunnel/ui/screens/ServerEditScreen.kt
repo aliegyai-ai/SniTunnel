@@ -457,9 +457,8 @@ private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit
         OutlinedTextField(p.hyServer, { onChange(p.copy(hyServer = it.trim())) },
             label = { Text("Server IP") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("IP السيرفر (بيتملا من Server Profile)") })
-        OutlinedTextField(p.hyPort.toString(), { v -> v.toIntOrNull()?.let { onChange(p.copy(hyPort = it)) } },
-            label = { Text("Port (UDP)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number))
+        com.redteam.snitunnel.ui.components.NumField("Port (UDP)", p.hyPort, 1..65535, { onChange(p.copy(hyPort = it)) },
+            errorText = "اكتب بورت من 1 لـ 65535")
         OutlinedTextField(p.hyPassword, { onChange(p.copy(hyPassword = it.trim())) },
             label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("بيطلع في آخر hy2-setup.sh على السيرفر") })

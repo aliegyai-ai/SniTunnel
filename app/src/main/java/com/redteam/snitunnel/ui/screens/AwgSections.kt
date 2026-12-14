@@ -145,12 +145,10 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
             label = { Text("DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("يُستعلم عنه داخل النفق") })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(p.awgMtu.toString(), { v -> v.toIntOrNull()?.let { onChange(p.copy(awgMtu = it)) } },
-                label = { Text("MTU") }, singleLine = true, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(p.awgKeepalive.toString(), { v -> v.toIntOrNull()?.let { onChange(p.copy(awgKeepalive = it)) } },
-                label = { Text("Keepalive (s)") }, singleLine = true, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            com.redteam.snitunnel.ui.components.NumField("MTU", p.awgMtu, 576..1500, { onChange(p.copy(awgMtu = it)) },
+                modifier = Modifier.weight(1f), errorText = "من 576 لـ 1500")
+            com.redteam.snitunnel.ui.components.NumField("Keepalive (s)", p.awgKeepalive, 0..600, { onChange(p.copy(awgKeepalive = it)) },
+                modifier = Modifier.weight(1f), errorText = "من 0 لـ 600")
         }
         NumRow(listOf(
             Triple("S3", p.awgS3) { v: String -> p.copy(awgS3 = v) },
