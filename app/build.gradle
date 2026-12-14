@@ -11,8 +11,8 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 82
-        versionName "2.57.0"
+        versionCode 83
+        versionName "2.58.0"
         // arm64 بس: كل الموبايلات من 2017 وطالع. نسخة 32-bit كانت بتزوّد ~40 ميجا ومحدش بيستخدمها
         ndk {
             abiFilters 'arm64-v8a'
@@ -37,10 +37,11 @@ android {
 
     buildTypes {
         release {
-            // R8 مقفول مؤقتاً: في 2.49.0 التطبيق كان بينهار وهو بيفتح (docs/problems.md — المشكلة 8).
-            // هيرجع بعد ما نعرف السبب من مسجّل الانهيارات في نسخة تجريبية.
-            minifyEnabled false
-            shrinkResources false
+            // R8 راجع (2.58.0) بشكل آمن: وضع التوافق (gradle.properties) + كود التطبيق كله محفوظ
+            // (proguard-rules.pro) — الضغط بيحصل في المكتبات بس (أيقونات Compose الكاملة وBouncyCastle).
+            // في 2.49.0 كان بينهار (problems.md #8) — النسخة دي تجريبية، ومسجّل الانهيارات بيقول السبب لو وقع.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
         }

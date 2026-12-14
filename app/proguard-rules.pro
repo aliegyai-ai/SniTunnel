@@ -5,6 +5,11 @@
 -dontobfuscate
 -keepattributes SourceFile,LineNumberTable,Signature,*Annotation*,InnerClasses,EnclosingMethod
 
+# كود التطبيق نفسه محفوظ كله (صغير) — فيه أسماء enums وكلاسات بتتقري بالاسم من JSON والـ Intents.
+# المكسب الحقيقي من R8 بييجي من المكتبات.
+-keep class com.redteam.snitunnel.** { *; }
+-keepclassmembers enum * { *; }
+
 # JNI: مكتبة hev-socks5-tunnel بتدوّر على الكلاس والدوال دي بالاسم
 -keep class com.redteam.snitunnel.tun2socks.TProxyService { *; }
 -keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
@@ -33,3 +38,9 @@
 -dontwarn javax.naming.**
 -dontwarn sun.security.**
 -dontwarn com.jcraft.jzlib.**
+
+# OkHttp / Okio
+-dontwarn okhttp3.internal.platform.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+# ZXing: CaptureActivity بتتفتح من الـ manifest
+-keep class com.journeyapps.barcodescanner.** { *; }
