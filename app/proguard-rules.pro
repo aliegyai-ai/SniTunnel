@@ -10,6 +10,11 @@
 -keep class com.redteam.snitunnel.** { *; }
 -keepclassmembers enum * { *; }
 
+# ⚠️ سبب انهيار 2.49.0 و2.59.0 (problems.md #8): lifecycle-runtime-compose 2.8 بيجيب LocalLifecycleOwner
+# من Compose UI 1.6 بالـ reflection (getLocalLifecycleOwner)، وR8 بيشيل الدالة فـ NavHost بيقع.
+-keep class androidx.compose.ui.platform.AndroidCompositionLocals_androidKt { *; }
+-keep class androidx.lifecycle.compose.LocalLifecycleOwnerKt { *; }
+
 # JNI: مكتبة hev-socks5-tunnel بتدوّر على الكلاس والدوال دي بالاسم
 -keep class com.redteam.snitunnel.tun2socks.TProxyService { *; }
 -keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
