@@ -195,10 +195,10 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
     val eligible = methods.count { com.redteam.snitunnel.net.ConnectionHunter.eligible(it) }
     SectionCard("Hunter", Icons.Filled.TravelExplore, subtitle = "دوّر لحد ما يشتغل") {
         if (eligible == 0) {
-            Hint("الصيّاد يحتاج طريقة VLESS أو Trojan أو VMess عبر Cloudflare في هذا السيرفر — شغّل Auto Setup أولاً.")
+            Hint("الصيّاد يحتاج طريقة واحدة على الأقل (VLESS أو Trojan أو VMess أو Hysteria2 أو AmneziaWG أو DNSTT أو GooseRelay) — شغّل Auto Setup أولاً.")
             return@SectionCard
         }
-        Hint("يجرّب العناوين والبورتات مع طرق السيرفر ($eligible) حتى تفتح صفحة حقيقية من داخل النفق، ثم يحفظ التركيبة لهذه الشبكة ويتصل بها. حد الاستهلاك 50 ميجا.")
+        Hint("يجرّب طرق السيرفر ($eligible) بعناوين Cloudflare وبورتاتها، وأسماء Hysteria2 وAmneziaWG، ثم DNSTT وGooseRelay كحل أخير — حتى تفتح صفحة حقيقية من داخل النفق. يحفظ التركيبة لهذه الشبكة ويتصل بها. حد الاستهلاك 50 ميجا.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (running) {
                 Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f),

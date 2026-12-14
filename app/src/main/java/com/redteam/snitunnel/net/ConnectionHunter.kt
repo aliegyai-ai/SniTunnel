@@ -37,6 +37,7 @@ import java.util.Random
  * التركيبة الناجحة بتتحفظ لكل شبكة لوحدها، وبتتحط في طريقة «Hunter · الشبكة» وتبقى النشطة.
  *
  * 2.53: طرق Xray اللي بتعدّي عبر Cloudflare (VLESS / Trojan / VMess — WebSocket وXHTTP وغيرهم).
+ * 2.54: + Hysteria2 (أسماء SNI) وAmneziaWG (أسماء I1) وDNSTT وGooseRelay (آخر حل) — دول بيروحوا للمرحلة 3 على طول.
  */
 object ConnectionHunter {
 
@@ -78,14 +79,24 @@ object ConnectionHunter {
     private const val COST_FULL = 60_000L
     private const val PREF = "conn_hunter"
 
-    private data class Cand(val base: ServerProfile, val host: String, val port: Int, val why: String) {
-        val label get() = "${base.protocol.label} · $host:$port"
-    }
+    /**
+     * تركيبة واحدة. [cf] = طريقة عبر Cloudflare (عندها مرحلة 1 و2)؛ الباقي (UDP/DNS/Google) بيروح للمرحلة 3 على طول.
+     * [profile] = الإعداد الكامل اللي هيتجرّب.
+     */
+    private data class Cand(val base: ServerProfile, val profile: ServerProfile, val label: String, val why: String,
+                            val cf: Boolean, val host: String = "", val port: Int = 0)
+
+    private fun isCf(p: ServerProfile) =
+        (p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS) &&
+            !p.vSecurity.equals("reality", true)
+
+    /** أسماء I1 لـ AmneziaWG بالترتيب — yt3.ggpht.com أثبت نجاحه على داتا فودافون (problems.md #3) */
+    private val AWG_NAMES = listOf("yt3.ggpht.com", "i.ytimg.com", "www.youtube.com", "www.gstatic.com")
+    private val HY_SNIS = listOf("www.youtube.com", "yt3.ggpht.com", "www.google.com", "i.ytimg.com")
 
     /** الطرق اللي الصيّاد يقدر يدوّر لها في الإصدار ده */
-    fun eligible(p: ServerProfile): Boolean =
-        (p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS) &&
-            !p.vSecurity.equals("reality", true) && !p.name.startsWith(HUNTER_PREFIX)
+    fun eligible(p: ServerProfile): Boolean = !p.name.startsWith(HUNTER_PREFIX) &&
+        (isCf(p) || p.protocol.isHysteria || p.protocol.isAwg || p.protocol.isDnstt || p.protocol.isGoose)
 
     fun isRunning() = job?.isActive == true
 
@@ -122,7 +133,7 @@ object ConnectionHunter {
             .firstOrNull { it.key == serverKey }
         val bases = group?.profiles.orEmpty().filter(::eligible)
         if (bases.isEmpty()) {
-            update { it.copy(running = false, error = "لا توجد طريقة VLESS أو Trojan أو VMess عبر Cloudflare في هذا السيرفر. شغّل Auto Setup أولاً.") }
+            update { it.copy(running = false, error = "لا توجد طريقة يقدر الصيّاد يجرّبها في هذا السيرفر. شغّل Auto Setup أولاً.") }
             return
         }
         AppLog.i("Hunter", "بدأ الصيّاد لـ ${group!!.name}: ${bases.size} طريقة أساس")
@@ -140,7 +151,9 @@ object ConnectionHunter {
             update { it.copy(net = netLabel, round = round, status = "الجولة $round على $netLabel") }
 
             var cands = plan(app, bases, netKey, triedThisNet)
-            if (cands.isEmpty()) { triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet) }
+            if (cands.isEmpty() || (bases.any(::isCf) && cands.none { it.cf })) {
+                triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet)
+            }
             var winner: Cand? = null
             for (batch in cands.chunked(PARALLEL)) {
                 if (!currentCoroutineContext().isActive) return
@@ -150,7 +163,8 @@ object ConnectionHunter {
                     AppLog.w("Hunter", "وقف عند حد الاستهلاك")
                     return
                 }
-                batch.forEach { triedThisNet += key(it) }
+                // تنويعات Cloudflare مابتتعادش في نفس الشبكة لحد ما تخلص؛ UDP وDNS وGoose بيتجرّبوا كل جولة
+                batch.filter { it.cf }.forEach { triedThisNet += key(it) }
                 val results = coroutineScope { batch.map { c -> async { c to tryCand(app, c, netKey) } }.awaitAll() }
                 winner = results.firstOrNull { it.second }?.first
                 if (winner != null) break
@@ -167,7 +181,7 @@ object ConnectionHunter {
         }
     }
 
-    private fun key(c: Cand) = "${c.base.id}|${c.host}|${c.port}"
+    private fun key(c: Cand) = "${c.base.id}|${c.label}"
 
     private fun online(app: Context): Boolean {
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: return true
@@ -177,30 +191,36 @@ object ConnectionHunter {
     /** المراحل التلاتة لتركيبة واحدة — true لو المرحلة 3 نجحت */
     private suspend fun tryCand(app: Context, c: Cand, netKey: String): Boolean {
         val b = c.base
-        update { it.copy(tried = it.tried + 1, bytes = it.bytes + COST_TCP) }
-        // 1) البورت
-        if (AddressPool.check(c.host, c.port, 1500) == null) {
-            portStat(app, netKey, c.port, false)
-            HunterMemory(app).update(netKey, listOf(c.host to false))
-            push(Attempt(c.label, 1, false, "البورت لم يرد")); return false
+        update { it.copy(tried = it.tried + 1) }
+        if (c.cf) {
+            update { it.copy(bytes = it.bytes + COST_TCP) }
+            // 1) البورت
+            if (AddressPool.check(c.host, c.port, 1500) == null) {
+                portStat(app, netKey, c.port, false)
+                HunterMemory(app).update(netKey, listOf(c.host to false))
+                push(Attempt(c.label, 1, false, "البورت لم يرد")); return false
+            }
+            update { it.copy(passed1 = it.passed1 + 1, bytes = it.bytes + COST_PROBE) }
+            // 2) المصافحة
+            val path = when (b.protocol) { ProtocolType.TROJAN -> b.vPath.ifBlank { "/trojan" }; ProtocolType.VMESS -> b.vPath.ifBlank { "/" }; else -> b.vPath.ifBlank { "/vless" } }
+            val sni = b.vSni.ifBlank { b.vHost }
+            val verify = AddressPool.probeFor(b.vNetwork, b.vSecurity, b.vHost, path, sni)
+            if (verify != null && AddressPool.check(c.host, c.port, 3500, verify) == null) {
+                portStat(app, netKey, c.port, false)
+                HunterMemory(app).update(netKey, listOf(c.host to false))
+                push(Attempt(c.label, 2, false, "المصافحة فشلت")); return false
+            }
+            portStat(app, netKey, c.port, true)
+            HunterMemory(app).update(netKey, listOf(c.host to true))
+            update { it.copy(passed2 = it.passed2 + 1) }
         }
-        update { it.copy(passed1 = it.passed1 + 1, bytes = it.bytes + COST_PROBE) }
-        // 2) المصافحة
-        val path = when (b.protocol) { ProtocolType.TROJAN -> b.vPath.ifBlank { "/trojan" }; ProtocolType.VMESS -> b.vPath.ifBlank { "/" }; else -> b.vPath.ifBlank { "/vless" } }
-        val sni = b.vSni.ifBlank { b.vHost }
-        val verify = AddressPool.probeFor(b.vNetwork, b.vSecurity, b.vHost, path, sni)
-        if (verify != null && AddressPool.check(c.host, c.port, 3500, verify) == null) {
-            portStat(app, netKey, c.port, false)
-            HunterMemory(app).update(netKey, listOf(c.host to false))
-            push(Attempt(c.label, 2, false, "المصافحة فشلت")); return false
-        }
-        portStat(app, netKey, c.port, true)
-        HunterMemory(app).update(netKey, listOf(c.host to true))
-        update { it.copy(passed2 = it.passed2 + 1, bytes = it.bytes + COST_FULL) }
         // 3) اتصال كامل + صفحة حقيقية
-        val r = ServerTester.test(b.copy(vServer = c.host, vPort = c.port, backupAddresses = ""))
-        AddressBook.record(app, c.host, r.ok, ms = r.totalMs.takeIf { r.ok }, port = c.port)
-        if (r.ok) HunterMemory(app).update(netKey, emptyList(), real = listOf(c.host))
+        update { it.copy(bytes = it.bytes + COST_FULL) }
+        val r = ServerTester.test(c.profile)
+        if (c.cf) {
+            AddressBook.record(app, c.host, r.ok, ms = r.totalMs.takeIf { r.ok }, port = c.port)
+            if (r.ok) HunterMemory(app).update(netKey, emptyList(), real = listOf(c.host))
+        }
         push(Attempt(c.label, 3, r.ok, if (r.ok) "${r.totalMs} ms" else r.summary))
         return r.ok
     }
@@ -218,7 +238,7 @@ object ConnectionHunter {
             hosts.putIfAbsent(t, why)
         }
         winners(app, netKey).forEach { add(it.optString("host"), "نجح هنا قبل كده") }
-        bases.forEach { add(it.vServer, "عنوان الطريقة") }
+        bases.filter(::isCf).forEach { add(it.vServer, "عنوان الطريقة") }
         val book = runCatching {
             AddressBook.ranked(app, netKey).filter { AddressBook.health(it, netKey).rank >= AddressBook.Health.OTHER_NET.rank }.map { it.host }
         }.getOrDefault(emptyList())
@@ -229,19 +249,39 @@ object ConnectionHunter {
         HuntPlanner.balanced(24, avoid = dead, rnd = rnd).forEach { add(it, "عينة Cloudflare") }
 
         val goodPorts = portRank(app, netKey)
-        val out = ArrayList<Cand>()
-        for (b in bases) {
+        val cf = ArrayList<Cand>()
+        for (b in bases.filter(::isCf)) {
             val tls = b.vSecurity.equals("tls", true)
             val ports = (listOf(b.vPort) + (if (tls) TLS_PORTS else PLAIN_PORTS)).distinct()
                 .sortedByDescending { goodPorts[it] ?: 0 }
                 .filter { (goodPorts[it] ?: 0) > -3 || rnd.nextInt(5) == 0 }   // البورتات المقفولة هنا: عينة صغيرة بس
-            for ((h, why) in hosts) for (p in ports) out += Cand(b, h, p, why)
+            for ((h, why) in hosts) for (p in ports)
+                cf += Cand(b, b.copy(vServer = h, vPort = p, backupAddresses = ""), "${b.protocol.label} · $h:$p", why, true, h, p)
         }
-        // اللي نجح قبل كده الأول، وبعده الباقي بترتيبه (العنوان أهم من البورت)
-        val w = winners(app, netKey).map { "${it.optString("base")}|${it.optString("host")}|${it.optInt("port")}" }.toSet()
-        return out.filter { key(it) !in tried }
-            .sortedByDescending { if (key(it) in w) 1 else 0 }
-            .take(PER_ROUND)
+        // الطرق اللي مش عبر Cloudflare: تنويعات قليلة بتروح للمرحلة 3 على طول
+        val udp = ArrayList<Cand>(); val last = ArrayList<Cand>()
+        for (b in bases) when {
+            b.protocol.isHysteria -> (listOf(b.hySni) + HY_SNIS).filter { it.isNotBlank() }.distinct().forEach { n ->
+                udp += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", "اسم QUIC", false)
+            }
+            b.protocol.isAwg -> {
+                val cur = if (b.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) b.awgI1Sni else ""
+                (listOf(cur) + AWG_NAMES).filter { it.isNotBlank() }.distinct().forEach { n ->
+                    udp += Cand(b, b.copy(awgI1Mode = com.redteam.snitunnel.profile.AwgPresets.SNI, awgI1Sni = n),
+                        "AmneziaWG · I1 $n", "اسم I1", false)
+                }
+                udp += Cand(b, b, "AmneziaWG · ${b.awgI1Mode}", "إعداد الطريقة", false)
+            }
+            b.protocol.isDnstt -> last += Cand(b, b, "DNSTT · ${b.dnsttNameserver}", "طوارئ: DNS", false)
+            b.protocol.isGoose -> last += Cand(b, b, "GooseRelay", "آخر حل: عبر جوجل", false)
+        }
+        // الترتيب: اللي نجح هنا ← أول 8 من Cloudflare ← UDP (Hysteria2/AWG) ← باقي Cloudflare ← DNSTT وGoose
+        val w = winners(app, netKey).map { it.optString("key") }.toSet()
+        val fresh = { l: List<Cand> -> l.filter { key(it) !in tried } }
+        val cfF = fresh(cf)
+        val ordered = fresh(cf + udp + last).filter { key(it) in w } +
+            cfF.take(8) + fresh(udp) + cfF.drop(8).take(PER_ROUND) + fresh(last)
+        return ordered.distinctBy { key(it) }
     }
 
     // ---------- الذاكرة ----------
@@ -269,8 +309,9 @@ object ConnectionHunter {
 
     private fun win(app: Context, serverKey: String, c: Cand, netKey: String, netLabel: String) {
         // 1) ذاكرة الشبكة
-        val list = winners(app, netKey).filterNot { it.optString("host") == c.host && it.optInt("port") == c.port }
-        val entry = JSONObject().put("base", c.base.id).put("host", c.host).put("port", c.port).put("at", System.currentTimeMillis())
+        val list = winners(app, netKey).filterNot { it.optString("key") == key(c) }
+        val entry = JSONObject().put("key", key(c)).put("base", c.base.id).put("host", c.host).put("port", c.port)
+            .put("at", System.currentTimeMillis())
         val arr = JSONArray(); (listOf(entry) + list).take(8).forEach { arr.put(it) }
         sp(app).edit().putString("win_$netKey", arr.toString()).apply()
 
@@ -279,8 +320,7 @@ object ConnectionHunter {
         val idKey = "pid_${serverKey}_$netKey"
         val id = sp(app).getString(idKey, null)?.takeIf { store.get(it) != null } ?: java.util.UUID.randomUUID().toString()
         val credId = if (serverKey == ServerGroups.OTHER) c.base.credId else serverKey
-        val p = c.base.copy(id = id, name = "$HUNTER_PREFIX · $netLabel", vServer = c.host, vPort = c.port,
-            backupAddresses = "", credId = credId)
+        val p = c.profile.copy(id = id, name = "$HUNTER_PREFIX · $netLabel", credId = credId)
         store.upsert(p)
         store.setActive(p.id)
         sp(app).edit().putString(idKey, p.id).apply()
