@@ -36,9 +36,9 @@ hysteria-server, xray, xray-xhttp, xray-reality, ws-bridge, ws80, nginx, caddy, 
 |---|---|
 | SSH-TLS (stunnel) + توزيع SNI بـ nginx | TCP 443 (stunnel داخلي 4443) |
 | WebSocket عبر Caddy/websocat | داخلي 8443 (Caddy ماسكه) |
-| Hysteria2 | UDP 443 + تنقّل بورتات 20000–40000 |
+| Hysteria2 | UDP 443 + تنقّل بورتات 20000–40000 + UDP 53 (بعد dnstt-to-hy2.sh) |
 | AmneziaWG | UDP 51443 |
-| DNSTT | UDP 53 |
+| DNSTT | ⛔ متوقّف (2026-12-14) — بورته راح لـ Hysteria2؛ الرجوع: `dnstt-to-hy2.sh --undo` |
 | GooseRelay | TCP 9443 |
 | بورتات Cloudflare الإضافية | HTTP: 8080 8880 2052 2082 2086 2095 — HTTPS: 2053 2083 2087 2096 |
 | hev-socks5-server (UDP-in-TCP، محلي فقط) | 127.0.0.1:1080 |

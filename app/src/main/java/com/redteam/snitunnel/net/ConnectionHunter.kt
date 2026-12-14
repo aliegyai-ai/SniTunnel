@@ -38,6 +38,7 @@ import java.util.Random
  *
  * 2.53: طرق Xray اللي بتعدّي عبر Cloudflare (VLESS / Trojan / VMess — WebSocket وXHTTP وغيرهم).
  * 2.54: + Hysteria2 (أسماء SNI) وAmneziaWG (أسماء I1) وDNSTT وGooseRelay (آخر حل) — دول بيروحوا للمرحلة 3 على طول.
+ * 2.57: DNSTT اتشال من الصيّاد (اتقفل على السيرفر)، وHysteria2 بيتجرّب كمان على UDP 53.
  * 2.56: حيل TLS — لو البورت مفتوح والمصافحة اتقطعت (غالباً فلتر على الـ SNI)، بيعيد نفس التركيبة بـ
  *       Fragment، وFragment + حروف SNI مختلطة، وبصمة TLS عشوائية (مرحلة 3 على طول لأن الفحص العادي مابيطبّقش الحيل).
  */
@@ -107,7 +108,7 @@ object ConnectionHunter {
 
     /** الطرق اللي الصيّاد يقدر يدوّر لها في الإصدار ده */
     fun eligible(p: ServerProfile): Boolean = !p.name.startsWith(HUNTER_PREFIX) &&
-        (isCf(p) || p.protocol.isHysteria || p.protocol.isAwg || p.protocol.isDnstt || p.protocol.isGoose)
+        (isCf(p) || p.protocol.isHysteria || p.protocol.isAwg || p.protocol.isGoose)
 
     fun isRunning() = job?.isActive == true
 
@@ -312,8 +313,14 @@ object ConnectionHunter {
         // الطرق اللي مش عبر Cloudflare: تنويعات قليلة بتروح للمرحلة 3 على طول
         val udp = ArrayList<Cand>(); val last = ArrayList<Cand>()
         for (b in bases) when {
-            b.protocol.isHysteria -> (listOf(b.hySni) + HY_SNIS).filter { it.isNotBlank() }.distinct().forEach { n ->
-                udp += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", "اسم QUIC", false)
+            b.protocol.isHysteria -> {
+                (listOf(b.hySni) + HY_SNIS).filter { it.isNotBlank() }.distinct().forEach { n ->
+                    udp += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", "اسم QUIC", false)
+                }
+                // UDP 53 بيتحوّل لـ Hysteria2 على السيرفر (dnstt-to-hy2.sh) — بورت ثابت من غير تنقّل
+                if (b.hyPort != 53) listOf(b.hySni.ifBlank { HY_SNIS.first() }).forEach { n ->
+                    udp += Cand(b, b.copy(hyPort = 53, hyHop = ""), "Hysteria2 · UDP 53 · SNI $n", "بورت 53", false)
+                }
             }
             b.protocol.isAwg -> {
                 val cur = if (b.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) b.awgI1Sni else ""
@@ -323,7 +330,7 @@ object ConnectionHunter {
                 }
                 udp += Cand(b, b, "AmneziaWG · ${b.awgI1Mode}", "إعداد الطريقة", false)
             }
-            b.protocol.isDnstt -> last += Cand(b, b, "DNSTT · ${b.dnsttNameserver}", "طوارئ: DNS", false)
+            // DNSTT اتقفل على السيرفر وبورته راح لـ Hysteria2 (2026-12-14) — الصيّاد مابيجرّبهوش
             b.protocol.isGoose -> last += Cand(b, b, "GooseRelay", "آخر حل: عبر جوجل", false)
         }
         // الترتيب: اللي نجح هنا ← أول 8 من Cloudflare ← UDP (Hysteria2/AWG) ← باقي Cloudflare ← DNSTT وGoose

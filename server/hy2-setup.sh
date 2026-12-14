@@ -56,10 +56,15 @@ cat > /usr/local/sbin/hy2-hop.sh <<'HOP'
 #!/bin/sh
 RANGE="$1"
 IF=$(ip route show default | awk '{print $5; exit}')
+# بورتات إضافية (سطر لكل بورت) — مثلاً 53 بعد dnstt-to-hy2.sh
+PORTS="$RANGE"
+[ -f /etc/hysteria/extra-ports ] && PORTS="$PORTS $(grep -E '^[0-9]+$' /etc/hysteria/extra-ports | tr '\n' ' ')"
 for T in iptables ip6tables; do
   command -v "$T" >/dev/null 2>&1 || continue
-  "$T" -t nat -C PREROUTING -i "$IF" -p udp --dport "$RANGE" -j REDIRECT --to-ports 443 2>/dev/null ||
-    "$T" -t nat -A PREROUTING -i "$IF" -p udp --dport "$RANGE" -j REDIRECT --to-ports 443 2>/dev/null || true
+  for P in $PORTS; do
+    "$T" -t nat -C PREROUTING -i "$IF" -p udp --dport "$P" -j REDIRECT --to-ports 443 2>/dev/null ||
+      "$T" -t nat -A PREROUTING -i "$IF" -p udp --dport "$P" -j REDIRECT --to-ports 443 2>/dev/null || true
+  done
 done
 HOP
 chmod +x /usr/local/sbin/hy2-hop.sh
