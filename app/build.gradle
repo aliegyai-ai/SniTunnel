@@ -11,22 +11,27 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 74
-        versionName "2.49.1"
+        versionCode 75
+        versionName "2.50.0"
         // arm64 بس: كل الموبايلات من 2017 وطالع. نسخة 32-bit كانت بتزوّد ~40 ميجا ومحدش بيستخدمها
         ndk {
             abiFilters 'arm64-v8a'
         }
     }
 
-    // مفتاح توقيع ثابت (التطبيق شخصي، فالمفتاح مش سر) — عشان كل الإصدارات تتثبّت فوق بعض
-    // من غير حذف، وتحتفظ بالإعدادات. لو غيّرته مرة، لازم تحذف التطبيق القديم مرة واحدة.
+    // مفتاح التوقيع مش موجود في الـ repo: الـ workflow بيفكّه من GitHub Secrets ويمرّره هنا كمتغيرات بيئة.
+    // مفتاح ثابت = كل الإصدارات تتثبّت فوق بعض. لو اتغيّر، لازم تحذف التطبيق القديم مرة واحدة.
+    // محلياً من غير المتغيرات دي، الـ release بيتبني بمفتاح الـ debug (للتجربة بس).
+    def ksPath = System.getenv('SIGNING_STORE_FILE')
+    def hasReleaseKey = ksPath && file(ksPath).exists()
     signingConfigs {
-        release {
-            storeFile file('snitunnel.keystore')
-            storePassword 'snitunnel-pass'
-            keyAlias 'snitunnel'
-            keyPassword 'snitunnel-pass'
+        if (hasReleaseKey) {
+            release {
+                storeFile file(ksPath)
+                storePassword System.getenv('SIGNING_STORE_PASSWORD')
+                keyAlias System.getenv('SIGNING_KEY_ALIAS') ?: 'snitunnel'
+                keyPassword System.getenv('SIGNING_KEY_PASSWORD') ?: System.getenv('SIGNING_STORE_PASSWORD')
+            }
         }
     }
 
@@ -37,7 +42,7 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
         }
     }
 
