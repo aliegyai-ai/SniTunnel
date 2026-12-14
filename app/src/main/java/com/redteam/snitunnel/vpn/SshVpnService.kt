@@ -347,13 +347,27 @@ class SshVpnService : VpnService() {
                 // اتقفل بإيد المستخدم
             } catch (e: Exception) {
                 if (shouldRun) {
-                    AppLog.e(TAG, "فشل الاتصال", e)
+                    if (e is HuntHandoff) AppLog.w(TAG, "الاتصال وقع ومارجعش — بسلّم للصيّاد")
+                    else AppLog.e(TAG, "فشل الاتصال", e)
                     recordFailure(e)
-                    setState(VpnStatus.ERROR, "خطأ: ${e.userMessage()}")
+                    setState(VpnStatus.ERROR, if (e is HuntHandoff) "انقطع الاتصال — الصيّاد يبحث عن طريق | Hunting…" else "خطأ: ${e.userMessage()}")
                     stopTunnel(keepErrorState = true)
+                    handOffToHunter(memProfileId.ifBlank { profile.id })
                 }
             }
         }
+    }
+
+    /** الاتصال وقع ومحاولات الإعادة والبدائل فشلت — الصيّاد يكمّل */
+    private class HuntHandoff : Exception("reconnect exhausted")
+
+    /** حارس الاتصال: بعد الفشل، الصيّاد يدوّر على تركيبة شغالة للسيرفر ده (لو مفعّل) */
+    private fun handOffToHunter(profileId: String) {
+        if (!com.redteam.snitunnel.AppSettings(this).autoHunt) return
+        val key = com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(this, profileId) ?: return
+        if (com.redteam.snitunnel.net.ConnectionHunter.isRunning()) return
+        AppLog.i(TAG, "الصيّاد بدأ تلقائياً بعد فشل الاتصال")
+        com.redteam.snitunnel.net.ConnectionHunter.start(applicationContext, key)
     }
 
     private fun recordFailure(e: Throwable) {
@@ -621,6 +635,9 @@ class SshVpnService : VpnService() {
                     try { Thread.sleep(1000) } catch (_: InterruptedException) { return cfg }
                     continue
                 }
+                // 8 محاولات من غير ما يرجع ولا بديل نفع: الصيّاد ياخد الدور (لو مفعّل وفيه طرق يقدر يجرّبها)
+                if (attempt >= 8 && com.redteam.snitunnel.AppSettings(this).autoHunt &&
+                    com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(this, memProfileId) != null) throw HuntHandoff()
                 setState(VpnStatus.CONNECTING, "إعادة المحاولة بعد ${delayMs / 1000} ث... (${e.hint() ?: "فشل"})")
                 try { Thread.sleep(delayMs) } catch (_: InterruptedException) { return cfg }
                 delayMs = (delayMs * 2).coerceAtMost(30000L)

@@ -54,6 +54,11 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("auto_fallback", true)
         set(v) = sp.edit().putBoolean("auto_fallback", v).apply()
 
+    /** لو الاتصال فشل أو وقع ومارجعش: الصيّاد يدوّر على تركيبة شغالة لوحده */
+    var autoHunt: Boolean
+        get() = sp.getBoolean("auto_hunt", true)
+        set(v) = sp.edit().putBoolean("auto_hunt", v).apply()
+
     /** Xray: فتح الاتصالات على 3 عناوين Cloudflare بدل واحد (تجريبي) */
     var multiAddress: Boolean
         get() = sp.getBoolean("multi_address", false)

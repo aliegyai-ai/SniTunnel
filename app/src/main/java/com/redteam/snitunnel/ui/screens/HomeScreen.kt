@@ -70,6 +70,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         Triple(label, st, best)
     }
     val busy = status == VpnStatus.CONNECTING
+    val hunt by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
 
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(stats.connectedSinceMs) {
@@ -181,7 +182,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         ) {
             Surface(
                 onClick = {
-                    if (active == null) onOpenServers()
+                    if (hunt.running) com.redteam.snitunnel.net.ConnectionHunter.stop()
+                    else if (active == null) {
+                        // مفيش طريقة محددة: لو فيه سيرفر الصيّاد يقدر يشتغل عليه، يدوّر هو
+                        val key = com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)
+                        if (key != null) com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) else onOpenServers()
+                    }
                     else if (connected || busy) onDisconnect() else onConnect()
                 },
                 shape = CircleShape,
@@ -201,6 +207,22 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
         Spacer(Modifier.height(16.dp))
         Text(message, color = statusColor, style = MaterialTheme.typography.titleMedium)
+        if (hunt.running) {
+            Text("⚡ الصيّاد: ${hunt.status}", fontSize = 12.sp, color = BrandWarn, maxLines = 2)
+            Text("${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا · اضغط الزرار للإيقاف",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (status == VpnStatus.ERROR && active != null) {
+            val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
+            if (key != null) {
+                Spacer(Modifier.height(6.dp))
+                AssistChip(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) },
+                    label = { Text("ابحث عن طريق يشتغل (Hunter)") },
+                    leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)) })
+            }
+        }
+        if (!hunt.running && hunt.winner != null && hunt.serverKey.isNotBlank()) {
+            Text("✅ ${hunt.winner}", fontSize = 11.sp, color = BrandSuccess, maxLines = 1)
+        }
         if (connected) {
             Text(formatDuration(now - stats.connectedSinceMs), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

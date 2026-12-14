@@ -106,6 +106,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 SwitchRow("Confirm before delete", confirm, "يطلب التأكيد قبل حذف أي سيرفر.") { confirm = it; s.confirmDelete = it }
                 var fb by remember { mutableStateOf(s.autoFallback) }
                 SwitchRow("Auto fallback", fb, "إذا فشل السيرفر المختار، يجرّب التطبيق أنجح سيرفرين على الشبكة الحالية.") { fb = it; s.autoFallback = it }
+                var hunt by remember { mutableStateOf(s.autoHunt) }
+                SwitchRow("Auto hunt", hunt, "إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان وبورت وطريقة تعمل على الشبكة الحالية (حد 50 ميجا).") { hunt = it; s.autoHunt = it }
                 var multi by remember { mutableStateOf(s.multiAddress) }
                 SwitchRow("Multi-address (experimental)", multi,
                     "يوزّع اتصالات VLESS/Trojan/VMess على 3 عناوين Cloudflare بدل عنوان واحد. جرّبه وقارن السرعة؛ ويستبعد العنوان المتعطّل تلقائياً.") { multi = it; s.multiAddress = it }

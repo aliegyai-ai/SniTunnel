@@ -100,6 +100,20 @@ object ConnectionHunter {
 
     fun isRunning() = job?.isActive == true
 
+    /** السيرفر اللي الطريقة دي تبعه (لو الصيّاد يقدر يشتغل عليه) */
+    fun serverKeyFor(ctx: Context, profileId: String): String? {
+        val app = ctx.applicationContext
+        return ServerGroups.group(ProfileStore.get(app).profiles.value, CredentialsRepository(app).loadAll())
+            .firstOrNull { g -> g.profiles.any { it.id == profileId } && g.profiles.any(::eligible) }?.key
+    }
+
+    /** أول سيرفر يقدر الصيّاد يشتغل عليه */
+    fun firstHuntable(ctx: Context): String? {
+        val app = ctx.applicationContext
+        return ServerGroups.group(ProfileStore.get(app).profiles.value, CredentialsRepository(app).loadAll())
+            .firstOrNull { g -> g.profiles.any(::eligible) }?.key
+    }
+
     fun stop() {
         job?.cancel(); job = null
         _state.value = _state.value.copy(running = false, status = "اتوقف")
@@ -128,6 +142,16 @@ object ConnectionHunter {
     private fun push(a: Attempt) = update { s -> s.copy(recent = (listOf(a) + s.recent).take(6)) }
 
     private suspend fun hunt(app: Context, serverKey: String, budget: Long) {
+        // التجارب لازم تطلع من الشبكة مباشرة مش من جوه VPN شغال/واقع — نقفله الأول
+        val vs = com.redteam.snitunnel.VpnStateHolder.status.value
+        if (vs == com.redteam.snitunnel.VpnStatus.CONNECTED || vs == com.redteam.snitunnel.VpnStatus.CONNECTING) {
+            update { it.copy(status = "بيقفل الاتصال الحالي قبل البحث…") }
+            runCatching {
+                app.startService(Intent(app, com.redteam.snitunnel.vpn.SshVpnService::class.java)
+                    .apply { action = com.redteam.snitunnel.vpn.SshVpnService.ACTION_DISCONNECT })
+            }
+            delay(2500)
+        }
         val store = ProfileStore.get(app)
         val group = ServerGroups.group(store.profiles.value, CredentialsRepository(app).loadAll())
             .firstOrNull { it.key == serverKey }
