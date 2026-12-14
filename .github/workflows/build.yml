@@ -213,3 +213,17 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER.apk"
           git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d' > notes.md
           gh release create "$TAG" "SniTunnel-$VER.apk" --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
+
+      # نسخة تجريبية من فروع phase-*: Pre-release باسم v<النسخة>-test (Obtainium بيتجاهلها افتراضياً)
+      - name: Publish test pre-release (phase branches)
+        if: startsWith(github.ref, 'refs/heads/phase-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VER=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)
+          TAG="v$VER-test"
+          gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
+          cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER-test.apk"
+          gh release create "$TAG" "SniTunnel-$VER-test.apk" --prerelease --title "SNI Tunnel $VER (test)" \
+            --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
