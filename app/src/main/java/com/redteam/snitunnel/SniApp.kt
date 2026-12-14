@@ -8,5 +8,6 @@ class SniApp : Application() {
         CrashCatcher.install(this)
         super.onCreate()
         AppLog.init(this)
+        com.redteam.snitunnel.net.TlsTricks.load(this)
     }
 }

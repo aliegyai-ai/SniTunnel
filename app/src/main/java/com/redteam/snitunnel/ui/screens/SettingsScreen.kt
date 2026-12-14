@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,6 +47,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
             BackupSection()
+
+            TlsTricksSection()
 
             SectionCard("Network", Icons.Filled.Lan) {
                 ComboField("MTU", mtu, listOf("1500", "1400", "1350", "1300", "1280").map {
@@ -134,5 +137,34 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             }
             LaunchedEffect(Unit) { batteryOk = pm.isIgnoringBatteryOptimizations(ctx.packageName) }
         }
+    }
+}
+
+
+/** حيل TLS العامة لطرق Xray — الصيّاد بيجرّبها لوحده، والقسم ده للي عايز يتحكم بإيده */
+@Composable
+private fun TlsTricksSection() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val T = com.redteam.snitunnel.net.TlsTricks
+    var packets by remember { mutableStateOf(T.fragPackets) }
+    var length by remember { mutableStateOf(T.fragLength) }
+    var interval by remember { mutableStateOf(T.fragInterval) }
+    var mixedAll by remember { mutableStateOf(T.mixedSniAll) }
+    val lenOk = T.validRange(length); val intOk = T.validRange(interval)
+    fun save() { if (lenOk && intOk) T.save(ctx, packets, length.trim(), interval.trim(), mixedAll) }
+    SectionCard("TLS tricks", Icons.Filled.ContentCut) {
+        Hint("إعدادات Fragment تنطبق على أي طريقة TLS مفعّل فيها Fragment. الصيّاد يجرّب Fragment والحروف المختلطة وبصمة TLS مختلفة تلقائياً لو المصافحة اتقطعت.")
+        Text("Fragment packets", fontSize = 13.sp)
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T.PACKET_OPTIONS.forEach { o -> FilterChip(selected = packets == o, onClick = { packets = o; save() }, label = { Text(o) }) }
+        }
+        OutlinedTextField(length, { length = it; save() }, label = { Text("Fragment length (bytes)") }, singleLine = true,
+            isError = !lenOk, supportingText = { Text(if (lenOk) "مثال: 10-30 أو 100-200" else "اكتب رقم أو مدى زي 10-30") },
+            modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(interval, { interval = it; save() }, label = { Text("Fragment interval (ms)") }, singleLine = true,
+            isError = !intOk, supportingText = { Text(if (intOk) "مثال: 2-8 أو 10-20" else "اكتب رقم أو مدى زي 2-8") },
+            modifier = Modifier.fillMaxWidth())
+        SwitchRow("Mixed-case SNI for all", mixedAll, "كل طرق Xray اللي بـ TLS تكتب اسم الموقع بحروف مختلطة.") { mixedAll = it; save() }
+        Hint("Xray لا يدعم Padding لأول حزمة TLS؛ البديل: تغيير بصمة TLS (Fingerprint) من إعداد الطريقة — والصيّاد يجرّبها.")
     }
 }

@@ -586,6 +586,7 @@ private fun XraySections(
             SwitchRow("Mux", p.vMux, "تجميع الاتصالات في خطوط قليلة لتسريع فتح الصفحات") { onChange(p.copy(vMux = it)) }
             if (p.vSecurity.equals("tls", true))
                 SwitchRow("Fragment", p.vFragment, "يقسّم أول رسالة TLS لحتت صغيرة عشان فلتر الشبكة مايقراش اسم الموقع — جرّبه لو TLS بيتقطع") { onChange(p.copy(vFragment = it)) }
+                SwitchRow("Mixed-case SNI", p.vSniMixed, "يكتب اسم الموقع بحروف كبيرة وصغيرة (yT3.GgPhT.cOm) — بعض الفلاتر بتقارن الاسم حرفياً فمابتتعرفش عليه") { onChange(p.copy(vSniMixed = it)) }
         }
         FallbackField(p, working, onChange)
         HorizontalDivider()

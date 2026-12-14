@@ -109,6 +109,7 @@ object ConfigBuilder {
             stream = stream,
             vMux = p.vMux,
             vFragment = p.vFragment,
+            vSniMixed = p.vSniMixed,
             vProto = outs.joinToString("+") { it.proto },
             xrayOuts = outs,
             sshFallback = fallback,

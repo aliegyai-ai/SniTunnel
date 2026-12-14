@@ -65,7 +65,9 @@ class XrayBridge(
     /** توزيع الاتصالات على أكتر من عنوان ناجح */
     private val multi: Boolean = false,
     /** Fragment: Xray بيقسّم الـ ClientHello (TLS بس) */
-    private val fragment: Boolean = false
+    private val fragment: Boolean = false,
+    /** SNI بحروف مختلطة (أو لو مفعّل للكل من حيل TLS) */
+    private val sniMixed: Boolean = false
 ) {
     companion object {
         const val TAG = "XRAY"
@@ -196,7 +198,8 @@ class XrayBridge(
             "grpc" -> s.put("grpcSettings", JSONObject().put("serviceName", st.serviceName)
                 .apply { if (st.host.isNotBlank()) put("authority", st.host) })
         }
-        val serverName = st.sni.ifBlank { st.host }
+        val serverName0 = st.sni.ifBlank { st.host }
+        val serverName = if (st.security == "tls" && (sniMixed || TlsTricks.mixedSniAll)) TlsTricks.mixCase(serverName0) else serverName0
         when (st.security) {
             "tls" -> {
                 val alpn = st.alpn.ifBlank {
@@ -255,7 +258,7 @@ class XrayBridge(
             // مخرج التقسيم: كل مخارج البروكسي بتطلع من خلاله (dialerProxy) فأول رسالة TLS تتقسم
             if (fragOn) put(JSONObject().put("tag", FRAG_TAG).put("protocol", "freedom")
                 .put("settings", JSONObject().put("fragment", JSONObject()
-                    .put("packets", "tlshello").put("length", "100-200").put("interval", "10-20"))))
+                    .put("packets", TlsTricks.fragPackets).put("length", TlsTricks.fragLength).put("interval", TlsTricks.fragInterval))))
         }
         val root = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))

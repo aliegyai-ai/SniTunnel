@@ -38,6 +38,8 @@ import java.util.Random
  *
  * 2.53: طرق Xray اللي بتعدّي عبر Cloudflare (VLESS / Trojan / VMess — WebSocket وXHTTP وغيرهم).
  * 2.54: + Hysteria2 (أسماء SNI) وAmneziaWG (أسماء I1) وDNSTT وGooseRelay (آخر حل) — دول بيروحوا للمرحلة 3 على طول.
+ * 2.56: حيل TLS — لو البورت مفتوح والمصافحة اتقطعت (غالباً فلتر على الـ SNI)، بيعيد نفس التركيبة بـ
+ *       Fragment، وFragment + حروف SNI مختلطة، وبصمة TLS عشوائية (مرحلة 3 على طول لأن الفحص العادي مابيطبّقش الحيل).
  */
 object ConnectionHunter {
 
@@ -84,7 +86,16 @@ object ConnectionHunter {
      * [profile] = الإعداد الكامل اللي هيتجرّب.
      */
     private data class Cand(val base: ServerProfile, val profile: ServerProfile, val label: String, val why: String,
-                            val cf: Boolean, val host: String = "", val port: Int = 0)
+                            val cf: Boolean, val host: String = "", val port: Int = 0, val trick: Boolean = false)
+
+    private enum class Outcome { PORT, HANDSHAKE, FULL, WIN }
+
+    /** حيل TLS لتركيبة اتقطعت عند المصافحة */
+    private fun trickVariants(c: Cand): List<Cand> = listOf(
+        Cand(c.base, c.profile.copy(vFragment = true), "${c.label} · Fragment", "حيلة TLS", false, c.host, c.port, trick = true),
+        Cand(c.base, c.profile.copy(vFragment = true, vSniMixed = true), "${c.label} · Fragment + SNI مختلط", "حيلة TLS", false, c.host, c.port, trick = true),
+        Cand(c.base, c.profile.copy(vFp = "randomized"), "${c.label} · بصمة عشوائية", "حيلة TLS", false, c.host, c.port, trick = true)
+    )
 
     private fun isCf(p: ServerProfile) =
         (p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS) &&
@@ -179,19 +190,35 @@ object ConnectionHunter {
                 triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet)
             }
             var winner: Cand? = null
-            for (batch in cands.chunked(PARALLEL)) {
-                if (!currentCoroutineContext().isActive) return
-                if (_state.value.bytes >= budget) {
-                    update { it.copy(running = false, budgetHit = true,
-                        status = "وصل لحد الاستهلاك (${_state.value.bytes / (1024 * 1024)} ميجا) — اضغط متابعة لو عايز يكمّل") }
-                    AppLog.w("Hunter", "وقف عند حد الاستهلاك")
-                    return
+            val blocked = ArrayList<Cand>()   // البورت مفتوح والمصافحة اتقطعت
+            suspend fun runList(list: List<Cand>): Boolean {
+                for (batch in list.chunked(PARALLEL)) {
+                    if (!currentCoroutineContext().isActive) return true
+                    if (_state.value.bytes >= budget) {
+                        update { it.copy(running = false, budgetHit = true,
+                            status = "وصل لحد الاستهلاك (${_state.value.bytes / (1024 * 1024)} ميجا) — اضغط متابعة لو عايز يكمّل") }
+                        AppLog.w("Hunter", "وقف عند حد الاستهلاك")
+                        return true
+                    }
+                    // تنويعات Cloudflare والحيل مابتتعادش في نفس الشبكة لحد ما تخلص؛ UDP وDNS وGoose بيتجرّبوا كل جولة
+                    batch.filter { it.cf || it.trick }.forEach { triedThisNet += key(it) }
+                    val results = coroutineScope { batch.map { c -> async { c to tryCand(app, c, netKey) } }.awaitAll() }
+                    results.filter { it.second == Outcome.HANDSHAKE && it.first.cf && it.first.base.vSecurity.equals("tls", true) }
+                        .forEach { blocked += it.first }
+                    winner = results.firstOrNull { it.second == Outcome.WIN }?.first
+                    if (winner != null) return true
                 }
-                // تنويعات Cloudflare مابتتعادش في نفس الشبكة لحد ما تخلص؛ UDP وDNS وGoose بيتجرّبوا كل جولة
-                batch.filter { it.cf }.forEach { triedThisNet += key(it) }
-                val results = coroutineScope { batch.map { c -> async { c to tryCand(app, c, netKey) } }.awaitAll() }
-                winner = results.firstOrNull { it.second }?.first
-                if (winner != null) break
+                return false
+            }
+            if (runList(cands) && winner == null) return
+            // حيل TLS على أول 6 تركيبات اتقطعت عند المصافحة
+            if (winner == null && blocked.isNotEmpty()) {
+                val tricks = blocked.take(6).flatMap(::trickVariants).filter { key(it) !in triedThisNet }
+                if (tricks.isNotEmpty()) {
+                    update { it.copy(status = "المصافحة بتتقطع — بيجرّب حيل TLS (${tricks.size})") }
+                    AppLog.i("Hunter", "${blocked.size} تركيبة اتقطعت عند المصافحة — تجربة Fragment/SNI مختلط/بصمة عشوائية")
+                    if (runList(tricks) && winner == null) return
+                }
             }
             val w = winner
             if (w != null) {
@@ -213,7 +240,7 @@ object ConnectionHunter {
     }
 
     /** المراحل التلاتة لتركيبة واحدة — true لو المرحلة 3 نجحت */
-    private suspend fun tryCand(app: Context, c: Cand, netKey: String): Boolean {
+    private suspend fun tryCand(app: Context, c: Cand, netKey: String): Outcome {
         val b = c.base
         update { it.copy(tried = it.tried + 1) }
         if (c.cf) {
@@ -222,7 +249,7 @@ object ConnectionHunter {
             if (AddressPool.check(c.host, c.port, 1500) == null) {
                 portStat(app, netKey, c.port, false)
                 HunterMemory(app).update(netKey, listOf(c.host to false))
-                push(Attempt(c.label, 1, false, "البورت لم يرد")); return false
+                push(Attempt(c.label, 1, false, "البورت لم يرد")); return Outcome.PORT
             }
             update { it.copy(passed1 = it.passed1 + 1, bytes = it.bytes + COST_PROBE) }
             // 2) المصافحة
@@ -232,7 +259,7 @@ object ConnectionHunter {
             if (verify != null && AddressPool.check(c.host, c.port, 3500, verify) == null) {
                 portStat(app, netKey, c.port, false)
                 HunterMemory(app).update(netKey, listOf(c.host to false))
-                push(Attempt(c.label, 2, false, "المصافحة فشلت")); return false
+                push(Attempt(c.label, 2, false, "المصافحة فشلت")); return Outcome.HANDSHAKE
             }
             portStat(app, netKey, c.port, true)
             HunterMemory(app).update(netKey, listOf(c.host to true))
@@ -241,12 +268,12 @@ object ConnectionHunter {
         // 3) اتصال كامل + صفحة حقيقية
         update { it.copy(bytes = it.bytes + COST_FULL) }
         val r = ServerTester.test(c.profile)
-        if (c.cf) {
+        if (c.cf || (c.trick && r.ok)) {
             AddressBook.record(app, c.host, r.ok, ms = r.totalMs.takeIf { r.ok }, port = c.port)
             if (r.ok) HunterMemory(app).update(netKey, emptyList(), real = listOf(c.host))
         }
         push(Attempt(c.label, 3, r.ok, if (r.ok) "${r.totalMs} ms" else r.summary))
-        return r.ok
+        return if (r.ok) Outcome.WIN else Outcome.FULL
     }
 
     /** ترتيب التركيبات: اللي نجح هنا ← جيرانه ← دفتر العناوين ← عينة متوازنة من Cloudflare */
@@ -303,7 +330,14 @@ object ConnectionHunter {
         val w = winners(app, netKey).map { it.optString("key") }.toSet()
         val fresh = { l: List<Cand> -> l.filter { key(it) !in tried } }
         val cfF = fresh(cf)
-        val ordered = fresh(cf + udp + last).filter { key(it) in w } +
+        // التركيبات اللي نجحت هنا قبل كده (بإعدادها الكامل، حتى لو كانت حيلة TLS) — أول حاجة، ومرحلة 3 على طول
+        val saved = winners(app, netKey).mapNotNull { o ->
+            val prof = o.optJSONObject("profile")?.let { runCatching { ServerProfile.fromJson(it) }.getOrNull() } ?: return@mapNotNull null
+            val base = bases.firstOrNull { it.id == o.optString("base") } ?: return@mapNotNull null
+            Cand(base, prof.copy(id = base.id, name = base.name), o.optString("label", "محفوظة"), "نجح هنا قبل كده", false,
+                o.optString("host"), o.optInt("port"))
+        }.filter { key(it) !in tried }
+        val ordered = saved + fresh(cf + udp + last).filter { key(it) in w } +
             cfF.take(8) + fresh(udp) + cfF.drop(8).take(PER_ROUND) + fresh(last)
         return ordered.distinctBy { key(it) }
     }
@@ -335,7 +369,7 @@ object ConnectionHunter {
         // 1) ذاكرة الشبكة
         val list = winners(app, netKey).filterNot { it.optString("key") == key(c) }
         val entry = JSONObject().put("key", key(c)).put("base", c.base.id).put("host", c.host).put("port", c.port)
-            .put("at", System.currentTimeMillis())
+            .put("at", System.currentTimeMillis()).put("label", c.label).put("profile", c.profile.toJson())
         val arr = JSONArray(); (listOf(entry) + list).take(8).forEach { arr.put(it) }
         sp(app).edit().putString("win_$netKey", arr.toString()).apply()
 
