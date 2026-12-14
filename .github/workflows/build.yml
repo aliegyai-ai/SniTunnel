@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'phase-*' ]   # فروع phase-* بتتبني للتجربة بس — الـ Release من main بس
   workflow_dispatch:
 
 jobs:

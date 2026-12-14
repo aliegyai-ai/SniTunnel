@@ -61,7 +61,7 @@ object ServerCapture {
         val insights: List<String>
     )
 
-    // مثال سطر (-i any): 1734012345.123456 eth0 In  IP 104.23.1.2.51234 > 77.216.199.156.443: Flags [S], seq 1, …
+    // مثال سطر (-i any): 1734012345.123456 eth0 In  IP 104.23.1.2.51234 > 203.0.113.10.443: Flags [S], seq 1, …
     private val LINE = Regex("""^(\d+\.\d+)\s+(?:\S+\s+(?:In|Out|M|P)\s+)?IP6?\s+(\S+)\s+>\s+(\S+):\s+(.*)$""")
     private val FLAGS = Regex("""Flags \[([^\]]*)]""")
 

@@ -45,6 +45,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
+            BackupSection()
+
             SectionCard("Network", Icons.Filled.Lan) {
                 ComboField("MTU", mtu, listOf("1500", "1400", "1350", "1300", "1280").map {
                     Opt(it, it, if (it == "1400") "Recommended" else null)

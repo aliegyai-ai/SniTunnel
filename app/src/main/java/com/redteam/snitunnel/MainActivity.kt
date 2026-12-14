@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Build
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import com.redteam.snitunnel.ui.screens.HomeScreen
@@ -54,11 +56,9 @@ class MainActivity : ComponentActivity() {
 private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private val TABS = listOf(
-    Tab("home", "Home", androidx.compose.material.icons.Icons.Filled.Home),
+    Tab("home", "Connect", androidx.compose.material.icons.Icons.Filled.PowerSettingsNew),
     Tab("servers", "Servers", androidx.compose.material.icons.Icons.Filled.Dns),
-    Tab("lab", "Lab", androidx.compose.material.icons.Icons.Filled.Science),
-    Tab("logs", "Logs", androidx.compose.material.icons.Icons.Filled.ReceiptLong),
-    Tab("settings", "Settings", androidx.compose.material.icons.Icons.Filled.Settings)
+    Tab("lab", "Tools", androidx.compose.material.icons.Icons.Filled.Build)
 )
 
 @Composable
@@ -90,10 +90,22 @@ fun AppNav() {
         NavHost(navController = nav, startDestination = "home",
             modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable("home") {
-                HomeScreen(onOpenServers = { go("servers") }, onOpenLogs = { go("logs") }, onOpenSettings = { go("settings") })
+                HomeScreen(onOpenServers = { go("servers") }, onOpenLogs = { nav.navigate("logs") },
+                    onOpenSettings = { nav.navigate("settings") },
+                    onAdd = { com.redteam.snitunnel.ui.screens.AddSheetRequest.pending = true; go("servers") })
             }
             composable("servers") {
-                ServersScreen(onAdd = { nav.navigate("edit") }, onEdit = { id -> nav.navigate("edit/$id") })
+                ServersScreen(onAdd = { nav.navigate("edit") }, onEdit = { id -> nav.navigate("edit/$id") },
+                    onOpenServer = { key -> nav.navigate("server/$key") }, onOpen = { nav.navigate(it) },
+                    onSettings = { nav.navigate("settings") })
+            }
+            composable("server/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { b ->
+                com.redteam.snitunnel.ui.screens.ServerFileScreen(
+                    serverKey = b.arguments?.getString("key").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                    onEdit = { id -> nav.navigate("edit/$id") },
+                    onAdd = { nav.navigate("edit") },
+                    onOpen = { nav.navigate(it) })
             }
             composable("edit") {
                 ServerEditScreen(profileId = null, onBack = { nav.popBackStack() }, onManageProfiles = { nav.navigate("credentials") })
@@ -115,10 +127,10 @@ fun AppNav() {
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
             composable("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
             composable("lab/scanner") { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) }
-            composable("logs") { LogsScreen(onOpenDiagnostics = { nav.navigate("diagnostics") }) }
+            composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             composable("settings") {
-                SettingsScreen(onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") })
+                SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") })
             }
             composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
             composable("credentials") { CredentialsScreen(onBack = { nav.popBackStack() }) }

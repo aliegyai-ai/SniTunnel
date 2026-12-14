@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +49,10 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
     val entries by AppLog.entries.collectAsStateWithLifecycle()
     val stats by VpnStateHolder.stats.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(startExpanded) }
-    var onlyProblems by remember { mutableStateOf(false) }
+    // المستوى: 0 = الكل، 1 = تحذيرات وأخطاء، 2 = أخطاء بس
+    var level by remember { mutableStateOf(0) }
+    var tag by remember { mutableStateOf<String?>(null) }
+    val onlyProblems = level > 0
 
     // عدّاد مدة الاتصال بيتحدّث كل ثانية وهو متصل بس
     val now by produceState(System.currentTimeMillis(), stats.connectedSinceMs) {
@@ -93,17 +98,29 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                     }
                 }
 
-                // ---- فلتر ----
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !onlyProblems, onClick = { onlyProblems = false },
-                        label = { Text("الكل") })
-                    FilterChip(selected = onlyProblems, onClick = { onlyProblems = true },
-                        label = { Text("أخطاء وتحذيرات") })
+                // ---- فلتر: المستوى ----
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = level == 0, onClick = { level = 0 }, label = { Text("الكل") })
+                    FilterChip(selected = level == 1, onClick = { level = 1 }, label = { Text("تحذيرات وأخطاء ($warnCount/$errorCount)") })
+                    FilterChip(selected = level == 2, onClick = { level = 2 }, label = { Text("أخطاء") })
+                }
+                // ---- فلتر: الفئة (أكتر الفئات ظهوراً) ----
+                val tags = remember(entries) {
+                    entries.groupingBy { it.tag }.eachCount().entries.sortedByDescending { it.value }.take(8).map { it.key }
+                }
+                if (tags.size > 1) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = tag == null, onClick = { tag = null }, label = { Text("كل الفئات") })
+                        tags.forEach { t -> FilterChip(selected = tag == t, onClick = { tag = if (tag == t) null else t }, label = { Text(t) }) }
+                    }
                 }
 
                 // ---- السطور (الأحدث فوق) ----
-                val shown = remember(entries, onlyProblems) {
-                    entries.asReversed().filter { !onlyProblems || it.level != LogLevel.INFO }
+                val shown = remember(entries, level, tag) {
+                    entries.asReversed().filter { e ->
+                        (level == 0 || (level == 1 && e.level != LogLevel.INFO) || (level == 2 && e.level == LogLevel.ERROR)) &&
+                            (tag == null || e.tag == tag)
+                    }
                 }
                 LazyColumn(
                     Modifier.fillMaxWidth().height(if (showTitle) 320.dp else 480.dp)

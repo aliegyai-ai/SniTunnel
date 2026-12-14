@@ -31,6 +31,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/tournament", "Tournament", "يختبر كل سيرفراتك بتحميل حقيقي ويرتّبها", Icons.Filled.EmojiEvents, Color(0xFFFACC15)),
     LabTool("lab/awg", "AmneziaWG Test", "يختبر مصافحة AmneziaWG ويقارن حزم التمويه (YouTube / Vodafone / بدون) على الشبكة الحالية", Icons.Filled.VpnLock, Color(0xFFE879F9)),
     LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Filled.Terminal, Color(0xFFFBBF24)),
+    LabTool("logs", "Logs", "سجل الأحداث مع فلترة بالمستوى والفئة، ونسخ ومشاركة — والتشخيص", Icons.Filled.ReceiptLong, Color(0xFF94A3B8)),
     LabTool("lab/data", "Data Monitor", "أي تطبيق يستهلك باقتك أكثر — على الداتا والواي فاي", Icons.Filled.DataUsage, Color(0xFFF472B6)),
 )
 
@@ -40,8 +41,8 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Lab", style = MaterialTheme.typography.headlineSmall)
-        Text("أدوات لفحص الشبكة والسيرفر واختيار أفضل إعداد.", fontSize = 13.sp,
+        Text("Tools", style = MaterialTheme.typography.headlineSmall)
+        Text("أدوات متقدمة لفحص الشبكة والسيرفر — الاستخدام اليومي من Connect وServers.", fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         val net = com.redteam.snitunnel.ui.components.rememberNetState()
         com.redteam.snitunnel.ui.components.WifiNamePrompt(net)

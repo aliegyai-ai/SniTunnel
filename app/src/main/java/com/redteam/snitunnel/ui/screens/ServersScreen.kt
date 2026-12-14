@@ -47,7 +47,14 @@ import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (String) -> Unit) {
+fun ServersScreen(
+    onBack: (() -> Unit)? = null,
+    onAdd: () -> Unit,
+    onEdit: (String) -> Unit,
+    onOpenServer: (String) -> Unit = {},
+    onOpen: (String) -> Unit = {},
+    onSettings: () -> Unit = {}
+) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val profiles by store.profiles.collectAsStateWithLifecycle()
@@ -57,10 +64,30 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
     var testingIds by remember { mutableStateOf(setOf<String>()) }
     var pendingDelete by remember { mutableStateOf<ServerProfile?>(null) }
     var shareTarget by remember { mutableStateOf<ServerProfile?>(null) }
-    var importMenu by remember { mutableStateOf(false) }
+    var addSheet by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    var creds by remember { mutableStateOf(com.redteam.snitunnel.profile.CredentialsRepository(ctx).loadAll()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        creds = com.redteam.snitunnel.profile.CredentialsRepository(ctx).loadAll()
+        onPauseOrDispose { }
+    }
+    // طلب فتح لوحة «+» من شاشة تانية (زي زرار + في Connect)
+    LaunchedEffect(AddSheetRequest.pending) {
+        if (AddSheetRequest.pending) { addSheet = true; AddSheetRequest.pending = false }
+    }
 
     fun importText(text: String) {
+        // نسخة احتياطية كاملة (من Settings ← Backup)
+        if (com.redteam.snitunnel.BackupManager.looksLike(text)) {
+            if (com.redteam.snitunnel.BackupManager.isEncrypted(text)) {
+                scope.launch { snackbar.showSnackbar("Encrypted backup | نسخة مشفّرة — استوردها من Settings ← Backup لإدخال كلمة المرور") }
+            } else {
+                val r = com.redteam.snitunnel.BackupManager.import(ctx, text, null)
+                creds = com.redteam.snitunnel.profile.CredentialsRepository(ctx).loadAll()
+                scope.launch { snackbar.showSnackbar(r.message) }
+            }
+            return
+        }
         // رابط بطاقة سيرفر (من make-card.sh) → بيتحفظ في Server Profile للمولّد الذكي
         com.redteam.snitunnel.profile.ServerCard.parseLink(text)?.let { card ->
             val repo = com.redteam.snitunnel.profile.CredentialsRepository(ctx)
@@ -68,6 +95,7 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
             val base = all.firstOrNull { it.domain.equals(card.domain, true) } ?: all.firstOrNull()
                 ?: com.redteam.snitunnel.profile.ServerCredentials(name = card.name, domain = card.domain)
             repo.upsert(base.withCard(card))
+            creds = repo.loadAll()
             scope.launch { snackbar.showSnackbar("Server card saved | اتحفظت بطاقة السيرفر: ${card.features().joinToString(" · ")} — شغّل Auto Setup من المختبر") }
             return
         }
@@ -157,62 +185,70 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
                 title = { Text("Servers") },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
-                    Box {
-                        IconButton(onClick = { importMenu = true }) { Icon(Icons.Filled.Download, "Import") }
-                        DropdownMenu(importMenu, { importMenu = false }) {
-                            MenuItem("Import from Clipboard", Icons.Filled.ContentPaste) {
-                                importMenu = false
-                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                                if (text.isBlank()) scope.launch { snackbar.showSnackbar("Clipboard is empty | الحافظة فارغة") }
-                                else importText(text)
-                            }
-                            MenuItem("Scan QR Code", Icons.Filled.QrCodeScanner) {
-                                importMenu = false
-                                scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                    .setPrompt("Scan a server QR code").setBeepEnabled(false).setOrientationLocked(false))
-                            }
-                            MenuItem("Import QR from Image", Icons.Filled.Image) {
-                                importMenu = false; imageLauncher.launch("image/*")
-                            }
-                            MenuItem("Import .conf File (AmneziaWG)", Icons.Filled.FileOpen) {
-                                importMenu = false; confLauncher.launch(arrayOf("*/*"))
-                            }
-                        }
-                    }
                     TextButton(enabled = profiles.isNotEmpty() && testingIds.isEmpty(), onClick = { test(profiles) }) {
                         Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("Test All")
                     }
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings") }
                 }
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add") })
+            ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add") })
         }
     ) { pad ->
-        if (profiles.isEmpty()) {
+        if (profiles.isEmpty() && creds.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.Dns, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     Text("No servers", style = MaterialTheme.typography.titleMedium)
-                    Hint("اضغط Add لإضافة أول إعداد اتصال.")
+                    Hint("اضغط Add لإضافة أول سيرفر — من الحافظة أو ملف أو QR أو من السيرفر نفسه.")
                 }
             }
             return@Scaffold
         }
-        val grouped = profiles.groupBy { it.protocol.style().group }
+        val groups = remember(profiles, creds) { com.redteam.snitunnel.profile.ServerGroups.group(profiles, creds) }
+        val showBackupHint = remember(profiles) { com.redteam.snitunnel.ui.screens.backupDue(ctx) }
         LazyColumn(
             Modifier.padding(pad),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            GROUP_ORDER.filter { grouped.containsKey(it) }.forEach { group ->
-                item(key = "h_$group") {
-                    Text(group.uppercase(), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+            if (showBackupHint) item(key = "backup_hint") {
+                Card(onClick = onSettings, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Backup, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(com.redteam.snitunnel.ui.screens.backupAgeText(ctx), fontSize = 13.sp)
+                            Text("اعمل نسخة من Settings ← Backup عشان سيرفراتك ماتضيعش.", fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
-                items(grouped.getValue(group), key = { it.id }) { p ->
+            }
+            groups.forEach { g ->
+                item(key = "h_${g.key}") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenServer(g.key) }.padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Dns, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(g.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(g.domain, "${g.profiles.size} methods").filter { it.isNotBlank() }.joinToString(" · "),
+                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Server file ›", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (g.profiles.isEmpty()) item(key = "e_${g.key}") {
+                    Hint("لا توجد طرق اتصال لهذا السيرفر بعد — افتح ملفه وشغّل Auto Setup.")
+                }
+                items(g.profiles, key = { it.id }) { p ->
                     ServerCard(
                         p = p,
                         active = p.id == activeId,
@@ -227,6 +263,55 @@ fun ServersScreen(onBack: (() -> Unit)? = null, onAdd: () -> Unit, onEdit: (Stri
                     )
                 }
             }
+        }
+    }
+
+    if (addSheet) {
+        ModalBottomSheet(onDismissRequest = { addSheet = false }) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Add server", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AddTile("Clipboard", Icons.Filled.ContentPaste, Modifier.weight(1f)) {
+                        addSheet = false
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                        if (text.isBlank()) scope.launch { snackbar.showSnackbar("Clipboard is empty | الحافظة فارغة") }
+                        else importText(text)
+                    }
+                    AddTile("File", Icons.Filled.FileOpen, Modifier.weight(1f)) {
+                        addSheet = false; confLauncher.launch(arrayOf("*/*"))
+                    }
+                    AddTile("Scan QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) {
+                        addSheet = false
+                        scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt("Scan a server QR code").setBeepEnabled(false).setOrientationLocked(false))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AddTile("QR image", Icons.Filled.Image, Modifier.weight(1f)) {
+                        addSheet = false; imageLauncher.launch("image/*")
+                    }
+                    AddTile("Manual", Icons.Filled.Edit, Modifier.weight(1f)) { addSheet = false; onAdd() }
+                    AddTile("From server", Icons.Filled.Terminal, Modifier.weight(1f)) { addSheet = false; onOpen("lab/panel") }
+                }
+                Hint("File يقبل: روابط السيرفرات، ملف AmneziaWG (.conf)، بطاقة السيرفر، أو نسخة احتياطية كاملة. From server يفتح لوحة السيرفر لجلب بطاقته.")
+            }
+        }
+    }
+}
+
+/** طلب فتح لوحة «+» من خارج الشاشة */
+object AddSheetRequest {
+    var pending by mutableStateOf(false)
+}
+
+@Composable
+private fun AddTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedCard(onClick = onClick, shape = RoundedCornerShape(14.dp), modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(6.dp))
+            Text(label, fontSize = 12.sp)
         }
     }
 }
