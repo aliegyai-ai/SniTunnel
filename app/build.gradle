@@ -11,8 +11,8 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 75
-        versionName "2.50.0"
+        versionCode 76
+        versionName "2.51.0"
         // arm64 بس: كل الموبايلات من 2017 وطالع. نسخة 32-bit كانت بتزوّد ~40 ميجا ومحدش بيستخدمها
         ndk {
             abiFilters 'arm64-v8a'
@@ -73,6 +73,16 @@ android {
         jniLibs { useLegacyPackaging true }
     }
 }
+
+// make-card.sh بيتحط جوه التطبيق عشان زرار «Fetch Server Card» في لوحة السيرفر يشغّله
+// (نسخة واحدة: server/make-card.sh — مفيش نسخة تانية تتنسي من غير تحديث)
+def serverAssetsDir = layout.buildDirectory.dir('generated/serverAssets').get().asFile
+tasks.register('copyServerAssets', Copy) {
+    from rootProject.file('server/make-card.sh')
+    into serverAssetsDir
+}
+android.sourceSets.main.assets.srcDir(serverAssetsDir)
+preBuild.dependsOn 'copyServerAssets'
 
 dependencies {
     def composeBom = platform('androidx.compose:compose-bom:2024.06.00')

@@ -176,6 +176,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                     HorizontalDivider()
                 }
             }
+            if (!sh.restricted) ServerCardFetchCard(sh)
             if (!sh.restricted) CaptureCard(sh)
             OutlinedButton(onClick = { shell?.close(); shell = null; metrics = null; prevMetrics = null }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("Disconnect")
@@ -282,6 +283,41 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
             Box(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(10.dp)) {
                 Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
             }
+        }
+    }
+}
+
+
+/** «جلب بطاقة السيرفر»: يشغّل make-card.sh على السيرفر ويحفظ البطاقة — بديل Termux */
+@Composable
+private fun ServerCardFetchCard(sh: ServerShell) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<com.redteam.snitunnel.net.ServerCardFetch.Result?>(null) }
+    SectionCard("Server Card", Icons.Filled.QrCode2, subtitle = "make-card.sh") {
+        Hint("يشغّل make-card.sh على السيرفر ويحفظ بطاقته في التطبيق مباشرةً، ثم أنشئ السيرفرات من المختبر ← Auto Setup.")
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = !busy,
+            onClick = {
+                busy = true; result = null
+                scope.launch {
+                    result = withContext(Dispatchers.IO) {
+                        runCatching { com.redteam.snitunnel.net.ServerCardFetch.fetch(ctx, sh) }
+                            .getOrElse { com.redteam.snitunnel.net.ServerCardFetch.Result(false, "فشل الجلب: ${it.message ?: it}") }
+                    }
+                    busy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Fetching…") }
+            else { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Fetch Server Card") }
+        }
+        result?.let { r ->
+            Spacer(Modifier.height(8.dp))
+            if (r.ok) Text(r.message, fontSize = 12.sp, color = BrandSuccess) else Hint(r.message, error = true)
         }
     }
 }
