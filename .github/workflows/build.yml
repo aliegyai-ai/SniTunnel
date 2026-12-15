@@ -190,3 +190,39 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER-test.apk"
           gh release create "$TAG" "SniTunnel-$VER-test.apk" --prerelease --title "SNI Tunnel $VER (test)" \
             --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
+
+      # ── فحص أمان (Trivy) — بعد النشر، ومابيوقّفش البناء أبداً. النتيجة في السجل وفي ملف security-report ──
+      # 1) أسرار في الكود  2) مكتبات Gradle  3) المحرّكات المبنية (Go)  4) سكربتات السيرفر
+      - name: Install Trivy
+        if: always()
+        continue-on-error: true
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/v0.58.1/contrib/install.sh | sh -s -- -b "$RUNNER_TEMP/bin" v0.58.1
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Security scan (Trivy)
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p sec
+          echo "===== 1) أسرار في الكود =====" 
+          trivy fs --scanners secret --skip-dirs app/build,.gradle,build --format table --exit-code 0 . 2>&1 | tee sec/1-secrets.txt
+          echo "===== 2) مكتبات Gradle (HIGH/CRITICAL) ====="
+          cat > "$RUNNER_TEMP/lock.gradle" <<'EOT'
+          allprojects { dependencyLocking { lockAllConfigurations() } }
+          EOT
+          gradle -I "$RUNNER_TEMP/lock.gradle" :app:dependencies --write-locks --no-daemon -q > /dev/null 2>&1 || echo "lockfile: فشل جزئي"
+          ls -la app/gradle.lockfile gradle.lockfile 2>/dev/null || true
+          trivy fs --scanners vuln --severity HIGH,CRITICAL --skip-dirs app/src/main/jniLibs,app/build --format table --exit-code 0 . 2>&1 | tee sec/2-gradle.txt
+          echo "===== 3) المحرّكات المبنية — Go (HIGH/CRITICAL) ====="
+          chmod +x app/src/main/jniLibs/*/*.so 2>/dev/null || true
+          trivy rootfs --scanners vuln --severity HIGH,CRITICAL --format table --exit-code 0 app/src/main/jniLibs 2>&1 | tee sec/3-engines.txt
+          echo "===== 4) سكربتات السيرفر ====="
+          trivy fs --scanners misconfig,secret --format table --exit-code 0 server 2>&1 | tee sec/4-server.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: security-report
+          path: sec/
