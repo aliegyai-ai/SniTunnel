@@ -62,6 +62,7 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 - **باقي البروتوكولات (UUID، كلمات السر، المفاتيح العامة):** `server/make-card.sh` بيطبع رابط `snitunnel-card://…` يتلصق في المختبر ← Auto Setup. الرابط ده سري، ماتنشرهوش.
 - **Hysteria2:** `hy2-setup.sh` بيطبع PASSWORD و PIN في الآخر.
 - **كلمة سر SSH root:** عند Ali فقط، محفوظة في التطبيق.
+- **GooseRelay (IP السيرفر):** مش مكتوب في `server/goose-Code.gs` (مكانه `YOUR_SERVER_IP`). `goose-setup.sh` بيطبع سطر RELAY_URLS جاهز في آخره، يتلصق في Apps Script قبل Deploy. **ماتكتبش IP السيرفر في أي ملف في الريبو.**
 
 ## 7) قواعد الشغل مع Ali
 - يتكلم **مصري**، ورد دايماً بالمصري (حتى بعد شغل طويل).

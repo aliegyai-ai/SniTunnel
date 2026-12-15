@@ -10,8 +10,9 @@
 // Replace RELAY_URLS with your VPS address(es) before deploying.
 
 const RELAY_URLS = [
-  // Replace YOUR_SERVER_PORT with server_config.json's server_port.
-  'http://77.216.199.156:9443/tunnel',  // ← لو IP السيرفر اتغيّر عدّله هنا
+  // goose-setup.sh بيطبع السطر ده جاهز بـ IP سيرفرك في آخره.
+  // الـ IP مش مكتوب هنا لأن الريبو عام.
+  'http://YOUR_SERVER_IP:9443/tunnel',  // ← حط IP السيرفر مكان YOUR_SERVER_IP قبل النشر
 ];
 const FORWARDER_VERSION = 1;
 const PROTOCOL_VERSION = 1;
@@ -25,6 +26,10 @@ function doPost(e) {
       // diagnostic text would be parsed by the client as a base64 batch and
       // fail at the colon — see the v1.7.0 → v1.7.1 fix in client.go.
       throw new Error('relay_loop_detected: RELAY_URLS must point to your VPS /tunnel endpoint, not Apps Script');
+    }
+    if (RELAY_URLS[i].indexOf('YOUR_SERVER_IP') !== -1) {
+      // لسه ماتحطش IP السيرفر — goose-setup.sh بيطبع السطر الصح في آخره.
+      throw new Error('relay_not_configured: replace YOUR_SERVER_IP in RELAY_URLS with your server IP');
     }
   }
   if (ENABLE_INVOCATION_COUNTING) {
