@@ -51,15 +51,24 @@ object FullReport {
         val vals = mutableSetOf<String>()
         creds.forEach { harvest(it.toJson(), vals) }
         ProfileStore.get(ctx).profiles.value.forEach { harvest(it.toJson(), vals) }
-        val common = setOf("none", "auto", "true", "false", "default", "random", "chrome", "firefox", "safari")
+        // كلمات عادية مش أسرار (زي اسم المستخدم tunnel) — لو اتعاملت كسر كانت بتمسح كلام عادي من التقرير
+        val common = setOf("none", "auto", "true", "false", "default", "random", "chrome", "firefox", "safari",
+            "tunnel", "ubuntu", "debian", "client", "server", "custom", "stream", "direct", "manual", "android")
         vals.filter { it.length >= 6 && it.lowercase() !in common }.forEach { out += it to "[secret]" }
         // الأطول الأول عشان مانقطعش قيمة جوه قيمة
         return out.distinctBy { it.first }.sortedByDescending { it.first.length }
     }
 
+    /**
+     * القيمة بتتشال بس لما تكون كلمة لوحدها، مش جزء من كلمة أكبر:
+     * من غير كده قيمة فيها "Tunnel" كانت بتخلّي اسم التطبيق يطلع «Sni[secret]» (problems.md #18).
+     */
+    private fun wholeToken(v: String) =
+        Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(v) + "(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE)
+
     fun mask(ctx: Context, text: String): String {
         var t = text
-        secrets(ctx).forEach { (v, r) -> t = t.replace(v, r, ignoreCase = true) }
+        secrets(ctx).forEach { (v, r) -> t = wholeToken(v).replace(t, Regex.escapeReplacement(r)) }
         t = UUID_RE.replace(t, "[uuid]")
         t = B64_RE.replace(t, "[key]")
         return t
@@ -85,10 +94,12 @@ object FullReport {
             appendLine()
             appendLine("--- الطرق على الشبكة دي ---")
             val st = NetworkMemory.stats(ctx, netKey)
+            // النتيجة بالكلام (مش ✓1 ✗1 ~0) عشان العربي والأرقام مايتلخبطوش في السطر،
+            // وعلامة LRM قبل الـ ms عشان الرقم مايتشدّش للكلام العربي اللي قبله (problems.md #19)
             profiles.forEach { p ->
                 val s = st[p.id]
                 appendLine("• ${p.name} [${p.protocol.label}] ${p.displayAddress()} → " +
-                    (if (s == null || !s.tried) "ماتجرّبتش" else "✓${s.ok} ✗${s.fail} انقطاع ${s.drops} · ~${s.avgConnectMs}ms"))
+                    (if (s == null || !s.tried) "ماتجرّبتش" else "نجح ${s.ok} · فشل ${s.fail} · انقطع ${s.drops} · \u200E${s.avgConnectMs}ms"))
             }
             val hunt = ConnectionHunter.state.value
             if (hunt.serverKey.isNotBlank()) {
