@@ -8,3 +8,7 @@ app/src/main/jniLibs/**/*.so
 *.jks
 # Nmap (بيتبني في CI)
 app/src/main/assets/nmap/
+app/src/main/assets/cfst/
+app/src/main/assets/rts/
+app/src/main/assets/LICENSE-dnsx.md
+app/src/main/assets/LICENSE-iperf3.txt
