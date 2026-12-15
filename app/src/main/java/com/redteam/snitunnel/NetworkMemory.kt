@@ -202,12 +202,20 @@ object NetworkMemory {
         save(ctx, root)
     }
 
-    fun recordSuccess(ctx: Context, net: String, profileId: String, connectMs: Long) = update(ctx, net, profileId) {
+    fun recordSuccess(ctx: Context, net: String, profileId: String, connectMs: Long) = run {
+        NetDiary.record(ctx, net, profileId, true); recordSuccess0(ctx, net, profileId, connectMs)
+    }
+
+    private fun recordSuccess0(ctx: Context, net: String, profileId: String, connectMs: Long) = update(ctx, net, profileId) {
         val avg = if (it.avgConnectMs <= 0) connectMs else (it.avgConnectMs * 3 + connectMs) / 4
         it.copy(ok = it.ok + 1, avgConnectMs = avg, lastOkAt = System.currentTimeMillis())
     }
 
-    fun recordFailure(ctx: Context, net: String, profileId: String) = update(ctx, net, profileId) {
+    fun recordFailure(ctx: Context, net: String, profileId: String) = run {
+        NetDiary.record(ctx, net, profileId, false); recordFailure0(ctx, net, profileId)
+    }
+
+    private fun recordFailure0(ctx: Context, net: String, profileId: String) = update(ctx, net, profileId) {
         it.copy(fail = it.fail + 1, lastFailAt = System.currentTimeMillis())
     }
 

@@ -71,9 +71,10 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
         }
     }
 
+    val tabs = com.redteam.snitunnel.ui.screens.lab.LocalToolTabs.current
     Scaffold(topBar = {
         TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            title = { Text("Diagnostics") },
+            title = { Text(tabs?.title ?: "Diagnostics") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             actions = {
                 if (items.isNotEmpty() && !running) {
@@ -91,6 +92,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
         )
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (tabs != null) com.redteam.snitunnel.ui.screens.lab.ToolTabsRowPublic(tabs)
             Hint("يختبر كل البروتوكولات على هذه الشبكة بنفس طريقة الاتصال الفعلي، ويقيس الزمن والسرعة. " +
                 "يستغرق دقيقة إلى ثلاث دقائق. أعد الاختبار على الواي فاي وعلى بيانات الهاتف.")
             Button(enabled = !running, onClick = { run() }, modifier = Modifier.fillMaxWidth()) {

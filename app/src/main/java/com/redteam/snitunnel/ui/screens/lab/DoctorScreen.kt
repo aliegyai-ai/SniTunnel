@@ -44,6 +44,7 @@ fun DoctorScreen(onBack: () -> Unit) {
                 main.post { checks = (checks.filter { it.id != c.id } + c) }
             }
             report = r; checks = r.checks; running = false
+            com.redteam.snitunnel.FullReport.saveDoctor(ctx, NetworkDoctor.reportText(r, netLabel))
         }
     }
 

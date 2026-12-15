@@ -74,6 +74,60 @@ object NetworkDoctor {
         return domain to ip
     }
 
+    /** سبب الفشل باختصار: النت نفسه، ولا IP السيرفر، ولا الطريقة */
+    enum class Cause { NO_INTERNET, SERVER_IP_BLOCKED, METHOD_BLOCKED, UNKNOWN }
+    data class Verdict(val cause: Cause, val title: String, val advice: String, val lines: List<String>)
+
+    /**
+     * فحص سريع (~10 ثواني) بيجاوب: «السيرفر محجوب ولا الطريقة؟»
+     * النت العام (1.1.1.1 و8.8.8.8 على 443) + Cloudflare TLS + IP السيرفر المباشر (443/22/80) + UDP (لـ Hysteria2).
+     */
+    suspend fun quickVerdict(ctx: Context, udpMethod: Boolean): Verdict = withContext(Dispatchers.IO) {
+        val env = makeEnv(ctx)
+        var inet = false
+        var cfR: Pair<State, String> = State.FAIL to ""
+        var dirR: Pair<State, String> = State.SKIP to ""
+        var quicR: Pair<State, String> = State.SKIP to ""
+        coroutineScope {
+            val a = async { listOf("1.1.1.1", "8.8.8.8").any { h -> runCatching { env.tcp(InetAddress.getByName(h), 443, 5000).close() }.isSuccess } }
+            val b = async { runCatching { cfTls(env) }.getOrElse { State.FAIL to (it.message ?: "") } }
+            val c = async { runCatching { directCheck(env) }.getOrElse { State.FAIL to (it.message ?: "") } }
+            val d = async { if (udpMethod) runCatching { quicCheck(env) }.getOrElse { State.WARN to "" } else State.SKIP to "" }
+            inet = a.await(); cfR = b.await(); dirR = c.await(); quicR = d.await()
+        }
+        val lines = listOf(
+            (if (inet) "✓" else "✗") + " النت العام",
+            (if (cfR.first != State.FAIL) "✓" else "✗") + " Cloudflare (TLS 443)",
+            when (dirR.first) { State.OK -> "✓ IP السيرفر واصل"; State.WARN -> "◐ IP السيرفر واصل على بعض البورتات"; State.SKIP -> "– IP السيرفر مش متسجّل"; else -> "✗ IP السيرفر مش واصل" }
+        ) + if (udpMethod) listOf(if (quicR.first == State.OK) "✓ UDP/QUIC بيعدّي" else "✗ UDP/QUIC مقيّد") else emptyList()
+        val v = when {
+            !inet && cfR.first == State.FAIL -> Verdict(Cause.NO_INTERNET, "النت نفسه مش شغّال",
+                "المشكلة مش في التطبيق ولا السيرفر: جرّب تفتح أي موقع، أو اقلب بين الواي فاي والداتا.", lines)
+            dirR.first == State.FAIL && cfR.first != State.FAIL -> Verdict(Cause.SERVER_IP_BLOCKED, "IP السيرفر محجوب على الشبكة دي",
+                "أي طريقة بتكلّم السيرفر مباشرة (Hysteria2 وAmneziaWG وSSH) مش هتشتغل هنا. استخدم طرق VLESS اللي بتعدّي من Cloudflare، أو غيّر IP السيرفر.", lines)
+            dirR.first == State.OK || dirR.first == State.WARN -> Verdict(Cause.METHOD_BLOCKED, "السيرفر واصل — الطريقة هي اللي مقفولة",
+                if (udpMethod && quicR.first != State.OK) "الشبكة مقيّدة UDP، فـ Hysteria2 وAmneziaWG غالباً هيتقفلوا. جرّب طريقة TCP (VLESS أو Trojan) أو دوس «ابحث عن طريق يشتغل»."
+                else "دوس «ابحث عن طريق يشتغل» والصيّاد هيجرّب طرق وعناوين وبورتات تانية.", lines)
+            else -> Verdict(Cause.UNKNOWN, "مش واضح السبب",
+                "شغّل Network Doctor من Tools للفحص الكامل، أو ابعت «تقرير شامل».", lines)
+        }
+        AppLog.i(TAG, "سبب الفشل: ${v.cause} · ${lines.joinToString(" · ")}")
+        v
+    }
+
+    private fun makeEnv(ctx: Context): Env {
+        val (domain, ip) = targets(ctx)
+        val book = AddressBook.hosts(ctx, 12)
+        val names = (ProfileStore.get(ctx).profiles.value.flatMap { listOf(it.vServer, it.plHost, it.serverIp) } + book)
+            .map { it.trim().substringBefore(':').lowercase() }
+            .filter { it.contains('.') && AddressPool.v4(it) == null && !it.startsWith("[") && it != "auto" }
+            .distinct().take(4)
+        val cfAddrs = (book.filter { AddressPool.v4(it) != null }.take(3) + names +
+            listOf("104.16.0.1", "104.18.0.1", "172.67.0.1")).distinct()
+        return Env(underlying(ctx), domain, ip,
+            com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTED, cfAddrs)
+    }
+
     suspend fun run(ctx: Context, onUpdate: (Check) -> Unit): Report = withContext(Dispatchers.IO) {
         val (domain, ip) = targets(ctx)
         // عناوين IP + أسماء مواقع: فودافون ممكن يقفل عناوين IP معيّنة ويسيب أسماء مواقع شغّالة (nagwa/payfort/speedtest…)

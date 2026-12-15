@@ -1,0 +1,118 @@
+package com.redteam.snitunnel
+
+import android.content.Context
+import android.os.Build
+import com.redteam.snitunnel.net.AddressBook
+import com.redteam.snitunnel.net.ConnectionHunter
+import com.redteam.snitunnel.profile.CredentialsRepository
+import com.redteam.snitunnel.profile.ProfileStore
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * تقرير شامل بضغطة واحدة: الشبكة، والحالة، والطرق ونتايجها هنا، وآخر محاولات الصيّاد،
+ * وآخر فحص للشبكة، والسجل — في نص واحد ينفع يتلصق في أي نموذج ذكاء اصطناعي.
+ *
+ * قبل ما يطلع بيتشال منه: IP السيرفر، والدومين، واسم مستخدم SSH، وكل باسوورد أو UUID أو مفتاح
+ * (أي قيمة في بيانات السيرفرات اسمها فيه pass/uuid/key/secret/token/pin/obfs/auth…)،
+ * وأي UUID أو نص Base64 طويل في السجل.
+ */
+object FullReport {
+    private const val PREF = "full_report"
+
+    /** آخر تقرير لدكتور الشبكة (بيتحفظ من شاشة Network Doctor) */
+    fun saveDoctor(ctx: Context, text: String) =
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("doctor", text).putLong("doctorAt", System.currentTimeMillis()).apply()
+
+    private val SECRET_KEY = Regex("pass|uuid|key|secret|token|pin|obfs|auth|psk|priv|sig|cert|user", RegexOption.IGNORE_CASE)
+    private val UUID_RE = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+    private val B64_RE = Regex("[A-Za-z0-9+/_=-]{32,}")
+
+    private fun harvest(o: JSONObject, out: MutableSet<String>) {
+        for (k in o.keys()) {
+            when (val v = o.opt(k)) {
+                is JSONObject -> harvest(v, out)
+                is String -> if (v.length >= 4 && SECRET_KEY.containsMatchIn(k)) out += v.trim()
+            }
+        }
+    }
+
+    /** القيم اللي لازم تتشال + بديلها */
+    private fun secrets(ctx: Context): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        val creds = CredentialsRepository(ctx).loadAll()
+        creds.forEach { c ->
+            if (c.serverIp.isNotBlank()) out += c.serverIp.trim() to "[server-ip]"
+            if (c.domain.isNotBlank()) out += c.domain.trim() to "[domain]"
+        }
+        val vals = mutableSetOf<String>()
+        creds.forEach { harvest(it.toJson(), vals) }
+        ProfileStore.get(ctx).profiles.value.forEach { harvest(it.toJson(), vals) }
+        val common = setOf("none", "auto", "true", "false", "default", "random", "chrome", "firefox", "safari")
+        vals.filter { it.length >= 6 && it.lowercase() !in common }.forEach { out += it to "[secret]" }
+        // الأطول الأول عشان مانقطعش قيمة جوه قيمة
+        return out.distinctBy { it.first }.sortedByDescending { it.first.length }
+    }
+
+    fun mask(ctx: Context, text: String): String {
+        var t = text
+        secrets(ctx).forEach { (v, r) -> t = t.replace(v, r, ignoreCase = true) }
+        t = UUID_RE.replace(t, "[uuid]")
+        t = B64_RE.replace(t, "[key]")
+        return t
+    }
+
+    fun build(ctx: Context, withLogs: Boolean = true): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val (netKey, netLabel) = NetworkMemory.current(ctx)
+        val store = ProfileStore.get(ctx)
+        val profiles = store.profiles.value
+        val active = profiles.firstOrNull { it.id == store.activeId.value }
+        val ver = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Exception) { "?" }
+        val raw = buildString {
+            appendLine("=== تقرير SniTunnel ===")
+            appendLine("النسخة: $ver · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("الوقت: ${fmt.format(Date())}")
+            appendLine("الشبكة: $netLabel ($netKey)")
+            appendLine()
+            appendLine("--- الحالة ---")
+            appendLine("الاتصال: ${VpnStateHolder.status.value} · ${VpnStateHolder.message.value}")
+            appendLine(VpnStateHolder.stats.value.summary(System.currentTimeMillis()))
+            active?.let { appendLine("الطريقة المختارة: ${it.name} · ${it.protocol.label} · ${it.displayAddress()}") }
+            appendLine()
+            appendLine("--- الطرق على الشبكة دي ---")
+            val st = NetworkMemory.stats(ctx, netKey)
+            profiles.forEach { p ->
+                val s = st[p.id]
+                appendLine("• ${p.name} [${p.protocol.label}] ${p.displayAddress()} → " +
+                    (if (s == null || !s.tried) "ماتجرّبتش" else "✓${s.ok} ✗${s.fail} انقطاع ${s.drops} · ~${s.avgConnectMs}ms"))
+            }
+            val hunt = ConnectionHunter.state.value
+            if (hunt.serverKey.isNotBlank()) {
+                appendLine()
+                appendLine("--- الصيّاد ---")
+                appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(hunt.bytes / 1048576.0)} ميجا" +
+                    (hunt.winner?.let { " · الفايز: $it" } ?: "") + (hunt.error?.let { " · خطأ: $it" } ?: ""))
+                hunt.recent.forEach { a -> appendLine("  ${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}") }
+            }
+            appendLine()
+            appendLine("--- دفتر العناوين ---")
+            val counts = AddressBook.items.value.groupingBy { AddressBook.displayHealth(it, netKey) }.eachCount()
+            appendLine(counts.entries.sortedByDescending { it.key.rank }.joinToString(" · ") { "${it.key}: ${it.value}" })
+            val prefs = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            prefs.getString("doctor", null)?.let {
+                appendLine()
+                appendLine("--- آخر فحص للشبكة (${fmt.format(Date(prefs.getLong("doctorAt", 0)))}) ---")
+                appendLine(it.trim())
+            }
+            if (withLogs) {
+                appendLine()
+                appendLine("--- السجل (آخر 200 سطر) ---")
+                append(AppLog.dump(onlyProblems = false, maxLines = 200))
+            }
+        }
+        return mask(ctx, raw)
+    }
+}

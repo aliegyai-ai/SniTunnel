@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,7 +127,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         else -> "اضغط للاتصال"
     }
     val detail = when {
-        connected -> listOfNotNull(active?.protocol?.label, formatDuration(now - stats.connectedSinceMs)).joinToString(" · ")
+        connected -> active?.protocol?.label.orEmpty()
         hunting -> hunt.status
         busy || status == VpnStatus.ERROR -> message
         else -> "لو الطريق مقفول، الصيّاد هيلاقي غيره لوحده"
@@ -220,6 +221,10 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 StatBox("${formatBytes(stats.txRate)}/s", "↑ رفع", Modifier.weight(1f).riseIn(2))
             }
             else -> {
+                if (status == VpnStatus.ERROR) {
+                    WhyFailed(udpMethod = active?.protocol?.let { it.isHysteria || it.isAwg } == true)
+                    Spacer(Modifier.height(10.dp))
+                }
                 if (status == VpnStatus.ERROR && active != null) {
                     val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
                     if (key != null) {
@@ -259,7 +264,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("الباقة", fontSize = 12.sp, color = SigMuted)
                     Spacer(Modifier.weight(1f))
-                    Text("${formatBytes(dp.usedBytes)} / ${formatBytes(dp.quotaBytes)}", style = MonoStyle, fontSize = 12.sp)
+                    Text("${formatBytes(dp.usedBytes)} / ${formatBytes(dp.quotaBytes)}",
+                        style = MonoStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), fontSize = 12.sp)
                     Spacer(Modifier.width(8.dp))
                     Text("${dp.percent}%", style = MonoStyle, fontSize = 12.sp, color = barColor)
                 }
@@ -281,7 +287,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             SectionLabel("الجلسة دي", Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatBox(formatBytes(stats.rxBytes), "↓ تحميل", Modifier.weight(1f), small = true)
+                StatBox(formatBytes(stats.rxBytes), "↓ تنزيل", Modifier.weight(1f), small = true)
                 StatBox(formatBytes(stats.txBytes), "↑ رفع", Modifier.weight(1f), small = true)
                 StatBox("${stats.reconnects}", "إعادة اتصال", Modifier.weight(1f), small = true)
             }
@@ -295,5 +301,44 @@ private fun MiniStat(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium)
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** «اعرف السبب»: فحص سريع بيقول النت واقع، ولا IP السيرفر محجوب، ولا الطريقة بس هي اللي مقفولة */
+@Composable
+private fun WhyFailed(udpMethod: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var v by remember { mutableStateOf<com.redteam.snitunnel.net.NetworkDoctor.Verdict?>(null) }
+    val verdict = v
+    if (verdict == null) {
+        OutlinedButton(onClick = {
+            running = true
+            scope.launch {
+                v = try { com.redteam.snitunnel.net.NetworkDoctor.quickVerdict(ctx, udpMethod) } catch (_: Exception) { null }
+                running = false
+            }
+        }, enabled = !running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            if (running) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
+                Spacer(Modifier.width(8.dp)); Text("بفحص… (حوالي 10 ثواني)")
+            } else Text("اعرف السبب: السيرفر محجوب ولا الطريقة؟")
+        }
+    } else {
+        val col = when (verdict.cause) {
+            com.redteam.snitunnel.net.NetworkDoctor.Cause.METHOD_BLOCKED -> BrandWarn
+            com.redteam.snitunnel.net.NetworkDoctor.Cause.UNKNOWN -> SigMuted
+            else -> BrandError
+        }
+        SigCard(Modifier.fillMaxWidth(), border = col) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(verdict.title, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = col)
+                Text(verdict.advice, fontSize = 12.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(2.dp))
+                verdict.lines.forEach { Text(it, fontSize = 11.sp, color = SigMuted) }
+                TextButton(onClick = { v = null }, contentPadding = PaddingValues(0.dp)) { Text("افحص تاني", fontSize = 12.sp) }
+            }
+        }
     }
 }

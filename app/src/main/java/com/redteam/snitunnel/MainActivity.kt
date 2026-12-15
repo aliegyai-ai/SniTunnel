@@ -136,12 +136,27 @@ fun AppNav() {
             }
             composable("lab") { com.redteam.snitunnel.ui.screens.lab.LabScreen(onOpen = { nav.navigate(it) }) }
             composable("lab/auto") { com.redteam.snitunnel.ui.screens.lab.AutoSetupScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/doctor") { com.redteam.snitunnel.ui.screens.lab.DoctorScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/doctor") {
+                com.redteam.snitunnel.ui.screens.lab.TabbedTool("Network Doctor", listOf("فحص الشبكة", "اختبار كل الطرق"),
+                    { com.redteam.snitunnel.ui.screens.lab.DoctorScreen(onBack = { nav.popBackStack() }) },
+                    { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) })
+            }
             composable("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
             composable("lab/resolvers") { com.redteam.snitunnel.ui.screens.lab.ResolverScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/book") { com.redteam.snitunnel.ui.screens.lab.AddressBookScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/book") { com.redteam.snitunnel.ui.screens.lab.AddressBookScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) }
+            composable("lab/finder") {
+                com.redteam.snitunnel.ui.screens.lab.TabbedTool("لاقي العناوين", listOf("جيران الناجحة", "فحص النطاقات"),
+                    { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) },
+                    { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) })
+            }
+            composable("lab/diary") { com.redteam.snitunnel.ui.screens.lab.DiaryScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/report") { com.redteam.snitunnel.ui.screens.lab.ReportScreen(onBack = { nav.popBackStack() }) }
             composable("lab/hunter") { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/speed") { com.redteam.snitunnel.ui.screens.lab.SpeedScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/speed") {
+                com.redteam.snitunnel.ui.screens.lab.TabbedTool("Speed Test", listOf("سرعة الشبكة", "ترتيب السيرفرات"),
+                    { com.redteam.snitunnel.ui.screens.lab.SpeedScreen(onBack = { nav.popBackStack() }) },
+                    { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) })
+            }
             composable("lab/tournament") { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) }
             composable("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }

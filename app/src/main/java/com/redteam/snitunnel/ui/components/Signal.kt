@@ -90,7 +90,9 @@ fun StatBox(value: String, label: String, modifier: Modifier = Modifier, small: 
     SigCard(modifier) {
         Column(Modifier.fillMaxWidth().padding(vertical = if (small) 8.dp else 12.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(value, style = MonoStyle, fontWeight = FontWeight.Bold, fontSize = if (small) 15.sp else 18.sp, color = SigText)
+            // الرقم والوحدة دايماً من الشمال لليمين («24.4 KB» مش «KB 24.4»)
+            Text(value, style = MonoStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                fontWeight = FontWeight.Bold, fontSize = if (small) 15.sp else 18.sp, color = SigText, maxLines = 1)
             Text(label, fontSize = 11.sp, color = SigMuted, maxLines = 1)
         }
     }

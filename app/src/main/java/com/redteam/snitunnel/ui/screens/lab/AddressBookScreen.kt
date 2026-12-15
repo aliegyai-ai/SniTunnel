@@ -51,8 +51,8 @@ object AddressBookUi {
 }
 
 @Composable
-fun AddressBookScreen(onBack: () -> Unit) {
-    LabScaffold("Address Book", onBack) { AddressBookContent(pick = null) }
+fun AddressBookScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
+    LabScaffold("Address Book", onBack) { AddressBookContent(pick = null, onFinder = { onOpen("lab/finder") }) }
 }
 
 /** الدفتر بملء الشاشة — بيتفتح من خانة Address؛ الضغط على عنوان بيختاره */
@@ -74,7 +74,7 @@ fun AddressBookDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
+fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -206,6 +206,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
                 }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
                     Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("افحص دول")
                 }
+            }
+            if (onFinder != null) OutlinedButton(onClick = onFinder, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text("لاقي عناوين جديدة")
             }
             similar?.let { Text("بدوّر على شبيه $it…", style = mono("ع"), fontSize = 11.sp, color = SigLime) }
             if (ipDownNote) Text("سيرفرك ماكانش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI.", fontSize = 12.sp, color = BrandWarn)
