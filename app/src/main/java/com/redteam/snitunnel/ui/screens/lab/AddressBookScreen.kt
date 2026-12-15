@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -102,6 +103,13 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
     var expanded by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.expanded") { setOf<String>() }
     var sheetFor by com.redteam.snitunnel.ui.components.rememberKept<String?>("AddressBook.sheetFor") { null }
     var confirmClean by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.confirmClean") { 0 }
+    // 2.73: التحديد والحذف الجماعي
+    var selecting by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.selecting") { false }
+    var selected by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.selected") { setOf<String>() }
+    var bookMenu by remember { mutableStateOf(false) }
+    /** الحذف المطلوب تأكيده: (العناوين، عنوان الرسالة) */
+    var askDelete by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
+    var withPinned by remember { mutableStateOf(false) }
     LaunchedEffect(tab, query, filter) { limit = 60 }
 
     // كل العناوين (بالمستبعدين) مرتّبة للشبكة دي
@@ -190,6 +198,21 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 Spacer(Modifier.width(8.dp))
                 Text(netName, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text("${items.size} عنوان", style = mono("ع"), fontSize = 11.sp, color = SigMuted)
+                if (pick == null) Box {
+                    IconButton(onClick = { bookMenu = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, "خيارات الدفتر", tint = SigMuted) }
+                    DropdownMenu(bookMenu, { bookMenu = false }) {
+                        DropdownMenuItem(text = { Text("تحديد عناوين") }, leadingIcon = { Icon(Icons.Filled.Checklist, null) },
+                            onClick = { bookMenu = false; selecting = true; selected = emptySet() })
+                        DropdownMenuItem(text = { Text("امسح كل اللي في «${listOf("شغّالة هنا", "محتاجة فحص", "مقطوعة")[tab]}» (${list.size})") },
+                            leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) }, enabled = list.isNotEmpty(),
+                            onClick = { bookMenu = false; withPinned = false
+                                askDelete = list.map { it.host } to "تمسح كل عناوين «${listOf("شغّالة هنا", "محتاجة فحص", "مقطوعة")[tab]}»؟" })
+                        DropdownMenuItem(text = { Text("امسح الدفتر كله (${items.size})", color = BrandError) },
+                            leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = BrandError) }, enabled = items.isNotEmpty(),
+                            onClick = { bookMenu = false; withPinned = false
+                                askDelete = items.map { it.host } to "تمسح دفتر العناوين كله؟" })
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showAdd = true }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
@@ -250,7 +273,34 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
 
     SnackbarHost(snack)
 
-    fun openRow(e: AddressBook.Entry) { if (pick != null) pick(e.host) else sheetFor = e.host }
+    // ── 2.73: شريط التحديد ──
+    val visibleHosts = (pinned + list).map { it.host }
+    androidx.compose.animation.AnimatedVisibility(selecting && pick == null) {
+        SigCard(Modifier.fillMaxWidth(), border = SigLime) {
+            Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${selected.size} محدد", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                val all = visibleHosts.isNotEmpty() && selected.containsAll(visibleHosts)
+                TextButton(onClick = { selected = if (all) selected - visibleHosts.toSet() else selected + visibleHosts }) {
+                    Text(if (all) "إلغاء الكل" else "تحديد الكل (${visibleHosts.size})", fontSize = 12.sp)
+                }
+                IconButton(enabled = selected.isNotEmpty(), onClick = {
+                    withPinned = true   // اللي اتحدد بالإيد بيتمسح حتى لو مثبّت
+                    askDelete = selected.toList() to "تمسح ${selected.size} عنوان؟"
+                }) { Icon(Icons.Filled.Delete, "حذف", tint = if (selected.isNotEmpty()) BrandError else SigMuted) }
+                IconButton(onClick = { selecting = false; selected = emptySet() }) { Icon(Icons.Filled.Close, "إلغاء", tint = SigMuted) }
+            }
+        }
+    }
+
+    fun toggle(h: String) { selected = if (h in selected) selected - h else selected + h }
+    fun openRow(e: AddressBook.Entry) {
+        when {
+            selecting -> toggle(e.host)
+            pick != null -> pick(e.host)
+            else -> sheetFor = e.host
+        }
+    }
+    fun startSelect(e: AddressBook.Entry) { if (pick == null) { selecting = true; selected = selected + e.host } }
 
     // ── المثبّتة ──
     if (pinned.isNotEmpty()) {
@@ -258,7 +308,8 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
         SigCard(Modifier.fillMaxWidth()) {
             pinned.forEachIndexed { i, e ->
                 if (i > 0) HorizontalDivider(color = SigLine)
-                AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host })
+                AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host },
+                    selecting = selecting, selected = e.host in selected, onLongClick = { startSelect(e) })
             }
         }
     }
@@ -277,15 +328,22 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             key(u.key) {
                 if (u.members.size == 1) {
                     val e = u.members[0]
-                    AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host })
+                    AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host },
+                    selecting = selecting, selected = e.host in selected, onLongClick = { startSelect(e) })
                 } else {
                     val open = u.key in expanded
-                    GroupRow(u, netKey, open) { expanded = if (open) expanded - u.key else expanded + u.key }
+                    val hosts = u.members.map { it.host }
+                    GroupRow(u, netKey, open, selecting = selecting, selCount = hosts.count { it in selected },
+                        onSelectAll = { selected = if (selected.containsAll(hosts)) selected - hosts.toSet() else selected + hosts },
+                        onLongClick = { if (pick == null) { selecting = true; selected = selected + hosts } }) {
+                        expanded = if (open) expanded - u.key else expanded + u.key
+                    }
                     androidx.compose.animation.AnimatedVisibility(open) {
                         Column(Modifier.background(SigBg.copy(alpha = 0.5f)).padding(start = 18.dp)) {
                             u.members.forEach { e ->
                                 HorizontalDivider(color = SigLine)
-                                AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host })
+                                AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host },
+                    selecting = selecting, selected = e.host in selected, onLongClick = { startSelect(e) })
                             }
                         }
                     }
@@ -315,6 +373,37 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
         Hint("«نضّف المقطوع» بيمسح بس العناوين اللي ماشتغلتش ولا مرة على أي شبكة وفشلت 3 مرات ورا بعض. المثبّت مابيتمسحش.")
     }
     Spacer(Modifier.height(24.dp))
+
+    // 2.73: تأكيد الحذف الجماعي + «تراجع» 10 ثواني
+    askDelete?.let { (hosts, title) ->
+        val pinnedIn = items.count { it.pinned && it.host in hosts.toSet() }
+        val n = if (withPinned) hosts.size else hosts.size - pinnedIn
+        AlertDialog(onDismissRequest = { askDelete = null },
+            title = { Text(title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("هيتمسح $n عنوان من الدفتر. تقدر ترجّعهم بـ «تراجع» لمدة 10 ثواني بعد الحذف.")
+                    if (pinnedIn > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(withPinned, { withPinned = it })
+                        Text("وامسح المثبّتة ⭐ كمان ($pinnedIn)", fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled = n > 0, onClick = {
+                val set = hosts.toSet()
+                val target = items.filter { it.host in set && (withPinned || !it.pinned) }.map { it.host }
+                askDelete = null; selecting = false; selected = emptySet()
+                val gone = AddressBook.removeMany(ctx, target)
+                scope.launch {
+                    val r = snack.showSnackbar("اتمسح ${gone.size} عنوان", actionLabel = "تراجع", duration = SnackbarDuration.Long)
+                    if (r == SnackbarResult.ActionPerformed) {
+                        AddressBook.restoreMany(ctx, gone)
+                        Toast.makeText(ctx, "رجعوا ${gone.size} عنوان", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }) { Text("امسح ($n)", color = BrandError) } },
+            dismissButton = { TextButton(onClick = { askDelete = null }) { Text("إلغاء") } })
+    }
 
     if (confirmClean > 0) AlertDialog(onDismissRequest = { confirmClean = 0 },
         title = { Text("نضّف المقطوع؟") },
@@ -414,18 +503,23 @@ private fun bestMs(e: AddressBook.Entry, netKey: String): Long? {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun AddressRow(
     e: AddressBook.Entry, netKey: String, tick: Int, testing: Boolean,
-    onClick: () -> Unit, onMore: () -> Unit
+    onClick: () -> Unit, onMore: () -> Unit,
+    selecting: Boolean = false, selected: Boolean = false, onLongClick: () -> Unit = {}
 ) {
     val h = remember(e, netKey, tick) { AddressBook.displayHealth(e, netKey) }
     val sh = remember(e, netKey, tick) { AddressBook.sniHealth(e, netKey) }
     val s = e.on(netKey)
     val ms = bestMs(e, netKey)
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
+    Row(Modifier.fillMaxWidth()
+        .background(if (selected) SigLimeDim.copy(alpha = 0.45f) else Color.Transparent)
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        .padding(start = if (selecting) 4.dp else 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        HealthDot(h)
-        Spacer(Modifier.width(10.dp))
+        if (selecting) Checkbox(selected, { onClick() }, colors = CheckboxDefaults.colors(checkedColor = SigLime, checkmarkColor = SigOnLime))
+        else { HealthDot(h); Spacer(Modifier.width(10.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(e.host, style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
@@ -456,23 +550,32 @@ private fun AddressRow(
             ms != null -> Text("${ms}ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 color = if (h == AddressBook.Health.GREEN) SigLime else SigMuted, modifier = Modifier.padding(start = 6.dp))
         }
-        IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "تفاصيل", tint = SigMuted) }
+        if (selecting) Spacer(Modifier.width(12.dp))
+        else IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "تفاصيل", tint = SigMuted) }
     }
 }
 
 @Composable
-private fun GroupRow(u: RowUnit, netKey: String, open: Boolean, onToggle: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun GroupRow(u: RowUnit, netKey: String, open: Boolean,
+                     selecting: Boolean = false, selCount: Int = 0, onSelectAll: () -> Unit = {}, onLongClick: () -> Unit = {},
+                     onToggle: () -> Unit) {
     val ok = u.members.count { AddressBook.displayHealth(it, netKey) == AddressBook.Health.GREEN }
     val best = u.members.mapNotNull { bestMs(it, netKey) }.minOrNull()
     val h = AddressBook.displayHealth(u.members.first(), netKey)
     val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "rot")
-    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onToggle, onLongClick = onLongClick)
+        .padding(start = if (selecting) 4.dp else 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        HealthDot(h)
-        Spacer(Modifier.width(10.dp))
+        if (selecting) TriStateCheckbox(
+            when (selCount) { 0 -> androidx.compose.ui.state.ToggleableState.Off; u.members.size -> androidx.compose.ui.state.ToggleableState.On
+                else -> androidx.compose.ui.state.ToggleableState.Indeterminate },
+            onClick = onSelectAll, colors = CheckboxDefaults.colors(checkedColor = SigLime, checkmarkColor = SigOnLime))
+        else { HealthDot(h); Spacer(Modifier.width(10.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(u.label, style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("${u.members.size} عناوين" + (if (ok > 0) " · $ok شغّالة" else ""), fontSize = 11.sp, color = SigMuted)
+            Text("${u.members.size} عناوين" + (if (ok > 0) " · $ok شغّالة" else "") +
+                (if (selecting && selCount > 0) " · $selCount محدد" else ""), fontSize = 11.sp, color = SigMuted)
         }
         best?.let { Text("${it}ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             color = if (ok > 0) SigLime else SigMuted) }

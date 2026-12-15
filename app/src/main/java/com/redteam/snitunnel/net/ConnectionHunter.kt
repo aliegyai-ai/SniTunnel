@@ -50,6 +50,9 @@ import java.util.Random
  *       قبل ما تتحسب. اللي تفشل في التأكيد بترتاح ساعتين. (2) **العمر**: التركيبات المحفوظة بتتجرّب بالأطول عمراً، والمرتاحة آخر حاجة.
  *       (3) التركيبات التانية اللي عدّت المرحلة 3 في نفس الدفعة بتتحفظ «احتياطي» للخدمة. (4) **UDP كل 3 جولات** لو مقفول.
  *       (5) **الفحص الميت مايتحفظش**: لو ولا عنوان Cloudflare ردّ في الجولة، الفشل مابيتسجّلش على العناوين والبورتات (غالباً النت واقع).
+ * 2.73: **مابيقفش أبداً لحد ما يلاقي** (قرار علي): الجولة اللي بعدها بتبدأ بعد 3 ثواني بس، وحد الـ 50 ميجا بقى إشعار
+ *       كل 50 ميجا بدل ما يقف ويسأل. الطريقة الوحيدة للوقوف: المستخدم يدوس. ولو فحص البورتات طلع كله مقفول، بيجرّب
+ *       عنوانين كمان من اللي نجحوا قبل كده قبل ما يحكم.
  */
 object ConnectionHunter {
 
@@ -99,7 +102,8 @@ object ConnectionHunter {
     private val PLAIN_PORTS = listOf(80, 8080, 8880, 2052, 2082, 2086, 2095)
     private const val PER_ROUND = 60
     private const val PARALLEL = 4
-    private val WAITS = longArrayOf(10_000, 30_000, 60_000, 300_000)
+    /** 2.73: استراحة قصيرة بين الجولات (بس عشان نتيجة الجولة تتقري) — مفيش انتظار طويل */
+    private const val ROUND_GAP_MS = 3_000L
     // تقدير تقريبي للاستهلاك (بايت) لكل مرحلة
     private const val COST_TCP = 400L
     private const val COST_PROBE = 6_000L
@@ -181,7 +185,7 @@ object ConnectionHunter {
         _state.value = _state.value.copy(running = false, status = "اتوقف")
     }
 
-    /** [budgetBytes]: حد الاستهلاك — لما يتعدّى الصيّاد بيقف ويسأل (المتابعة بتزوّد الحد) */
+    /** [budgetBytes]: كل قد إيه يطلع إشعار الاستهلاك (2.73: الصيّاد مابيقفش عنده) */
     fun start(ctx: Context, serverKey: String, budgetBytes: Long = BUDGET_BYTES) {
         if (isRunning()) return
         val app = ctx.applicationContext
@@ -232,6 +236,7 @@ object ConnectionHunter {
         // 2.71: لوحة الأدوات — كل أداة: شغّالة/نجحت/فشلت/مش موجودة
         ToolBox.Log.reset(app, HunterTools.health(app, serverKey)?.optJSONArray("have")?.let { a -> (0 until a.length()).map { a.optString(it) } })
         val triedThisNet = HashSet<String>()
+        var nextNotify = budget
         var lastNet = ""
         var round = 0
         var udpDead = false   // 2.72: جولة كاملة كل تجارب UDP فيها فشلت
@@ -303,11 +308,12 @@ object ConnectionHunter {
             suspend fun runList(list: List<Cand>): Boolean {
                 for (batch in list.chunked(PARALLEL)) {
                     if (!currentCoroutineContext().isActive) return true
-                    if (_state.value.bytes >= budget) {
-                        update { it.copy(running = false, budgetHit = true,
-                            status = "وصل لحد الاستهلاك (${_state.value.bytes / (1024 * 1024)} ميجا) — اضغط متابعة لو عايز يكمّل") }
-                        AppLog.w("Hunter", "وقف عند حد الاستهلاك")
-                        return true
+                    // 2.73: مابيقفش عند الحد — إشعار كل 50 ميجا ويكمّل
+                    if (_state.value.bytes >= nextNotify) {
+                        val mb = _state.value.bytes / (1024 * 1024)
+                        notifyUsage(app, mb, netLabel)
+                        AppLog.w("Hunter", "الصيّاد استهلك $mb ميجا ولسه بيدوّر (إشعار — مابيقفش)")
+                        while (nextNotify <= _state.value.bytes) nextNotify += BUDGET_BYTES
                     }
                     // تنويعات Cloudflare والحيل مابتتعادش في نفس الشبكة لحد ما تخلص؛ UDP وDNS وGoose بيتجرّبوا كل جولة
                     batch.filter { it.cf || it.trick }.forEach { triedThisNet += key(it) }
@@ -349,10 +355,9 @@ object ConnectionHunter {
                 afterWin(app, group, w, netKey, serverIp)
                 return
             }
-            val wait = WAITS[minOf(round - 1, WAITS.size - 1)]
-            update { it.copy(status = "الجولة $round خلصت من غير نجاح — هيعيد بعد ${wait / 1000} ثانية") }
-            AppLog.i("Hunter", "الجولة $round خلصت (${cands.size} تركيبة) — انتظار ${wait / 1000}s")
-            delay(wait)
+            update { it.copy(status = "الجولة $round خلصت من غير نجاح — الجولة ${round + 1} بتبدأ على طول") }
+            AppLog.i("Hunter", "الجولة $round خلصت (${cands.size} تركيبة) — اللي بعدها على طول")
+            delay(ROUND_GAP_MS)
         }
     }
 
@@ -614,6 +619,18 @@ object ConnectionHunter {
         hosts.firstOrNull()?.let { cf += probe(it, cfPorts) }
         val retry = cfPorts.filter { cf[it] != true }
         if (retry.isNotEmpty()) hosts.getOrNull(1)?.let { h -> probe(h, retry).forEach { (p, ok) -> if (ok) cf[p] = true } }
+        // 2.73: كله مقفول؟ غالباً العنوانين نفسهم واقعين — نجرّب عنوانين كمان نجحوا قبل كده (والبورتات الأساسية الأول)
+        if (cf.values.none { it }) {
+            val more = moreHosts(app, netKey, hosts)
+            if (more.isNotEmpty()) AppLog.i("Hunter", "فحص البورتات: كله مقفول على أول عنوانين — بجرّب ${more.size} عنوان كمان")
+            for (h in more) {
+                probe(h, listOf(443, 80, 8443, 8080)).forEach { (p, ok) -> if (ok) cf[p] = true }
+                if (cf.values.any { it }) {
+                    probe(h, cfPorts.filter { cf[it] != true }).forEach { (p, ok) -> if (ok) cf[p] = true }
+                    break
+                }
+            }
+        }
         val direct = if (AddressPool.v4(serverIp) != null) probe(serverIp, DIRECT_PORTS) else emptyMap()
         val o = JSONObject().put("at", System.currentTimeMillis())
             .put("cf", JSONObject().apply { cf.forEach { (p, ok) -> put(p.toString(), ok) } })
@@ -630,6 +647,18 @@ object ConnectionHunter {
         val line = preCheckLine(o)
         update { it.copy(preCheck = line) }
         AppLog.i("Hunter", "فحص البورتات: $line")
+    }
+
+    /** 2.73: عناوين تانية للفحص: اللي نجحت في الدفتر على أي شبكة ← CloudflareSpeedTest ← عناوين Cloudflare ثابتة */
+    private fun moreHosts(app: Context, netKey: String, used: List<String>): List<String> {
+        val out = LinkedHashSet<String>()
+        runCatching {
+            AddressBook.ranked(app, netKey).filter { AddressPool.v4(it.host) != null && AddressBook.health(it, netKey).rank >= AddressBook.Health.OTHER_NET.rank }
+                .map { it.host }
+        }.getOrDefault(emptyList()).forEach { out += it }
+        HunterTools.cfstIps(app, netKey).forEach { out += it }
+        out += listOf("104.16.0.1", "172.67.0.1")
+        return out.filter { it !in used }.take(2)
     }
 
     private fun preCheckResult(app: Context, netKey: String): JSONObject? =
@@ -701,6 +730,23 @@ object ConnectionHunter {
                 status = "✅ ${s.winner ?: "شغّال"}" + (if (r.backups > 0) " · ${r.backups} عنوان احتياطي في الدفتر" else "") +
                     (r.mbps?.let { " · السرعة %.1f ميجابت/ث".format(it) } ?: ""),
                 tools = toolsLine(app, netKey, group.key, HunterTools.later(app, netKey, group.key))) }
+        }
+    }
+
+    /** 2.73: إشعار الاستهلاك (بدل ما الصيّاد يقف عند الحد) */
+    private fun notifyUsage(app: Context, mb: Long, netLabel: String) {
+        runCatching {
+            val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
+                nm.createNotificationChannel(android.app.NotificationChannel("hunter", "Hunter", android.app.NotificationManager.IMPORTANCE_LOW))
+            val tap = android.app.PendingIntent.getActivity(app, 7, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            val text = "الصيّاد استهلك $mb ميجا على $netLabel ولسه بيدوّر — اضغط على الزرار في التطبيق لو عايز توقّفه."
+            val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
+                else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
+            nm.notify(4711, b.setContentTitle("الصيّاد: $mb ميجا").setContentText(text)
+                .setStyle(android.app.Notification.BigTextStyle().bigText(text))
+                .setSmallIcon(android.R.drawable.stat_sys_download).setContentIntent(tap).setAutoCancel(true).build())
         }
     }
 

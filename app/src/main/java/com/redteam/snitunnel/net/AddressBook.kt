@@ -339,6 +339,20 @@ object AddressBook {
     /** يرجّع عنوان اتحذف (تراجع) */
     fun restore(ctx: Context, e: Entry) = edit(ctx) { l -> if (l.none { it.host == e.host }) l += e }
 
+    /** 2.73: حذف كذا عنوان مرة واحدة — بيرجّع المحذوف (عشان «تراجع») */
+    fun removeMany(ctx: Context, hosts: Collection<String>): List<Entry> {
+        val set = hosts.toSet(); var out: List<Entry> = emptyList()
+        edit(ctx) { l -> out = l.filter { it.host in set }; l.removeAll { it.host in set } }
+        AppLog.i("AddressBook", "اتمسح ${out.size} عنوان")
+        return out
+    }
+
+    /** 2.73: ترجيع اللي اتمسح (بنفس ترتيبه وبياناته) */
+    fun restoreMany(ctx: Context, list: List<Entry>) = edit(ctx) { l ->
+        val have = l.map { it.host }.toHashSet()
+        list.forEach { if (have.add(it.host)) l += it }
+    }
+
     // ───────────────────────── نصوص العرض ─────────────────────────
 
     fun ago(t: Long): String {

@@ -231,10 +231,12 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatBox(if (mine && st.round > 0) "${st.round}" else "—", "جولة", Modifier.weight(1f), small = true)
                 StatBox(if (mine) "${st.tried}" else "0", "تجربة", Modifier.weight(1f), small = true)
-                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميجا من 50", Modifier.weight(1f), small = true)
+                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميجا (إشعار كل 50)", Modifier.weight(1f), small = true)
             }
             val frac by androidx.compose.animation.core.animateFloatAsState(
-                if (!mine) 0f else if (won) 1f else (st.bytes.toFloat() / com.redteam.snitunnel.net.ConnectionHunter.BUDGET_BYTES).coerceIn(0f, 1f),
+                // 2.73: الشريط = المسافة للإشعار الجاي (الصيّاد مابيقفش عند 50 ميجا)
+                if (!mine) 0f else if (won) 1f else ((st.bytes % com.redteam.snitunnel.net.ConnectionHunter.BUDGET_BYTES).toFloat() /
+                    com.redteam.snitunnel.net.ConnectionHunter.BUDGET_BYTES).coerceIn(0f, 1f),
                 androidx.compose.animation.core.tween(800), label = "frac")
             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
                 Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(SigLime))
