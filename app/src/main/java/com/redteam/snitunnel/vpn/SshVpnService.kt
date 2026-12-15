@@ -150,7 +150,8 @@ class SshVpnService : VpnService() {
                 }
                 if (!profile.protocol.implemented) {
                     AppLog.w(TAG, "بروتوكول ${profile.protocol.label} لسه مش مفعّل")
-                    setState(VpnStatus.ERROR, "${profile.protocol.label} is not available yet | هذا البروتوكول غير متاح حالياً")
+                    setState(VpnStatus.ERROR, if (profile.protocol.isDnstt) "DNSTT اتشال من التطبيق — استخدم طريقة تانية أو امسح الطريقة دي"
+                        else "${profile.protocol.label} is not available yet | هذا البروتوكول غير متاح حالياً")
                     return START_NOT_STICKY
                 }
                 val cfg = buildCfg(profile)

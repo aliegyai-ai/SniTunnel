@@ -37,29 +37,15 @@ jobs:
       # sslocal (shadowsocks-rust) وv2ray-plugin اتشالوا (2.59.0): Shadowsocks بيشتغل من Xray من زمان،
       # والمسار القديم (TransportMode.SHADOWSOCKS) ماكانش حاجة بتوصله — كانوا ~7 ميجا في الـ APK على الفاضي.
 
-      - name: Build dnstt-client for android (arm64 + armv7)
-        run: |
-          set -e
-          git clone -q https://www.bamsoftware.com/git/dnstt.git /tmp/dnstt
-          cd /tmp/dnstt/dnstt-client
-          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export GOOS=android CGO_ENABLED=1
-          for abi in arm64-v8a armeabi-v7a; do
-            if [ "$abi" = arm64-v8a ]; then
-              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
-            else
-              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
-            fi
-            go build -ldflags "-s -w" -o out-bin .
-            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
-            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libdnsttclient.so"
-          done
+      # DNSTT اتشال من البناء (2.67.0): واقف على السيرفر، ومكتباته القديمة كان فيها 24 ثغرة (فحص Trivy).
+      # لو رجع: الخطوة القديمة في تاريخ الملف، وProtocolType.SSH_DNSTT يرجع implemented = true.
 
       - name: Build goose-client for android (arm64 + armv7)
         run: |
           set -e
           git clone -q --depth 1 https://github.com/Kianmhz/GooseRelayVPN.git /tmp/goose
           cd /tmp/goose
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./cmd/client   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1
           for abi in arm64-v8a armeabi-v7a; do
@@ -83,6 +69,7 @@ jobs:
           set -e
           git clone -q --depth 1 https://github.com/XTLS/Xray-core /tmp/xray
           cd /tmp/xray
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./main   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1
           for abi in arm64-v8a armeabi-v7a; do
@@ -101,6 +88,7 @@ jobs:
           set -e
           git clone --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة — ماتتغيّرش لوحدها
           cd /tmp/hysteria/app
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1
           for abi in arm64-v8a armeabi-v7a; do
@@ -121,6 +109,7 @@ jobs:
         run: |
           set -e
           cd "$GITHUB_WORKSPACE/native/awgsocks"
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1 GOTOOLCHAIN=auto
           for abi in arm64-v8a armeabi-v7a; do
@@ -244,11 +233,11 @@ jobs:
           mkdir -p sec
           echo "===== 1) أسرار في الكود ====="
           trivy fs --scanners secret --skip-dirs app/src/main/jniLibs --format table --exit-code 0 . 2>&1 | tee sec/1-secrets.txt
-          echo "===== 2) مكتبات Gradle (HIGH/CRITICAL) ====="
+          echo "===== 2) مكتبات التطبيق اللي جوه الـ APK (HIGH/CRITICAL) ====="
           cat > "$RUNNER_TEMP/lock.gradle" <<'EOT'
-          allprojects { dependencyLocking { lockAllConfigurations() } }
+          allprojects { configurations.matching { it.name == 'releaseRuntimeClasspath' }.all { resolutionStrategy.activateDependencyLocking() } }
           EOT
-          gradle -I "$RUNNER_TEMP/lock.gradle" :app:dependencies --write-locks --no-daemon -q > /dev/null 2>&1 || echo "lockfile: فشل جزئي"
+          gradle -I "$RUNNER_TEMP/lock.gradle" :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon -q > /dev/null 2>&1 || echo "lockfile: فشل جزئي"
           ls -la app/gradle.lockfile gradle.lockfile 2>/dev/null || true
           trivy fs --scanners vuln --severity HIGH,CRITICAL --skip-dirs app/src/main/jniLibs --format table --exit-code 0 . 2>&1 | tee sec/2-gradle.txt
           echo "===== 3) المحرّكات المبنية — Go (HIGH/CRITICAL) ====="

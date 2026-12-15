@@ -56,7 +56,7 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
         // DNS Resolvers بيظهر بس لو في طريقة DNSTT (DNSTT واقف من 2.57)
         val hasDnstt = profiles.any { it.protocol.isDnstt }
-        val all = (LAB_TOOLS + extraTools).filter { it.route != "lab/resolvers" || hasDnstt }
+        val all = (LAB_TOOLS + extraTools).filter { it.route != "lab/resolvers" || (hasDnstt && com.redteam.snitunnel.profile.ProtocolType.SSH_DNSTT.implemented) }
         var idx = 0
         TOOL_GROUPS.forEachIndexed { gi, (title, routes) ->
             val tools = all.filter { it.route in routes } + if (gi == TOOL_GROUPS.lastIndex) all.filter { t -> TOOL_GROUPS.none { t.route in it.second } } else emptyList()

@@ -250,7 +250,7 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
         )
         Box(Modifier.matchParentSize().padding(bottom = 20.dp).clickable { expanded = true })
         DropdownMenu(expanded, { expanded = false }, Modifier.fillMaxWidth(0.9f)) {
-            Family.values().groupBy { it.group }.forEach { (group, items) ->
+            Family.values().filter { it != Family.DNSTT || ProtocolType.SSH_DNSTT.implemented }.groupBy { it.group }.forEach { (group, items) ->
                 Text(group.uppercase(), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 items.forEach { f ->
