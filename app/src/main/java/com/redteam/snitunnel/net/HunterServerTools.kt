@@ -70,14 +70,21 @@ object HunterServerTools {
     const val RTS_VER = "0.2.3"
     private const val RTS_TMP = "/tmp/snt-rts.gz"
 
-    fun hasRtsAsset(ctx: Context) = runCatching { ctx.assets.list("rts")?.contains("rts-amd64.gz") == true }.getOrDefault(false)
+    /** أداة البناء في أندرويد بتفك ملفات .gz في assets وتشيل الامتداد — فالملف ممكن يبقى rts-amd64 أو rts-amd64.gz */
+    private fun rtsAsset(ctx: Context): String? = runCatching { ctx.assets.list("rts").orEmpty() }.getOrDefault(emptyArray())
+        .let { l -> listOf("rts-amd64.gz", "rts-amd64").firstOrNull { it in l } }
+
+    fun hasRtsAsset(ctx: Context) = rtsAsset(ctx) != null
 
     /** بيرفع RealiTLScanner (x86_64 بس) ويتأكد من بصمته. النتيجة: OK أو NOARCH أو NOASSET أو UPFAIL أو BADSUM */
     fun installRts(ctx: Context, sh: ServerShell): String {
         if (!hasRtsAsset(ctx)) return "NOASSET"
         val arch = sh.exec("uname -m", 10).out.trim()
         if (arch != "x86_64") return "NOARCH"
-        val gz = ctx.assets.open("rts/rts-amd64.gz").use { it.readBytes() }
+        val name = rtsAsset(ctx) ?: return "NOASSET"
+        val raw = ctx.assets.open("rts/$name").use { it.readBytes() }
+        val gz = if (name.endsWith(".gz")) raw else java.io.ByteArrayOutputStream().also { b ->
+            java.util.zip.GZIPOutputStream(b).use { it.write(raw) } }.toByteArray()
         val sum = ctx.assets.open("rts/rts-amd64.sha256").bufferedReader().use { it.readText() }.trim().take(64)
         if (!sum.matches(Regex("[0-9a-f]{64}"))) return "NOASSET"
         if (!sh.putFile(RTS_TMP, gz)) return "UPFAIL"
