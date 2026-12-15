@@ -205,6 +205,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
                         fontSize = 11.sp, color = SigMuted)
+                    if (hunt.preCheck.isNotBlank()) Text(hunt.preCheck, fontSize = 11.sp, color = SigMuted, maxLines = 2)
                     hunt.recent.take(4).forEach { a ->
                         key(a.label + a.stage + a.ok) {
                             val line = "${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"

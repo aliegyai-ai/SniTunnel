@@ -124,6 +124,11 @@ object FullReport {
                 appendLine("--- أمان السيرفر (آخر فحص Lynis) ---")
                 appendLine(it.trim())
             }
+            com.redteam.snitunnel.net.SecurityHistory.lastPortsSummary(ctx)?.let {
+                appendLine()
+                appendLine("--- أمان السيرفر (آخر فحص بورتات من الموبايل) ---")
+                appendLine(it.trim())
+            }
             if (withLogs) {
                 appendLine()
                 appendLine("--- السجل (آخر 200 سطر) ---")

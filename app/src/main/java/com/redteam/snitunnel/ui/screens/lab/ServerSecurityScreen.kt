@@ -21,6 +21,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.redteam.snitunnel.net.LynisAudit
 import com.redteam.snitunnel.net.LynisAudit.Severity
+import com.redteam.snitunnel.net.PortAudit
 import com.redteam.snitunnel.net.SecurityHistory
 import com.redteam.snitunnel.net.ServerShell
 import com.redteam.snitunnel.ui.components.Hint
@@ -42,19 +43,24 @@ private fun scoreColor(s: Int): Color = when { s >= 80 -> BrandSuccess; s >= 50 
 internal fun ServerSecurityEntry(sh: ServerShell) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    var last by remember { mutableStateOf(SecurityHistory.all(ctx).lastOrNull()) }
-    SectionCard("أمان السيرفر", Icons.Filled.Security, subtitle = "فحص Lynis — درجة من 100 والمشاكل بالعربي") {
+    var last by remember { mutableStateOf(SecurityHistory.lastLynis(ctx)) }
+    var lastPorts by remember { mutableStateOf(SecurityHistory.lastPorts(ctx)) }
+    SectionCard("أمان السيرفر", Icons.Filled.Security, subtitle = "Lynis والبورتات — درجة من 100 والمشاكل بالعربي") {
         last?.let { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 e.score?.let { Text("$it / 100", fontWeight = FontWeight.Bold, color = scoreColor(it)); Spacer(Modifier.width(10.dp)) }
                 Text("آخر فحص ${e.date} · خطير ${e.high} · متوسط ${e.medium}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } ?: Hint("لسه مااتعملش فحص.")
+        lastPorts?.let { r ->
+            Text("البورتات (${r.date}): خطير ${r.count(Severity.HIGH)} · متوسط ${r.count(Severity.MEDIUM)}", fontSize = 12.sp,
+                color = if (r.count(Severity.HIGH) > 0) BrandError else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Button(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Security, null); Spacer(Modifier.width(6.dp)); Text("افتح أمان السيرفر")
         }
     }
-    if (open) ServerSecurityDialog(sh) { open = false; last = SecurityHistory.all(ctx).lastOrNull() }
+    if (open) ServerSecurityDialog(sh) { open = false; last = SecurityHistory.lastLynis(ctx); lastPorts = SecurityHistory.lastPorts(ctx) }
 }
 
 private enum class LyState { CHECKING, MISSING, INSTALLING, IDLE, STARTING, RUNNING, LOADING }
@@ -77,8 +83,39 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
     var fixFor by remember { mutableStateOf<LynisAudit.Item?>(null) }
     var fixing by remember { mutableStateOf<String?>(null) }          // رقم الاختبار اللي بيتصلّح دلوقتي
     var fixResult by remember { mutableStateOf<Pair<String, String>?>(null) } // رقم الاختبار ← النتيجة
+    // فحص البورتات من الموبايل
+    var ports by remember { mutableStateOf(SecurityHistory.lastPorts(ctx)) }
+    var portsTotal by remember { mutableIntStateOf(0) }
+    var portsDone by remember { mutableIntStateOf(0) }
+    var portsRunning by remember { mutableStateOf(false) }
+    var portsError by remember { mutableStateOf<String?>(null) }
+    var showPortsLow by remember { mutableStateOf(false) }
 
     suspend fun sx(cmd: String, t: Long = 25) = withContext(Dispatchers.IO) { runCatching { sh.execRoot(cmd, t) } }
+
+    /** الفحص بيتحسب على الواي فاي بس: داتا الموبايل ساعات بتقفل بورتات فالنتيجة تطلع غلط */
+    fun onWifi() = com.redteam.snitunnel.NetworkMemory.current(ctx).first.let { it.startsWith("wifi") || it == "eth" }
+
+    suspend fun scanPorts() {
+        portsError = null; portsRunning = true; portsDone = 0; portsTotal = 0
+        try {
+            // من السيرفر (قراءة بس): عنوانه العام + البورتات اللي بيسمع عليها وأسماء البرامج
+            val out = sx(PortAudit.listenCmd(), 30).getOrNull()?.out
+            val server = out?.let { withContext(Dispatchers.Default) { PortAudit.parseServer(it) } }
+            val ip = server?.ip
+            if (ip == null) { portsError = "ماقدرتش أعرف عنوان السيرفر العام منه (ip route)."; return }
+            val v = com.redteam.snitunnel.net.AddressPool.v4(ip)!!
+            val isPrivate = (v shr 24) == 10L || (v shr 20) == 0xAC1L || (v shr 16) == 0xC0A8L || (v shr 24) == 127L
+            if (isPrivate) { portsError = "السيرفر ورا NAT (عنوانه الداخلي خاص) — الفحص من بره محتاج العنوان العام."; return }
+            val list = PortAudit.portsToScan(server)
+            portsTotal = list.size
+            val open = PortAudit.scan(ip, list) { portsDone = it }
+            val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+            val r = withContext(Dispatchers.Default) { PortAudit.analyze(date, list, open, server) }
+            if (open.isEmpty()) portsError = "ولا بورت ردّ — غالباً الواي فاي ده قافل الاتصال بالسيرفر. النتيجة مااتسجلتش."
+            else { SecurityHistory.recordPorts(ctx, r); ports = r; history = SecurityHistory.all(ctx) }
+        } finally { portsRunning = false }
+    }
 
     suspend fun load() {
         state = LyState.LOADING
@@ -191,13 +228,48 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                     }
                 }
 
+                // ── البورتات ──
+                SectionCard("البورتات", Icons.Filled.Router, subtitle = "فحص من الموبايل — أنهي بورتات مفتوحة على السيرفر من بره") {
+                    val r = ports
+                    if (r != null) {
+                        Text("آخر فحص: ${r.date} · ${r.scanned} بورت", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("مفتوحة: ${r.open.joinToString(" · ").ifBlank { "-" }}", fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        if (r.expectedClosed.isNotEmpty())
+                            Text("شغّالة على السيرفر ومش بترد من بره: ${r.expectedClosed.joinToString(" · ")}", fontSize = 12.sp, color = BrandWarn)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Severity.values().sortedByDescending { it.rank }.forEach { s -> SevChip(s, r.count(s)) }
+                        }
+                        if (r.findings.isEmpty()) Text("مفيش بورتات مفتوحة زيادة ✓", color = BrandSuccess)
+                        r.findings.filter { it.sev != Severity.LOW }.forEach { PortFindingRow(it) }
+                        val low = r.findings.filter { it.sev == Severity.LOW }
+                        if (low.isNotEmpty()) {
+                            TextButton(onClick = { showPortsLow = !showPortsLow }) { Text(if (showPortsLow) "اخفي البسيطة" else "اعرض البسيطة (${low.size})") }
+                            if (showPortsLow) low.forEach { PortFindingRow(it) }
+                        }
+                    } else Hint("لسه مااتعملش فحص بورتات.")
+                    Hint("بيفتح اتصال عادي على كل بورت (من غير Nmap) وبيسأل السيرفر بأمر قراءة بس (ss) عن البرنامج اللي فاتحه. " +
+                        "البورتات مالهاش زرار «صلّح» لأن قفل بورت من الجدار ممكن يقطع النفق.")
+                    val wifi = onWifi()
+                    if (!wifi) Hint("إنت على داتا الموبايل — اتحوّل للواي فاي. الداتا ساعات بتقفل بورتات فالنتيجة تطلع غلط.", error = true)
+                    portsError?.let { Hint(it, error = true) }
+                    if (portsRunning) {
+                        Text("بيفحص… $portsDone / $portsTotal", fontWeight = FontWeight.Medium, color = BrandWarn)
+                        LinearProgressIndicator(progress = { if (portsTotal > 0) portsDone / portsTotal.toFloat() else 0f }, modifier = Modifier.fillMaxWidth())
+                    } else Button(onClick = { scope.launch { scanPorts() } }, enabled = wifi, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Router, null); Spacer(Modifier.width(6.dp)); Text(if (ports == null) "افحص البورتات" else "افحص البورتات تاني")
+                    }
+                }
+
                 // ── السجل ──
                 if (history.isNotEmpty()) SectionCard("سجل الفحوصات", Icons.Filled.History, subtitle = "${history.size} فحص") {
                     val rev = history.asReversed()
                     rev.forEachIndexed { i, e ->
-                        val prev = rev.getOrNull(i + 1)?.score
+                        // الفرق في الدرجة بيتحسب من فحص Lynis اللي قبله (فحص البورتات مالوش درجة)
+                        val prev = rev.drop(i + 1).firstOrNull { it.kind == e.kind }?.score
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(e.date, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text(if (e.kind == SecurityHistory.PORTS) "بورتات · " else "Lynis · ", fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("خطير ${e.high} · متوسط ${e.medium}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(10.dp))
                             e.score?.let { s ->
@@ -300,6 +372,27 @@ private fun FindingRow(item: LynisAudit.Item, fixing: String?, fixResult: Pair<S
                     Icon(Icons.Filled.Build, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("صلّح", fontSize = 13.sp)
                 }
             }
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun PortFindingRow(f: PortAudit.Finding) {
+    val c = sevColor(f.sev)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 4.dp).size(width = 4.dp, height = 36.dp).background(c, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(f.sev.label, fontSize = 11.sp, color = c, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(6.dp))
+                Text(f.title, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            }
+            Text(listOfNotNull("${if (f.udp) "UDP" else "TCP"} ${f.port}", f.proc.takeIf { it.isNotBlank() }?.let { "البرنامج: $it" })
+                .joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(f.why, fontSize = 12.sp)
+            Text("الحل: ${f.fix}", fontSize = 12.sp)
         }
     }
     HorizontalDivider()

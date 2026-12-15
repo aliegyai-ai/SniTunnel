@@ -41,6 +41,9 @@ import java.util.Random
  * 2.57: DNSTT اتشال من الصيّاد (اتقفل على السيرفر)، وHysteria2 بيتجرّب كمان على UDP 53.
  * 2.56: حيل TLS — لو البورت مفتوح والمصافحة اتقطعت (غالباً فلتر على الـ SNI)، بيعيد نفس التركيبة بـ
  *       Fragment، وFragment + حروف SNI مختلطة، وبصمة TLS عشوائية (مرحلة 3 على طول لأن الفحص العادي مابيطبّقش الحيل).
+ * 2.69: فحص البورتات أول خطوة — قبل الجولة الأولى على كل شبكة (وكل 30 دقيقة) بيفحص بورتات Cloudflare الـ 13
+ *       على عنوان Cloudflare واحد (والتاني للي مارِدّش بس)، وبورتات السيرفر المباشرة (22 و443 و9443).
+ *       بورتات Cloudflare المقفولة بتتشال من الجولة، والنتيجة بتتحفظ لكل شبكة. UDP مالوش فحص (Hysteria2 وAWG زي ما هم).
  */
 object ConnectionHunter {
 
@@ -59,7 +62,9 @@ object ConnectionHunter {
         val recent: List<Attempt> = emptyList(),
         val winner: String? = null,
         val budgetHit: Boolean = false,
-        val error: String? = null
+        val error: String? = null,
+        /** نتيجة فحص البورتات قبل الجولة (سطر للعرض) */
+        val preCheck: String = ""
     )
 
     const val HUNTER_PREFIX = "⚡ Hunter"
@@ -81,6 +86,10 @@ object ConnectionHunter {
     private const val COST_PROBE = 6_000L
     private const val COST_FULL = 60_000L
     private const val PREF = "conn_hunter"
+    /** فحص البورتات بيتعاد كل 30 دقيقة على نفس الشبكة */
+    private const val PRE_TTL = 30 * 60_000L
+    /** بورتات السيرفر المباشرة (TCP) اللي بنشوفها واصلة ولا لأ: SSH وSSH-TLS وGooseRelay */
+    private val DIRECT_PORTS = listOf(22, 443, 9443)
 
     /**
      * تركيبة واحدة. [cf] = طريقة عبر Cloudflare (عندها مرحلة 1 و2)؛ الباقي (UDP/DNS/Google) بيروح للمرحلة 3 على طول.
@@ -184,11 +193,21 @@ object ConnectionHunter {
             val (netKey, netLabel) = NetworkMemory.current(app)
             if (netKey != lastNet) { triedThisNet.clear(); lastNet = netKey; round = 0 }
             round++
+            // الخطوة الأولى: فحص البورتات على الشبكة دي (رخيص — أقل من 10 كيلو)
+            val pre = preCheckResult(app, netKey)
+            if (pre == null || System.currentTimeMillis() - pre.optLong("at") > PRE_TTL) {
+                update { it.copy(net = netLabel, round = round, status = "بيفحص البورتات على $netLabel…") }
+                // IP السيرفر: من ملف السيرفر، أو من عنوان Hysteria2/AmneziaWG (دول بيروحوا للسيرفر مباشرة)
+                val ip = (listOfNotNull(group.cred?.serverIp) + bases.map { it.hyServer } + bases.map { it.awgEndpoint })
+                    .map { it.trim().substringBefore(':') }.firstOrNull { AddressPool.v4(it) != null }.orEmpty()
+                preCheck(app, netKey, bases, ip)
+            } else update { it.copy(preCheck = preCheckLine(pre)) }
+            val closed = closedCfPorts(preCheckResult(app, netKey))
             update { it.copy(net = netLabel, round = round, status = "الجولة $round على $netLabel") }
 
-            var cands = plan(app, bases, netKey, triedThisNet)
+            var cands = plan(app, bases, netKey, triedThisNet, closed)
             if (cands.isEmpty() || (bases.any(::isCf) && cands.none { it.cf })) {
-                triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet)
+                triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed)
             }
             var winner: Cand? = null
             val blocked = ArrayList<Cand>()   // البورت مفتوح والمصافحة اتقطعت
@@ -278,7 +297,8 @@ object ConnectionHunter {
     }
 
     /** ترتيب التركيبات: اللي نجح هنا ← جيرانه ← دفتر العناوين ← عينة متوازنة من Cloudflare */
-    private fun plan(app: Context, bases: List<ServerProfile>, netKey: String, tried: Set<String>): List<Cand> {
+    private fun plan(app: Context, bases: List<ServerProfile>, netKey: String, tried: Set<String>,
+                     closedPorts: Set<Int> = emptySet()): List<Cand> {
         val rnd = Random()
         val hm = HunterMemory(app)
         val dead = hm.dead(netKey)
@@ -305,6 +325,7 @@ object ConnectionHunter {
         for (b in bases.filter(::isCf)) {
             val tls = b.vSecurity.equals("tls", true)
             val ports = (listOf(b.vPort) + (if (tls) TLS_PORTS else PLAIN_PORTS)).distinct()
+                .filter { it !in closedPorts }   // فحص البورتات قال إنه مقفول على الشبكة دي
                 .sortedByDescending { goodPorts[it] ?: 0 }
                 .filter { (goodPorts[it] ?: 0) > -3 || rnd.nextInt(5) == 0 }   // البورتات المقفولة هنا: عينة صغيرة بس
             for ((h, why) in hosts) for (p in ports)
@@ -347,6 +368,69 @@ object ConnectionHunter {
         val ordered = saved + fresh(cf + udp + last).filter { key(it) in w } +
             cfF.take(8) + fresh(udp) + cfF.drop(8).take(PER_ROUND) + fresh(last)
         return ordered.distinctBy { key(it) }
+    }
+
+    // ---------- فحص البورتات (أول خطوة) ----------
+
+    /** عناوين Cloudflare للفحص: اللي نجح هنا ← دفتر العناوين ← عينة عشوائية */
+    private fun preHosts(app: Context, netKey: String, bases: List<ServerProfile>): List<String> {
+        val out = LinkedHashSet<String>()
+        winners(app, netKey).map { it.optString("host").trim() }.forEach { if (it.isNotBlank()) out += it }
+        runCatching { AddressBook.hosts(app, 3, netKey) }.getOrDefault(emptyList()).forEach { if (!AddressBook.isAuto(it)) out += it.trim() }
+        bases.filter(::isCf).map { it.vServer.trim() }.forEach { if (it.isNotBlank() && !AddressBook.isAuto(it)) out += it }
+        out += HuntPlanner.balanced(2)
+        return out.filter { it.isNotBlank() }.take(2)
+    }
+
+    /**
+     * بورتات Cloudflare الـ 13 على أول عنوان، واللي مارِدّش بيتجرّب على عنوان تاني (عشان عنوان واقع مايقفلش بورت غلط)،
+     * وبورتات السيرفر المباشرة لو الـ IP معروف. النتيجة بتتحفظ لكل شبكة (الـ IP نفسه مابيتحفظش).
+     */
+    private suspend fun preCheck(app: Context, netKey: String, bases: List<ServerProfile>, serverIp: String) {
+        val hosts = preHosts(app, netKey, bases)
+        val cfPorts = (TLS_PORTS + PLAIN_PORTS).distinct()
+        suspend fun probe(host: String, ports: List<Int>): Map<Int, Boolean> = coroutineScope {
+            ports.chunked(8).flatMap { chunk ->
+                update { it.copy(bytes = it.bytes + COST_TCP * chunk.size) }
+                chunk.map { p -> async { p to (AddressPool.check(host, p, 1500) != null) } }.awaitAll()
+            }.toMap()
+        }
+        val cf = HashMap<Int, Boolean>()
+        hosts.firstOrNull()?.let { cf += probe(it, cfPorts) }
+        val retry = cfPorts.filter { cf[it] != true }
+        if (retry.isNotEmpty()) hosts.getOrNull(1)?.let { h -> probe(h, retry).forEach { (p, ok) -> if (ok) cf[p] = true } }
+        val direct = if (AddressPool.v4(serverIp) != null) probe(serverIp, DIRECT_PORTS) else emptyMap()
+        val o = JSONObject().put("at", System.currentTimeMillis())
+            .put("cf", JSONObject().apply { cf.forEach { (p, ok) -> put(p.toString(), ok) } })
+            .put("direct", JSONObject().apply { direct.forEach { (p, ok) -> put(p.toString(), ok) } })
+        sp(app).edit().putString("pre_$netKey", o.toString()).apply()
+        val line = preCheckLine(o)
+        update { it.copy(preCheck = line) }
+        AppLog.i("Hunter", "فحص البورتات: $line")
+    }
+
+    private fun preCheckResult(app: Context, netKey: String): JSONObject? =
+        sp(app).getString("pre_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    private fun ports(o: JSONObject?, k: String): Map<Int, Boolean> = runCatching {
+        val m = o?.optJSONObject(k) ?: return@runCatching emptyMap<Int, Boolean>()
+        m.keys().asSequence().associate { it.toInt() to m.getBoolean(it) }
+    }.getOrDefault(emptyMap())
+
+    /** بورتات Cloudflare المقفولة — لو كله مقفول (غالباً النت نفسه واقع أو Cloudflare كله محجوب) مابنشيلش حاجة */
+    internal fun closedCfPorts(o: JSONObject?): Set<Int> {
+        val cf = ports(o, "cf")
+        if (cf.isEmpty() || cf.values.none { it }) return emptySet()
+        return cf.filterValues { !it }.keys
+    }
+
+    private fun preCheckLine(o: JSONObject): String {
+        val cf = ports(o, "cf"); val d = ports(o, "direct")
+        return buildString {
+            append("بورتات Cloudflare: مفتوحة ${cf.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}")
+            cf.filterValues { !it }.keys.sorted().takeIf { it.isNotEmpty() }?.let { append(" · مقفولة ${it.joinToString(" ")}") }
+            if (d.isNotEmpty()) append(" | السيرفر مباشر: " + d.toSortedMap().entries.joinToString(" ") { "${it.key}${if (it.value) "✓" else "✗"}" })
+        }
     }
 
     // ---------- الذاكرة ----------
