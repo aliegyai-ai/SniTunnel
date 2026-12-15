@@ -21,7 +21,12 @@ class ServerShell(
     private val key: java.security.KeyPair? = null,
     /** لسيرفرات DNSTT: مكان dnstt-client وأحسن resolvers للشبكة */
     private val nativeLibDir: String = "",
-    private val scannedResolvers: List<String> = emptyList()
+    private val scannedResolvers: List<String> = emptyList(),
+    /**
+     * 2.70 (الصيّاد): بدل الجسر، بيدخل على host:port من جوه النفق الشغّال (SOCKS المحلي 127.0.0.1:1080).
+     * بيستخدم من [p] بصمة السيرفر بس.
+     */
+    private val viaSocks: Pair<String, Int>? = null
 ) : Closeable {
     companion object {
         const val TAG = "Shell"
@@ -71,10 +76,12 @@ class ServerShell(
     val connected get() = client?.let { it.isConnected && it.isAuthenticated } == true
 
     fun connect() {
-        require(p.protocol.sshMode != null || p.protocol.isDnstt) { "Choose an SSH server | اختر سيرفر SSH" }
+        require(viaSocks != null || p.protocol.sshMode != null || p.protocol.isDnstt) { "Choose an SSH server | اختر سيرفر SSH" }
         require(user.isNotBlank() && (pass.isNotBlank() || key != null)) { "SSH username/password missing | بيانات الدخول غير موجودة" }
         val port: Int
-        if (p.protocol.isDnstt) {
+        if (viaSocks != null) {
+            port = viaSocks.second
+        } else if (p.protocol.isDnstt) {
             // عن طريق نفق DNS — بطيء بس بيشتغل لما Cloudflare يتقفل
             var started: Pair<DnsttBridge, Int>? = null; var last: Exception? = null
             for ((mode, res) in DnsttBridge.candidates(p.dnsttMode, p.dnsttResolver, emptyList(), scannedResolvers).take(4)) {
@@ -112,8 +119,16 @@ class ServerShell(
             }
             override fun findExistingAlgorithms(hostname: String?, port: Int): MutableList<String> = mutableListOf()
         })
+        if (viaSocks != null) c.socketFactory = object : javax.net.SocketFactory() {
+            private fun s() = Socket(java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", 1080)))
+            override fun createSocket(): Socket = s()
+            override fun createSocket(h: String?, pt: Int): Socket = s().apply { connect(java.net.InetSocketAddress(h, pt)) }
+            override fun createSocket(h: String?, pt: Int, la: java.net.InetAddress?, lp: Int): Socket = createSocket(h, pt)
+            override fun createSocket(h: java.net.InetAddress?, pt: Int): Socket = s().apply { connect(java.net.InetSocketAddress(h, pt)) }
+            override fun createSocket(h: java.net.InetAddress?, pt: Int, la: java.net.InetAddress?, lp: Int): Socket = createSocket(h, pt)
+        }
         try {
-            c.connect("127.0.0.1", port)
+            c.connect(viaSocks?.first ?: "127.0.0.1", port)
             c.connection.keepAlive.keepAliveInterval = 15
             var ok = false
             if (key != null) {

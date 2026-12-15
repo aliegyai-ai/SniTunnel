@@ -57,16 +57,23 @@ object SimilarFinder {
         return out.filterKeys { it !in existing }.toList().take(24)
     }
 
-    suspend fun find(ctx: Context, host: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): Outcome = withContext(Dispatchers.IO) {
+    /**
+     * [prefilter] (2.70): فلتر سريع قبل الفحص الحقيقي (Nmap من الصيّاد) — بيرجّع العناوين اللي تستاهل.
+     * لو رجّع null (Nmap فشل) بنفحص الكل زي الأول.
+     */
+    suspend fun find(ctx: Context, host: String, prefilter: ((List<String>) -> Set<String>?)? = null,
+                     onProgress: (Int, Int) -> Unit = { _, _ -> }): Outcome = withContext(Dispatchers.IO) {
         val netKey = AddressBook.net(ctx).first
         val sni = domain(ctx)
         val seed = AddressBook.items.value.firstOrNull { it.host == host }?.on(netKey)
         val seedColo = seed?.colo.orEmpty()
         val prefer = seed?.port?.takeIf { it == 80 || it == 443 } ?: AddressBook.preferredPort(netKey)
         val existing = AddressBook.items.value.map { it.host }.toSet()
-        val cand = candidates(host, existing,
+        val all = candidates(host, existing,
             resolve = { h -> runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }.getOrDefault(emptyList()) },
             names = { certNames(it) })
+        val keep = prefilter?.let { f -> runCatching { f(all.map { it.first }.filter { AddressPool.v4(it) != null }) }.getOrNull() }
+        val cand = if (keep == null) all else all.filter { AddressPool.v4(it.first) == null || it.first in keep }
         val done = java.util.concurrent.atomic.AtomicInteger()
         val sem = Semaphore(6)
         val res = coroutineScope {

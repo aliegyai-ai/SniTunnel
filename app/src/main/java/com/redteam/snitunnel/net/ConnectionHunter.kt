@@ -44,6 +44,8 @@ import java.util.Random
  * 2.69: فحص البورتات أول خطوة — قبل الجولة الأولى على كل شبكة (وكل 30 دقيقة) بيفحص بورتات Cloudflare الـ 13
  *       على عنوان Cloudflare واحد (والتاني للي مارِدّش بس)، وبورتات السيرفر المباشرة (22 و443 و9443).
  *       بورتات Cloudflare المقفولة بتتشال من الجولة، والنتيجة بتتحفظ لكل شبكة. UDP مالوش فحص (Hysteria2 وAWG زي ما هم).
+ * 2.70: أدوات الصيّاد (HunterTools): طبيب الشبكة + Nmap قبل الجولة، صحة السيرفر، أسماء أوسع بذاكرة لكل شبكة،
+ *       وبعد النجاح: عناوين احتياطي والسيرفر شاهد. الطرق اللي هتقع بتتأخر في الترتيب (مابتتشالش).
  */
 object ConnectionHunter {
 
@@ -64,7 +66,9 @@ object ConnectionHunter {
         val budgetHit: Boolean = false,
         val error: String? = null,
         /** نتيجة فحص البورتات قبل الجولة (سطر للعرض) */
-        val preCheck: String = ""
+        val preCheck: String = "",
+        /** 2.70: سطر أدوات الصيّاد (الشبكة والسيرفر واللي اتأخر) */
+        val tools: String = ""
     )
 
     const val HUNTER_PREFIX = "⚡ Hunter"
@@ -96,7 +100,9 @@ object ConnectionHunter {
      * [profile] = الإعداد الكامل اللي هيتجرّب.
      */
     private data class Cand(val base: ServerProfile, val profile: ServerProfile, val label: String, val why: String,
-                            val cf: Boolean, val host: String = "", val port: Int = 0, val trick: Boolean = false)
+                            val cf: Boolean, val host: String = "", val port: Int = 0, val trick: Boolean = false,
+                            /** 2.70: "hy" أو "awg" لو التركيبة بتجرّب اسم — عشان ذاكرة الأسماء */
+                            val nameKind: String = "", val name: String = "")
 
     private enum class Outcome { PORT, HANDSHAKE, FULL, WIN }
 
@@ -182,6 +188,12 @@ object ConnectionHunter {
             return
         }
         AppLog.i("Hunter", "بدأ الصيّاد لـ ${group!!.name}: ${bases.size} طريقة أساس")
+        // IP السيرفر: من ملف السيرفر، أو من عنوان Hysteria2/AmneziaWG (دول بيروحوا للسيرفر مباشرة) — في الذاكرة بس
+        val serverIp = (listOfNotNull(group.cred?.serverIp) + bases.map { it.serverIp } + bases.map { it.hyServer } + bases.map { it.awgEndpoint })
+            .map { it.trim().substringBefore(':') }.firstOrNull { AddressPool.v4(it) != null }.orEmpty()
+        // 5) صحة السيرفر قبل الجولة (على الواي فاي بس — على الداتا بنستخدم آخر نتيجة)
+        update { it.copy(status = "بيكشف على السيرفر…") }
+        runCatching { HunterTools.healthBeforeHunt(app, group) }
         val triedThisNet = HashSet<String>()
         var lastNet = ""
         var round = 0
@@ -197,17 +209,22 @@ object ConnectionHunter {
             val pre = preCheckResult(app, netKey)
             if (pre == null || System.currentTimeMillis() - pre.optLong("at") > PRE_TTL) {
                 update { it.copy(net = netLabel, round = round, status = "بيفحص البورتات على $netLabel…") }
-                // IP السيرفر: من ملف السيرفر، أو من عنوان Hysteria2/AmneziaWG (دول بيروحوا للسيرفر مباشرة)
-                val ip = (listOfNotNull(group.cred?.serverIp) + bases.map { it.hyServer } + bases.map { it.awgEndpoint })
-                    .map { it.trim().substringBefore(':') }.firstOrNull { AddressPool.v4(it) != null }.orEmpty()
-                preCheck(app, netKey, bases, ip)
+                preCheck(app, netKey, bases, serverIp)
             } else update { it.copy(preCheck = preCheckLine(pre)) }
+            // 1) طبيب الشبكة: إيه المحجوب هنا (كل 30 دقيقة لكل شبكة)
+            if (!HunterTools.netFresh(app, netKey)) {
+                update { it.copy(status = "طبيب الشبكة بيكشف على $netLabel…", bytes = it.bytes + 40_000) }
+                runCatching { HunterTools.netCheck(app, netKey, preHosts(app, netKey, bases).firstOrNull()) }
+            }
+            val later = HunterTools.later(app, netKey, serverKey)
+            if (later.isNotEmpty()) AppLog.i("Hunter", "اتأخرت في الترتيب: " + later.entries.joinToString(" · ") { "${it.key}: ${it.value}" })
+            update { it.copy(tools = toolsLine(app, netKey, serverKey, later)) }
             val closed = closedCfPorts(preCheckResult(app, netKey))
             update { it.copy(net = netLabel, round = round, status = "الجولة $round على $netLabel") }
 
-            var cands = plan(app, bases, netKey, triedThisNet, closed)
+            var cands = plan(app, bases, netKey, triedThisNet, closed, later)
             if (cands.isEmpty() || (bases.any(::isCf) && cands.none { it.cf })) {
-                triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed)
+                triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed, later)
             }
             var winner: Cand? = null
             val blocked = ArrayList<Cand>()   // البورت مفتوح والمصافحة اتقطعت
@@ -243,6 +260,7 @@ object ConnectionHunter {
             val w = winner
             if (w != null) {
                 win(app, serverKey, w, netKey, netLabel)
+                afterWin(app, group, w, netKey, serverIp)
                 return
             }
             val wait = WAITS[minOf(round - 1, WAITS.size - 1)]
@@ -288,6 +306,7 @@ object ConnectionHunter {
         // 3) اتصال كامل + صفحة حقيقية
         update { it.copy(bytes = it.bytes + COST_FULL) }
         val r = ServerTester.test(c.profile)
+        if (c.nameKind.isNotEmpty()) HunterTools.nameResult(app, netKey, c.nameKind, c.name, r.ok)
         if (c.cf || (c.trick && r.ok)) {
             AddressBook.record(app, c.host, r.ok, ms = r.totalMs.takeIf { r.ok }, port = c.port)
             if (r.ok) HunterMemory(app).update(netKey, emptyList(), real = listOf(c.host))
@@ -298,7 +317,7 @@ object ConnectionHunter {
 
     /** ترتيب التركيبات: اللي نجح هنا ← جيرانه ← دفتر العناوين ← عينة متوازنة من Cloudflare */
     private fun plan(app: Context, bases: List<ServerProfile>, netKey: String, tried: Set<String>,
-                     closedPorts: Set<Int> = emptySet()): List<Cand> {
+                     closedPorts: Set<Int> = emptySet(), later: Map<String, String> = emptyMap()): List<Cand> {
         val rnd = Random()
         val hm = HunterMemory(app)
         val dead = hm.dead(netKey)
@@ -335,8 +354,9 @@ object ConnectionHunter {
         val udp = ArrayList<Cand>(); val last = ArrayList<Cand>()
         for (b in bases) when {
             b.protocol.isHysteria -> {
-                (listOf(b.hySni) + HY_SNIS).filter { it.isNotBlank() }.distinct().forEach { n ->
-                    udp += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", "اسم QUIC", false)
+                // 3) الأسماء: الحالي + أحسن اللي نجح على الشبكة دي + اسمين جداد من القايمة الأوسع
+                HunterTools.pickNames(app, netKey, "hy", listOf(b.hySni) + HY_SNIS.take(2), HY_SNIS + HunterTools.EXTRA_NAMES).forEach { n ->
+                    udp += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", "اسم QUIC", false, nameKind = "hy", name = n)
                 }
                 // UDP 53 بيتحوّل لـ Hysteria2 على السيرفر (dnstt-to-hy2.sh) — بورت ثابت من غير تنقّل
                 if (b.hyPort != 53) listOf(b.hySni.ifBlank { HY_SNIS.first() }).forEach { n ->
@@ -345,9 +365,9 @@ object ConnectionHunter {
             }
             b.protocol.isAwg -> {
                 val cur = if (b.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) b.awgI1Sni else ""
-                (listOf(cur) + AWG_NAMES).filter { it.isNotBlank() }.distinct().forEach { n ->
+                HunterTools.pickNames(app, netKey, "awg", listOf(cur) + AWG_NAMES.take(2), AWG_NAMES + HunterTools.EXTRA_NAMES).forEach { n ->
                     udp += Cand(b, b.copy(awgI1Mode = com.redteam.snitunnel.profile.AwgPresets.SNI, awgI1Sni = n),
-                        "AmneziaWG · I1 $n", "اسم I1", false)
+                        "AmneziaWG · I1 $n", "اسم I1", false, nameKind = "awg", name = n)
                 }
                 udp += Cand(b, b, "AmneziaWG · ${b.awgI1Mode}", "إعداد الطريقة", false)
             }
@@ -365,8 +385,20 @@ object ConnectionHunter {
             Cand(base, prof.copy(id = base.id, name = base.name), o.optString("label", "محفوظة"), "نجح هنا قبل كده", false,
                 o.optString("host"), o.optInt("port"))
         }.filter { key(it) !in tried }
-        val ordered = saved + fresh(cf + udp + last).filter { key(it) in w } +
-            cfF.take(8) + fresh(udp) + cfF.drop(8).take(PER_ROUND) + fresh(last)
+        // 2.70: الطرق اللي الأدوات قالت إنها هتقع بتتأخر (مابتتشالش)
+        fun lateUdp(c: Cand) = (c.base.protocol.isHysteria && ("hy" in later || (c.profile.hyPort == 53 && "hy53" in later))) ||
+            (c.base.protocol.isAwg && "awg" in later)
+        val udpF = fresh(udp)
+        val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
+        // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
+        val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL")
+            cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried }
+        else emptyList()
+        val head = saved + fresh(cf + udp + last).filter { key(it) in w }
+        val ordered = if ("cf" in later)
+            head + udpEarly + cfF.take(8) + sniTricks + cfF.drop(8).take(PER_ROUND) + udpLate + fresh(last)
+        else
+            head + cfF.take(8) + sniTricks + udpEarly + cfF.drop(8).take(PER_ROUND) + udpLate + fresh(last)
         return ordered.distinctBy { key(it) }
     }
 
@@ -390,6 +422,11 @@ object ConnectionHunter {
         val hosts = preHosts(app, netKey, bases)
         val cfPorts = (TLS_PORTS + PLAIN_PORTS).distinct()
         suspend fun probe(host: String, ports: List<Int>): Map<Int, Boolean> = coroutineScope {
+            // 2.70: Nmap لو موجود (فحص واحد لكل البورتات)، ولو فشل بنرجع للفحص الداخلي
+            if (NmapRunner.available(app)) {
+                update { it.copy(bytes = it.bytes + COST_TCP * ports.size) }
+                NmapRunner.openPorts(app, listOf(host), ports, timeoutSec = 25)?.let { m -> m[host] ?: m.values.firstOrNull() }?.let { return@coroutineScope it }
+            }
             ports.chunked(8).flatMap { chunk ->
                 update { it.copy(bytes = it.bytes + COST_TCP * chunk.size) }
                 chunk.map { p -> async { p to (AddressPool.check(host, p, 1500) != null) } }.awaitAll()
@@ -430,6 +467,42 @@ object ConnectionHunter {
             append("بورتات Cloudflare: مفتوحة ${cf.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}")
             cf.filterValues { !it }.keys.sorted().takeIf { it.isNotEmpty() }?.let { append(" · مقفولة ${it.joinToString(" ")}") }
             if (d.isNotEmpty()) append(" | السيرفر مباشر: " + d.toSortedMap().entries.joinToString(" ") { "${it.key}${if (it.value) "✓" else "✗"}" })
+        }
+    }
+
+    // ---------- 2.70: أدوات الصيّاد ----------
+
+    private val LATER_LABEL = mapOf("hy" to "Hysteria2", "hy53" to "UDP 53", "awg" to "AmneziaWG", "goose" to "GooseRelay", "cf" to "Cloudflare")
+
+    private fun toolsLine(app: Context, netKey: String, serverKey: String, later: Map<String, String>): String = listOf(
+        (if (NmapRunner.available(app)) "Nmap ✓" else "Nmap ✗ (فحص داخلي)"),
+        HunterTools.netLine(HunterTools.netResult(app, netKey)),
+        HunterTools.healthLine(HunterTools.health(app, serverKey)),
+        HunterTools.witnessLine(HunterTools.witness(app, netKey)),
+        if (later.isEmpty()) "" else "اتأخر: " + later.entries.joinToString("، ") { "${LATER_LABEL[it.key] ?: it.key} (${it.value})" }
+    ).filter { it.isNotBlank() }.joinToString("\n")
+
+    /**
+     * بعد النجاح: يستنى الـ VPN يوصل (40 ثانية بالكتير)، وبعدين عناوين احتياطي + صحة السيرفر + السيرفر شاهد.
+     * بيشتغل لوحده (مش جوه job الصيّاد) عشان الصيّاد خلص فعلاً.
+     */
+    private fun afterWin(app: Context, group: com.redteam.snitunnel.profile.ServerGroup, c: Cand, netKey: String, serverIp: String) {
+        scope.launch {
+            val ok = kotlinx.coroutines.withTimeoutOrNull(40_000) {
+                while (com.redteam.snitunnel.VpnStateHolder.status.value != com.redteam.snitunnel.VpnStatus.CONNECTED) delay(1000)
+                true
+            } == true
+            if (!ok) { AppLog.i("Hunter", "الـ VPN ماوصلش خلال 40 ثانية — أدوات ما بعد النجاح اتأجلت"); return@launch }
+            delay(3000)
+            val host = c.host.takeIf { it.isNotBlank() && (c.cf || c.trick) }
+            val r = runCatching {
+                HunterTools.afterWin(app, group, netKey, host, serverIp,
+                    onBytes = { b -> if (!isRunning()) update { it.copy(bytes = it.bytes + b) } },
+                    onLine = { l -> if (!isRunning()) update { it.copy(status = l) } })
+            }.onFailure { AppLog.w("Hunter", "أدوات ما بعد النجاح وقعت", it) }.getOrNull() ?: return@launch
+            if (!isRunning()) update { s -> s.copy(
+                status = "✅ ${s.winner ?: "شغّال"}" + (if (r.backups > 0) " · ${r.backups} عنوان احتياطي في الدفتر" else ""),
+                tools = toolsLine(app, netKey, group.key, HunterTools.later(app, netKey, group.key))) }
         }
     }
 

@@ -206,6 +206,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
                         fontSize = 11.sp, color = SigMuted)
                     if (hunt.preCheck.isNotBlank()) Text(hunt.preCheck, fontSize = 11.sp, color = SigMuted, maxLines = 2)
+                    if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 6)
                     hunt.recent.take(4).forEach { a ->
                         key(a.label + a.stage + a.ok) {
                             val line = "${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
@@ -254,6 +255,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         if (!hunting && hunt.winner != null && hunt.serverKey.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text("✓ الصيّاد لقى: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1)
+            if (hunt.status.isNotBlank() && !hunt.status.startsWith("✅ لقى")) Text(hunt.status, fontSize = 11.sp, color = SigMuted, maxLines = 2)
+            if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 6)
         }
 
         // ---- الباقة: شريط بيتملى ----

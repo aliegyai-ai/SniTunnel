@@ -124,6 +124,22 @@ jobs:
           done
           rm -f out-bin
 
+      # Nmap للصيّاد (2.70) — من المصدر الرسمي github.com/nmap/nmap (نسخة مثبّتة) لـ arm64 بس.
+      # لو البناء فشل، التطبيق بيتبني عادي من غيره والصيّاد بيرجع للفحص الداخلي.
+      - uses: actions/cache@v4
+        id: nmap-cache
+        continue-on-error: true
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libnmap.so
+            app/src/main/assets/nmap
+          key: nmap-android-${{ hashFiles('.github/scripts/build-nmap-android.sh') }}
+
+      - name: Build Nmap for android (arm64)
+        if: steps.nmap-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: sh .github/scripts/build-nmap-android.sh "$GITHUB_WORKSPACE/app/src/main" || { rm -f app/src/main/jniLibs/arm64-v8a/libnmap.so; rm -rf app/src/main/assets/nmap; exit 1; }
+
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'

@@ -115,6 +115,26 @@ object NetworkDoctor {
         v
     }
 
+    /**
+     * للصيّاد (2.70): فحوصات طبيب الشبكة اللي بتأثر على اختيار الطرق — DNS وCloudflare TLS وفلتر الأسماء
+     * وIP السيرفر المباشر وUDP وQUIC. بياخد ثواني وكام كيلو. الناتج: اسم الفحص ← الحالة.
+     */
+    suspend fun forHunter(ctx: Context): Map<String, State> = withContext(Dispatchers.IO) {
+        val env = makeEnv(ctx)
+        fun one(f: () -> Pair<State, String>): State = try { f().first } catch (_: Exception) { State.FAIL }
+        coroutineScope {
+            val list = listOf(
+                "dns" to async { one { dnsCheck(env) } },
+                "cf443" to async { one { cfTls(env) } },
+                "sni" to async { one { sniCheck(env) } },
+                "direct" to async { one { directCheck(env) } },
+                "udp" to async { one { udpCheck(env) } },
+                "quic" to async { one { quicCheck(env) } }
+            )
+            list.associate { (k, v) -> k to v.await() }
+        }
+    }
+
     private fun makeEnv(ctx: Context): Env {
         val (domain, ip) = targets(ctx)
         val book = AddressBook.hosts(ctx, 12)
