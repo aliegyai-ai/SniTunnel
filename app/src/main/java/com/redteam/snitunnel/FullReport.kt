@@ -14,7 +14,7 @@ import java.util.Locale
 
 /**
  * تقرير شامل بضغطة واحدة: الشبكة، والحالة، والطرق ونتايجها هنا، وآخر محاولات الصيّاد،
- * وآخر فحص للشبكة، والسجل — في نص واحد ينفع يتلصق في أي نموذج ذكاء اصطناعي.
+ * وآخر فحص للشبكة، وآخر فحص أمان للسيرفر، والسجل — في نص واحد ينفع يتلصق في أي نموذج ذكاء اصطناعي.
  *
  * قبل ما يطلع بيتشال منه: IP السيرفر، والدومين، واسم مستخدم SSH، وكل باسوورد أو UUID أو مفتاح
  * (أي قيمة في بيانات السيرفرات اسمها فيه pass/uuid/key/secret/token/pin/obfs/auth…)،
@@ -117,6 +117,11 @@ object FullReport {
             prefs.getString("doctor", null)?.let {
                 appendLine()
                 appendLine("--- آخر فحص للشبكة (${fmt.format(Date(prefs.getLong("doctorAt", 0)))}) ---")
+                appendLine(it.trim())
+            }
+            com.redteam.snitunnel.net.SecurityHistory.lastSummary(ctx)?.let {
+                appendLine()
+                appendLine("--- أمان السيرفر (آخر فحص Lynis) ---")
                 appendLine(it.trim())
             }
             if (withLogs) {

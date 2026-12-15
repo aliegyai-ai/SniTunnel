@@ -178,7 +178,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             }
             if (!sh.restricted) ServerCardFetchCard(sh)
             if (!sh.restricted) CaptureCard(sh)
-            if (!sh.restricted) LynisCard(sh)
+            if (!sh.restricted) ServerSecurityEntry(sh)
             OutlinedButton(onClick = { shell?.close(); shell = null; metrics = null; prevMetrics = null }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("Disconnect")
             }
