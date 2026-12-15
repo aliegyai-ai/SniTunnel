@@ -6,6 +6,7 @@ import com.redteam.snitunnel.net.AddressBook
 import com.redteam.snitunnel.net.ConnectionHunter
 import com.redteam.snitunnel.profile.CredentialsRepository
 import com.redteam.snitunnel.profile.ProfileStore
+import com.redteam.snitunnel.ui.components.displayAddress
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
