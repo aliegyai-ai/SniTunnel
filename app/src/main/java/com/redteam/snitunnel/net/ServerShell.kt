@@ -31,20 +31,8 @@ class ServerShell(
     companion object {
         const val TAG = "Shell"
 
-        /** ترجمة أخطاء الدخول لرسالة مفهومة */
-        fun explain(e: Throwable, user: String, triedKey: Boolean): String {
-            val m = e.message.orEmpty()
-            return when {
-                e is net.schmizz.sshj.userauth.UserAuthException || m.contains("Exhausted available authentication", true) ->
-                    if (user == "root")
-                        (if (triedKey) "السيرفر رفض الدخول. لو لسه ماضفتش مفتاح اللوحة للسيرفر، اضغط \"نسخ أمر التجهيز\" والصقه في Termux مرة واحدة."
-                         else "السيرفر مش بيسمح لـ root يدخل بالباسورد (PermitRootLogin without-password). استخدم الدخول بالمفتاح.")
-                    else "اسم المستخدم أو الباسورد غلط."
-                m.contains("mismatch", true) -> m
-                m.contains("timed out", true) || m.contains("timeout", true) -> "السيرفر ماردّش — اتأكد إن سيرفر SSH المختار شغّال على الشبكة دي."
-                else -> m.ifBlank { e.javaClass.simpleName }
-            }
-        }
+        /** ترجمة أخطاء الدخول لرسالة مفهومة (2.72: الأسباب كلها في ServerFail) */
+        fun explain(e: Throwable, user: String, triedKey: Boolean): String = ServerFail.connect(e, user, triedKey)
     }
 
     /** المستخدم الفعلي على السيرفر (من id -un) */

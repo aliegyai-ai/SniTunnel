@@ -243,6 +243,15 @@ object AutoSetup {
             notes += "ولا تركيبة اشتغلت — غالباً النت نفسه واقع دلوقتي، فماسجّلتش فشل على أي واحدة."
         else if (quickAllFailed)
             notes += "التركيبات الجديدة ماردّتش في الفحص السريع، بس ${okOnes.size} اشتغل في الاختبار الحقيقي."
+        // 2.72: لو مفيش ولا طريقة اشتغلت، أكتر سبب فشل يتكتب (في الملاحظات والسجل والتقرير)
+        if (okOnes.isEmpty()) {
+            val top = tested.mapNotNull { t -> t.result?.let { r -> r.steps.lastOrNull { !it.ok }?.text ?: r.summary } }
+                .map { it.lineSequence().first().take(110) }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+            val why = top?.let { "أكتر سبب: ${it.key} (${it.value} من ${tested.size})" }
+                ?: if (tested.isEmpty()) "مفيش تركيبات اتجرّبت (البطاقة ناقصة أو كل التركيبات اتخطّت)" else "سبب غير معروف"
+            notes += "سبب الفشل — $why"
+            ServerFail.record(ctx, "Auto Setup", "ولا طريقة اشتغلت على $netLabel", why)
+        }
 
         // ٦) السرعة لأحسن 4
         val withSpeed = if (quick) okOnes else okOnes.take(4).mapIndexed { i, c ->

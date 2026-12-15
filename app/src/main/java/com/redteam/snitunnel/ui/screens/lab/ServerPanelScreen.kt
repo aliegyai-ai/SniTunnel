@@ -97,7 +97,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 shell = sh
                 if (!sh.restricted) refreshServices(sh)
             } catch (e: Exception) {
-                error = ServerShell.explain(e, user.trim(), panelKey != null)
+                error = com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Panel", "الدخول للسيرفر", ServerShell.explain(e, user.trim(), panelKey != null))
+                    .removePrefix("الدخول للسيرفر: ")
             }
             connecting = false
         }
@@ -111,10 +112,17 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             try {
                 val m = withContext(Dispatchers.IO) { ServerPanel.parseMetrics(sh.exec(ServerPanel.METRICS_CMD).out) }
                 prevMetrics = metrics; metrics = m
-            } catch (_: Exception) { break }
+            } catch (e: Exception) {
+                if (sh.connected) com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Panel", "قراءة القياسات", com.redteam.snitunnel.net.ServerFail.of(e))
+                break
+            }
             delay(3000)
         }
-        if (shell === sh && !sh.connected) { error = "انقطع الاتصال بالسيرفر."; shell = null }
+        if (shell === sh && !sh.connected) {
+            error = com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Panel", "الجلسة", "انقطع الاتصال بالسيرفر — الشبكة قطعت جلسة SSH أو السيرفر أعاد التشغيل.")
+                .removePrefix("الجلسة: ")
+            shell = null
+        }
     }
 
     LabScaffold("Server Panel", onBack, actions = {
@@ -211,8 +219,9 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                     busyUnit = unit
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { runCatching { sh.execRoot(ServerPanel.restartCmd(unit)) } }
-                        if (r.isFailure || (r.getOrNull()?.code ?: 0) != 0) {
-                            error = "تعذّرت إعادة التشغيل: ${r.exceptionOrNull()?.message ?: r.getOrNull()?.out}"
+                        val why = com.redteam.snitunnel.net.ServerFail.check(ctx, "Server Panel", "إعادة تشغيل $unit", r.getOrNull(), r.exceptionOrNull())
+                        if (why != null) {
+                            error = "تعذّرت إعادة التشغيل — $why"
                             busyUnit = null; return@launch
                         }
                         Toast.makeText(ctx, "Restarting $unit…", Toast.LENGTH_SHORT).show()
@@ -277,7 +286,8 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
     LaunchedEffect(errorsOnly) {
         text = "…"
         text = withContext(Dispatchers.IO) {
-            runCatching { shell?.execRoot(ServerPanel.logsCmd(unit, errorsOnly))?.out }.getOrElse { it.message } ?: "-"
+            val r = runCatching { shell?.execRoot(ServerPanel.logsCmd(unit, errorsOnly)) }
+            r.getOrNull()?.out ?: com.redteam.snitunnel.net.ServerFail.record(null, "Server Panel", "سجل $unit", r.exceptionOrNull()?.let { com.redteam.snitunnel.net.ServerFail.of(it) } ?: "مفيش جلسة مع السيرفر")
         }.ifBlank { if (errorsOnly) "لا توجد أخطاء أو تحذيرات حديثة." else "(فارغ)" }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -314,7 +324,8 @@ private fun ServerCardFetchCard(sh: ServerShell) {
                 scope.launch {
                     result = withContext(Dispatchers.IO) {
                         runCatching { com.redteam.snitunnel.net.ServerCardFetch.fetch(ctx, sh) }
-                            .getOrElse { com.redteam.snitunnel.net.ServerCardFetch.Result(false, "فشل الجلب: ${it.message ?: it}") }
+                            .getOrElse { com.redteam.snitunnel.net.ServerCardFetch.Result(false,
+                                com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Card", "جلب البطاقة", com.redteam.snitunnel.net.ServerFail.of(it))) }
                     }
                     busy = false
                 }

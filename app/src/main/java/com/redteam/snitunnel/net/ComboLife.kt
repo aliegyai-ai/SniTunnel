@@ -1,0 +1,212 @@
+package com.redteam.snitunnel.net
+
+import android.content.Context
+import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.profile.ServerProfile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 2.72: عمر كل تركيبة (طريقة × عنوان × بورت × اسم) على كل شبكة، والتركيبة الاحتياطية.
+ *
+ * - **العمر:** كل جلسة بتتسجّل مدتها (من ما الاتصال وصل لحد ما وقع أو اتقفل). العمر المعتاد = الوسيط لآخر 8 جلسات.
+ *   الصيّاد والتبديل بيبدأوا بالأطول عمراً.
+ * - **الراحة:** التركيبة اللي تفصل مرتين في نص ساعة بترتاح نص ساعة، والاتصال بيتنقل للي بعدها من غير ما الـ VPN يقفل.
+ *   التركيبة اللي تفشل في «التأكيد» (نجاح مزيّف) بترتاح ساعتين.
+ * - **الاحتياطي:** وانت متصل، تركيبة تانية بتتجرّب في الخلفية كل شوية (اختبار كامل عبرها) — لو اللي شغّالة وقعت،
+ *   الاتصال بيتنقل عليها على طول. (التطبيق نفسه مستثنى من الـ VPN، فالاختبار بيطلع على الشبكة مباشرة.)
+ *
+ * مفيش IP سيرفر بيتحفظ هنا غير جوه إعداد التركيبة نفسها (زي ما الصيّاد بيحفظها).
+ */
+object ComboLife {
+    private const val PREF = "combo_life"
+    const val DROP_WINDOW_MS = 30 * 60_000L
+    const val REST_MS = 30 * 60_000L
+    const val FAKE_REST_MS = 2 * 60 * 60_000L
+    /** الاحتياطي بيعتبر جاهز لو اتجرّب ونجح من أقل من كده */
+    const val STANDBY_FRESH_MS = 10 * 60_000L
+    private const val KEEP_SESSIONS = 8
+
+    // ---------- المفتاح ----------
+
+    /** بصمة التركيبة: النوع + العنوان + البورت + الاسم + الحيل — من غير أي باسوورد أو مفتاح */
+    fun sig(p: ServerProfile): String = when {
+        p.protocol.isHysteria -> "hy|${p.hyServer.trim()}|${p.hyPort}|${p.hySni.trim()}|${p.hyHop.isNotBlank()}"
+        p.protocol.isAwg -> "awg|${p.awgEndpoint.trim()}|${p.awgI1Mode}|${if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else ""}"
+        p.protocol.isGoose -> "goose"
+        p.protocol.isXray -> "x|${p.protocol.name}|${p.vServer.trim()}|${p.vPort}|${p.vNetwork}|${p.vSecurity}|${p.vSni.ifBlank { p.vHost }.trim()}|" +
+            "${p.vFragment}|${p.vSniMixed}|${p.vFp}"
+        else -> "o|${p.protocol.name}|${p.plProxy.trim()}|${p.plHost.trim()}|${p.plPort}|${p.serverIp.trim()}"
+    }
+
+    /** وصف قصير للعرض */
+    fun label(p: ServerProfile): String = when {
+        p.protocol.isHysteria -> "Hysteria2 · ${p.hyPort} · ${p.hySni}"
+        p.protocol.isAwg -> "AmneziaWG · " + (if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni else p.awgI1Mode)
+        p.protocol.isGoose -> "GooseRelay"
+        p.protocol.isXray -> "${p.protocol.label} · ${p.vServer}:${p.vPort}" +
+            (if (p.vFragment) " · Fragment" else "") + (if (p.vSniMixed) " · SNI مختلط" else "")
+        else -> p.protocol.label
+    }
+
+    // ---------- التخزين ----------
+
+    data class Stat(
+        val sessions: List<Long> = emptyList(),
+        val drops: List<Long> = emptyList(),
+        val restUntil: Long = 0,
+        val restWhy: String = "",
+        val lastAt: Long = 0,
+        val label: String = ""
+    ) {
+        /** العمر المعتاد (الوسيط) — 0 لو مفيش جلسات */
+        val lifeMs: Long get() = if (sessions.isEmpty()) 0 else sessions.sorted()[sessions.size / 2]
+        fun resting(now: Long = System.currentTimeMillis()) = restUntil > now
+    }
+
+    private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    private fun load(ctx: Context, net: String): JSONObject =
+        runCatching { JSONObject(sp(ctx).getString("n_$net", "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    private fun save(ctx: Context, net: String, o: JSONObject) {
+        // حد أقصى 40 تركيبة لكل شبكة (الأحدث)
+        if (o.length() > 40) {
+            val keep = o.keys().asSequence().toList().sortedByDescending { o.optJSONObject(it)?.optLong("a") ?: 0 }.take(40).toSet()
+            o.keys().asSequence().toList().filter { it !in keep }.forEach { o.remove(it) }
+        }
+        sp(ctx).edit().putString("n_$net", o.toString()).apply()
+    }
+
+    private fun longs(a: JSONArray?): List<Long> = a?.let { x -> (0 until x.length()).map { x.optLong(it) } }.orEmpty()
+
+    private fun parse(o: JSONObject?): Stat = if (o == null) Stat() else Stat(
+        longs(o.optJSONArray("s")), longs(o.optJSONArray("d")), o.optLong("r"), o.optString("rw"), o.optLong("a"), o.optString("l"))
+
+    private fun write(o: JSONObject, sig: String, st: Stat) {
+        o.put(sig, JSONObject().put("s", JSONArray(st.sessions)).put("d", JSONArray(st.drops)).put("r", st.restUntil)
+            .put("rw", st.restWhy).put("a", st.lastAt).put("l", st.label))
+    }
+
+    @Synchronized
+    fun stat(ctx: Context, net: String, p: ServerProfile): Stat = parse(load(ctx, net).optJSONObject(sig(p)))
+
+    /**
+     * جلسة خلصت. [dropped] = وقعت (مش المستخدم قفلها ولا الشبكة اتغيرت).
+     * بيرجّع true لو التركيبة دخلت راحة دلوقتي (فصلت مرتين في نص ساعة).
+     */
+    @Synchronized
+    fun session(ctx: Context, net: String, p: ServerProfile, ms: Long, dropped: Boolean): Boolean {
+        if (net == "none" || ms < 0) return false
+        val now = System.currentTimeMillis()
+        val o = load(ctx, net); val k = sig(p)
+        val st = parse(o.optJSONObject(k))
+        val sessions = (st.sessions + ms).takeLast(KEEP_SESSIONS)
+        val drops = if (dropped) (st.drops + now).filter { now - it < 24 * 3600_000L }.takeLast(5) else st.drops
+        val recent = drops.count { now - it < DROP_WINDOW_MS }
+        val restNow = dropped && recent >= 2 && !st.resting(now)
+        val next = st.copy(sessions = sessions, drops = drops, lastAt = now, label = label(p),
+            restUntil = if (restNow) now + REST_MS else st.restUntil,
+            restWhy = if (restNow) "فصلت مرتين في نص ساعة" else st.restWhy)
+        write(o, k, next); save(ctx, net, o)
+        AppLog.i(TAG, "جلسة ${label(p)}: ${ms / 1000}ث${if (dropped) " (وقعت)" else ""} · العمر المعتاد ${fmt(next.lifeMs)}" +
+            if (restNow) " — فصلت مرتين في نص ساعة: هترتاح ${REST_MS / 60_000} دقيقة" else "")
+        return restNow
+    }
+
+    /** راحة فورية (مثلاً 3 محاولات إعادة اتصال فشلت عليها، أو فشلت في التأكيد) */
+    @Synchronized
+    fun rest(ctx: Context, net: String, p: ServerProfile, why: String, ms: Long = REST_MS) {
+        val now = System.currentTimeMillis()
+        val o = load(ctx, net); val k = sig(p)
+        val st = parse(o.optJSONObject(k))
+        write(o, k, st.copy(restUntil = maxOf(st.restUntil, now + ms), restWhy = why, lastAt = now, label = label(p)))
+        save(ctx, net, o)
+        AppLog.i(TAG, "${label(p)} هترتاح ${ms / 60_000} دقيقة — $why")
+    }
+
+    /** ترتيب: اللي مش مرتاحة الأول، وبعدين الأطول عمراً (والمجهولة في النص — بعد اللي عاشت أكتر من 5 دقايق) */
+    fun rank(ctx: Context, net: String, list: List<ServerProfile>): List<ServerProfile> {
+        val now = System.currentTimeMillis()
+        val all = synchronized(this) { load(ctx, net) }
+        fun st(p: ServerProfile) = parse(all.optJSONObject(sig(p)))
+        return list.withIndex().sortedWith(compareBy<IndexedValue<ServerProfile>> { st(it.value).resting(now) }
+            .thenByDescending { st(it.value).lifeMs.let { l -> if (l == 0L) 5 * 60_000L else l } }
+            .thenBy { it.index }).map { it.value }
+    }
+
+    // ---------- الاحتياطي ----------
+
+    data class Standby(val sig: String, val label: String, val profileJson: String, val ok: Boolean,
+                       val ms: Long, val at: Long, val why: String = "") {
+        fun ready(now: Long = System.currentTimeMillis()) = ok && now - at < STANDBY_FRESH_MS
+        fun profile(): ServerProfile? = runCatching { ServerProfile.fromJson(JSONObject(profileJson)) }.getOrNull()
+    }
+
+    @Synchronized
+    fun setStandby(ctx: Context, net: String, p: ServerProfile, ok: Boolean, ms: Long, why: String = "") {
+        val s = Standby(sig(p), label(p), p.toJson().toString(), ok, ms, System.currentTimeMillis(), why)
+        sp(ctx).edit().putString("sb_$net", JSONObject().put("sig", s.sig).put("label", s.label).put("p", s.profileJson)
+            .put("ok", ok).put("ms", ms).put("at", s.at).put("why", why).toString()).apply()
+        update { it.copy(standby = s) }
+    }
+
+    fun standby(ctx: Context, net: String): Standby? = runCatching {
+        val o = JSONObject(sp(ctx).getString("sb_$net", null) ?: return null)
+        Standby(o.getString("sig"), o.optString("label"), o.getString("p"), o.optBoolean("ok"), o.optLong("ms"), o.optLong("at"), o.optString("why"))
+    }.getOrNull()
+
+    fun clearStandby(ctx: Context, net: String) {
+        sp(ctx).edit().remove("sb_$net").apply()
+        update { it.copy(standby = null) }
+    }
+
+    // ---------- العرض اللحظي ----------
+
+    data class Live(
+        /** التركيبة الشغّالة دلوقتي (لطرق الصيّاد بس) */
+        val current: String = "",
+        val since: Long = 0,
+        val lifeMs: Long = 0,
+        val standby: Standby? = null,
+        /** «بيجرّب الاحتياطي…» أو «مفيش تركيبة تانية محفوظة» */
+        val standbyNote: String = "",
+        /** آخر نقل تلقائي (للعرض) */
+        val lastSwitch: String = ""
+    )
+
+    private val _live = MutableStateFlow(Live())
+    val live: StateFlow<Live> = _live
+
+    @Synchronized
+    fun update(f: (Live) -> Live) { _live.value = f(_live.value) }
+
+    fun resetLive() { _live.value = Live() }
+
+    // ---------- التقرير ----------
+
+    fun reportLines(ctx: Context, net: String): List<String> {
+        val now = System.currentTimeMillis()
+        val o = synchronized(this) { load(ctx, net) }
+        val rows = o.keys().asSequence().map { parse(o.optJSONObject(it)) }.filter { it.label.isNotBlank() }
+            .sortedByDescending { it.lifeMs }.take(8).map { st ->
+                "• ${st.label}: عمرها المعتاد ${fmt(st.lifeMs)} (${st.sessions.size} جلسة، وقعت ${st.drops.size})" +
+                    (if (st.resting(now)) " · مرتاحة ${(st.restUntil - now) / 60_000} دقيقة (${st.restWhy})" else "")
+            }.toList()
+        val sb = standby(ctx, net)?.let { s ->
+            "الاحتياطي: ${s.label} — " + (if (s.ok) "اتجرّب ونجح (${s.ms}ms) من ${(now - s.at) / 60_000} دقيقة" else "فشل: ${s.why}")
+        }
+        return rows + listOfNotNull(sb)
+    }
+
+    fun fmt(ms: Long): String = when {
+        ms <= 0 -> "مش معروف لسه"
+        ms < 60_000 -> "${ms / 1000} ثانية"
+        ms < 3600_000 -> "${ms / 60_000} دقيقة"
+        else -> "%.1f ساعة".format(ms / 3600_000.0)
+    }
+
+    private const val TAG = "Combo"
+}

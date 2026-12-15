@@ -25,9 +25,10 @@ object ServerCardFetch {
         val r = sh.execRoot("printf %s '$b64' | base64 -d > $TMP && bash $TMP; c=\$?; rm -f $TMP; exit \$c", 120)
 
         val link = LINK.find(r.out)?.value
-            ?: return Result(false, explain(r.out))
+            ?: return Result(false, ServerFail.record(ctx, "Server Card", "make-card.sh", explain(r)))
         val card = ServerCard.parseLink(link)
-            ?: return Result(false, "تعذّر قراءة البطاقة التي أخرجها السيرفر. شغّل make-card.sh يدوياً وتحقّق من الناتج.")
+            ?: return Result(false, ServerFail.record(ctx, "Server Card", "قراءة البطاقة",
+                "الرابط اللي طلع من السيرفر ناقص أو بايظ. شغّل make-card.sh يدوياً وتحقّق من الناتج."))
 
         val repo = CredentialsRepository(ctx)
         val all = repo.loadAll()
@@ -37,7 +38,8 @@ object ServerCardFetch {
         return Result(true, "تم حفظ بطاقة السيرفر (${card.domain}): ${card.features().joinToString(" · ")}. افتح المختبر ← Auto Setup لإنشاء السيرفرات.")
     }
 
-    private fun explain(out: String): String {
+    private fun explain(r: ServerShell.Exec): String {
+        val out = r.out
         val o = out.lowercase()
         return when {
             "كـ root" in out || "a password is required" in o || "sudo:" in o ->
@@ -46,7 +48,8 @@ object ServerCardFetch {
                 "python3 غير مثبّت على السيرفر. نفّذ: apt install -y python3 ثم أعد المحاولة."
             "base64: not found" in o ->
                 "الأمر base64 غير موجود على السيرفر. نفّذ: apt install -y coreutils ثم أعد المحاولة."
-            else -> "لم يُخرج السيرفر رابط بطاقة. آخر الناتج:\n" + out.lines().filter { it.isNotBlank() }.takeLast(6).joinToString("\n").take(400)
+            else -> "لم يُخرج السيرفر رابط بطاقة" + (ServerFail.exec(r, timeoutSec = 120)?.let { " — $it" } ?: "") +
+                ". آخر الناتج:\n" + out.lines().filter { it.isNotBlank() }.takeLast(6).joinToString("\n").take(400)
         }
     }
 }

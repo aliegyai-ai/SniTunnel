@@ -123,9 +123,10 @@ object HunterServerTools {
         out.contains("UPFAIL") -> "رفع RealiTLScanner للسيرفر ماكملش — جرّب تاني."
         out.contains("NOARCH") -> "معالج السيرفر مش مدعوم (محتاج x86_64 أو aarch64)."
         out.contains("NOSPACE") -> "مفيش مساحة كفاية على السيرفر (محتاج 1 جيجا فاضية في /opt)."
-        out.contains("APTFAIL") -> "تثبيت Nmap/tcpdump من apt فشل."
-        out.contains("NODL") -> "تنزيل Nuclei من GitHub فشل — السيرفر مش واصل لـ github.com؟"
+        out.contains("APTFAIL") -> "تثبيت Nmap/tcpdump من apt فشل" + (ServerFail.hint(out)?.let { " — $it" } ?: ": ${ServerFail.tail(out)}")
+        out.contains("NODL") -> "تنزيل Nuclei من GitHub فشل — " + (ServerFail.hint(out) ?: "السيرفر مش واصل لـ github.com؟")
         out.contains("BADSUM") -> "ملف Nuclei اللي نزل بصمته مش مطابقة — اتمسح ومااتثبّتش (للأمان)."
-        else -> "التثبيت ماكملش."
+        out.isBlank() -> "مفيش رد من السيرفر — الجلسة اتقفلت أو الأمر ماخلصش في المهلة."
+        else -> "التثبيت ماكملش — " + (ServerFail.hint(out) ?: ServerFail.tail(out))
     }
 }

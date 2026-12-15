@@ -239,6 +239,9 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
                 Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(SigLime))
             }
+            // 2.72: المرحلة 4 (النجاح الحقيقي) وملاحظة UDP
+            if (mine) st.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
+            if (mine && st.udpNote.isNotBlank()) Text(st.udpNote, fontSize = 11.sp, color = BrandWarn)
             if (mine && st.recent.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     st.recent.forEach { a ->

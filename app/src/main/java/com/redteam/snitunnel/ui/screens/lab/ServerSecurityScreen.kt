@@ -92,6 +92,11 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
     var showPortsLow by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.showPortsLow") { false }
 
     suspend fun sx(cmd: String, t: Long = 25) = withContext(Dispatchers.IO) { runCatching { sh.execRoot(cmd, t) } }
+    /** 2.72: سبب الفشل بالكلام + بيتسجّل في Logs والتقرير */
+    fun why(step: String, r: Result<com.redteam.snitunnel.net.ServerShell.Exec>?, t: Long = 25, fallback: String): String =
+        com.redteam.snitunnel.net.ServerFail.record(ctx, "أمان السيرفر", step,
+            r?.let { com.redteam.snitunnel.net.ServerFail.exec(it.getOrNull(), it.exceptionOrNull(), t) ?: it.getOrNull()?.out?.let { o -> com.redteam.snitunnel.net.ServerFail.hint(o) } } ?: fallback)
+            .substringAfter(": ")
 
     /** الفحص بيتحسب على الواي فاي بس: داتا الموبايل ساعات بتقفل بورتات فالنتيجة تطلع غلط */
     fun onWifi() = com.redteam.snitunnel.NetworkMemory.current(ctx).first.let { it.startsWith("wifi") || it == "eth" }
@@ -100,28 +105,31 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
         portsError = null; portsRunning = true; portsDone = 0; portsTotal = 0
         try {
             // من السيرفر (قراءة بس): عنوانه العام + البورتات اللي بيسمع عليها وأسماء البرامج
-            val out = sx(PortAudit.listenCmd(), 30).getOrNull()?.out
+            val lr = sx(PortAudit.listenCmd(), 30)
+            val out = lr.getOrNull()?.out
             val server = out?.let { withContext(Dispatchers.Default) { PortAudit.parseServer(it) } }
             val ip = server?.ip
-            if (ip == null) { portsError = "ماقدرتش أعرف عنوان السيرفر العام منه (ip route)."; return }
+            if (ip == null) { portsError = why("فحص البورتات", lr.takeIf { it.isFailure }, 30, "ماقدرتش أعرف عنوان السيرفر العام منه (ip route)."); return }
             val v = com.redteam.snitunnel.net.AddressPool.v4(ip)!!
             val isPrivate = (v shr 24) == 10L || (v shr 20) == 0xAC1L || (v shr 16) == 0xC0A8L || (v shr 24) == 127L
-            if (isPrivate) { portsError = "السيرفر ورا NAT (عنوانه الداخلي خاص) — الفحص من بره محتاج العنوان العام."; return }
+            if (isPrivate) { portsError = why("فحص البورتات", null, fallback = "السيرفر ورا NAT (عنوانه الداخلي خاص) — الفحص من بره محتاج العنوان العام."); return }
             val list = PortAudit.portsToScan(server)
             portsTotal = list.size
             val open = PortAudit.scan(ip, list) { portsDone = it }
             val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
             val r = withContext(Dispatchers.Default) { PortAudit.analyze(date, list, open, server) }
-            if (open.isEmpty()) portsError = "ولا بورت ردّ — غالباً الواي فاي ده قافل الاتصال بالسيرفر. النتيجة مااتسجلتش."
+            if (open.isEmpty()) portsError = why("فحص البورتات", null, fallback = "ولا بورت ردّ — غالباً الواي فاي ده قافل الاتصال بالسيرفر. النتيجة مااتسجلتش.")
             else { SecurityHistory.recordPorts(ctx, r); ports = r; history = SecurityHistory.all(ctx) }
         } finally { portsRunning = false }
     }
 
     suspend fun load() {
         state = LyState.LOADING
-        val out = sx(LynisAudit.readCmd(), 30).getOrNull()?.out.orEmpty()
+        val rr = sx(LynisAudit.readCmd(), 30)
+        val out = rr.getOrNull()?.out.orEmpty()
         val r = withContext(Dispatchers.Default) { LynisAudit.parse(out) }
-        if (r == null) error = "الفحص خلص من غير تقرير." + out.lines().drop(1).joinToString("\n").take(300).let { if (it.isBlank()) "" else "\n$it" }
+        if (r == null) error = "الفحص خلص من غير تقرير — " + why("قراءة تقرير Lynis", rr, 30,
+            out.lines().drop(1).joinToString(" ").take(200).ifBlank { "الملف فاضي (الفحص اتقطع غالباً)" })
         else { SecurityHistory.record(ctx, r); history = SecurityHistory.all(ctx) }
         report = r
         state = LyState.IDLE
@@ -129,9 +137,10 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
 
     suspend fun start() {
         error = null; fixResult = null; state = LyState.STARTING
-        val out = sx(LynisAudit.startCmd(), 30).getOrNull()?.out.orEmpty()
+        val sr = sx(LynisAudit.startCmd(), 30)
+        val out = sr.getOrNull()?.out.orEmpty()
         if (out.contains("STARTED") || out.contains("ALREADY")) { startedAt = System.currentTimeMillis(); stage = ""; state = LyState.RUNNING }
-        else { error = "تعذّر بدء الفحص: ${out.take(300).ifBlank { "مفيش رد" }}"; state = LyState.IDLE }
+        else { error = "تعذّر بدء الفحص — " + why("بدء Lynis", sr, 30, out.take(200).ifBlank { "مفيش رد من السيرفر" }); state = LyState.IDLE }
     }
 
     // أول ما الشاشة تتفتح: Lynis موجود؟ فيه فحص شغّال أو تقرير محفوظ؟
@@ -292,11 +301,13 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = {
             confirmInstall = false; state = LyState.INSTALLING; error = null
             scope.launch {
-                val out = sx(LynisAudit.installCmd(), 300).getOrNull()?.out.orEmpty()
+                val ir = sx(LynisAudit.installCmd(), 300)
+                val out = ir.getOrNull()?.out.orEmpty()
                 when {
                     out.contains("OK") -> start()
-                    out.contains("NOAPT") -> { error = "السيرفر مش Debian/Ubuntu (مفيش apt-get) — ثبّت Lynis يدوي."; state = LyState.MISSING }
-                    else -> { error = "التثبيت فشل — جرّب على السيرفر: apt-get update && apt-get install -y lynis"; state = LyState.MISSING }
+                    out.contains("NOAPT") -> { error = why("تثبيت Lynis", null, fallback = "السيرفر مش Debian/Ubuntu (مفيش apt-get) — ثبّت Lynis يدوي."); state = LyState.MISSING }
+                    else -> { error = "تثبيت Lynis فشل — " + why("تثبيت Lynis", ir, 300,
+                        com.redteam.snitunnel.net.ServerFail.tail(out).ifBlank { "مفيش رد من السيرفر" }); state = LyState.MISSING }
                 }
             }
         }) { Text("ثبّت وافحص") } },
@@ -319,8 +330,10 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                 fixFor = null; fixing = item.id; fixResult = null
                 scope.launch {
                     // التصليح بيشتغل في الخلفية على السيرفر، واحنا بنتابعه كل 3 ثواني (لحد 15 دقيقة)
-                    val started = sx(LynisAudit.fixStartCmd(cmd), 30).getOrNull()?.out.orEmpty().contains("STARTED")
-                    var result: String? = if (started) null else "✗ ماقدرناش نبدأ التصليح على السيرفر."
+                    val fr = sx(LynisAudit.fixStartCmd(cmd), 30)
+                    val started = fr.getOrNull()?.out.orEmpty().contains("STARTED")
+                    var result: String? = if (started) null else "✗ ماقدرناش نبدأ التصليح على السيرفر — " +
+                        why("بدء التصليح", fr, 30, fr.getOrNull()?.out?.take(200)?.ifBlank { null } ?: "مفيش رد")
                     val until = System.currentTimeMillis() + 15 * 60_000
                     while (result == null && System.currentTimeMillis() < until) {
                         delay(3000)
@@ -329,7 +342,9 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                         val first = out.lineSequence().firstOrNull()?.trim().orEmpty()
                         if (first.startsWith("RC ")) result =
                             if (first == "RC 0") "✓ اتصلّح. اعمل «افحص تاني» عشان الدرجة تتحدث."
-                            else "✗ ماتصلّحش (${first.removePrefix("RC ")}):\n" + out.lines().drop(1).joinToString("\n").trim().takeLast(400)
+                            else ("✗ ماتصلّحش (${first.removePrefix("RC ")}) — " + why("التصليح", null,
+                                fallback = com.redteam.snitunnel.net.ServerFail.hint(out, first.removePrefix("RC ").toIntOrNull()) ?: "شوف الناتج تحت") +
+                                ":\n" + out.lines().drop(1).joinToString("\n").trim().takeLast(400))
                     }
                     fixResult = item.id to (result ?: "⚠️ التصليح لسه شغّال على السيرفر — ارجع بعدين واعمل «افحص تاني».")
                     fixing = null

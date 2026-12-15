@@ -37,9 +37,17 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
     var reality by com.redteam.snitunnel.ui.components.rememberKept<List<Pair<String, String>>?>("HunterServerTools.reality") { null }
     var confirmRemove by com.redteam.snitunnel.ui.components.rememberKept("HunterServerTools.confirmRemove") { false }
 
+    /** 2.72: بينفّذ ويرجّع الناتج — ولو الأمر نفسه وقع (الجلسة اتقفلت مثلاً) بيسجّل السبب ويرجّع "" */
+    suspend fun run(step: String, cmd: String, t: Long): String = withContext(Dispatchers.IO) {
+        runCatching { sh.execRoot(cmd, t) }.fold(
+            { r -> if (r.code == null) com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", step, com.redteam.snitunnel.net.ServerFail.exec(r, timeoutSec = t) ?: ""); r.out },
+            { e -> com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", step, com.redteam.snitunnel.net.ServerFail.of(e)); "" })
+    }
+
     suspend fun refresh() {
         st = withContext(Dispatchers.IO) {
-            runCatching { HunterServerTools.parseStatus(sh.execRoot(HunterServerTools.statusCmd()).out) }.getOrNull()
+            runCatching { HunterServerTools.parseStatus(sh.execRoot(HunterServerTools.statusCmd()).out) }
+                .onFailure { com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", "قراءة المتثبّت", com.redteam.snitunnel.net.ServerFail.of(it)) }.getOrNull()
         }
     }
     LaunchedEffect(Unit) { refresh() }
@@ -99,17 +107,25 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
         confirmButton = { TextButton(onClick = {
             confirmInstall = false; msg = null; busy = "بيثبّت على السيرفر… (ممكن ياخد كام دقيقة)"
             scope.launch {
-                val out = withContext(Dispatchers.IO) { runCatching { sh.execRoot(HunterServerTools.installCmd(), 600).out }.getOrDefault("") }
+                val out = run("التثبيت", HunterServerTools.installCmd(), 600)
                 if (out.contains("OK")) {
                     busy = "بيرفع القوالب…"
+                    var tplWhy: String? = null
                     val ok = withContext(Dispatchers.IO) {
-                        HunterServerTools.templateCmds(ctx).all { c -> runCatching { sh.execRoot(c, 30).code == 0 }.getOrDefault(false) }
+                        HunterServerTools.templateCmds(ctx).all { c ->
+                            val r = runCatching { sh.execRoot(c, 30) }
+                            com.redteam.snitunnel.net.ServerFail.check(ctx, "أدوات الصيّاد", "رفع القوالب", r.getOrNull(), r.exceptionOrNull(), 30)
+                                ?.also { tplWhy = it } == null
+                        }
                     }
                     busy = "بيرفع RealiTLScanner…"
-                    val rts = withContext(Dispatchers.IO) { runCatching { HunterServerTools.installRts(ctx, sh) }.getOrDefault("UPFAIL") }
-                    msg = (if (ok) "اتثبّت ✓ — الصيّاد هيستخدمهم المرة الجاية اللي يلاقي فيها طريقة" else "اتثبّت، بس رفع القوالب ماكملش — اضغط «ثبّت تاني».") +
-                        when (rts) { "OK", "NOARCH" -> ""; else -> "\nRealiTLScanner: " + HunterServerTools.explain(rts) }
-                } else msg = HunterServerTools.explain(out)
+                    val rts = withContext(Dispatchers.IO) { runCatching { HunterServerTools.installRts(ctx, sh) }
+                        .getOrElse { e -> com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", "رفع RealiTLScanner", com.redteam.snitunnel.net.ServerFail.of(e)); "UPFAIL" } }
+                    msg = (if (ok) "اتثبّت ✓ — الصيّاد هيستخدمهم المرة الجاية اللي يلاقي فيها طريقة"
+                        else "اتثبّت، بس رفع القوالب ماكملش (${tplWhy?.substringAfter(": ") ?: "سبب غير معروف"}) — اضغط «ثبّت تاني».") +
+                        when (rts) { "OK", "NOARCH" -> ""; else -> "\nRealiTLScanner: " + HunterServerTools.explain(rts).also {
+                            com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", "RealiTLScanner", it) } }
+                } else msg = com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", "التثبيت", HunterServerTools.explain(out)).substringAfter(": ")
                 busy = null; refresh()
             }
         }) { Text("ثبّت") } },
@@ -126,10 +142,11 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
         confirmButton = { TextButton(onClick = {
             confirmReality = false; msg = null; reality = null; busy = "RealiTLScanner بيفحص جنب السيرفر… (5 دقايق بالكتير)"
             scope.launch {
-                val out = withContext(Dispatchers.IO) { runCatching { sh.execRoot(HunterServerTools.rtsScanCmd(), 330).out }.getOrDefault("") }
+                val out = run("فحص Reality", HunterServerTools.rtsScanCmd(), 330)
                 when {
-                    out.contains("NOIP") -> msg = "ماقدرتش أعرف عنوان السيرفر العام منه."
-                    out.contains("NORTS") -> msg = "RealiTLScanner مش متثبّت — اضغط «ثبّت تاني»."
+                    out.contains("NOIP") -> msg = com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", "فحص Reality", "ماقدرتش أعرف عنوان السيرفر العام منه.").substringAfter(": ")
+                    out.contains("NORTS") -> msg = com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", "فحص Reality", "RealiTLScanner مش متثبّت — اضغط «ثبّت تاني».").substringAfter(": ")
+                    out.isBlank() -> msg = "الفحص ماخلصش — شوف السبب في Logs (أدوات الصيّاد)."
                     else -> {
                         val names = HunterServerTools.parseRts(out)
                         busy = "بيجرّب الأسماء من شبكتك (Xray TLS ping)…"
@@ -158,8 +175,9 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
         confirmButton = { TextButton(onClick = {
             confirmRemove = false; msg = null; busy = "بيشيل…"
             scope.launch {
-                val out = withContext(Dispatchers.IO) { runCatching { sh.execRoot(HunterServerTools.removeCmd(), 120).out }.getOrDefault("") }
-                msg = if (out.contains("OK")) "اتشالت ✓" else "ماكملش — جرّب تاني."
+                val out = run("الشيل", HunterServerTools.removeCmd(), 120)
+                msg = if (out.contains("OK")) "اتشالت ✓"
+                    else com.redteam.snitunnel.net.ServerFail.record(ctx, "أدوات الصيّاد", "الشيل", com.redteam.snitunnel.net.ServerFail.hint(out) ?: if (out.isBlank()) "مفيش رد من السيرفر" else com.redteam.snitunnel.net.ServerFail.tail(out)).substringAfter(": ")
                 busy = null; refresh()
             }
         }) { Text("شيل") } },

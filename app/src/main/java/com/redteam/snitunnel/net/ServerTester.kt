@@ -134,6 +134,151 @@ object ServerTester {
         }
     }
 
+    // ───────────── 2.72: النجاح الحقيقي (تأكيد 90 ثانية) ─────────────
+
+    /** تقدّم التأكيد للعرض */
+    data class VerifyProgress(val sec: Int, val of: Int, val sitesOk: Int, val sitesTried: Int, val bytes: Long, val line: String)
+
+    data class VerifyResult(val ok: Boolean, val reason: String, val sec: Int, val sitesOk: Int, val distinctOk: Int,
+                            val bytes: Long, val exitIpOk: Boolean?)
+
+    /**
+     * مواقع مختلفة على شبكات توزيع مختلفة (ويكيبيديا، Cloudflare، GitHub، مايكروسوفت، DuckDuckGo) —
+     * عمداً مفيش فيها يوتيوب ولا جوجل ولا فودافون (اللي ممكن تبقى مجانية أو مفتوحة لوحدها على الشبكة).
+     */
+    private val VERIFY_SITES = listOf(
+        "www.wikipedia.org" to "/", "www.cloudflare.com" to "/cdn-cgi/trace", "api.github.com" to "/zen",
+        "www.bing.com" to "/robots.txt", "duckduckgo.com" to "/robots.txt")
+    /** 5 نقاط على مدار [seconds]: كل نقطة = موقع + تنزيل 200 كيلو */
+    private const val VERIFY_CHUNK = 200_000
+
+    /**
+     * «النجاح الحقيقي»: بيفتح النفق بالإعداد ده ويفضل شغّال [seconds] ثانية. كل ~22 ثانية بيفتح موقع مختلف (HTTPS كامل)
+     * وبينزّل 200 كيلو عبر النفق. وكمان بيتأكد إن الطلبات بتطلع من عنوان غير عنوان الموبايل المباشر (يعني عدّت فعلاً من السيرفر).
+     *
+     * ينجح لو: النفق فضل عايش للآخر، وكل التنزيلات كملت، و4 مواقع من 5 على الأقل فتحت (منهم 3 مختلفين).
+     * بيقف بدري لو نقطتين فشلوا. الاستهلاك حوالي 1–1.3 ميجا.
+     */
+    suspend fun verify(p: ServerProfile, seconds: Int = 90, onProgress: (VerifyProgress) -> Unit = {}): VerifyResult =
+        withContext(Dispatchers.IO) {
+            withTimeoutOrNull((seconds + 75) * 1000L) { realVerify(p, seconds, onProgress) }
+                ?: VerifyResult(false, "التأكيد ماخلصش في المهلة", seconds, 0, 0, 0, null)
+        }
+
+    private fun realVerify(p: ServerProfile, seconds: Int, onProgress: (VerifyProgress) -> Unit): VerifyResult {
+        val ctx = appContext ?: return VerifyResult(false, "App context unavailable", 0, 0, 0, 0, null)
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
+        val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }) }
+            catch (e: Exception) { return VerifyResult(false, "الإعداد نفسه فيه مشكلة: ${e.describe()}", 0, 0, 0, 0, null) }
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        val mgr = com.redteam.snitunnel.vpn.TunnelManager(
+            protector = noProtect, nativeLibDir = nativeLibDir,
+            networkDns = { NetDns.servers(ctx) }, workDir = ctx.cacheDir.absolutePath, socksPort = port)
+        var bytes = 0L; var sitesOk = 0; var tried = 0; var badPoints = 0
+        val okHosts = HashSet<String>()
+        val t0 = System.currentTimeMillis()
+        fun sec() = ((System.currentTimeMillis() - t0) / 1000).toInt()
+        fun tick(line: String) = onProgress(VerifyProgress(minOf(sec(), seconds), seconds, sitesOk, tried, bytes, line))
+        try {
+            try { mgr.connect(cfg) } catch (e: Exception) {
+                return VerifyResult(false, "النفق مافتحش تاني: ${e.describe()}", 0, 0, 0, 0, null)
+            }
+            // عنوان الخروج المباشر (من غير النفق) — للمقارنة بس، ولو فشل بنكمّل من غيره
+            val directIp = runCatching { traceIp(java.net.Proxy.NO_PROXY) }.getOrNull()
+            var exitIpOk: Boolean? = null
+            val points = 5
+            for (i in 0 until points) {
+                // نستنى لحد ميعاد النقطة دي، والنفق لازم يفضل عايش طول الوقت
+                val at = (seconds.toLong() * 1000 * i / (points - 1)).coerceAtMost(seconds * 1000L - 2000)
+                while (System.currentTimeMillis() - t0 < at) {
+                    if (!mgr.isConnected()) return VerifyResult(false, "النفق وقع بعد ${sec()} ثانية", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+                    Thread.sleep(500)
+                }
+                tick("نقطة ${i + 1} من $points")
+                // ١) موقع مختلف كل مرة
+                val (host, path) = VERIFY_SITES[i % VERIFY_SITES.size]
+                tried++
+                val site = runCatching { fetchVia(port, host, path, 64 * 1024) }
+                site.getOrNull()?.let { (b, body) ->
+                    sitesOk++; okHosts += host; bytes += b
+                    if (host == "www.cloudflare.com") {
+                        val ip = Regex("""(?m)^ip=(\S+)""").find(body)?.groupValues?.get(1)
+                        if (ip != null && directIp != null) exitIpOk = ip != directIp
+                    }
+                }
+                // ٢) تنزيل 200 كيلو (محاولة تانية لو الأولى اتقطعت)
+                var got = runCatching { downloadVia(port, VERIFY_CHUNK) }.getOrDefault(0L)
+                if (got < VERIFY_CHUNK * 0.95) got = maxOf(got, runCatching { downloadVia(port, VERIFY_CHUNK) }.getOrDefault(0L))
+                bytes += got
+                val pointOk = site.isSuccess && got >= VERIFY_CHUNK * 0.95
+                if (!pointOk) badPoints++
+                tick(if (pointOk) "✓ $host + ${got / 1000} كيلو" else "✗ " + (if (site.isFailure) "$host مافتحش" else "التنزيل وقف عند ${got / 1000} كيلو"))
+                if (exitIpOk == false)
+                    return VerifyResult(false, "الطلبات طالعة من نفس عنوان الموبايل — مش بتعدّي من السيرفر", sec(), sitesOk, okHosts.size, bytes, false)
+                if (badPoints >= 2) {
+                    val why = when {
+                        got in 1 until (VERIFY_CHUNK * 0.95).toLong() -> "التنزيل بيقف في النص (${got / 1000} كيلو) — الشبكة بتقطع الاتصالات الطويلة"
+                        site.isFailure -> "المواقع مش بتفتح عبر النفق (${host}: ${site.exceptionOrNull()?.describe()?.take(60)})"
+                        else -> "التنزيل مابيعدّيش عبر النفق"
+                    }
+                    return VerifyResult(false, "$why — وقف بعد ${sec()} ثانية", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+                }
+            }
+            if (!mgr.isConnected()) return VerifyResult(false, "النفق وقع في آخر التأكيد", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+            val ok = badPoints == 0 || (badPoints == 1 && sitesOk >= 4 && okHosts.size >= 3)
+            return VerifyResult(ok, if (ok) "شغّال بجد: $sitesOk مواقع و${bytes / 1000} كيلو في ${sec()} ثانية"
+                else "نقطة من 5 فشلت والمواقع اللي فتحت أقل من المطلوب", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+        } finally {
+            try { mgr.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    /** طلب HTTPS حقيقي بالاسم عبر النفق — بيرجّع (البايتات اللي اتقرت، أول [max] من الرد) */
+    private fun fetchVia(port: Int, host: String, path: String, max: Int): Pair<Long, String> {
+        Socket(socksProxy(port)).use { raw ->
+            raw.soTimeout = 15_000
+            raw.connect(InetSocketAddress.createUnresolved(host, 443), 15_000)
+            val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
+                .createSocket(raw, host, 443, true) as javax.net.ssl.SSLSocket
+            ssl.soTimeout = 15_000
+            ssl.startHandshake()
+            ssl.outputStream.apply {
+                write("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0 SniTunnel-verify\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray()); flush()
+            }
+            val inp = ssl.inputStream
+            val buf = ByteArray(16 * 1024); val sb = StringBuilder(); var total = 0L
+            while (total < max) {
+                val n = inp.read(buf); if (n < 0) break
+                total += n
+                if (sb.length < 8192) sb.append(String(buf, 0, minOf(n, 8192 - sb.length), Charsets.ISO_8859_1))
+            }
+            val first = sb.lineSequence().firstOrNull().orEmpty()
+            if (!first.startsWith("HTTP/")) throw java.io.IOException("رد مش HTTP")
+            return total to sb.toString()
+        }
+    }
+
+    /** تنزيل [bytes] بالظبط من Cloudflare عبر النفق — بيرجّع اللي وصل فعلاً */
+    private fun downloadVia(port: Int, bytes: Int): Long {
+        val c = java.net.URL("https://speed.cloudflare.com/__down?bytes=$bytes").openConnection(socksProxy(port)) as java.net.HttpURLConnection
+        c.connectTimeout = 15_000; c.readTimeout = 15_000
+        try {
+            val inp = c.inputStream
+            val buf = ByteArray(32 * 1024); var total = 0L
+            while (true) { val n = inp.read(buf); if (n < 0) break; total += n }
+            return total
+        } finally { c.disconnect() }
+    }
+
+    /** عنوان الخروج كما يشوفه Cloudflare (ip= من /cdn-cgi/trace) */
+    private fun traceIp(proxy: java.net.Proxy): String? {
+        val c = java.net.URL("https://www.cloudflare.com/cdn-cgi/trace").openConnection(proxy) as java.net.HttpURLConnection
+        c.connectTimeout = 8_000; c.readTimeout = 8_000
+        try {
+            return c.inputStream.bufferedReader().readText().lineSequence().firstOrNull { it.startsWith("ip=") }?.removePrefix("ip=")?.trim()
+        } finally { c.disconnect() }
+    }
+
     private fun fail(steps: MutableList<TestStep>, e: Exception): TestResult {
         steps += TestStep(false, e.describe())
         return TestResult(false, 0, steps, "Failed")

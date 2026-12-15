@@ -137,6 +137,18 @@ object FullReport {
                 appendLine("--- أمان السيرفر (آخر فحص بورتات من الموبايل) ---")
                 appendLine(it.trim())
             }
+            // 2.72: عمر التركيبات على الشبكة دي والاحتياطي
+            com.redteam.snitunnel.net.ComboLife.reportLines(ctx, netKey).takeIf { it.isNotEmpty() }?.let { l ->
+                appendLine()
+                appendLine("--- التركيبات على الشبكة دي (عمرها والاحتياطي) ---")
+                l.forEach { appendLine(it) }
+            }
+            // 2.72: آخر أخطاء أدوات السيرفر بأسبابها
+            com.redteam.snitunnel.net.ServerFail.recent(ctx).takeIf { it.isNotEmpty() }?.let { l ->
+                appendLine()
+                appendLine("--- آخر أخطاء أدوات السيرفر ---")
+                l.take(10).forEach { e -> appendLine("${fmt.format(Date(e.at))} · ${e.tool} · ${e.step}: ${e.reason}") }
+            }
             if (withLogs) {
                 appendLine()
                 appendLine("--- السجل (آخر 200 سطر) ---")

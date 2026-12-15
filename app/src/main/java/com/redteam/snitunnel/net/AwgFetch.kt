@@ -38,13 +38,17 @@ object AwgFetch {
             sh.connect()
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString("user_${ssh.id}", user.trim()).putString("pass_${ssh.id}", pass).apply()
-            if (sh.restricted) return Result(null, null, "الحساب لا يملك صلاحية تنفيذ الأوامر — استخدم root")
+            if (sh.restricted) return Result(null, null, ServerFail.record(ctx, TAG, "جلب إعداد AmneziaWG", "الحساب لا يملك صلاحية تنفيذ الأوامر — استخدم root"))
             val state = sh.execRoot("systemctl is-active awg-quick@awg0 2>/dev/null").out.trim()
             val active = state == "active"
             val cat = sh.execRoot("cat $CLIENT_PATH 2>/dev/null")
             if (cat.code != 0 || !AwgConf.looksLike(cat.out)) {
-                return Result(null, active,
-                    "لم يُعثر على $CLIENT_PATH على السيرفر — شغّل awg-setup.sh على السيرفر مرة واحدة ثم أعد المحاولة")
+                return Result(null, active, ServerFail.record(ctx, TAG, "جلب إعداد AmneziaWG",
+                    when {
+                        cat.code == 0 -> "الملف $CLIENT_PATH موجود بس مش إعداد AmneziaWG صالح — شغّل awg-setup.sh تاني على السيرفر"
+                        cat.out.isNotBlank() && "no such file" !in cat.out.lowercase() -> ServerFail.exec(cat) ?: "تعذّرت قراءة $CLIENT_PATH"
+                        else -> "لم يُعثر على $CLIENT_PATH على السيرفر — شغّل awg-setup.sh على السيرفر مرة واحدة ثم أعد المحاولة"
+                    }))
             }
             val p = AwgConf.parse(cat.out)
             AppLog.i(TAG, "اتجاب إعداد AmneziaWG من السيرفر (${p.awgEndpoint}) — الخدمة: $state")
@@ -52,10 +56,9 @@ object AwgFetch {
                 if (active) "تم جلب الإعداد — خدمة AmneziaWG تعمل على السيرفر ✓"
                 else "تم جلب الإعداد، لكن خدمة AmneziaWG متوقفة على السيرفر ($state) — شغّلها من لوحة السيرفر (awg-quick@awg0)")
         } catch (e: IllegalArgumentException) {
-            Result(null, null, e.message ?: "ملف الإعداد على السيرفر غير مكتمل")
+            Result(null, null, ServerFail.record(ctx, TAG, "قراءة إعداد AmneziaWG", e.message ?: "ملف الإعداد على السيرفر غير مكتمل"))
         } catch (e: Exception) {
-            AppLog.w(TAG, "فشل جلب إعداد AmneziaWG", e)
-            Result(null, null, ServerShell.explain(e, user.trim(), key != null))
+            Result(null, null, ServerFail.record(ctx, TAG, "الدخول للسيرفر", ServerShell.explain(e, user.trim(), key != null)))
         } finally {
             runCatching { sh.close() }
         }

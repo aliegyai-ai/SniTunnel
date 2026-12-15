@@ -206,6 +206,9 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
                         fontSize = 11.sp, color = SigMuted)
+                    // 2.72: المرحلة 4 (النجاح الحقيقي) لو شغّالة
+                    hunt.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
+                    if (hunt.udpNote.isNotBlank()) Text(hunt.udpNote, fontSize = 11.sp, color = BrandWarn)
                     if (hunt.preCheck.isNotBlank()) Text(hunt.preCheck, fontSize = 11.sp, color = SigMuted, maxLines = 2)
                     HunterToolsPanel(running = true)
                     if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 8)
@@ -219,10 +222,14 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     }
                 }
             }
-            connected -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatBox(formatDuration(now - stats.connectedSinceMs), "مدة الاتصال", Modifier.weight(1f).riseIn(0))
-                StatBox("${formatBytes(stats.rxRate)}/s", "↓ تنزيل", Modifier.weight(1f).riseIn(1))
-                StatBox("${formatBytes(stats.txRate)}/s", "↑ رفع", Modifier.weight(1f).riseIn(2))
+            connected -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatBox(formatDuration(now - stats.connectedSinceMs), "مدة الاتصال", Modifier.weight(1f).riseIn(0))
+                    StatBox("${formatBytes(stats.rxRate)}/s", "↓ تنزيل", Modifier.weight(1f).riseIn(1))
+                    StatBox("${formatBytes(stats.txRate)}/s", "↑ رفع", Modifier.weight(1f).riseIn(2))
+                }
+                // 2.72: عمر التركيبة والاحتياطي (لطرق الصيّاد)
+                com.redteam.snitunnel.ui.components.ComboCard(Modifier.riseIn(3))
             }
             else -> {
                 if (status == VpnStatus.ERROR) {

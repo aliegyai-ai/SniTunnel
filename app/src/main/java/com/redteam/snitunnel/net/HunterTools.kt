@@ -75,6 +75,12 @@ object HunterTools {
             }
             o.put("nmap", true)
         }
+        // 2.72 (#5): لو كل الفحوص فشلت (ولا واحد نجح) غالباً النت نفسه واقع — النتيجة مابتتحفظش عشان مانحكمش على الشبكة غلط
+        val states = m.values.map { it.name }
+        if (states.isNotEmpty() && states.none { it == "OK" || it == "WARN" }) {
+            AppLog.w(TAG, "طبيب الشبكة: كل الفحوص فشلت — غالباً النت واقع، فالنتيجة مااتحفظتش وهيتعاد الجولة الجاية")
+            return@withContext o.put("unsaved", true)
+        }
         sp(app).edit().putString("net_$netKey", o.toString()).apply()
         o
     }
@@ -202,13 +208,17 @@ object HunterTools {
         var hLine = ""; var wLine = ""; var mbps: Double? = null
         val sh = openThroughTunnel(app, group, serverIp)
         if (sh == null) {
-            hLine = "السيرفر: ماقدرتش أدخل عليه من النفق (لوحة السيرفر محتاجة تسجيل دخول مرة)"
+            // 2.72: السبب الحقيقي (باسوورد ناقص، بورت 22 مش واصل من جوه النفق، …) من آخر محاولة
+            val why = lastOpenWhy ?: "لوحة السيرفر محتاجة تسجيل دخول مرة"
+            hLine = "السيرفر: ماقدرتش أدخل عليه من النفق — $why"
+            ServerFail.record(app, "الصيّاد", "الدخول للسيرفر من النفق", why)
             listOf("Lynis (السيرفر)", "tcpdump (السيرفر)", "iperf3").forEach {
-                ToolBox.Log.set(it, ToolBox.St.FAIL, "مادخلتش على السيرفر من النفق")
+                ToolBox.Log.set(it, ToolBox.St.FAIL, "مادخلتش على السيرفر من النفق: $why")
             }
         } else try {
             onLine("بيكشف على السيرفر من جوه النفق…")
-            val h = if (full || health(app, group.key) == null) runCatching { readHealth(sh) }.getOrNull() else health(app, group.key)
+            val h = if (full || health(app, group.key) == null) runCatching { readHealth(sh) }
+                .onFailure { ServerFail.record(app, "الصيّاد", "صحة السيرفر", ServerFail.of(it)) }.getOrNull() else health(app, group.key)
             if (h != null) {
                 if (full) sp(app).edit().putString("health_${group.key}", h.toString()).apply()
                 hLine = healthLine(h)
@@ -224,7 +234,9 @@ object HunterTools {
                 else if (!ToolBox.has(app, "iperf3")) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "مش موجود في النسخة دي")
                 else {
                     onLine("iperf3 بيقيس سرعة الطريق…")
-                    mbps = ToolBox.Log.track("iperf3", "بيقيس السرعة (3 ميجا)", { "%.1f ميجابت/ث".format(it) }) { iperfRun(app, sh) }
+                    mbps = ToolBox.Log.track("iperf3", "بيقيس السرعة (3 ميجا)", { "%.1f ميجابت/ث".format(it) }) {
+                        runCatching { iperfRun(app, sh) }.onFailure { ServerFail.record(app, "الصيّاد", "iperf3", ServerFail.of(it)) }.getOrNull()
+                    }
                     onBytes(3_200_000)
                 }
             }
@@ -232,7 +244,8 @@ object HunterTools {
             if (full && AddressPool.v4(serverIp) != null) {
                 onLine("السيرفر شاهد: بيجرّب بورتاته مباشرة…")
                 ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.RUNNING, "السيرفر شاهد")
-                val w = runCatching { witnessRun(sh, serverIp) }.getOrNull()
+                val w = runCatching { witnessRun(sh, serverIp) }
+                    .onFailure { ServerFail.record(app, "الصيّاد", "السيرفر شاهد", ServerFail.of(it)) }.getOrNull()
                 if (w != null) {
                     sp(app).edit().putString("wit_$netKey", w.toString()).apply()
                     wLine = witnessLine(w)
@@ -279,7 +292,7 @@ object HunterTools {
                     AppLog.i(TAG, "كشف السيرفر قبل الجولة: ${healthLine(it)}")
                 }
             } catch (e: Exception) {
-                AppLog.i(TAG, "كشف السيرفر قبل الجولة ماكملش (هنكمّل بآخر نتيجة): ${e.message}")
+                ServerFail.record(app, "الصيّاد", "كشف السيرفر قبل الجولة (هنكمّل بآخر نتيجة)", ServerShell.explain(e, user, key != null))
             } finally { runCatching { sh.close() } }
         }
     }
@@ -288,11 +301,15 @@ object HunterTools {
         group.profiles.firstOrNull { it.protocol.sshMode != null && !it.protocol.isDnstt }
 
     /** SSH للسيرفر من جوه النفق (SOCKS 127.0.0.1:1080): على IP السيرفر، أو 127.0.0.1 لو بصمة السيرفر محفوظة */
+    /** 2.72: سبب آخر فشل في [openThroughTunnel] */
+    @Volatile private var lastOpenWhy: String? = null
+
     private fun openThroughTunnel(app: Context, group: ServerGroup, serverIp: String): ServerShell? {
-        val ssh = sshProfile(group) ?: return null
+        lastOpenWhy = null
+        val ssh = sshProfile(group) ?: run { lastOpenWhy = "مفيش طريقة SSH في السيرفر ده (محتاجها عشان الدخول)"; return null }
         val (user, pass) = AwgFetch.savedLogin(app, ssh.id)
         val key = PanelKey.get(app)
-        if (pass.isBlank() && key == null) return null
+        if (pass.isBlank() && key == null) { lastOpenWhy = "مفيش باسوورد محفوظ — افتح لوحة السيرفر وسجّل دخول مرة"; return null }
         val targets = buildList {
             if (AddressPool.v4(serverIp) != null) add(serverIp to 22)
             if (ssh.hostKeyFingerprint.isNotBlank()) add("127.0.0.1" to 22)
@@ -301,11 +318,12 @@ object HunterTools {
             val sh = ServerShell(ssh, user, pass, key, viaSocks = t)
             try {
                 sh.connect()
-                if (sh.restricted) { sh.close(); return null }
+                if (sh.restricted) { sh.close(); lastOpenWhy = "الحساب ($user) مالوش صلاحية أوامر — استخدم root"; return null }
                 return sh
             } catch (e: Exception) {
                 runCatching { sh.close() }
-                AppLog.i(TAG, "الدخول على السيرفر من النفق ماشتغلش: ${ServerShell.explain(e, user, key != null)}")
+                lastOpenWhy = ServerShell.explain(e, user, key != null)
+                AppLog.i(TAG, "الدخول على السيرفر من النفق (${t.first}:${t.second}) ماشتغلش: $lastOpenWhy")
             }
         }
         return null
@@ -534,6 +552,11 @@ object HunterTools {
         snis.distinct().take(4).forEach { n -> ToolBox.tlsPing(app, ip, n, port)?.let { res.put(n, it.name) } }
         if (res.length() == 0) return@withContext null
         val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("res", res)
+        // 2.72 (#5): كل الأسماء «البورت مارِدّش» = العنوان أو النت واقع، مش فلتر أسماء — مابنحفظش
+        if (res.keys().asSequence().all { res.optString(it) == "NOPORT" }) {
+            AppLog.w(TAG, "TLS ping: البورت $port مارِدّش لأي اسم — النتيجة مااتحفظتش")
+            return@withContext o.put("unsaved", true)
+        }
         sp(app).edit().putString("tlsping_$netKey", o.toString()).apply()
         o
     }
@@ -596,6 +619,11 @@ object HunterTools {
         val l = ToolBox.cfScan(app, port) ?: return@withContext null
         val a = JSONArray(); l.forEach { a.put(JSONObject().put("ip", it.ip).put("ms", it.ms)) }
         val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("ips", a)
+        // 2.72 (#5): ولا عنوان ردّ = غالباً النت واقع أو البورت مقفول كله — مابنحفظش (وإلا كان هيتخطّى 24 ساعة على الفاضي)
+        if (l.isEmpty()) {
+            AppLog.w(TAG, "CloudflareSpeedTest: ولا عنوان ردّ على بورت $port — النتيجة مااتحفظتش وهيتعاد الجولة الجاية")
+            return@withContext o.put("unsaved", true)
+        }
         sp(app).edit().putString("cfst_$netKey", o.toString()).apply()
         o
     }
@@ -605,7 +633,8 @@ object HunterTools {
 
     fun cfstLine(o: JSONObject?): String {
         val a = o?.optJSONArray("ips") ?: return ""
-        if (a.length() == 0) return "CloudflareSpeedTest: مالقاش عنوان سريع على بورت ${o.optInt("port")}"
+        if (a.length() == 0) return "CloudflareSpeedTest: مالقاش عنوان سريع على بورت ${o.optInt("port")}" +
+            (if (o.optBoolean("unsaved")) " (مااتحفظش — هيتعاد الجولة الجاية)" else "")
         return "CloudflareSpeedTest: ${a.length()} عنوان على بورت ${o.optInt("port")} (أسرعهم ${a.optJSONObject(0)?.optInt("ms")} ms)"
     }
 

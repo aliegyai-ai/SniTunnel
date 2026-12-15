@@ -44,6 +44,11 @@ internal fun CaptureCard(sh: ServerShell) {
     var tick by com.redteam.snitunnel.ui.components.rememberKept("Capture.tick") { System.currentTimeMillis() }
 
     suspend fun run(cmd: String, t: Long = 25) = withContext(Dispatchers.IO) { runCatching { sh.execRoot(cmd, t) } }
+    /** 2.72: سبب الفشل بالكلام + بيتسجّل في Logs والتقرير */
+    fun why(step: String, r: Result<com.redteam.snitunnel.net.ServerShell.Exec>, t: Long = 25, fallback: String): String =
+        com.redteam.snitunnel.net.ServerFail.record(ctx, "التقاط الحركة", step,
+            com.redteam.snitunnel.net.ServerFail.exec(r.getOrNull(), r.exceptionOrNull(), t)
+                ?: r.getOrNull()?.out?.let { com.redteam.snitunnel.net.ServerFail.hint(it) } ?: fallback).substringAfter(": ")
 
     /** حالة الالتقاط على السيرفر: RUNNING/DONE + حجم الملف */
     suspend fun poll(): Pair<Boolean, Long> {
@@ -71,7 +76,7 @@ internal fun CaptureCard(sh: ServerShell) {
         if (uri != null) scope.launch {
             val r = run(ServerCapture.downloadCmd(), 90)
             val b64 = r.getOrNull()?.out.orEmpty()
-            if (b64.isBlank()) { Toast.makeText(ctx, "تعذّر تنزيل الملف", Toast.LENGTH_SHORT).show(); return@launch }
+            if (b64.isBlank()) { Toast.makeText(ctx, "تعذّر تنزيل الملف — " + why("تنزيل الملف", r, 90, "الملف فاضي أو اتمسح"), Toast.LENGTH_LONG).show(); return@launch }
             val bytes = withContext(Dispatchers.Default) { ServerCapture.decodeBase64(b64) }
             runCatching { withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } } }
                 .onSuccess { Toast.makeText(ctx, "اتحفظ (${bytes.size / 1024}KB) — افتحه في Wireshark", Toast.LENGTH_LONG).show() }
@@ -100,17 +105,17 @@ internal fun CaptureCard(sh: ServerShell) {
                 Button(onClick = {
                     error = null; summary = null; state = CapState.STARTING
                     scope.launch {
-                        val out = run(ServerCapture.startCmd(seconds)).getOrNull()?.out.orEmpty()
+                        val r = run(ServerCapture.startCmd(seconds)); val out = r.getOrNull()?.out.orEmpty()
                         if (out.contains("STARTED")) { startedAt = System.currentTimeMillis(); state = CapState.RUNNING }
-                        else { error = "تعذّر البدء: ${out.take(200).ifBlank { "مفيش رد" }}"; state = CapState.IDLE }
+                        else { error = "تعذّر البدء — " + why("بدء الالتقاط", r, fallback = out.take(200).ifBlank { "مفيش رد من السيرفر" }); state = CapState.IDLE }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.FiberManualRecord, null); Spacer(Modifier.width(6.dp)); Text("ابدأ الالتقاط") }
                 if (state == CapState.READY) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = {
                         state = CapState.ANALYZING
                         scope.launch {
-                            val out = run(ServerCapture.readCmd(), 45).getOrNull()?.out
-                            if (out == null) { error = "تعذّرت قراءة الالتقاط"; state = CapState.READY; return@launch }
+                            val rr = run(ServerCapture.readCmd(), 45); val out = rr.getOrNull()?.out
+                            if (out == null) { error = "تعذّرت قراءة الالتقاط — " + why("قراءة الالتقاط", rr, 45, "مفيش رد"); state = CapState.READY; return@launch }
                             summary = withContext(Dispatchers.Default) { ServerCapture.summarize(out.lines()) }
                             state = CapState.READY
                         }
@@ -142,8 +147,9 @@ internal fun CaptureCard(sh: ServerShell) {
         confirmButton = { TextButton(onClick = {
             confirmInstall = false; state = CapState.INSTALLING
             scope.launch {
-                val out = run(ServerCapture.installCmd(), 180).getOrNull()?.out.orEmpty()
-                state = if (out.contains("OK")) CapState.IDLE else { error = "التثبيت فشل — جرّب من Termux: apt-get install -y tcpdump"; CapState.MISSING }
+                val r = run(ServerCapture.installCmd(), 180); val out = r.getOrNull()?.out.orEmpty()
+                state = if (out.contains("OK")) CapState.IDLE else {
+                    error = "تثبيت tcpdump فشل — " + why("تثبيت tcpdump", r, 180, com.redteam.snitunnel.net.ServerFail.tail(out).ifBlank { "مفيش رد من السيرفر" }); CapState.MISSING }
             }
         }) { Text("ثبّت") } },
         dismissButton = { TextButton(onClick = { confirmInstall = false }) { Text("إلغاء") } }
