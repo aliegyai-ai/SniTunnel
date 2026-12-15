@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
         google()
+        // نسخة Google من Maven Central — Maven Central بيرد 429 (Too Many Requests) على GitHub Actions أحياناً
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -9,6 +11,8 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // نسخة Google من Maven Central — Maven Central بيرد 429 (Too Many Requests) على GitHub Actions أحياناً
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }
