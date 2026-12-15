@@ -43,11 +43,10 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Tools", style = MaterialTheme.typography.headlineSmall)
-        Text("أدوات متقدمة · الاستخدام اليومي من Connect", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp,
+        Text("أدوات متقدمة · الاستخدام اليومي من Connect", fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         val net = com.redteam.snitunnel.ui.components.rememberNetState()
         com.redteam.snitunnel.ui.components.WifiNamePrompt(net)
-        NetRecoCard(net)
         val all = LAB_TOOLS + extraTools
         var idx = 0
         TOOL_GROUPS.forEachIndexed { gi, (title, routes) ->

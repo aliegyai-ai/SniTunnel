@@ -246,8 +246,9 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
                             Row(Modifier.riseIn(0)) {
                                 Text("[${a.stage}]", style = MonoStyle, fontSize = 11.sp, color = if (a.ok) SigLime else SigLine)
                                 Spacer(Modifier.width(6.dp))
-                                Text("${if (a.ok) "✓" else "✗"} ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}",
-                                    style = MonoStyle, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                val line = "${if (a.ok) "✓" else "✗"} ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
+                                Text(line,
+                                    style = mono(line), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     color = if (a.ok) SigLime else SigMuted)
                             }
                         }

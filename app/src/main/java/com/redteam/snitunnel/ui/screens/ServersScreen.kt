@@ -251,7 +251,7 @@ fun ServersScreen(
                             Text(g.name, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(listOf(g.domain, "${g.profiles.size} طرق").filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MonoStyle, fontSize = 11.sp, color = SigMuted)
+                                style = mono("ع"), fontSize = 11.sp, color = SigMuted)
                         }
                         Text("ملف السيرفر ›", fontSize = 12.sp, color = SigLime)
                     }
@@ -363,7 +363,7 @@ private fun ServerCard(
                 val mem = remember(p.id, result) { com.redteam.snitunnel.NetworkMemory.stat(ctxNet, p.id) }
                 if (mem.tried && result == null && !testing) {
                     Text(if (mem.ok > 0) "هنا: ${mem.ok}/${mem.ok + mem.fail} نجاح" else "هنا: فشل ${mem.fail}×",
-                        style = MonoStyle, fontSize = 10.sp, color = if (mem.ok > 0) SigLime else BrandError)
+                        style = mono("ع"), fontSize = 10.sp, color = if (mem.ok > 0) SigLime else BrandError)
                 }
             }
             Spacer(Modifier.width(8.dp))

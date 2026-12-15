@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Close
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -95,28 +97,35 @@ fun rememberNetState(notify: Boolean = true): NetState {
 fun WifiNamePrompt(state: NetState) {
     if (!state.unnamedWifi) return
     val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
+    // ✕ بيخفيه أسبوع
+    var hiddenUntil by remember { mutableStateOf(prefs.getLong("wifiPromptHiddenUntil", 0L)) }
+    if (System.currentTimeMillis() < hiddenUntil) return
     var asked by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
         asked = true; state.refresh(ctx)
     }
-    Card(shape = RoundedCornerShape(6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Wifi, null); Spacer(Modifier.width(8.dp))
-                Text("اسم الواي فاي ده مش معروف", style = MaterialTheme.typography.titleSmall)
-            }
-            Text(if (!asked) "عشان كل شبكة واي فاي يبقى ليها عناوينها وترشيحاتها لوحدها، التطبيق محتاج يعرف اسمها. " +
-                    "أندرويد مابيدّيش اسم الواي فاي غير بصلاحية الموقع — التطبيق مابيستخدمش موقعك في أي حاجة تانية."
-                else "الصلاحية لوحدها مش كفاية — لازم الموقع (GPS) يبقى شغّال من الإعدادات السريعة عشان أندرويد يدّي الاسم.",
-                fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }) { Text("اسمح") }
-                if (asked) OutlinedButton(onClick = {
-                    try { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-                }) { Text("افتح إعدادات الموقع") }
-            }
+    com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth(), border = com.redteam.snitunnel.ui.theme.SigLine) {
+        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Wifi, null, tint = com.redteam.snitunnel.ui.theme.BrandWarn, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (!asked) "اسم الواي فاي مش معروف" else "شغّل الموقع (GPS) من فوق",
+                fontSize = 12.sp, modifier = Modifier.weight(1f).clickable { info = true }, maxLines = 1)
+            TextButton(onClick = {
+                if (!asked) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                else try { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+            }) { Text(if (!asked) "اسمح ›" else "الإعدادات ›", fontSize = 12.sp) }
+            IconButton(onClick = {
+                val until = System.currentTimeMillis() + 7L * 24 * 3600 * 1000
+                prefs.edit().putLong("wifiPromptHiddenUntil", until).apply(); hiddenUntil = until
+            }) { Icon(Icons.Filled.Close, "إخفاء", tint = com.redteam.snitunnel.ui.theme.SigMuted, modifier = Modifier.size(18.dp)) }
         }
     }
+    if (info) AlertDialog(onDismissRequest = { info = false },
+        title = { Text("ليه اسم الواي فاي؟") },
+        text = { Text("عشان كل شبكة واي فاي يبقى ليها عناوينها وترشيحاتها لوحدها، التطبيق محتاج يعرف اسمها. " +
+            "أندرويد مابيدّيش اسم الواي فاي غير بصلاحية الموقع، ولازم الموقع (GPS) يبقى شغّال. " +
+            "التطبيق مابيستخدمش موقعك في أي حاجة تانية.") },
+        confirmButton = { TextButton(onClick = { info = false }) { Text("تمام") } })
 }

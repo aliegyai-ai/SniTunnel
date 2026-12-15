@@ -189,7 +189,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(SigLime))
                 Spacer(Modifier.width(8.dp))
                 Text(netName, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("${items.size} عنوان", style = MonoStyle, fontSize = 11.sp, color = SigMuted)
+                Text("${items.size} عنوان", style = mono("ع"), fontSize = 11.sp, color = SigMuted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showAdd = true }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
@@ -199,7 +199,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
                     border = androidx.compose.foundation.BorderStroke(1.dp, BrandError),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = BrandError); Spacer(Modifier.width(6.dp))
-                    Text("${bulk!!} · إيقاف", style = MonoStyle, fontSize = 12.sp)
+                    Text("${bulk!!} · إيقاف", style = mono("ع"), fontSize = 12.sp)
                 } else OutlinedButton(enabled = items.isNotEmpty(), onClick = {
                     // التبويب الحالي (والمثبّت) بس — أسرع وأوفر في الباقة
                     testAllNow((pinned + list).map { it.host })
@@ -207,7 +207,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
                     Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("افحص دول")
                 }
             }
-            similar?.let { Text("بدوّر على شبيه $it…", style = MonoStyle, fontSize = 11.sp, color = SigLime) }
+            similar?.let { Text("بدوّر على شبيه $it…", style = mono("ع"), fontSize = 11.sp, color = SigLime) }
             if (ipDownNote) Text("سيرفرك ماكانش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI.", fontSize = 12.sp, color = BrandWarn)
         }
     }
@@ -224,7 +224,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?) {
             .border(1.dp, if (filter == "all") SigLine else SigLime, RoundedCornerShape(6.dp))
             .clickable { filter = when (filter) { "all" -> "ip"; "ip" -> "domain"; else -> "all" } }
             .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            Text(label, style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            Text(label, style = mono(label), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 color = if (filter == "all") SigMuted else SigLime)
         }
     }
@@ -389,7 +389,7 @@ private fun groupUnits(list: List<AddressBook.Entry>): List<RowUnit> {
 /** وسم صغير بخط تقني */
 @Composable
 private fun Tag(text: String, color: Color) {
-    Text(text, style = MonoStyle, fontSize = 10.sp, color = color, maxLines = 1,
+    Text(text, style = mono(text), fontSize = 10.sp, color = color, maxLines = 1,
         modifier = Modifier.border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
 }
 

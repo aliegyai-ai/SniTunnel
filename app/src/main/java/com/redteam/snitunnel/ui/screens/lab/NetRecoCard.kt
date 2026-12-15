@@ -2,6 +2,10 @@ package com.redteam.snitunnel.ui.screens.lab
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -95,3 +99,96 @@ fun NetRecoCard(net: NetState) {
         }
     }
 }
+
+/**
+ * كارت الشبكة في Connect (بدل كارت «الأنسب» الكبير اللي كان في Tools):
+ * سطر واحد مقفول — الشبكة ونسبة نجاح السيرفر الحالي وزمن أحسن عنوان.
+ * لما تدوس عليه يفتح: أحسن 3 عناوين، والسيرفر الأنسب هنا مع «استخدمه»، و↻ لتحديث الترشيحات.
+ */
+@Composable
+fun NetCard(
+    net: NetState, dotColor: androidx.compose.ui.graphics.Color, statLine: String?,
+    bestHere: com.redteam.snitunnel.profile.ServerProfile?, suggest: Boolean, onUse: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val items by AddressBook.items.collectAsState()
+    LaunchedEffect(Unit) { AddressBook.ensure(ctx) }
+    var open by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    val key = net.key
+    val addrs = remember(items, key, refresh) { AddressBook.ranked(ctx, key).filter { AddressBook.usable(it, key) }.take(3) }
+    val payload = remember(key, refresh) {
+        val m = EvolveMemory(ctx)
+        (m.load(key, false) + m.load(key, true)).maxByOrNull { it.okRate }?.payload
+    }
+    val firstMs = addrs.firstOrNull()?.on(key)?.ms?.takeIf { it > 0 }
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "rot")
+
+    com.redteam.snitunnel.ui.components.SigCard(modifier.fillMaxWidth(), onClick = { open = !open }) {
+        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dotColor))
+            Spacer(Modifier.width(8.dp))
+            Text(net.label, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+            statLine?.let {
+                Spacer(Modifier.width(6.dp))
+                Text("· $it", fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            if (suggest) Icon(Icons.Filled.AutoAwesome, "في سيرفر أنسب هنا", Modifier.size(16.dp), tint = com.redteam.snitunnel.ui.theme.SigLime)
+            firstMs?.let {
+                Spacer(Modifier.width(6.dp))
+                Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigLime)
+            }
+            Icon(androidx.compose.material.icons.Icons.Filled.ExpandMore, null, tint = com.redteam.snitunnel.ui.theme.SigMuted,
+                modifier = Modifier.padding(start = 4.dp).size(20.dp).graphicsLayer { rotationZ = rot })
+        }
+        androidx.compose.animation.AnimatedVisibility(open) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLine)
+                if (bestHere != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("الأنسب هنا", fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
+                        Text(bestHere.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { onUse(bestHere.id); open = false }) { Text("استخدمه") }
+                }
+                Text("أحسن العناوين هنا", fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
+                if (addrs.isEmpty()) Text("مفيش عنوان متأكدين منه على الشبكة دي — دوس ↻", fontSize = 12.sp)
+                addrs.forEach { e ->
+                    Row {
+                        Text(e.host, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                        e.on(key)?.ms?.takeIf { it > 0 }?.let {
+                            Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigLime)
+                        }
+                    }
+                }
+                payload?.let {
+                    Text("البايلود: ${it.replace("[crlf]", " ").take(60)}", fontSize = 11.sp,
+                        color = com.redteam.snitunnel.ui.theme.SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (busy != null) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = com.redteam.snitunnel.ui.theme.SigLime)
+                        Spacer(Modifier.width(8.dp))
+                        Text(busy!!, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
+                    } else TextButton(onClick = {
+                        scope.launch {
+                            try {
+                                val all = AddressBook.ranked(ctx, key, includeHidden = true).map { it.host }
+                                if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "بفحص الدفتر $d/$t" }
+                                val r = CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { p -> busy = "الهنتر: ${p.stage} ${p.done}/${p.total}" }
+                                val ok = r.hits.count { it.verdict == com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER }
+                                Toast.makeText(ctx, if (ok > 0) "لقيت $ok عنوان شغّال على ${net.label}" else "ولا عنوان وصل لسيرفرك على الشبكة دي",
+                                    Toast.LENGTH_LONG).show()
+                            } finally { busy = null; refresh++ }
+                        }
+                    }) { Text("↻ حدّث الترشيحات", fontSize = 12.sp) }
+                }
+            }
+        }
+    }
+}
+

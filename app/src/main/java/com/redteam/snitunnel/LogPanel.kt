@@ -147,8 +147,9 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                             androidx.compose.foundation.layout.Box(Modifier.padding(top = 5.dp).size(6.dp)
                                 .background(c, androidx.compose.foundation.shape.CircleShape))
                             androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                            Text(buildString { if (e.tag.isNotBlank()) append("[").append(e.tag).append("] "); append(e.msg) },
-                                style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 11.sp, lineHeight = 15.sp,
+                            val line = buildString { if (e.tag.isNotBlank()) append("[").append(e.tag).append("] "); append(e.msg) }
+                            Text(line,
+                                style = com.redteam.snitunnel.ui.theme.mono(line), fontSize = 11.sp, lineHeight = 15.sp,
                                 color = if (e.level == LogLevel.INFO) com.redteam.snitunnel.ui.theme.SigText else c)
                         }
                     }

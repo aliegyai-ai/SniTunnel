@@ -111,6 +111,15 @@ private val SniTunnelTypography = Typography().let { b ->
 /** نص تقني: أرقام وعناوين وبورتات */
 val MonoStyle = TextStyle(fontFamily = MonoFont, fontWeight = FontWeight.Medium)
 
+private fun hasArabic(s: CharSequence) = s.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\uFB50'..'\uFDFF' || it in '\uFE70'..'\uFEFF' }
+
+/**
+ * خط Mono للأرقام والعناوين بس — لو النص فيه عربي بيرجع Readex،
+ * لأن خط Mono مافيهوش حروف عربي فبتتفكك وبتتقلب (مشكلة 14).
+ */
+fun mono(text: CharSequence): TextStyle =
+    if (hasArabic(text)) TextStyle(fontFamily = ReadexFont, fontWeight = FontWeight.Medium) else MonoStyle
+
 private val SniTunnelShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(6.dp),

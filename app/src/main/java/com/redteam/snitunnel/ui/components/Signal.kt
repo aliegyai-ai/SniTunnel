@@ -71,7 +71,7 @@ fun SigCard(
 @Composable
 fun ProtoTag(text: String, active: Boolean = false, color: Color = if (active) SigLime else SigMuted) {
     Text(
-        text.uppercase(), style = MonoStyle, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+        text.uppercase(), style = mono(text), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
         color = color,
         modifier = Modifier.border(1.dp, color, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
     )
@@ -80,7 +80,8 @@ fun ProtoTag(text: String, active: Boolean = false, color: Color = if (active) S
 /** عنوان قسم صغير بخط تقني */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MonoStyle, fontSize = 11.sp, letterSpacing = 1.2.sp, color = SigMuted, modifier = modifier)
+    Text(text, style = mono(text), fontSize = 11.sp, letterSpacing = if (text.any { it.code in 0x600..0x6FF }) 0.sp else 1.2.sp,
+        color = SigMuted, modifier = modifier)
 }
 
 /** رقم كبير وتحته وصفه */

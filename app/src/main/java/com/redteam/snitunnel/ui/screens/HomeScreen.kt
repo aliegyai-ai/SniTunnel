@@ -148,25 +148,17 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
         // ---- الشبكة الحالية ----
         Spacer(Modifier.height(10.dp))
-        SigCard(Modifier.riseIn(0)) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                Spacer(Modifier.width(8.dp))
-                Text(buildString {
-                    append(netLabel)
-                    if (netStat != null && netStat.tried) append(" · ${netStat.ok}/${netStat.ok + netStat.fail} نجاح")
-                }, fontSize = 12.sp)
-            }
-        }
-        if (bestHere != null && !connected && !busy && !hunting &&
-            (netStat == null || netStat.ok == 0 || com.redteam.snitunnel.NetworkMemory.stat(ctx, bestHere.id).score > netStat.score + 10)) {
-            Spacer(Modifier.height(8.dp))
-            AssistChip(
-                onClick = { store.setActive(bestHere.id) },
-                label = { Text("الأفضل على هذه الشبكة: ${bestHere.name}", maxLines = 1) },
-                leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)) }
-            )
-        }
+        val netState = com.redteam.snitunnel.ui.components.rememberNetState()
+        com.redteam.snitunnel.ui.components.WifiNamePrompt(netState)
+        Spacer(Modifier.height(8.dp))
+        com.redteam.snitunnel.ui.screens.lab.NetCard(
+            net = netState, dotColor = dotColor,
+            statLine = netStat?.takeIf { it.tried }?.let { "${it.ok}/${it.ok + it.fail} نجاح" },
+            bestHere = bestHere,
+            suggest = bestHere != null && !connected && !busy && !hunting &&
+                (netStat == null || netStat.ok == 0 || com.redteam.snitunnel.NetworkMemory.stat(ctx, bestHere.id).score > netStat.score + 10),
+            onUse = { store.setActive(it) },
+            modifier = Modifier.riseIn(0))
 
         Spacer(Modifier.height(36.dp))
 
@@ -211,11 +203,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             hunting -> SigCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
-                        style = MonoStyle, fontSize = 11.sp, color = SigMuted)
+                        fontSize = 11.sp, color = SigMuted)
                     hunt.recent.take(4).forEach { a ->
                         key(a.label + a.stage + a.ok) {
-                            Text("${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}",
-                                style = MonoStyle, fontSize = 12.sp, maxLines = 1,
+                            val line = "${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
+                            Text(line,
+                                style = mono(line), fontSize = 12.sp, maxLines = 1,
                                 color = if (a.ok) SigLime else SigMuted, modifier = Modifier.riseIn(0))
                         }
                     }
@@ -243,8 +236,9 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(active?.name ?: "مفيش سيرفر — اضغط للإضافة", fontSize = 14.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
-                            Text(active?.let { "${it.protocol.label} · ${it.displayAddress()}" } ?: "من الحافظة أو ملف أو QR أو من السيرفر",
-                                style = MonoStyle, fontSize = 11.sp, color = SigMuted, maxLines = 1)
+                            val sub = active?.let { "${it.protocol.label} · ${it.displayAddress()}" } ?: "من الحافظة أو ملف أو QR أو من السيرفر"
+                            Text(sub,
+                                style = mono(sub), fontSize = 11.sp, color = SigMuted, maxLines = 1)
                         }
                         Text("تغيير ›", color = SigLime, fontSize = 12.sp)
                     }
@@ -253,22 +247,45 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         }
         if (!hunting && hunt.winner != null && hunt.serverKey.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text("✓ الصيّاد: ${hunt.winner}", style = MonoStyle, fontSize = 11.sp, color = SigLime, maxLines = 1)
+            Text("✓ الصيّاد لقى: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1)
         }
 
-        // ---- الباقة والمجموع ----
+        // ---- الباقة: شريط بيتملى ----
         com.redteam.snitunnel.DataPlan.status(ctx)?.let { dp ->
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.US)
-            Text(buildString {
-                append("الباقة: ${formatBytes(dp.usedBytes)} / ${formatBytes(dp.quotaBytes)} (${dp.percent}%)")
-                dp.runOutAt?.let { if (it < dp.periodEnd) append(" · تنفد حوالي ${fmt.format(java.util.Date(it))}") else append(" · تكفي حتى التجديد") }
-            }, fontSize = 12.sp, color = if (dp.warn) BrandWarn else SigMuted)
-            if (dp.warn) Text("فعّل Lite Mode من الإعدادات لتقليل الاستهلاك.", fontSize = 11.sp, color = BrandWarn)
+            val barColor = if (dp.warn) BrandWarn else SigLime
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("الباقة", fontSize = 12.sp, color = SigMuted)
+                    Spacer(Modifier.weight(1f))
+                    Text("${formatBytes(dp.usedBytes)} / ${formatBytes(dp.quotaBytes)}", style = MonoStyle, fontSize = 12.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${dp.percent}%", style = MonoStyle, fontSize = 12.sp, color = barColor)
+                }
+                val frac by androidx.compose.animation.core.animateFloatAsState((dp.percent / 100f).coerceIn(0f, 1f), tween(700), label = "plan")
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
+                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(barColor))
+                }
+                dp.runOutAt?.let {
+                    Text(if (it < dp.periodEnd) "تنفد حوالي ${fmt.format(java.util.Date(it))}" else "تكفي لحد التجديد",
+                        fontSize = 11.sp, color = if (dp.warn) BrandWarn else SigMuted)
+                }
+                if (dp.warn) Text("فعّل Lite Mode من الإعدادات لتقليل الاستهلاك.", fontSize = 11.sp, color = BrandWarn)
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("المجموع ↓ ${formatBytes(stats.rxBytes)} · ↑ ${formatBytes(stats.txBytes)} · إعادة اتصال ${stats.reconnects}",
-            style = MonoStyle, fontSize = 11.sp, color = SigMuted)
+
+        // ---- الجلسة دي: 3 خانات (بتختفي لو لسه مفيش حاجة) ----
+        if (stats.rxBytes > 0 || stats.txBytes > 0 || stats.reconnects > 0) {
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("الجلسة دي", Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBox(formatBytes(stats.rxBytes), "↓ تحميل", Modifier.weight(1f), small = true)
+                StatBox(formatBytes(stats.txBytes), "↑ رفع", Modifier.weight(1f), small = true)
+                StatBox("${stats.reconnects}", "إعادة اتصال", Modifier.weight(1f), small = true)
+            }
+        }
         Spacer(Modifier.height(24.dp))
     }
 }
