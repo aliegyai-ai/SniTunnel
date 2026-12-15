@@ -177,8 +177,8 @@ private fun NumRow(items: List<Triple<String, String, (String) -> ServerProfile>
 @Composable
 fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var running by com.redteam.snitunnel.ui.components.rememberKept("AwgTest.${p.id}.running") { false }
     var results by remember(p.id) { mutableStateOf(emptyList<Triple<String, ServerProfile, com.redteam.snitunnel.net.AwgProbeResult>>()) }
     var names by remember(p.id) {
         mutableStateOf((listOf(p.awgI1Sni) + listOf("www.google.com", "www.instagram.com", "www.facebook.com"))

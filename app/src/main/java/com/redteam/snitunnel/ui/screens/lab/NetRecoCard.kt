@@ -35,12 +35,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun NetRecoCard(net: NetState) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val items by AddressBook.items.collectAsState()
     val profiles by ProfileStore.get(ctx).profiles.collectAsState()
     LaunchedEffect(Unit) { AddressBook.ensure(ctx) }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var refresh by remember { mutableStateOf(0) }
+    var busy by com.redteam.snitunnel.ui.components.rememberKept<String?>("NetReco.busy") { null }
+    var refresh by com.redteam.snitunnel.ui.components.rememberKept("NetReco.refresh") { 0 }
 
     val key = net.key
     val addrs = remember(items, key) { AddressBook.ranked(ctx, key).filter { AddressBook.usable(it, key) }.take(3) }
@@ -112,12 +112,12 @@ fun NetCard(
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val items by AddressBook.items.collectAsState()
     LaunchedEffect(Unit) { AddressBook.ensure(ctx) }
-    var open by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var refresh by remember { mutableStateOf(0) }
+    var open by com.redteam.snitunnel.ui.components.rememberKept("NetCard.open") { false }
+    var busy by com.redteam.snitunnel.ui.components.rememberKept<String?>("NetCard.busy") { null }
+    var refresh by com.redteam.snitunnel.ui.components.rememberKept("NetCard.refresh") { 0 }
     val key = net.key
     val addrs = remember(items, key, refresh) { AddressBook.ranked(ctx, key).filter { AddressBook.usable(it, key) }.take(3) }
     val payload = remember(key, refresh) {

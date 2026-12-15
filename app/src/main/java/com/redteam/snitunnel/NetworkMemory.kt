@@ -60,9 +60,11 @@ object NetworkMemory {
         // ممكن الواي فاي والداتا يبقوا شغالين مع بعض — أندرويد بيفضّل الواي فاي، فإحنا كمان
         val nets = cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
             .filter { (_, c) -> !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
-        val pick = nets.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
-            ?: nets.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
-            ?: nets.firstOrNull()
+        // 2.71: الشبكة اللي النت عليها فعلاً (VALIDATED) — واي فاي متوصّل من غير نت مايتحسبش هو الشبكة
+        val cands = nets.filter { it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }.ifEmpty { nets }
+        val pick = cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+            ?: cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
+            ?: cands.firstOrNull()
         val caps = pick?.second
         return when {
             caps == null -> "none" to "No network"

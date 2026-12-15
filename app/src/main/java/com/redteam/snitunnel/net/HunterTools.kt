@@ -106,6 +106,9 @@ object HunterTools {
         if (bad(net, "quic") || bad(net, "udp")) out["hy"] = "QUIC/UDP محجوب على الشبكة"
         if (bad(net, "udp")) out["awg"] = "UDP محجوب على الشبكة"
         if (bad(net, "cf443")) out["cf"] = "Cloudflare محجوب على الشبكة"
+        dnsResult(app, netKey)?.let { d ->
+            if (d.has("udp53") && !d.optBoolean("udp53")) out["hy53"] = "dnsx: مفيش DNS بره الشبكة على UDP 53"
+        }
         val w = witness(app, netKey)
         w?.optJSONObject("udp")?.let { u ->
             if (u.optString("443") == "BLOCKED") out["hy"] = "UDP 443 بيتقفل في السكة (السيرفر ماشافهوش)"
@@ -172,20 +175,21 @@ object HunterTools {
 
     // ---------- 4 و5) بعد النجاح: السيرفر من جوه النفق ----------
 
-    data class After(val backups: Int, val healthLine: String, val witnessLine: String)
+    data class After(val backups: Int, val healthLine: String, val witnessLine: String, val mbps: Double? = null)
 
     /**
-     * بيشتغل بعد ما الصيّاد ينجح والـ VPN يوصل. مرة لكل شبكة كل 6 ساعات.
+     * بيشتغل بعد ما الصيّاد ينجح والـ VPN يفضل واصل دقيقتين. الاحتياطي والكشف مرة لكل شبكة كل 6 ساعات،
+     * وiperf3 (سرعة الطريق الناجح، 3 ميجا) كل مرة.
      * [host]: العنوان الناجح لو كان عنوان Cloudflare (للاحتياطي). [serverIp]: في الذاكرة بس.
      */
     suspend fun afterWin(app: Context, group: ServerGroup, netKey: String, host: String?, serverIp: String,
                          onBytes: (Long) -> Unit, onLine: (String) -> Unit): After? = withContext(Dispatchers.IO) {
         val last = sp(app).getLong("after_$netKey", 0L)
-        if (System.currentTimeMillis() - last < AFTER_EVERY) return@withContext null
-        sp(app).edit().putLong("after_$netKey", System.currentTimeMillis()).apply()
+        val full = System.currentTimeMillis() - last >= AFTER_EVERY
+        if (full) sp(app).edit().putLong("after_$netKey", System.currentTimeMillis()).apply()
         // 2) احتياطي
         var backups = 0
-        if (host != null && AddressPool.v4(host) != null) {
+        if (full && host != null && AddressPool.v4(host) != null) {
             onLine("بيدوّر على عناوين احتياطي جنب $host…")
             val r = runCatching { SimilarFinder.find(app, host, prefilter = nmapPrefilter(app)) }.getOrNull()
             if (r != null) {
@@ -194,32 +198,61 @@ object HunterTools {
                 AppLog.i(TAG, "احتياطي: ${r.server.size} عنوان شغّال من ${r.tried}")
             }
         }
-        // 4 و5) السيرفر
-        var hLine = ""; var wLine = ""
+        // 4 و5) السيرفر + iperf3
+        var hLine = ""; var wLine = ""; var mbps: Double? = null
         val sh = openThroughTunnel(app, group, serverIp)
         if (sh == null) {
             hLine = "السيرفر: ماقدرتش أدخل عليه من النفق (لوحة السيرفر محتاجة تسجيل دخول مرة)"
+            listOf("Lynis (السيرفر)", "tcpdump (السيرفر)", "iperf3").forEach {
+                ToolBox.Log.set(it, ToolBox.St.FAIL, "مادخلتش على السيرفر من النفق")
+            }
         } else try {
             onLine("بيكشف على السيرفر من جوه النفق…")
-            val h = runCatching { readHealth(sh) }.getOrNull()
+            val h = if (full || health(app, group.key) == null) runCatching { readHealth(sh) }.getOrNull() else health(app, group.key)
             if (h != null) {
-                sp(app).edit().putString("health_${group.key}", h.toString()).apply()
+                if (full) sp(app).edit().putString("health_${group.key}", h.toString()).apply()
                 hLine = healthLine(h)
-                runCatching { refreshTools(sh, h) }
+                val have = arr(h, "have")
+                ToolBox.Log.set("Lynis (السيرفر)", if ("lynis" in have) ToolBox.St.OK else ToolBox.St.MISSING,
+                    if ("lynis" in have) "التقرير اتقرا (${arr(h, "lynis").size} ملاحظة تخص الأنفاق)" else "مافيش تقرير — شغّله من «أمان السيرفر»")
+                if ("nuclei" !in have) ToolBox.Log.set("Nuclei (السيرفر)", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
+                if ("rts" !in have) ToolBox.Log.set("RealiTLScanner (السيرفر)", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
+                else ToolBox.Log.set("RealiTLScanner (السيرفر)", ToolBox.St.OK, "متثبّت — زرار «دوّر على أسماء Reality» في كارت الأدوات")
+                if (full) runCatching { refreshTools(sh, h) }
+                // iperf3: سرعة الطريق الناجح
+                if ("iperf3" !in have) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
+                else if (!ToolBox.has(app, "iperf3")) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "مش موجود في النسخة دي")
+                else {
+                    onLine("iperf3 بيقيس سرعة الطريق…")
+                    mbps = ToolBox.Log.track("iperf3", "بيقيس السرعة (3 ميجا)", { "%.1f ميجابت/ث".format(it) }) { iperfRun(app, sh) }
+                    onBytes(3_200_000)
+                }
             }
             onBytes(20_000)
-            if (AddressPool.v4(serverIp) != null) {
+            if (full && AddressPool.v4(serverIp) != null) {
                 onLine("السيرفر شاهد: بيجرّب بورتاته مباشرة…")
+                ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.RUNNING, "السيرفر شاهد")
                 val w = runCatching { witnessRun(sh, serverIp) }.getOrNull()
                 if (w != null) {
                     sp(app).edit().putString("wit_$netKey", w.toString()).apply()
                     wLine = witnessLine(w)
-                }
+                    if (w.optString("missing") == "tcpdump") ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
+                    else ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.OK, wLine.removePrefix("السيرفر شاف: "))
+                } else ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.FAIL, "ماجابش نتيجة")
                 onBytes(15_000)
-            }
+            } else if (!full) ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.SKIP, "اشتغل من أقل من 6 ساعات")
         } finally { runCatching { sh.close() } }
-        AppLog.i(TAG, "بعد النجاح: احتياطي $backups · $hLine · $wLine")
-        After(backups, hLine, wLine)
+        AppLog.i(TAG, "بعد النجاح: احتياطي $backups · $hLine · $wLine" + (mbps?.let { " · iperf3 %.1f Mbps".format(it) } ?: ""))
+        After(backups, hLine, wLine, mbps)
+    }
+
+    /** iperf3 على السيرفر (127.0.0.1 بس، مرة واحدة، 25 ثانية) + بورت محوّل من جوه SSH + iperf3 على الموبايل */
+    private suspend fun iperfRun(app: Context, sh: ServerShell): Double? {
+        val port = 45200 + java.util.Random().nextInt(700)
+        sh.execRoot("nohup timeout 25 iperf3 -s -1 -B 127.0.0.1 -p $port >/dev/null 2>&1 &", 10)
+        delay(1200)
+        val (local, close) = sh.forwardLocal(port)
+        return try { ToolBox.iperf(app, local) } finally { runCatching { close.close() } }
     }
 
     /** قبل الجولة: لو على واي فاي وآخر كشف على السيرفر قديم، بيحاول يدخل على السيرفر من طريق لوحة السيرفر العادي (25 ثانية بالكتير) */
@@ -292,7 +325,7 @@ object HunterTools {
         echo '#LYNIS'; grep -E '^(warning|suggestion)\[\]=' /root/.snt-lynis/report.dat 2>/dev/null | head -80
         echo '#NMAP'; grep -o 'Ports: .*' $HDIR/nmap.gnmap 2>/dev/null | head -3; [ -f $HDIR/nmap.gnmap ] && echo "age ${'$'}(( ${'$'}(date +%s) - ${'$'}(stat -c %Y $HDIR/nmap.gnmap) ))"
         echo '#NUCLEI'; grep -o '"template-id":"[^"]*"' $HDIR/nuclei.jsonl 2>/dev/null | sort -u | head -20
-        echo '#HAVE'; command -v nmap >/dev/null 2>&1 && echo nmap; [ -x $TOOLS_DIR/nuclei ] && echo nuclei; command -v tcpdump >/dev/null 2>&1 && echo tcpdump; true
+        echo '#HAVE'; command -v nmap >/dev/null 2>&1 && echo nmap; [ -x $TOOLS_DIR/nuclei ] && echo nuclei; command -v tcpdump >/dev/null 2>&1 && echo tcpdump; command -v iperf3 >/dev/null 2>&1 && echo iperf3; [ -x $TOOLS_DIR/RealiTLScanner ] && echo rts; [ -f /root/.snt-lynis/report.dat ] && echo lynis; true
     """.trimIndent()
 
     private fun readHealth(sh: ServerShell): JSONObject? {
@@ -369,13 +402,18 @@ object HunterTools {
         val have = arr(h, "have")
         if ("nmap" !in have && "nuclei" !in have) return
         val age = h.optLong("nmapAge", -1)
-        if (age in 0 until 6 * 3600) return
+        if (age in 0 until 6 * 3600) {
+            if ("nuclei" in have) ToolBox.Log.set("Nuclei (السيرفر)", ToolBox.St.OK,
+                arr(h, "nuclei").let { if (it.isEmpty()) "آخر فحص نضيف" else "لقى: ${it.joinToString(" ")}" })
+            return
+        }
         val cmd = buildString {
             append("mkdir -p $HDIR; IP=\$(hostname -I | awk '{print \$1}'); [ -n \"\$IP\" ] || exit 0; ")
             if ("nmap" in have) append("timeout 300 nice -n 15 nmap -sT -sV -Pn -n --top-ports 200 -oG $HDIR/nmap.tmp \$IP >/dev/null 2>&1 && mv $HDIR/nmap.tmp $HDIR/nmap.gnmap; ")
             if ("nuclei" in have) append("[ -d $HDIR/tpl ] && HOME=$HDIR timeout 300 nice -n 15 $TOOLS_DIR/nuclei -duc -silent -nc -jsonl -t $HDIR/tpl -u \$IP:443 -o $HDIR/nuclei.tmp >/dev/null 2>&1; [ -f $HDIR/nuclei.tmp ] && mv $HDIR/nuclei.tmp $HDIR/nuclei.jsonl; ")
         }
         sh.execRoot("nohup sh -c ${q(cmd)} >/dev/null 2>&1 &", 10)
+        if ("nuclei" in have) ToolBox.Log.set("Nuclei (السيرفر)", ToolBox.St.OK, "اشتغل في الخلفية على السيرفر — نتيجته في الجولة الجاية")
         AppLog.i(TAG, "Nmap/Nuclei اشتغلوا في الخلفية على السيرفر")
     }
 
@@ -472,6 +510,103 @@ object HunterTools {
             t?.keys()?.asSequence()?.sortedBy { it.toInt() }?.forEach { append("TCP$it${sym(t.optString(it))} ") }
             u?.keys()?.asSequence()?.sortedBy { it.toInt() }?.forEach { append("UDP$it${sym(u.optString(it))} ") }
         }.trim()
+    }
+
+    // ---------- 2.71: Xray TLS ping وdnsx وCloudflareSpeedTest ----------
+
+    private const val CFST_TTL = 24 * 60 * 60_000L
+
+    fun tlsResult(app: Context, netKey: String): JSONObject? =
+        sp(app).getString("tlsping_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /** الأسماء اللي Xray TLS ping قال إنها بتتقطع على الشبكة دي (والبورت مفتوح) */
+    fun tlsBlocked(app: Context, netKey: String): Boolean =
+        tlsResult(app, netKey)?.optJSONObject("res")?.let { r -> r.keys().asSequence().any { r.optString(it) == "BLOCKED" } } == true
+
+    /**
+     * Xray TLS ping: مصافحة TLS حقيقية بكل اسم (SNI) على عنوان Cloudflare اتأكدنا إنه بيرد.
+     * لو الاسم بيتقطع والبورت مفتوح = فلتر أسماء → حيل TLS بتتقدّم في الجولة.
+     */
+    suspend fun tlsCheck(app: Context, netKey: String, cfHost: String, snis: List<String>, port: Int): JSONObject? = withContext(Dispatchers.IO) {
+        if (!ToolBox.has(app, "xray") || snis.isEmpty()) return@withContext null
+        val ip = runCatching { InetAddress.getByName(cfHost).hostAddress }.getOrNull() ?: return@withContext null
+        val res = JSONObject()
+        snis.distinct().take(4).forEach { n -> ToolBox.tlsPing(app, ip, n, port)?.let { res.put(n, it.name) } }
+        if (res.length() == 0) return@withContext null
+        val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("res", res)
+        sp(app).edit().putString("tlsping_$netKey", o.toString()).apply()
+        o
+    }
+
+    fun tlsLine(o: JSONObject?): String {
+        val r = o?.optJSONObject("res") ?: return ""
+        fun sym(v: String) = when (v) { "OK", "CERT" -> "✓"; "BLOCKED" -> "✗ (اتقطع)"; "NOPORT" -> "✗ (البورت)"; else -> "?" }
+        return "TLS ping: " + r.keys().asSequence().joinToString(" · ") { "$it ${sym(r.optString(it))}" }
+    }
+
+    fun dnsResult(app: Context, netKey: String): JSONObject? =
+        sp(app).getString("dnsx_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /**
+     * dnsx: بيسأل 1.1.1.1 و8.8.8.8 و9.9.9.9 عن أسماء الطرق + google.com، ويقارن بـ DNS الشبكة نفسها.
+     * udp53 = في سيرفر DNS بره الشبكة رد (UDP 53 مفتوح). العناوين الحقيقية بتدخل الجولة.
+     */
+    suspend fun dnsCheck(app: Context, netKey: String, names: List<String>): JSONObject? = withContext(Dispatchers.IO) {
+        if (!ToolBox.has(app, "dnsx")) return@withContext null
+        val hosts = (names.map { it.trim().lowercase() }.filter { it.contains('.') && AddressPool.v4(it) == null && !AddressBook.isAuto(it) } +
+            "www.google.com").distinct().take(8)
+        val per = ToolBox.RESOLVERS.associateWith { r -> ToolBox.dnsx(app, hosts, r) }
+        if (per.values.all { it == null }) return@withContext null
+        val answered = per.values.filterNotNull().any { it.isNotEmpty() }
+        val real = HashMap<String, MutableSet<String>>()
+        per.values.filterNotNull().forEach { m -> m.forEach { (h, ips) -> real.getOrPut(h) { LinkedHashSet() } += ips.filterNot(ToolBox::bogon) } }
+        val fake = JSONArray(); val ips = JSONArray()
+        for (h in hosts) {
+            val sys = runCatching { InetAddress.getAllByName(h).mapNotNull { it.hostAddress }.filter { AddressPool.v4(it) != null } }.getOrDefault(emptyList())
+            val r = real[h].orEmpty()
+            if (sys.isNotEmpty() && (sys.all(ToolBox::bogon) || (r.isNotEmpty() && h == "www.google.com" && sys.none { it in r } && sys.any(ToolBox::bogon))))
+                fake.put(h)
+            if (h != "www.google.com") r.take(3).forEach { ips.put(it) }
+        }
+        val o = JSONObject().put("at", System.currentTimeMillis()).put("udp53", answered).put("fake", fake).put("ips", ips)
+        sp(app).edit().putString("dnsx_$netKey", o.toString()).apply()
+        o
+    }
+
+    fun dnsLine(o: JSONObject?): String {
+        if (o == null) return ""
+        return buildString {
+            append("dnsx: ").append(if (o.optBoolean("udp53")) "DNS بره الشبكة ✓" else "DNS بره الشبكة ✗ (UDP 53 مقفول)")
+            o.optJSONArray("fake")?.takeIf { it.length() > 0 }?.let { append(" · ⚠ إجابات مزيّفة لـ ${it.length()} اسم") }
+            o.optJSONArray("ips")?.takeIf { it.length() > 0 }?.let { append(" · ${it.length()} عنوان حقيقي للجولة") }
+        }
+    }
+
+    fun dnsIps(app: Context, netKey: String): List<String> =
+        dnsResult(app, netKey)?.optJSONArray("ips")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+
+    fun cfstResult(app: Context, netKey: String): JSONObject? =
+        sp(app).getString("cfst_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    fun cfstFresh(app: Context, netKey: String) =
+        cfstResult(app, netKey)?.let { System.currentTimeMillis() - it.optLong("at") < CFST_TTL } == true
+
+    /** CloudflareSpeedTest على [port]: أسرع عناوين Cloudflare على الشبكة دي (بتتحفظ 24 ساعة) */
+    suspend fun cfstRun(app: Context, netKey: String, port: Int): JSONObject? = withContext(Dispatchers.IO) {
+        val l = ToolBox.cfScan(app, port) ?: return@withContext null
+        val a = JSONArray(); l.forEach { a.put(JSONObject().put("ip", it.ip).put("ms", it.ms)) }
+        val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("ips", a)
+        sp(app).edit().putString("cfst_$netKey", o.toString()).apply()
+        o
+    }
+
+    fun cfstIps(app: Context, netKey: String): List<String> =
+        cfstResult(app, netKey)?.optJSONArray("ips")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("ip") } }.orEmpty()
+
+    fun cfstLine(o: JSONObject?): String {
+        val a = o?.optJSONArray("ips") ?: return ""
+        if (a.length() == 0) return "CloudflareSpeedTest: مالقاش عنوان سريع على بورت ${o.optInt("port")}"
+        return "CloudflareSpeedTest: ${a.length()} عنوان على بورت ${o.optInt("port")} (أسرعهم ${a.optJSONObject(0)?.optInt("ms")} ms)"
     }
 
     // ---------- مساعدات ----------

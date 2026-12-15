@@ -13,6 +13,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -206,7 +207,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
                         fontSize = 11.sp, color = SigMuted)
                     if (hunt.preCheck.isNotBlank()) Text(hunt.preCheck, fontSize = 11.sp, color = SigMuted, maxLines = 2)
-                    if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 6)
+                    HunterToolsPanel(running = true)
+                    if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 8)
                     hunt.recent.take(4).forEach { a ->
                         key(a.label + a.stage + a.ok) {
                             val line = "${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
@@ -256,7 +258,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Spacer(Modifier.height(8.dp))
             Text("✓ الصيّاد لقى: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1)
             if (hunt.status.isNotBlank() && !hunt.status.startsWith("✅ لقى")) Text(hunt.status, fontSize = 11.sp, color = SigMuted, maxLines = 2)
-            if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 6)
+            if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 8)
+            HunterToolsPanel(running = false)
         }
 
         // ---- الباقة: شريط بيتملى ----
@@ -344,5 +347,31 @@ private fun WhyFailed(udpMethod: Boolean) {
                 TextButton(onClick = { v = null }, contentPadding = PaddingValues(0.dp)) { Text("افحص تاني", fontSize = 12.sp) }
             }
         }
+    }
+}
+
+
+/**
+ * 2.71: أدوات الصيّاد — الأداة اللي شغّالة دلوقتي + حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · لسه/اتخطّت)،
+ * عشان تتأكد إن كل الأدوات اللي نزلت شغّالة.
+ */
+@Composable
+private fun HunterToolsPanel(running: Boolean) {
+    val rows by com.redteam.snitunnel.net.ToolBox.Log.rows.collectAsStateWithLifecycle()
+    if (rows.isEmpty()) return
+    var open by remember { mutableStateOf(running) }
+    val cur = rows.values.filter { it.st == com.redteam.snitunnel.net.ToolBox.St.RUNNING }.maxByOrNull { it.at }
+    if (running) Text(
+        if (cur != null) "🔧 الأداة الشغّالة: ${cur.name}" + (if (cur.note.isNotBlank()) " — ${cur.note}" else "")
+        else "🔧 الأداة الشغّالة: — (بيجرّب الطرق نفسها)",
+        fontSize = 12.sp, color = SigLime, maxLines = 2)
+    val ok = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.OK }
+    val bad = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.FAIL }
+    val miss = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.MISSING }
+    Text("الأدوات: ✓ $ok · ✗ $bad · — $miss  ${if (open) "▲" else "▼"}", fontSize = 11.sp, color = SigMuted,
+        modifier = Modifier.clickable { open = !open })
+    if (open) com.redteam.snitunnel.net.ToolBox.Log.lines().forEach { l ->
+        Text(l, fontSize = 11.sp, maxLines = 2,
+            color = when (l.firstOrNull()) { '✓' -> SigLime; '✗' -> com.redteam.snitunnel.ui.theme.BrandWarn; else -> SigMuted })
     }
 }

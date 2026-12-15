@@ -45,16 +45,16 @@ private fun mbps(v: Double?) = v?.let { String.format(Locale.US, "%.1f Mbps", it
 fun HunterScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val main = remember { Handler(Looper.getMainLooper()) }
     val netState = com.redteam.snitunnel.ui.components.rememberNetState()
     var hits by remember(netState.key) { mutableStateOf(CloudflareHunter.saved(ctx)) }
     var report by remember(netState.key) { mutableStateOf<CloudflareHunter.Report?>(null) }
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var progress by remember { mutableStateOf(CloudflareHunter.Progress(0, 0, "")) }
+    var job by com.redteam.snitunnel.ui.components.rememberKept<kotlinx.coroutines.Job?>("PerfHunter.job") { null }
+    var progress by com.redteam.snitunnel.ui.components.rememberKept("PerfHunter.progress") { CloudflareHunter.Progress(0, 0, "") }
     val hasHistory = remember(netState.key, hits) { hits.isNotEmpty() }
     var mode by remember(netState.key) { mutableStateOf(if (hasHistory) CloudflareHunter.Mode.QUICK else CloudflareHunter.Mode.NORMAL) }
-    var applyIp by remember { mutableStateOf<String?>(null) }
+    var applyIp by com.redteam.snitunnel.ui.components.rememberKept<String?>("PerfHunter.applyIp") { null }
     val running = job != null
 
     LabScaffold("Cloudflare Hunter", onBack) {
@@ -166,11 +166,11 @@ fun HunterScreen(onBack: () -> Unit) {
 fun SpeedScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val main = remember { Handler(Looper.getMainLooper()) }
-    var history by remember { mutableStateOf(SpeedLab.history(ctx)) }
-    var running by remember { mutableStateOf(false) }
-    var stage by remember { mutableStateOf("") }
+    var history by com.redteam.snitunnel.ui.components.rememberKept("Speed.history") { SpeedLab.history(ctx) }
+    var running by com.redteam.snitunnel.ui.components.rememberKept("Speed.running") { false }
+    var stage by com.redteam.snitunnel.ui.components.rememberKept("Speed.stage") { "" }
     val fmt = remember { SimpleDateFormat("d MMM HH:mm", Locale.US) }
 
     LabScaffold("Speed Test", onBack, actions = {
@@ -247,12 +247,12 @@ fun TournamentScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val all = store.profiles.collectAsStateWithLifecycle().value.filter { it.protocol.implemented }
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val main = remember { Handler(Looper.getMainLooper()) }
-    var selected by remember { mutableStateOf(all.map { it.id }.toSet()) }
-    var results by remember { mutableStateOf(mapOf<String, TestResult?>()) }
-    var current by remember { mutableStateOf<String?>(null) }
-    var ranking by remember { mutableStateOf<List<Tournament.Entry>?>(null) }
+    var selected by com.redteam.snitunnel.ui.components.rememberKept("Tournament.selected") { all.map { it.id }.toSet() }
+    var results by com.redteam.snitunnel.ui.components.rememberKept("Tournament.results") { mapOf<String, TestResult?>() }
+    var current by com.redteam.snitunnel.ui.components.rememberKept<String?>("Tournament.current") { null }
+    var ranking by com.redteam.snitunnel.ui.components.rememberKept<List<Tournament.Entry>?>("Tournament.ranking") { null }
     val running = current != null || (results.isNotEmpty() && ranking == null)
 
     LabScaffold("Tournament", onBack) {

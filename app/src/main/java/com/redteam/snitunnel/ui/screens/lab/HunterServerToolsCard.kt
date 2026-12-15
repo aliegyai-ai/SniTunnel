@@ -28,12 +28,14 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun HunterServerToolsCard(sh: ServerShell) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var st by remember { mutableStateOf<HunterServerTools.Status?>(null) }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    var confirmInstall by remember { mutableStateOf(false) }
-    var confirmRemove by remember { mutableStateOf(false) }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var st by com.redteam.snitunnel.ui.components.rememberKept<HunterServerTools.Status?>("HunterServerTools.st") { null }
+    var busy by com.redteam.snitunnel.ui.components.rememberKept<String?>("HunterServerTools.busy") { null }
+    var msg by com.redteam.snitunnel.ui.components.rememberKept<String?>("HunterServerTools.msg") { null }
+    var confirmInstall by com.redteam.snitunnel.ui.components.rememberKept("HunterServerTools.confirmInstall") { false }
+    var confirmReality by com.redteam.snitunnel.ui.components.rememberKept("HunterServerTools.confirmReality") { false }
+    var reality by com.redteam.snitunnel.ui.components.rememberKept<List<Pair<String, String>>?>("HunterServerTools.reality") { null }
+    var confirmRemove by com.redteam.snitunnel.ui.components.rememberKept("HunterServerTools.confirmRemove") { false }
 
     suspend fun refresh() {
         st = withContext(Dispatchers.IO) {
@@ -43,16 +45,18 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
     LaunchedEffect(Unit) { refresh() }
 
     SectionCard("أدوات الصيّاد على السيرفر", Icons.Filled.AutoAwesome,
-        subtitle = "Nmap وNuclei وtcpdump — بيساعدوا الصيّاد يعرف السيرفر شغّال وإيه اللي بيوصله") {
+        subtitle = "Nmap وNuclei وtcpdump وiperf3 وRealiTLScanner — بيساعدوا الصيّاد يعرف السيرفر شغّال وإيه اللي بيوصله") {
         val s = st
         if (s == null) Hint(if (busy == null) "بيشوف المتثبّت…" else "")
         else {
             fun mark(b: Boolean) = if (b) "✓" else "✗"
-            Text("Nmap ${mark(s.nmap)} · Nuclei ${mark(s.nuclei)} · tcpdump ${mark(s.tcpdump)} · قوالب ${s.templates}" +
+            Text("Nmap ${mark(s.nmap)} · Nuclei ${mark(s.nuclei)} · tcpdump ${mark(s.tcpdump)} · iperf3 ${mark(s.iperf)} · " +
+                "RealiTLScanner ${if (s.arch.isNotBlank() && s.arch != "x86_64") "— (السيرفر ${s.arch})" else mark(s.rts)} · قوالب ${s.templates}" +
                 (if (s.sizeMb > 0) " · ${s.sizeMb} ميجا" else ""), fontSize = 12.sp)
         }
         Hint("الصيّاد بيستخدمهم بعد ما يلاقي طريقة شغالة: tcpdump عشان «السيرفر شاهد» (أنهي بورت بيوصله من شبكتك)، " +
-            "وNmap وNuclei بيشتغلوا في الخلفية كل 6 ساعات (بقوالب فحص الشهادات بس) ونتيجتهم بتأخّر الطرق اللي خدمتها واقفة.")
+            "وNmap وNuclei بيشتغلوا في الخلفية كل 6 ساعات (بقوالب فحص الشهادات بس) ونتيجتهم بتأخّر الطرق اللي خدمتها واقفة، " +
+            "وiperf3 بيقيس سرعة الطريق الناجح (3 ميجا). RealiTLScanner بيدوّر على أسماء تنفع لـ Reality جنب السيرفر — بالزرار بس.")
         msg?.let { Text(it, fontSize = 12.sp, color = if (it.contains("✓")) BrandSuccess else BrandWarn) }
         busy?.let {
             Text(it, fontSize = 12.sp, color = BrandWarn)
@@ -61,10 +65,21 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
         if (busy == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { confirmInstall = true }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp))
-                Text(if (s?.nmap == true && s.nuclei && s.tcpdump) "ثبّت تاني" else "ثبّت")
+                Text(if (s?.nmap == true && s.nuclei && s.tcpdump && s.iperf) "ثبّت تاني" else "ثبّت")
             }
             if (s != null && (s.nmap || s.nuclei)) OutlinedButton(onClick = { confirmRemove = true }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.Delete, null); Spacer(Modifier.width(6.dp)); Text("شيل")
+            }
+        }
+        if (busy == null && s?.rts == true) OutlinedButton(onClick = { confirmReality = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("دوّر على أسماء Reality")
+        }
+        reality?.let { r ->
+            if (r.isEmpty()) Hint("RealiTLScanner مالقاش أسماء تنفع جنب السيرفر.")
+            else {
+                Text("أسماء تنفع لـ Reality (✓ = الاسم بيعدّي على شبكتك دلوقتي):", fontSize = 12.sp)
+                r.take(12).forEach { (n, m) -> Text("$m $n", fontSize = 12.sp, color = if (m == "✓") BrandSuccess else BrandWarn) }
+                Hint("دي اقتراحات بس — تغيير اسم Reality على السيرفر خطوة لوحدها.")
             }
         }
     }
@@ -74,9 +89,11 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
         title = { Text("تثبيت أدوات الصيّاد على السيرفر؟") },
         text = { Text(
             "هيتنفّذ على السيرفر:\n" +
-            "• apt-get install nmap tcpdump unzip (من مستودع التوزيعة الرسمي)\n" +
+            "• apt-get install nmap tcpdump unzip iperf3 (من مستودع التوزيعة الرسمي)\n" +
             "• Nuclei ${HunterServerTools.NUCLEI_VER} من صفحة إصداراته الرسمية على GitHub، وبيتأكد من بصمة الملف (SHA-256) قبل ما يتفك، في /opt/snt-tools\n" +
-            "• 7 قوالب فحص شهادات من جوه التطبيق في /root/.snt-hunter\n\n" +
+            "• 7 قوالب فحص شهادات من جوه التطبيق في /root/.snt-hunter\n" +
+            "• RealiTLScanner ${HunterServerTools.RTS_VER} (لو السيرفر x86_64): ملف من جوه التطبيق (مبني من مصدره الرسمي) بيترفع ويتأكد ببصمته في /opt/snt-tools\n\n" +
+            "iperf3 مابيشتغلش كخدمة دايمة — الصيّاد بيشغّله 25 ثانية على 127.0.0.1 بس وقت القياس.\n" +
             "المساحة: حوالي 150–200 ميجا (لازم 1 جيجا فاضية). التنزيل على السيرفر نفسه، مش من باقتك. " +
             "مابيغيّرش أي إعداد ولا بيفتح بورتات.") },
         confirmButton = { TextButton(onClick = {
@@ -88,7 +105,10 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
                     val ok = withContext(Dispatchers.IO) {
                         HunterServerTools.templateCmds(ctx).all { c -> runCatching { sh.execRoot(c, 30).code == 0 }.getOrDefault(false) }
                     }
-                    msg = if (ok) "اتثبّت ✓ — الصيّاد هيستخدمهم المرة الجاية اللي يلاقي فيها طريقة" else "اتثبّت، بس رفع القوالب ماكملش — اضغط «ثبّت تاني»."
+                    busy = "بيرفع RealiTLScanner…"
+                    val rts = withContext(Dispatchers.IO) { runCatching { HunterServerTools.installRts(ctx, sh) }.getOrDefault("UPFAIL") }
+                    msg = (if (ok) "اتثبّت ✓ — الصيّاد هيستخدمهم المرة الجاية اللي يلاقي فيها طريقة" else "اتثبّت، بس رفع القوالب ماكملش — اضغط «ثبّت تاني».") +
+                        when (rts) { "OK", "NOARCH" -> ""; else -> "\nRealiTLScanner: " + HunterServerTools.explain(rts) }
                 } else msg = HunterServerTools.explain(out)
                 busy = null; refresh()
             }
@@ -96,10 +116,44 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
         dismissButton = { TextButton(onClick = { confirmInstall = false }) { Text("إلغاء") } }
     )
 
+    if (confirmReality) AlertDialog(
+        onDismissRequest = { confirmReality = false },
+        title = { Text("تدوير على أسماء Reality؟") },
+        text = { Text("RealiTLScanner هيفحص العناوين اللي جنب السيرفر (نفس الـ /24، بورت 443) ويجيب أسماء المواقع اللي بتدعم TLS 1.3 وh2.\n\n" +
+            "• بطيء عن قصد: خيطين بس، 5 دقايق بالكتير.\n" +
+            "• ⚠ صاحب الأداة بينبّه إن الفحص من سيرفر في الكلاود ممكن مزوّد السيرفر يعلّم عليه. عشان كده مابيشتغلش غير لما تضغط.\n" +
+            "• مابيغيّرش أي إعداد على السيرفر.") },
+        confirmButton = { TextButton(onClick = {
+            confirmReality = false; msg = null; reality = null; busy = "RealiTLScanner بيفحص جنب السيرفر… (5 دقايق بالكتير)"
+            scope.launch {
+                val out = withContext(Dispatchers.IO) { runCatching { sh.execRoot(HunterServerTools.rtsScanCmd(), 330).out }.getOrDefault("") }
+                when {
+                    out.contains("NOIP") -> msg = "ماقدرتش أعرف عنوان السيرفر العام منه."
+                    out.contains("NORTS") -> msg = "RealiTLScanner مش متثبّت — اضغط «ثبّت تاني»."
+                    else -> {
+                        val names = HunterServerTools.parseRts(out)
+                        busy = "بيجرّب الأسماء من شبكتك (Xray TLS ping)…"
+                        reality = withContext(Dispatchers.IO) {
+                            names.take(12).map { n ->
+                                val ip = runCatching { java.net.InetAddress.getByName(n).hostAddress }.getOrNull()
+                                val r = ip?.let { com.redteam.snitunnel.net.ToolBox.tlsPing(ctx, it, n) }
+                                n to (if (r == com.redteam.snitunnel.net.ToolBox.Tls.OK || r == com.redteam.snitunnel.net.ToolBox.Tls.CERT) "✓" else "✗")
+                            }.sortedBy { it.second != "✓" }
+                        }
+                        com.redteam.snitunnel.net.ToolBox.Log.set("RealiTLScanner (السيرفر)", com.redteam.snitunnel.net.ToolBox.St.OK,
+                            "لقى ${names.size} اسم، ${reality?.count { it.second == "✓" } ?: 0} بيعدّي على شبكتك")
+                    }
+                }
+                busy = null
+            }
+        }) { Text("ابدأ") } },
+        dismissButton = { TextButton(onClick = { confirmReality = false }) { Text("إلغاء") } }
+    )
+
     if (confirmRemove) AlertDialog(
         onDismissRequest = { confirmRemove = false },
         title = { Text("شيل أدوات الصيّاد من السيرفر؟") },
-        text = { Text("هيتمسح /opt/snt-tools و/root/.snt-hunter (Nuclei والقوالب والنتايج) وهيتشال Nmap. tcpdump وunzip هيفضلوا. " +
+        text = { Text("هيتمسح /opt/snt-tools و/root/.snt-hunter (Nuclei وRealiTLScanner والقوالب والنتايج) وهيتشال Nmap وiperf3. tcpdump وunzip هيفضلوا. " +
             "الصيّاد هيكمّل عادي من غيرهم.") },
         confirmButton = { TextButton(onClick = {
             confirmRemove = false; msg = null; busy = "بيشيل…"

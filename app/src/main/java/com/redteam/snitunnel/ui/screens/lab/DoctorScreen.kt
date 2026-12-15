@@ -30,11 +30,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun DoctorScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val main = remember { Handler(Looper.getMainLooper()) }
-    var checks by remember { mutableStateOf(listOf<NetworkDoctor.Check>()) }
-    var report by remember { mutableStateOf<NetworkDoctor.Report?>(null) }
-    var running by remember { mutableStateOf(false) }
+    var checks by com.redteam.snitunnel.ui.components.rememberKept("Doctor.checks") { listOf<NetworkDoctor.Check>() }
+    var report by com.redteam.snitunnel.ui.components.rememberKept<NetworkDoctor.Report?>("Doctor.report") { null }
+    var running by com.redteam.snitunnel.ui.components.rememberKept("Doctor.running") { false }
     val netLabel = remember(running) { NetworkMemory.current(ctx).second }
 
     fun start() {

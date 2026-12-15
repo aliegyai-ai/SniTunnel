@@ -95,7 +95,7 @@ class XrayBridge(
     @Volatile private var relayTarget: InetSocketAddress? = null
 
     /** عناوين الوسيط: واحد عادةً، أو لحد 3 في وضع التوزيع */
-    private var relayTargets: List<InetSocketAddress> = emptyList()
+    @Volatile private var relayTargets: List<InetSocketAddress> = emptyList()
     private val badUntil = java.util.concurrent.ConcurrentHashMap<InetSocketAddress, Long>()
     private val rr = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -126,6 +126,7 @@ class XrayBridge(
             try {
                 r.tcpNoDelay = true
                 r.connect(t, 8000)
+                failStreak.set(0)
                 return r
             } catch (e: Exception) {
                 runCatching { r.close() }
@@ -133,7 +134,42 @@ class XrayBridge(
                 last = e
             }
         }
+        if (failStreak.incrementAndGet() >= 3) repick()
         throw last ?: java.io.IOException("no relay target")
+    }
+
+    // 2.71: لو الوسيط فشل 3 مرات ورا بعض (العنوان وقع بعد ما الاتصال اشتغل)، بيدوّر على عنوان تاني شغّال ويتنقل له
+    private val failStreak = java.util.concurrent.atomic.AtomicInteger(0)
+    private val repicking = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun repick() {
+        // Reality بيروح لـ IP السيرفر نفسه — مفيش عنوان تاني يتنقل له (ومابنكتبش IP السيرفر في السجل)
+        if (stream.security == "reality" || extraAddresses.isEmpty()) return
+        if (!repicking.compareAndSet(false, true)) return
+        Thread({
+            try {
+                val dead = relayTargets.mapNotNull { it.address?.hostAddress }.toSet()
+                val entries = (if (stream.security == "reality") listOf(address) else listOf(address) + extraAddresses)
+                    .map { e -> e.trim().let { if (it.count { ch -> ch == ':' } == 1) it.substringBefore(':') else it } }
+                    .filter { it.isNotBlank() }.distinct()
+                val ips = entries.flatMap { h ->
+                    runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
+                }.distinct().filter { it !in dead }
+                AppLog.w(TAG, "الوسيط فشل ${failStreak.get()} مرات ورا بعض على ${dead.joinToString()} — بيدوّر على عنوان تاني (${ips.size} متاح)")
+                if (ips.isEmpty()) return@Thread
+                val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
+                val pick = (AddressPool.fastest(ips, port, 6000, probe) ?: AddressPool.fastest(ips, port))?.substringBeforeLast(':')
+                if (pick == null) { AppLog.w(TAG, "مفيش عنوان تاني بيرد دلوقتي — هيفضل على القديم"); return@Thread }
+                val t = InetSocketAddress(InetAddress.getByName(pick), port)
+                relayTargets = listOf(t) + relayTargets.filter { it != t }
+                relayTarget = t
+                badUntil.clear(); rr.set(0); failStreak.set(0)
+                connectedIp = pick
+                AppLog.i(TAG, "✅ الوسيط اتنقل لعنوان شغّال: $pick:$port")
+            } catch (e: Exception) {
+                AppLog.w(TAG, "تغيير العنوان ماكملش: ${e.message}")
+            } finally { repicking.set(false) }
+        }, "xray-relay-repick").apply { isDaemon = true }.start()
     }
 
     private fun relayOne(c: Socket) {

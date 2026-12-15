@@ -108,6 +108,14 @@ object FullReport {
                 appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(hunt.bytes / 1048576.0)} ميجا" +
                     (hunt.winner?.let { " · الفايز: $it" } ?: "") + (hunt.error?.let { " · خطأ: $it" } ?: ""))
                 hunt.recent.forEach { a -> appendLine("  ${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}") }
+                if (hunt.preCheck.isNotBlank()) appendLine(hunt.preCheck)
+                if (hunt.tools.isNotBlank()) appendLine(hunt.tools)
+            }
+            // 2.71: حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · اتخطّت)
+            com.redteam.snitunnel.net.ToolBox.Log.lines().takeIf { it.isNotEmpty() }?.let { l ->
+                appendLine()
+                appendLine("--- أدوات الصيّاد ---")
+                l.forEach { appendLine(it) }
             }
             appendLine()
             appendLine("--- دفتر العناوين ---")

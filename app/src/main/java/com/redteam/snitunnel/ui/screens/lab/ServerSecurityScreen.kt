@@ -70,26 +70,26 @@ private enum class LyState { CHECKING, MISSING, INSTALLING, IDLE, STARTING, RUNN
 @Composable
 private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var state by remember { mutableStateOf(LyState.CHECKING) }
-    var report by remember { mutableStateOf<LynisAudit.Report?>(null) }
-    var history by remember { mutableStateOf(SecurityHistory.all(ctx)) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var confirmInstall by remember { mutableStateOf(false) }
-    var startedAt by remember { mutableLongStateOf(0L) }
-    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var stage by remember { mutableStateOf("") }
-    var showLow by remember { mutableStateOf(false) }
-    var fixFor by remember { mutableStateOf<LynisAudit.Item?>(null) }
-    var fixing by remember { mutableStateOf<String?>(null) }          // رقم الاختبار اللي بيتصلّح دلوقتي
-    var fixResult by remember { mutableStateOf<Pair<String, String>?>(null) } // رقم الاختبار ← النتيجة
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var state by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.state") { LyState.CHECKING }
+    var report by com.redteam.snitunnel.ui.components.rememberKept<LynisAudit.Report?>("ServerSecurity.report") { null }
+    var history by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.history") { SecurityHistory.all(ctx) }
+    var error by com.redteam.snitunnel.ui.components.rememberKept<String?>("ServerSecurity.error") { null }
+    var confirmInstall by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.confirmInstall") { false }
+    var startedAt by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.startedAt") { 0L }
+    var tick by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.tick") { System.currentTimeMillis() }
+    var stage by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.stage") { "" }
+    var showLow by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.showLow") { false }
+    var fixFor by com.redteam.snitunnel.ui.components.rememberKept<LynisAudit.Item?>("ServerSecurity.fixFor") { null }
+    var fixing by com.redteam.snitunnel.ui.components.rememberKept<String?>("ServerSecurity.fixing") { null }          // رقم الاختبار اللي بيتصلّح دلوقتي
+    var fixResult by com.redteam.snitunnel.ui.components.rememberKept<Pair<String, String>?>("ServerSecurity.fixResult") { null } // رقم الاختبار ← النتيجة
     // فحص البورتات من الموبايل
-    var ports by remember { mutableStateOf(SecurityHistory.lastPorts(ctx)) }
-    var portsTotal by remember { mutableIntStateOf(0) }
-    var portsDone by remember { mutableIntStateOf(0) }
-    var portsRunning by remember { mutableStateOf(false) }
-    var portsError by remember { mutableStateOf<String?>(null) }
-    var showPortsLow by remember { mutableStateOf(false) }
+    var ports by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.ports") { SecurityHistory.lastPorts(ctx) }
+    var portsTotal by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.portsTotal") { 0 }
+    var portsDone by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.portsDone") { 0 }
+    var portsRunning by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.portsRunning") { false }
+    var portsError by com.redteam.snitunnel.ui.components.rememberKept<String?>("ServerSecurity.portsError") { null }
+    var showPortsLow by com.redteam.snitunnel.ui.components.rememberKept("ServerSecurity.showPortsLow") { false }
 
     suspend fun sx(cmd: String, t: Long = 25) = withContext(Dispatchers.IO) { runCatching { sh.execRoot(cmd, t) } }
 

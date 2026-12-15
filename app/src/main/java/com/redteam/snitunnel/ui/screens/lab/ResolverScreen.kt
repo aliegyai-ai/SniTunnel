@@ -24,12 +24,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun ResolverScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val netLabel = remember { NetworkMemory.current(ctx).second }
-    var domain by remember { mutableStateOf(ResolverScanner.tunnelDomain(ctx).orEmpty()) }
-    var custom by remember { mutableStateOf(ResolverScanner.customList(ctx).joinToString("\n")) }
-    var results by remember { mutableStateOf(ResolverScanner.saved(ctx)) }
-    var progress by remember { mutableStateOf<String?>(null) }
+    var domain by com.redteam.snitunnel.ui.components.rememberKept("Resolver.domain") { ResolverScanner.tunnelDomain(ctx).orEmpty() }
+    var custom by com.redteam.snitunnel.ui.components.rememberKept("Resolver.custom") { ResolverScanner.customList(ctx).joinToString("\n") }
+    var results by com.redteam.snitunnel.ui.components.rememberKept("Resolver.results") { ResolverScanner.saved(ctx) }
+    var progress by com.redteam.snitunnel.ui.components.rememberKept<String?>("Resolver.progress") { null }
 
     LabScaffold("DNS Resolvers", onBack) {
         Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

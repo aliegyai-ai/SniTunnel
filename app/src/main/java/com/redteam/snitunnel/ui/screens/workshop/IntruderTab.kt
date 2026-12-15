@@ -50,8 +50,8 @@ private class HitRow(val attempt: Intruder.Attempt, val result: EngineResult)
 
 @Composable
 internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, EngineResult?) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var tpl by remember { mutableStateOf(TextFieldValue(basePayload)) }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var tpl by com.redteam.snitunnel.ui.components.rememberKept("Intruder.${p.id}.tpl") { TextFieldValue(basePayload) }
     val (parsed, parseErr) = remember(tpl.text) { Intruder.parse(tpl.text) }
     // اختيار القايمة لكل مكان (بيتحفظ بالترتيب)، والقيم المخصّصة
     val choice = remember { mutableStateListOf<String>() }
@@ -61,11 +61,11 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
         while (choice.size < n) { choice += guessList(parsed!!.positions[choice.size].original); custom += "" }
         while (choice.size > n) { choice.removeAt(choice.lastIndex); custom.removeAt(custom.lastIndex) }
     }
-    var mode by remember { mutableStateOf(Intruder.Mode.SNIPER) }
-    var concurrency by remember { mutableIntStateOf(2) }
+    var mode by com.redteam.snitunnel.ui.components.rememberKept("Intruder.${p.id}.mode") { Intruder.Mode.SNIPER }
+    var concurrency by com.redteam.snitunnel.ui.components.rememberKept("Intruder.${p.id}.concurrency") { 2 }
     val results = remember { mutableStateListOf<HitRow>() }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var total by remember { mutableIntStateOf(0) }
+    var job by com.redteam.snitunnel.ui.components.rememberKept<Job?>("Intruder.${p.id}.job") { null }
+    var total by com.redteam.snitunnel.ui.components.rememberKept("Intruder.${p.id}.total") { 0 }
     val running = job?.isActive == true
 
     fun listsNow(): List<List<String>> = parsed?.positions?.indices?.map { i ->

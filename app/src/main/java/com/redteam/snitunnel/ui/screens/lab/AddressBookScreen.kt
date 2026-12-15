@@ -76,32 +76,32 @@ fun AddressBookDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 @Composable
 fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> Unit)? = null) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val clipboard = LocalClipboardManager.current
     LaunchedEffect(Unit) { AddressBook.ensure(ctx) }
     val items by AddressBook.items.collectAsState()
     val netState = rememberNetState()
     val netKey = netState.key
     val netName = netState.label
-    var filter by remember { mutableStateOf("all") }       // all | ip | domain
-    var showHidden by remember { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(setOf<String>()) }
-    var bulk by remember { mutableStateOf<String?>(null) }  // نص التقدم في "افحص الكل"
-    var bulkJob by remember { mutableStateOf<Job?>(null) }
-    var similar by remember { mutableStateOf<String?>(null) } // العنوان اللي بندوّر على شبيهه
-    var ipDownNote by remember { mutableStateOf(false) }      // IP السيرفر كان مش واصل في آخر فحص
-    var showAdd by remember { mutableStateOf(false) }
+    var filter by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.filter") { "all" }       // all | ip | domain
+    var showHidden by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.showHidden") { false }
+    var testing by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.testing") { setOf<String>() }
+    var bulk by com.redteam.snitunnel.ui.components.rememberKept<String?>("AddressBook.bulk") { null }  // نص التقدم في "افحص الكل"
+    var bulkJob by com.redteam.snitunnel.ui.components.rememberKept<Job?>("AddressBook.bulkJob") { null }
+    var similar by com.redteam.snitunnel.ui.components.rememberKept<String?>("AddressBook.similar") { null } // العنوان اللي بندوّر على شبيهه
+    var ipDownNote by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.ipDownNote") { false }      // IP السيرفر كان مش واصل في آخر فحص
+    var showAdd by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.showAdd") { false }
     val snack = remember { SnackbarHostState() }
     // نحدّث الألوان كل دقيقة (الأخضر بيقدم بعد 6 ساعات)
-    var tick by remember { mutableStateOf(0) }
+    var tick by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.tick") { 0 }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); tick++ } }
 
-    var tab by remember { mutableStateOf(0) }                // 0 شغّالة · 1 محتاجة فحص · 2 مقطوعة
-    var query by remember { mutableStateOf("") }
-    var limit by remember { mutableStateOf(60) }
-    var expanded by remember { mutableStateOf(setOf<String>()) }
-    var sheetFor by remember { mutableStateOf<String?>(null) }
-    var confirmClean by remember { mutableStateOf(0) }
+    var tab by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.tab") { 0 }                // 0 شغّالة · 1 محتاجة فحص · 2 مقطوعة
+    var query by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.query") { "" }
+    var limit by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.limit") { 60 }
+    var expanded by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.expanded") { setOf<String>() }
+    var sheetFor by com.redteam.snitunnel.ui.components.rememberKept<String?>("AddressBook.sheetFor") { null }
+    var confirmClean by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.confirmClean") { 0 }
     LaunchedEffect(tab, query, filter) { limit = 60 }
 
     // كل العناوين (بالمستبعدين) مرتّبة للشبكة دي

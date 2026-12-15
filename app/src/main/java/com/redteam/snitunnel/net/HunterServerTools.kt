@@ -9,6 +9,8 @@ import android.util.Base64
  *  - Nmap وtcpdump وunzip من apt (المستودع الرسمي للتوزيعة).
  *  - Nuclei v3.11.1 من إصدار GitHub الرسمي، والملف بيتأكد بالـ SHA-256 المكتوب هنا قبل ما يتفك.
  *  - قوالب فحص الشهادات (nuclei-templates v10.5.4 — ssl/) جاية جوه التطبيق وبتترفع للسيرفر؛ Nuclei مابينزّلش قوالب من النت.
+ *  - 2.71: iperf3 من apt، وRealiTLScanner v0.2.3 (x86_64 بس) مبني من مصدره في GitHub Actions وجاي جوه التطبيق
+ *    (assets/rts) — بيترفع للسيرفر ويتأكد ببصمته قبل ما يتحط في /opt/snt-tools.
  */
 object HunterServerTools {
     const val NUCLEI_VER = "3.11.1"
@@ -18,15 +20,19 @@ object HunterServerTools {
     private const val HDIR = "/root/.snt-hunter"
 
     fun statusCmd() = "command -v nmap >/dev/null 2>&1 && echo HAVE_NMAP; [ -x $DIR/nuclei ] && echo HAVE_NUCLEI; " +
-        "command -v tcpdump >/dev/null 2>&1 && echo HAVE_TCPDUMP; ls $HDIR/tpl 2>/dev/null | grep -c yaml | sed 's/^/TPL /'; " +
+        "command -v tcpdump >/dev/null 2>&1 && echo HAVE_TCPDUMP; command -v iperf3 >/dev/null 2>&1 && echo HAVE_IPERF; " +
+        "[ -x $DIR/RealiTLScanner ] && echo HAVE_RTS; uname -m | sed 's/^/ARCH /'; ls $HDIR/tpl 2>/dev/null | grep -c yaml | sed 's/^/TPL /'; " +
         "du -sm $DIR 2>/dev/null | awk '{print \"SIZE\", \$1}'; true"
 
-    data class Status(val nmap: Boolean, val nuclei: Boolean, val tcpdump: Boolean, val templates: Int, val sizeMb: Int)
+    data class Status(val nmap: Boolean, val nuclei: Boolean, val tcpdump: Boolean, val templates: Int, val sizeMb: Int,
+                      val iperf: Boolean = false, val rts: Boolean = false, val arch: String = "")
 
     fun parseStatus(out: String) = Status(
         nmap = out.contains("HAVE_NMAP"), nuclei = out.contains("HAVE_NUCLEI"), tcpdump = out.contains("HAVE_TCPDUMP"),
         templates = Regex("TPL (\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
-        sizeMb = Regex("SIZE (\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull() ?: 0)
+        sizeMb = Regex("SIZE (\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+        iperf = out.contains("HAVE_IPERF"), rts = out.contains("HAVE_RTS"),
+        arch = Regex("ARCH (\\S+)").find(out)?.groupValues?.get(1).orEmpty())
 
     /** النتيجة: OK أو NOAPT أو NOARCH أو NOSPACE أو NODL أو BADSUM أو APTFAIL */
     fun installCmd() = """
@@ -40,7 +46,7 @@ object HunterServerTools {
         FREE=${'$'}(df -Pm $DIR | awk 'NR==2{print ${'$'}4}')
         [ "${'$'}{FREE:-0}" -ge 1024 ] || { echo NOSPACE; exit 0; }
         export DEBIAN_FRONTEND=noninteractive
-        apt-get install -y nmap tcpdump unzip >/dev/null 2>&1 || { apt-get update >/dev/null 2>&1; apt-get install -y nmap tcpdump unzip >/dev/null 2>&1; } || { echo APTFAIL; exit 0; }
+        apt-get install -y nmap tcpdump unzip iperf3 >/dev/null 2>&1 || { apt-get update >/dev/null 2>&1; apt-get install -y nmap tcpdump unzip iperf3 >/dev/null 2>&1; } || { echo APTFAIL; exit 0; }
         cd $DIR
         U=https://github.com/projectdiscovery/nuclei/releases/download/v$NUCLEI_VER/${'$'}Z
         rm -f n.zip
@@ -59,12 +65,55 @@ object HunterServerTools {
         }
     }
 
+    // ---------- 2.71: RealiTLScanner ----------
+
+    const val RTS_VER = "0.2.3"
+    private const val RTS_TMP = "/tmp/snt-rts.gz"
+
+    fun hasRtsAsset(ctx: Context) = runCatching { ctx.assets.list("rts")?.contains("rts-amd64.gz") == true }.getOrDefault(false)
+
+    /** بيرفع RealiTLScanner (x86_64 بس) ويتأكد من بصمته. النتيجة: OK أو NOARCH أو NOASSET أو UPFAIL أو BADSUM */
+    fun installRts(ctx: Context, sh: ServerShell): String {
+        if (!hasRtsAsset(ctx)) return "NOASSET"
+        val arch = sh.exec("uname -m", 10).out.trim()
+        if (arch != "x86_64") return "NOARCH"
+        val gz = ctx.assets.open("rts/rts-amd64.gz").use { it.readBytes() }
+        val sum = ctx.assets.open("rts/rts-amd64.sha256").bufferedReader().use { it.readText() }.trim().take(64)
+        if (!sum.matches(Regex("[0-9a-f]{64}"))) return "NOASSET"
+        if (!sh.putFile(RTS_TMP, gz)) return "UPFAIL"
+        val out = sh.execRoot("mkdir -p $DIR && gunzip -c $RTS_TMP > $DIR/RealiTLScanner.new && rm -f $RTS_TMP && " +
+            "echo '$sum  $DIR/RealiTLScanner.new' | sha256sum -c - >/dev/null 2>&1 && chmod 755 $DIR/RealiTLScanner.new && " +
+            "mv $DIR/RealiTLScanner.new $DIR/RealiTLScanner && echo OK || { rm -f $DIR/RealiTLScanner.new $RTS_TMP; echo BADSUM; }", 60).out
+        return if (out.contains("OK")) "OK" else "BADSUM"
+    }
+
+    /**
+     * بيمسح نطاق /24 بتاع السيرفر نفسه (بطء: خيطين ومهلة 5 ثواني، 5 دقايق بالكتير) ويرجّع أسماء الشهادات
+     * اللي بتدعم TLS 1.3 + h2 (تنفع لـ Reality). الـ IP بيتحسب على السيرفر ومابيتحفظش.
+     */
+    fun rtsScanCmd() = """
+        IP=${'$'}(hostname -I | tr ' ' '\n' | grep -E '^[0-9]+\.' | grep -vE '^(10|127)\.|^192\.168\.|^172\.(1[6-9]|2[0-9]|3[01])\.' | head -1)
+        [ -n "${'$'}IP" ] || { echo NOIP; exit 0; }
+        [ -x $DIR/RealiTLScanner ] || { echo NORTS; exit 0; }
+        mkdir -p $HDIR && cd $HDIR && rm -f reality.csv
+        NET=${'$'}(echo ${'$'}IP | awk -F. '{print ${'$'}1"."${'$'}2"."${'$'}3".0/24"}')
+        timeout 300 nice -n 10 $DIR/RealiTLScanner -addr "${'$'}NET" -port 443 -thread 2 -timeout 5 -out reality.csv >/dev/null 2>&1
+        echo '#RTS'; tail -n +2 reality.csv 2>/dev/null | cut -d, -f9 | grep -v '^\*' | sort | uniq -c | sort -rn | head -30
+    """.trimIndent()
+
+    /** أسماء الشهادات من ناتج [rtsScanCmd] (الأكتر تكرار الأول) */
+    fun parseRts(out: String): List<String> = out.substringAfter("#RTS", "").lines()
+        .mapNotNull { it.trim().split(Regex("\\s+")).getOrNull(1) }
+        .filter { it.contains('.') && it.matches(Regex("[A-Za-z0-9.-]+")) }.distinct()
+
     /** إزالة: Nuclei والنتايج ونسخة Nmap — tcpdump وunzip بيفضلوا (صغيرين وممكن حاجة تانية تستخدمهم) */
-    fun removeCmd() = "rm -rf $DIR $HDIR; DEBIAN_FRONTEND=noninteractive apt-get remove -y nmap >/dev/null 2>&1; echo OK"
+    fun removeCmd() = "rm -rf $DIR $HDIR; DEBIAN_FRONTEND=noninteractive apt-get remove -y nmap iperf3 >/dev/null 2>&1; echo OK"
 
     fun explain(out: String): String = when {
         out.contains("OK") -> "اتثبّت ✓"
         out.contains("NOAPT") -> "السيرفر مش Debian/Ubuntu (مفيش apt-get)."
+        out.contains("NOASSET") -> "RealiTLScanner مش موجود في النسخة دي من التطبيق."
+        out.contains("UPFAIL") -> "رفع RealiTLScanner للسيرفر ماكملش — جرّب تاني."
         out.contains("NOARCH") -> "معالج السيرفر مش مدعوم (محتاج x86_64 أو aarch64)."
         out.contains("NOSPACE") -> "مفيش مساحة كفاية على السيرفر (محتاج 1 جيجا فاضية في /opt)."
         out.contains("APTFAIL") -> "تثبيت Nmap/tcpdump من apt فشل."

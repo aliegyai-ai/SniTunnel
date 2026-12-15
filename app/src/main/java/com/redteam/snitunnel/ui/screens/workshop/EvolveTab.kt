@@ -30,23 +30,23 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<String, String>, onUse: (String) -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val memory = remember { EvolveMemory(ctx) }
     val (netKey, netLabel) = remember { NetworkMemory.current(ctx) }
     val tls = p.protocol.usesTls
     val remembered = remember { memory.load(netKey, tls) }
 
-    var useCurrent by remember { mutableStateOf(true) }
-    var useLibrary by remember { mutableStateOf(true) }
-    var useTemplates by remember { mutableStateOf(true) }
-    var useMemory by remember { mutableStateOf(true) }
-    var population by remember { mutableIntStateOf(10) }
-    var generations by remember { mutableIntStateOf(4) }
+    var useCurrent by com.redteam.snitunnel.ui.components.rememberKept("Evolve.${p.id}.useCurrent") { true }
+    var useLibrary by com.redteam.snitunnel.ui.components.rememberKept("Evolve.${p.id}.useLibrary") { true }
+    var useTemplates by com.redteam.snitunnel.ui.components.rememberKept("Evolve.${p.id}.useTemplates") { true }
+    var useMemory by com.redteam.snitunnel.ui.components.rememberKept("Evolve.${p.id}.useMemory") { true }
+    var population by com.redteam.snitunnel.ui.components.rememberKept("Evolve.${p.id}.population") { 10 }
+    var generations by com.redteam.snitunnel.ui.components.rememberKept("Evolve.${p.id}.generations") { 4 }
 
-    var job by remember { mutableStateOf<Job?>(null) }
+    var job by com.redteam.snitunnel.ui.components.rememberKept<Job?>("Evolve.${p.id}.job") { null }
     val gens = remember { mutableStateListOf<Evolver.Generation>() }
-    var final by remember { mutableStateOf<List<Evolver.Scored>>(emptyList()) }
-    var tried by remember { mutableIntStateOf(0) }
+    var final by com.redteam.snitunnel.ui.components.rememberKept<List<Evolver.Scored>>("Evolve.${p.id}.final") { emptyList() }
+    var tried by com.redteam.snitunnel.ui.components.rememberKept("Evolve.${p.id}.tried") { 0 }
     val running = job?.isActive == true
 
     fun seeds(): List<String> = buildList {

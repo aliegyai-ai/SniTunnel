@@ -166,6 +166,32 @@ class ServerShell(
         }
     }
 
+    /**
+     * 2.71: يفتح بورت محلي على الموبايل (127.0.0.1) متحوّل لـ 127.0.0.1:[remotePort] على السيرفر من جوه جلسة SSH دي
+     * (زي ssh -L). بيرجّع البورت المحلي وحاجة تقفله. لـ iperf3.
+     */
+    fun forwardLocal(remotePort: Int): Pair<Int, Closeable> {
+        val c = client ?: throw IllegalStateException("Not connected")
+        val ss = java.net.ServerSocket()
+        ss.reuseAddress = true
+        ss.bind(java.net.InetSocketAddress("127.0.0.1", 0))
+        val params = net.schmizz.sshj.connection.channel.direct.Parameters("127.0.0.1", ss.localPort, "127.0.0.1", remotePort)
+        val fwd = c.newLocalPortForwarder(params, ss)
+        Thread { runCatching { fwd.listen() } }.apply { isDaemon = true; start() }
+        return ss.localPort to Closeable { runCatching { ss.close() } }   // قفل السوكت بيوقّف listen()
+    }
+
+    /** 2.71: بيكتب [data] في ملف على السيرفر (cat > path) — لـ /tmp عادةً، وبعدين execRoot ينقله */
+    fun putFile(path: String, data: ByteArray, timeoutSec: Long = 120): Boolean {
+        val c = client ?: throw IllegalStateException("Not connected")
+        c.startSession().use { s ->
+            val command = s.exec("cat > ${quote(path)}")
+            command.outputStream.use { o -> o.write(data); o.flush() }
+            command.join(timeoutSec, TimeUnit.SECONDS)
+            return command.exitStatus == 0
+        }
+    }
+
     /** أمر بصلاحيات root (sudo -n لو المستخدم مش root) */
     fun execRoot(cmd: String, timeoutSec: Long = 25): Exec =
         exec(if (isRoot) cmd else "sudo -n sh -c ${quote(cmd)}", timeoutSec)

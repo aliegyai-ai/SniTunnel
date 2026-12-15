@@ -44,11 +44,11 @@ private data class DiagItem(val title: String, val profile: ServerProfile, val s
 fun DiagnosticsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
-    val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<DiagItem>>(emptyList()) }
-    var running by remember { mutableStateOf(false) }
-    var current by remember { mutableStateOf(-1) }
-    var header by remember { mutableStateOf("") }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var items by com.redteam.snitunnel.ui.components.rememberKept<List<DiagItem>>("Diagnostics.items") { emptyList() }
+    var running by com.redteam.snitunnel.ui.components.rememberKept("Diagnostics.running") { false }
+    var current by com.redteam.snitunnel.ui.components.rememberKept("Diagnostics.current") { -1 }
+    var header by com.redteam.snitunnel.ui.components.rememberKept("Diagnostics.header") { "" }
 
     LaunchedEffect(Unit) {
         ServerTester.nativeLibDir = ctx.applicationInfo.nativeLibraryDir

@@ -33,15 +33,15 @@ private enum class CapState { CHECKING, MISSING, INSTALLING, IDLE, STARTING, RUN
 @Composable
 internal fun CaptureCard(sh: ServerShell) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var state by remember { mutableStateOf(CapState.CHECKING) }
-    var seconds by remember { mutableIntStateOf(60) }
-    var startedAt by remember { mutableLongStateOf(0L) }
-    var size by remember { mutableLongStateOf(0L) }
-    var summary by remember { mutableStateOf<ServerCapture.Summary?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var confirmInstall by remember { mutableStateOf(false) }
-    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var state by com.redteam.snitunnel.ui.components.rememberKept("Capture.state") { CapState.CHECKING }
+    var seconds by com.redteam.snitunnel.ui.components.rememberKept("Capture.seconds") { 60 }
+    var startedAt by com.redteam.snitunnel.ui.components.rememberKept("Capture.startedAt") { 0L }
+    var size by com.redteam.snitunnel.ui.components.rememberKept("Capture.size") { 0L }
+    var summary by com.redteam.snitunnel.ui.components.rememberKept<ServerCapture.Summary?>("Capture.summary") { null }
+    var error by com.redteam.snitunnel.ui.components.rememberKept<String?>("Capture.error") { null }
+    var confirmInstall by com.redteam.snitunnel.ui.components.rememberKept("Capture.confirmInstall") { false }
+    var tick by com.redteam.snitunnel.ui.components.rememberKept("Capture.tick") { System.currentTimeMillis() }
 
     suspend fun run(cmd: String, t: Long = 25) = withContext(Dispatchers.IO) { runCatching { sh.execRoot(cmd, t) } }
 

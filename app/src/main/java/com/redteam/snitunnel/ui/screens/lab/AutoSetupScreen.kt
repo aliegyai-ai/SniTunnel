@@ -42,15 +42,15 @@ private val STAGES = listOf(
 fun AutoSetupScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
-    val scope = rememberCoroutineScope()
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val main = remember { Handler(Looper.getMainLooper()) }
-    var progress by remember { mutableStateOf<AutoSetup.Progress?>(null) }
-    var outcome by remember { mutableStateOf<AutoSetup.Outcome?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var progress by com.redteam.snitunnel.ui.components.rememberKept<AutoSetup.Progress?>("AutoSetup.progress") { null }
+    var outcome by com.redteam.snitunnel.ui.components.rememberKept<AutoSetup.Outcome?>("AutoSetup.outcome") { null }
+    var error by com.redteam.snitunnel.ui.components.rememberKept<String?>("AutoSetup.error") { null }
     val running = progress != null && progress?.stage != Stage.DONE && outcome == null && error == null
     val netLabel = remember(running) { NetworkMemory.current(ctx).second }
-    var cardInfo by remember { mutableStateOf(com.redteam.snitunnel.net.AutoSetup.card(ctx)) }
-    var full by remember { mutableStateOf(false) }
+    var cardInfo by com.redteam.snitunnel.ui.components.rememberKept("AutoSetup.cardInfo") { com.redteam.snitunnel.net.AutoSetup.card(ctx) }
+    var full by com.redteam.snitunnel.ui.components.rememberKept("AutoSetup.full") { false }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     LabScaffold("Auto Setup", onBack) {

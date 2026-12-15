@@ -45,27 +45,34 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     val all by store.profiles.collectAsStateWithLifecycle()
     // سيرفرات SSH عبر Cloudflare + سيرفرات DNSTT (لما Cloudflare يتقفل)
     val ssh = all.filter { it.protocol.sshMode != null || it.protocol.isDnstt }
-    var selId by remember { mutableStateOf(ssh.firstOrNull { it.id == store.activeId.value }?.id ?: ssh.firstOrNull()?.id) }
+    var selId by com.redteam.snitunnel.ui.components.rememberKept("ServerPanel.selId") { ssh.firstOrNull { it.id == store.activeId.value }?.id ?: ssh.firstOrNull()?.id }
     val p = ssh.firstOrNull { it.id == selId }
     val prefs = remember { ctx.getSharedPreferences("server_panel", android.content.Context.MODE_PRIVATE) }
     // root افتراضياً — مستخدم النفق غالباً مالوش صلاحية تنفيذ أوامر
     var user by remember(selId) { mutableStateOf(prefs.getString("user_$selId", null) ?: "root") }
     var pass by remember(selId) { mutableStateOf(prefs.getString("pass_$selId", null) ?: "") }
-    var panelKey by remember { mutableStateOf(com.redteam.snitunnel.net.PanelKey.get(ctx)) }
+    var panelKey by com.redteam.snitunnel.ui.components.rememberKept("ServerPanel.panelKey") { com.redteam.snitunnel.net.PanelKey.get(ctx) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
-    val scope = rememberCoroutineScope()
-    var shell by remember { mutableStateOf<ServerShell?>(null) }
-    var connecting by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var services by remember { mutableStateOf(emptyList<ServerPanel.Service>()) }
-    var metrics by remember { mutableStateOf<ServerPanel.Metrics?>(null) }
-    var prevMetrics by remember { mutableStateOf<ServerPanel.Metrics?>(null) }
-    var logsFor by remember { mutableStateOf<String?>(null) }
-    var confirmRestart by remember { mutableStateOf<String?>(null) }
-    var busyUnit by remember { mutableStateOf<String?>(null) }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var shell by com.redteam.snitunnel.ui.components.rememberKept<ServerShell?>("ServerPanel.shell") { null }
+    var connecting by com.redteam.snitunnel.ui.components.rememberKept("ServerPanel.connecting") { false }
+    var error by com.redteam.snitunnel.ui.components.rememberKept<String?>("ServerPanel.error") { null }
+    var services by com.redteam.snitunnel.ui.components.rememberKept("ServerPanel.services") { emptyList<ServerPanel.Service>() }
+    var metrics by com.redteam.snitunnel.ui.components.rememberKept<ServerPanel.Metrics?>("ServerPanel.metrics") { null }
+    var prevMetrics by com.redteam.snitunnel.ui.components.rememberKept<ServerPanel.Metrics?>("ServerPanel.prevMetrics") { null }
+    var logsFor by com.redteam.snitunnel.ui.components.rememberKept<String?>("ServerPanel.logsFor") { null }
+    var confirmRestart by com.redteam.snitunnel.ui.components.rememberKept<String?>("ServerPanel.confirmRestart") { null }
+    var busyUnit by com.redteam.snitunnel.ui.components.rememberKept<String?>("ServerPanel.busyUnit") { null }
 
-    DisposableEffect(Unit) { onDispose { shell?.close() } }
+    // 2.71: الجلسة بتفضل مفتوحة لما تنقل لصفحة تانية (عشان التثبيت والفحص يكمّلوا)، وبتتقفل لو سبت اللوحة 15 دقيقة
+    com.redteam.snitunnel.ui.components.TrackVisible("ServerPanel")
+    DisposableEffect(Unit) { onDispose {
+        com.redteam.snitunnel.ui.components.BgWork.laterIfHidden("ServerPanel", 15 * 60_000L) {
+            val k = com.redteam.snitunnel.ui.components.BgWork.state<ServerShell?>("ServerPanel.shell") { null }
+            k.value?.close(); k.value = null
+        }
+    } }
 
     suspend fun refreshServices(sh: ServerShell) {
         services = withContext(Dispatchers.IO) { ServerPanel.parseServices(sh.exec(ServerPanel.SERVICES_CMD).out) }
@@ -294,9 +301,9 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
 @Composable
 private fun ServerCardFetchCard(sh: ServerShell) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<com.redteam.snitunnel.net.ServerCardFetch.Result?>(null) }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    var busy by com.redteam.snitunnel.ui.components.rememberKept("ServerCardFetch.busy") { false }
+    var result by com.redteam.snitunnel.ui.components.rememberKept<com.redteam.snitunnel.net.ServerCardFetch.Result?>("ServerCardFetch.result") { null }
     SectionCard("Server Card", Icons.Filled.QrCode2, subtitle = "make-card.sh") {
         Hint("يشغّل make-card.sh على السيرفر ويحفظ بطاقته في التطبيق مباشرةً، ثم أنشئ السيرفرات من المختبر ← Auto Setup.")
         Spacer(Modifier.height(8.dp))
