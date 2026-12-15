@@ -293,6 +293,7 @@ object HunterTools {
                 }
             } catch (e: Exception) {
                 ServerFail.record(app, "الصيّاد", "كشف السيرفر قبل الجولة (هنكمّل بآخر نتيجة)", ServerShell.explain(e, user, key != null))
+                Unit
             } finally { runCatching { sh.close() } }
         }
     }
