@@ -181,6 +181,9 @@ fun ServersScreen(
 
     shareTarget?.let { t -> ShareDialog(t) { shareTarget = null } }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // زرار «إضافة» بيصغر لـ «+» بس وانت بتنزل في القايمة، عشان مايغطيش ⋮ بتاع الكروت
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40 } }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -196,8 +199,9 @@ fun ServersScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, null) },
+            ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, "إضافة") },
                 text = { Text("إضافة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                expanded = fabExpanded,
                 shape = RoundedCornerShape(6.dp), containerColor = SigLime, contentColor = SigOnLime)
         }
     ) { pad ->
@@ -215,7 +219,7 @@ fun ServersScreen(
         val groups = remember(profiles, creds) { com.redteam.snitunnel.profile.ServerGroups.group(profiles, creds) }
         val showBackupHint = remember(profiles) { com.redteam.snitunnel.ui.screens.backupDue(ctx) }
         LazyColumn(
-            Modifier.padding(pad),
+            Modifier.padding(pad), state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {

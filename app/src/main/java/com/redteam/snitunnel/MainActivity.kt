@@ -1,5 +1,6 @@
 package com.redteam.snitunnel
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -59,12 +60,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-
 private val TABS = listOf(
-    Tab("home", "Connect", androidx.compose.material.icons.Icons.Filled.PowerSettingsNew),
-    Tab("servers", "Servers", androidx.compose.material.icons.Icons.Filled.Dns),
-    Tab("lab", "Tools", androidx.compose.material.icons.Icons.Filled.Build)
+    com.redteam.snitunnel.ui.components.NavItem("home", "Connect", com.redteam.snitunnel.ui.components.NavGlyph.RADAR),
+    com.redteam.snitunnel.ui.components.NavItem("servers", "Servers", com.redteam.snitunnel.ui.components.NavGlyph.SERVERS),
+    com.redteam.snitunnel.ui.components.NavItem("lab", "Tools", com.redteam.snitunnel.ui.components.NavGlyph.TOOLS)
 )
 
 @Composable
@@ -81,8 +80,9 @@ fun AppNav() {
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (TABS.any { it.route == route }) {
-                com.redteam.snitunnel.ui.components.SigNavBar(
-                    TABS.map { Triple(it.route, it.label, it.icon) }, route) { go(it) }
+                val vpn by VpnStateHolder.status.collectAsStateWithLifecycle()
+                com.redteam.snitunnel.ui.components.SigNavBar(TABS, route,
+                    connecting = vpn == VpnStatus.CONNECTING, connected = vpn == VpnStatus.CONNECTED) { go(it) }
             }
         }
     ) { pad ->

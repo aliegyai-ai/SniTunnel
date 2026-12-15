@@ -138,24 +138,96 @@ fun DashedOrbit(size: Dp, modifier: Modifier = Modifier) {
 }
 
 /** شريط التنقل التحتاني: خط أخضر فوق التاب المفتوح */
+/** أيقونات الشريط السفلي — مرسومة بخط رفيع بنفس روح أيقونة التطبيق */
+enum class NavGlyph { RADAR, SERVERS, TOOLS }
+
+data class NavItem(val route: String, val label: String, val glyph: NavGlyph)
+
+/**
+ * أيقونة مرسومة (24dp، خط 1.75dp).
+ * [spin]: الرادار بيلف (وقت الاتصال) · [selected]: بيظهر شعاع المسح ثابت.
+ */
 @Composable
-fun SigNavBar(items: List<Triple<String, String, ImageVector>>, selected: String?, onClick: (String) -> Unit) {
+fun NavIcon(glyph: NavGlyph, color: Color, selected: Boolean, spin: Boolean = false, modifier: Modifier = Modifier) {
+    val sweepA by animateFloatAsState(if (selected || spin) 1f else 0f, tween(260), label = "sw")
+    val angle = if (spin && !reducedMotion()) {
+        val t = rememberInfiniteTransition(label = "spin")
+        t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "a").value
+    } else 0f
+    Canvas(modifier.size(24.dp)) {
+        val u = size.minDimension / 24f
+        val sw = Stroke(width = 1.75f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        val c = Offset(12f * u, 12f * u)
+        when (glyph) {
+            NavGlyph.RADAR -> {
+                val r1 = 9f * u; val r2 = 4.6f * u
+                if (sweepA > 0f) rotate(angle, c) {
+                    drawArc(color.copy(alpha = 0.28f * sweepA), startAngle = -112f, sweepAngle = 64f, useCenter = true,
+                        topLeft = Offset(c.x - r1, c.y - r1), size = androidx.compose.ui.geometry.Size(2 * r1, 2 * r1))
+                }
+                // الحلقة الخارجية بفتحة عند النقطة
+                drawArc(color, startAngle = -26f, sweepAngle = 316f, useCenter = false,
+                    topLeft = Offset(c.x - r1, c.y - r1), size = androidx.compose.ui.geometry.Size(2 * r1, 2 * r1), style = sw)
+                drawCircle(color.copy(alpha = 0.55f), r2, c, style = sw)
+                drawCircle(color, 1.7f * u, c)
+                val ba = Math.toRadians(-48.0)
+                drawCircle(color, 1.9f * u, Offset(c.x + r1 * Math.cos(ba).toFloat(), c.y + r1 * Math.sin(ba).toFloat()))
+            }
+            NavGlyph.SERVERS -> {
+                val rr = androidx.compose.ui.geometry.CornerRadius(2.2f * u)
+                listOf(4f, 13.5f).forEach { y ->
+                    drawRoundRect(color, Offset(3.5f * u, y * u), androidx.compose.ui.geometry.Size(17f * u, 6.5f * u), rr, style = sw)
+                    drawCircle(color, 1.15f * u, Offset(7f * u, (y + 3.25f) * u))
+                    drawLine(color.copy(alpha = 0.55f), Offset(11f * u, (y + 3.25f) * u), Offset(16.5f * u, (y + 3.25f) * u),
+                        strokeWidth = 1.75f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+            NavGlyph.TOOLS -> {
+                // تلات منظّمات (سلايدرات)
+                listOf(6f to 15.5f, 12f to 8f, 18f to 13f).forEach { (y, k) ->
+                    drawLine(color.copy(alpha = 0.55f), Offset(3.5f * u, y * u), Offset(20.5f * u, y * u),
+                        strokeWidth = 1.75f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawCircle(SigBg, 2.6f * u, Offset(k * u, y * u))
+                    drawCircle(color, 2.4f * u, Offset(k * u, y * u), style = sw)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * الشريط السفلي (خط Signal): أيقونات رفيعة، وخط ليموني فوق اللي مختار.
+ * [connecting]: رادار Connect بيلف · [connected]: نقطة ليموني صغيرة على Connect.
+ */
+@Composable
+fun SigNavBar(items: List<NavItem>, selected: String?, connecting: Boolean = false, connected: Boolean = false,
+              onClick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().background(SigBg)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(SigLine))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
-            items.forEach { (route, label, icon) ->
-                val on = route == selected
-                val col by animateColorAsState(if (on) SigLime else SigMuted, label = "nav")
-                val bar by animateDpAsState(if (on) 28.dp else 0.dp, label = "bar")
+            items.forEach { item ->
+                val on = item.route == selected
+                val col by animateColorAsState(if (on) SigLime else SigMuted, tween(220), label = "nav")
+                val bar by animateDpAsState(if (on) 28.dp else 0.dp, tween(260), label = "bar")
+                val scale by animateFloatAsState(if (on) 1.06f else 1f, spring(dampingRatio = 0.55f), label = "sc")
                 Column(
-                    Modifier.weight(1f).heightIn(min = 60.dp).clickable { onClick(route) },
+                    Modifier.weight(1f).heightIn(min = 62.dp)
+                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null) { onClick(item.route) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(Modifier.width(bar).height(2.dp).background(SigLime))
-                    Spacer(Modifier.height(8.dp))
-                    Icon(icon, label, tint = col)
-                    Spacer(Modifier.height(3.dp))
-                    Text(label, fontSize = 12.sp, color = col)
+                    Spacer(Modifier.height(9.dp))
+                    Box {
+                        NavIcon(item.glyph, col, selected = on, spin = item.glyph == NavGlyph.RADAR && connecting,
+                            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+                        if (item.glyph == NavGlyph.RADAR && connected && !connecting)
+                            Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(7.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape).background(SigBg).padding(1.5.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape).background(SigLime))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(item.label, style = MonoStyle, fontSize = 11.sp, letterSpacing = 0.4.sp, color = col)
                     Spacer(Modifier.height(8.dp))
                 }
             }
