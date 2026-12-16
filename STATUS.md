@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 11:06** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 11:16** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.76.0** (versionCode 105)، آخر تعديل 2026-12-16 11:05.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.75.2-test** — 2026-12-16 10:29.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.76.0-test** — 2026-12-16 11:15.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 46 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **33** (أعلى رقم مستخدم في كل الفروع: 32).
@@ -19,7 +19,7 @@
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
-| `phase-5-ui` | 2.76.0 (105) | 2026-12-16 11:05 | 2.76.0: تعريب الواجهة بالكامل (فصحى) + فحص CI للكلمات العامية — probl… | +46 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49760023446) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.76.0 (105) | 2026-12-16 11:05 | 2.76.0: تعريب الواجهة بالكامل (فصحى) + فحص CI للكلمات العامية — probl… | +46 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49760023446) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
 ## فروع قديمة (مدموجة في main، أو جوه `phase-5-ui`، أو مالمسهاش حد من 5 أيام)
@@ -38,6 +38,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.76.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.76.0-test) | تجريبي (Pre-release) | 2026-12-16 11:15 |
 | [v2.75.2-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.75.2-test) | تجريبي (Pre-release) | 2026-12-16 10:29 |
 | [v2.75.1-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.75.1-test) | تجريبي (Pre-release) | 2026-12-16 09:44 |
 | [v2.75.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.75.0-test) | تجريبي (Pre-release) | 2026-12-16 08:38 |
@@ -45,11 +46,21 @@
 | [v2.74.1-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.74.1-test) | تجريبي (Pre-release) | 2026-12-16 07:21 |
 | [v2.74.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.74.0-test) | تجريبي (Pre-release) | 2026-12-16 07:01 |
 | [v2.73.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.73.0-test) | تجريبي (Pre-release) | 2026-12-15 20:40 |
-| [v2.72.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.72.0-test) | تجريبي (Pre-release) | 2026-12-15 20:13 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-16 11:05 · `2a1fe15` · 2.76.0: تعريب الواجهة بالكامل (فصحى) + فحص CI للكلمات العامية — problems.md #32
+- 2026-12-16 10:52 · `4e92829` · docs: HANDOFF — Rust study decisions; Phase 0 benchmarks include Hysteria2 [skip ci]
+- 2026-12-16 10:44 · `b270c43` · دمج main في phase-5-ui: شيل IP السيرفر من GooseRelay (#17) + تصليح setup-reality (#31) [skip ci]
+- 2026-12-16 10:44 · `4b479d5` · docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مفتاح التوقيع) [skip ci]
+- 2026-12-16 10:43 · `9a8301a` · status: تنبيه التوثيق بس لما نسخة جديدة تطلع من غير تحديث docs (مش لكل تصليح جوه نفس النسخة) [skip ci]
+- 2026-12-16 10:20 · `b5e4243` · 2.75.2: fix missing comma in hunter state
+- 2026-12-16 10:12 · `97dcef4` · 2.75.2: hunter — UDP counted open when a UDP method is live; Cloudflare-blocked verified and paused 30 min; CFST empty cached 1h; Reality and SSH-TLS hunted; route counters
+- 2026-12-16 09:34 · `a487aff` · 2.75.1: hunter counts new by route (type+entry), not disguise name; one card per route with variants; service switches between variants
+- 2026-12-16 08:28 · `067f5e6` · 2.75.0: hunter quick-checks known methods (not a win) then searches new combos only; new finds saved and hunting continues (option B)
+- 2026-12-16 08:02 · `00af495` · docs: HANDOFF — 2.74.1/2.74.2 log and current status [skip ci]
+- 2026-12-16 08:02 · `bb8fcc5` · 2.74.2: fetched Xray methods no longer overwrite each other (unique ids); masked IP isolated LTR
+- 2026-12-16 07:52 · `d94f1f0` · status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
