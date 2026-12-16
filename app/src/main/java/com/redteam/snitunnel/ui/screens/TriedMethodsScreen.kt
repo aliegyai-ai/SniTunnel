@@ -37,6 +37,10 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     val tried by TriedMethods.entries.collectAsStateWithLifecycle()
     val profiles by ProfileStore.get(ctx).profiles.collectAsStateWithLifecycle()
     val fromServer = profiles.filter { it.name.startsWith(MyServer.PREFIX) }
+    val hunt by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
+    val hunting = hunt.running
+    val now = System.currentTimeMillis()
+    val (liveList, pastList) = tried.partition { it.live(now) }
 
     var busy by rememberKept("Tried.busy") { false }
     var progress by rememberKept<MyServer.Progress?>("Tried.progress") { null }
@@ -52,6 +56,8 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     fun connectTo(id: String) {
         val store = ProfileStore.get(ctx)
         store.setActive(id)
+        // الصيّاد بيجرّب من الشبكة مباشرة ومحركاته ممكن تتعارض مع الاتصال — بيقف الأول
+        if (com.redteam.snitunnel.net.ConnectionHunter.isRunning()) com.redteam.snitunnel.net.ConnectionHunter.stop()
         scope.launch {
             if (VpnControl.isActive) { VpnControl.disconnect(ctx); delay(1200) }
             if (!VpnControl.connect(ctx)) toast("اضغط زر الاتصال في الشاشة الرئيسية لمنح إذن الشبكة الافتراضية.")
@@ -97,24 +103,60 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
             if (authRefused && !busy) KeyCommandBox()
         }
 
-        // ── من الخادم ──
-        if (fromServer.isNotEmpty()) {
-            SectionLabel("من الخادم", Modifier.padding(top = 6.dp))
-            fromServer.forEach { p ->
-                MethodRow(p.name.removePrefix(MyServer.PREFIX), p.protocol.label, null, onClick = { connectTo(p.id) })
+        // ── 2.75: الصيّاد ──
+        if (my.paired) SectionCard("الصيّاد", Icons.Filled.TravelExplore,
+            subtitle = "يتأكد سريعاً من الطرق القديمة، ثم يبحث عن طرق جديدة فقط") {
+            if (hunting) {
+                Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
+                if (hunt.checked > 0) Text("الطرق القديمة: ${hunt.liveCount} من ${hunt.checked} ما زالت تعمل", fontSize = 12.sp, color = SigMuted)
+                Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
+                    fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
+                Text("الاستهلاك: ${com.redteam.snitunnel.formatBytes(hunt.bytes)}", fontSize = 12.sp, color = SigMuted)
+                OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("أوقف البحث", color = BrandError)
+                }
+            } else {
+                hunt.error?.let { Text(it, fontSize = 12.sp, color = BrandError) }
+                Button(onClick = {
+                    MyServer.credId(ctx)?.let { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, it) }
+                }, enabled = !busy && fromServer.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Text("ابحث عن طرق جديدة")
+                }
+                Hint("لا يتصل الصيّاد بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «شغّالة الآن» ويصلك إشعار. الاتصال بأي طريقة يوقف البحث.")
             }
+        }
+
+        // ── شغّالة الآن ──
+        SectionLabel("شغّالة الآن", Modifier.padding(top = 6.dp))
+        if (liveList.isEmpty()) Hint("لا توجد طريقة مؤكَّدة خلال آخر 6 ساعات. شغّل الصيّاد ليتأكد من الطرق القديمة ويبحث عن جديدة.")
+        else liveList.forEach { e ->
+            MethodRow((if (e.isNew) "جديدة ✨ · " else "") + e.profile.name, e.label,
+                "${e.netLabel.ifBlank { "شبكة غير معروفة" }} · تأكّدت ${ago(e.liveAt)}",
+                onClick = { connectTo(TriedMethods.prepare(ctx, e)) },
+                onLongClick = { askDelete = e })
         }
 
         // ── نجحت سابقاً ──
         SectionLabel("نجحت سابقاً", Modifier.padding(top = 6.dp))
-        if (tried.isEmpty()) Hint("ستظهر هنا كل طريقة يثبت عليها الاتصال دقيقتين أو أكثر، مع الشبكة وآخر نجاح. اضغط على أي طريقة للاتصال بها مباشرةً.")
+        if (pastList.isEmpty()) Hint("ستظهر هنا كل طريقة نجحت من قبل ولم تُؤكَّد حديثاً.")
         else {
             Hint("اضغط للاتصال · اضغط مطوّلاً للحذف")
-            tried.forEach { e ->
+            pastList.forEach { e ->
                 MethodRow(e.profile.name, e.label,
-                    "${e.netLabel.ifBlank { "شبكة غير معروفة" }} · آخر نجاح ${ago(e.lastAt)} · ${times(e.count)}",
+                    "${e.netLabel.ifBlank { "شبكة غير معروفة" }} · " +
+                        (if (e.stopped) "توقفت على هذه الشبكة ${ago(e.deadAt)}" else "آخر نجاح ${ago(maxOf(e.lastAt, e.liveAt))}") +
+                        (if (e.count > 0) " · ${times(e.count)}" else ""),
                     onClick = { connectTo(TriedMethods.prepare(ctx, e)) },
                     onLongClick = { askDelete = e })
+            }
+        }
+
+        // ── مفاتيح الخادم ──
+        if (fromServer.isNotEmpty()) {
+            SectionLabel("من الخادم (الإعداد الأساسي)", Modifier.padding(top = 6.dp))
+            fromServer.forEach { p ->
+                MethodRow(p.name.removePrefix(MyServer.PREFIX), p.protocol.label, null, onClick = { connectTo(p.id) })
             }
         }
         Spacer(Modifier.height(12.dp))

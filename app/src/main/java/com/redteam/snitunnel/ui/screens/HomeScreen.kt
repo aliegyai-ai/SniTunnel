@@ -123,7 +123,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val dotColor = when { connected -> SigLime; hunting || busy -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
     val headline = when {
         connected -> "متصل"
-        hunting -> "الصيّاد بيدوّر…"
+        hunting -> "الصيّاد يبحث…"
         busy -> "بيتصل…"
         status == VpnStatus.ERROR -> "الاتصال فشل"
         else -> "اضغط للاتصال"
@@ -207,6 +207,15 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
                         fontSize = 11.sp, color = SigMuted)
+                    // 2.75: الفحص السريع للقديم + الجديد اللي لقاه
+                    if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
+                        val line = buildString {
+                            if (hunt.checked > 0) append("القديمة: ${hunt.liveCount} من ${hunt.checked} شغّالة")
+                            if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة ✨: ${hunt.found.size}") }
+                        }
+                        Text(line, fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
+                        Text("شغّالة الآن ›", fontSize = 12.sp, color = SigLime, modifier = Modifier.clickable { onOpenTried() })
+                    }
                     // 2.72: المرحلة 4 (النجاح الحقيقي) لو شغّالة
                     hunt.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
                     if (hunt.udpNote.isNotBlank()) Text(hunt.udpNote, fontSize = 11.sp, color = BrandWarn)
