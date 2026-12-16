@@ -93,7 +93,7 @@ object ConnectionHunter {
         val liveRoutes: Int = 0,
         val checkedRoutes: Int = 0,
         /** 2.75.2: Cloudflare مقفول على الشبكة (اتأكد بعناوين تانية) — بيتجرّب كل 30 دقيقة بس */
-        val cfBlocked: Boolean = false
+        val cfBlocked: Boolean = false,
         /** 2.75: الطرق الجديدة اللي لقاها في البحث ده */
         val found: List<String> = emptyList()
     )
