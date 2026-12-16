@@ -178,9 +178,9 @@ object ToolBox {
      * 2.84 «فحص TLS»: ClientHello باسم [sni] على كل [targets] (host:port) مرة واحدة، وأول رد بس — بيقول الاسم بيعدّي ولا
      * بيتقطع ولا مفيش رد. [sni] فاضي = فتح اتصال بس. null = المحرك مش موجود أو وقع.
      */
-    fun tlsScan(ctx: Context, targets: List<String>, sni: String, timeoutMs: Int = 2500, timeoutSec: Long = 90): Map<String, Probe>? {
+    fun tlsScan(ctx: Context, targets: List<String>, sni: String, timeoutMs: Int = 2500, timeoutSec: Long = 90, threads: Int = 48): Map<String, Probe>? {
         if (!has(ctx, ENGINE) || targets.isEmpty()) return null
-        val o = run(ctx, ENGINE, listOf("tls", "--sni", sni, "--timeout-ms", timeoutMs.toString(), "--threads", "48") + targets,
+        val o = run(ctx, ENGINE, listOf("tls", "--sni", sni, "--timeout-ms", timeoutMs.toString(), "--threads", threads.toString()) + targets,
             timeoutSec) ?: return null
         return probes(o).takeIf { it.isNotEmpty() || !o.timedOut }
     }

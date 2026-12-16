@@ -40,7 +40,13 @@ import com.redteam.snitunnel.ui.theme.SniTunnelTheme
 import com.redteam.snitunnel.ui.theme.signalGrid
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        forceLatinDigits()   // 2.89: أندرويد ممكن يرجّع الافتراضي بعد تغيير إعدادات
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        forceLatinDigits()
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         AppLog.i("App", "—— فُتح التطبيق ——")

@@ -83,7 +83,8 @@ object PhoneRing {
             AddressBook.ranked(ctx, includeHidden = true).filter { it.pinned }.map { it.host.trim().lowercase() }
         }.getOrDefault(emptyList())
         val all = (pinned + ordered.flatMap { APPS[it].orEmpty() }).filter { DOMAIN.matches(it) }.distinct().take(max)
-        AppLog.i(TAG, "الدائرة صفر: ${all.size} اسماً من ${installed.size} تطبيقاً" +
+        val apps = installed.size.let { if (it in 3..10) "$it تطبيقات" else "$it تطبيقاً" }
+        AppLog.i(TAG, "الدائرة صفر: ${all.size} اسماً من $apps" +
             (if (usage.isNotEmpty()) " (مرتّبة باستهلاك بيانات الجوال)" else "") + (if (pinned.isNotEmpty()) " + ${pinned.size} من المثبّتة" else ""))
         return all
     }

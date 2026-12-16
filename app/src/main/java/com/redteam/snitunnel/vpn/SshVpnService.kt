@@ -122,6 +122,7 @@ class SshVpnService : VpnService() {
     }
 
     override fun onCreate() {
+        com.redteam.snitunnel.forceLatinDigits()
         super.onCreate()
         AppLog.init(this)
     }
@@ -699,6 +700,8 @@ class SshVpnService : VpnService() {
     private fun comboStarted() {
         val p = curCombo ?: com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.also { curCombo = it } ?: return
         comboSince = System.currentTimeMillis()
+        // 2.89: الـ VPN اتصل عبر Cloudflare ← حكم الصيّاد «Cloudflare مغلق» على الشبكة دي بيتشال فوراً
+        if (com.redteam.snitunnel.net.ConnectionHunter.isCfRoute(p)) runCatching { com.redteam.snitunnel.net.ConnectionHunter.cfWorks(this, memNet) }
         val life = com.redteam.snitunnel.net.ComboLife.stat(this, memNet, p).lifeMs
         com.redteam.snitunnel.net.ComboLife.update { it.copy(current = com.redteam.snitunnel.net.ComboLife.label(p), since = comboSince, lifeMs = life,
             standby = com.redteam.snitunnel.net.ComboLife.standby(this, memNet)?.takeIf { s -> s.sig != com.redteam.snitunnel.net.ComboLife.sig(p) }) }

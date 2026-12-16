@@ -19,17 +19,18 @@ class SniApp : Application() {
         latinDigits()
     }
 
-    /**
-     * 2.88 (طلب علي): الأرقام إنجليزي في كل مكان. String.format و SimpleDateFormat من غير Locale صريح
-     * بياخدوا لغة الجهاز، والعربي بيطلّع أرقام هندي (١٢ و١٥:٠٠ في مفكرة الشبكة). بنسيب اللغة زي ما هي
-     * ونخلّي نظام الأرقام لاتيني (-u-nu-latn).
-     */
-    private fun latinDigits() {
-        runCatching {
-            val cat = java.util.Locale.Category.FORMAT
-            val cur = java.util.Locale.getDefault(cat)
-            if (cur.getUnicodeLocaleType("nu") != "latn")
-                java.util.Locale.setDefault(cat, java.util.Locale.Builder().setLocale(cur).setUnicodeLocaleKeyword("nu", "latn").build())
-        }
+    private fun latinDigits() = forceLatinDigits()
+}
+
+/**
+ * 2.88/2.89 (طلب علي): الأرقام إنجليزي في كل مكان. String.format وSimpleDateFormat من غير Locale صريح بياخدوا لغة
+ * الجهاز، والعربي بيطلّع أرقام هندي (١٫٤). محاولة 2.88 (عربي بأرقام لاتينية -u-nu-latn) ماشتغلتش على موبايل علي —
+ * فبقت Locale.US لتنسيق الأرقام والتواريخ (اللغة نفسها والكلام زي ما هم)، وبتتعاد في فتح الشاشة والخدمة لأن أندرويد
+ * ممكن يرجّع الافتراضي.
+ */
+fun forceLatinDigits() {
+    runCatching {
+        val cat = java.util.Locale.Category.FORMAT
+        if (java.util.Locale.getDefault(cat) != java.util.Locale.US) java.util.Locale.setDefault(cat, java.util.Locale.US)
     }
 }

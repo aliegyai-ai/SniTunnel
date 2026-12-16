@@ -105,10 +105,12 @@ object FullReport {
             if (hunt.serverKey.isNotBlank()) {
                 appendLine()
                 appendLine("--- الصيّاد ---")
-                appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(hunt.bytes / 1048576.0)} ميغابايت" +
+                appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(Locale.US, hunt.bytes / 1048576.0)} ميغابايت" +
                     (hunt.winner?.let { " · الفايز: $it" } ?: "") + (hunt.error?.let { " · خطأ: $it" } ?: ""))
                 hunt.recent.forEach { a -> appendLine("  ${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}") }
                 if (hunt.preCheck.isNotBlank()) appendLine(hunt.preCheck)
+                // 2.89: قفلات/فتحات Cloudflare على الشبكة دي (آخر 24 ساعة)
+                com.redteam.snitunnel.net.ConnectionHunter.cfFlips(ctx, netKey).takeIf { it.isNotBlank() }?.let { appendLine("Cloudflare (قفل ✗ / فتح ✓): $it") }
                 if (hunt.tools.isNotBlank()) appendLine(hunt.tools)
             }
             // 2.71: حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · اتخطّت)

@@ -152,6 +152,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Text("~${"%.1f".format(java.util.Locale.US, hunt.bytes / 1048576.0)} ميغابايت", style = MonoStyle, fontSize = 11.sp, color = SigMuted)
             if (hunt.waitUntil > now && hunt.waitWhy == "budget")
                 Text("بلغ البحث حد اليوم على هذه الشبكة", fontSize = 12.sp, color = BrandWarn)
+            if (hunt.waitUntil > now && hunt.waitWhy == "enough")
+                Text("تعمل هنا 3 أنواع طرق — يكفي؛ يتأكد منها فقط", fontSize = 12.sp, color = SigLime)
             if (hunt.skipped.isNotBlank()) Text(hunt.skipped, fontSize = 11.sp, color = SigMuted, maxLines = 2)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hunt.waitUntil > now && hunt.waitWhy != "budget")
@@ -196,7 +198,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(BrandWarn))
                 Spacer(Modifier.width(10.dp))
-                Text("الصيّاد يبحث", fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(if (hunt.waitUntil > now && hunt.waitWhy == "enough") "الصيّاد: يكفي" else "الصيّاد يبحث",
+                    fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
                 val right = if (hunt.waitUntil > now) {
                     val left = ((hunt.waitUntil - now) / 1000).coerceAtLeast(0)
                     "التالية بعد " + "%d:%02d".format(java.util.Locale.US, left / 60, left % 60)

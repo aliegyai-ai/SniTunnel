@@ -134,8 +134,9 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                 if (hunt.skipped.isNotBlank()) Text(hunt.skipped, fontSize = 12.sp, color = SigMuted)
                 if (hunt.waitUntil > tickNow) {
                     val left = ((hunt.waitUntil - tickNow) / 1000).coerceAtLeast(0)
-                    val clock = "%d:%02d".format(left / 60, left % 60)
+                    val clock = "%d:%02d".format(java.util.Locale.US, left / 60, left % 60)
                     Text(if (hunt.waitWhy == "budget") "بلغ البحث حد اليوم على هذه الشبكة — يُستأنف بعد $clock"
+                        else if (hunt.waitWhy == "enough") "تعمل هنا 3 أنواع طرق مختلفة — يكفي؛ التأكد منها بعد $clock"
                         else "انتهت كل الدوائر دون جديد — الجولة التالية بعد $clock", fontSize = 12.sp, color = BrandWarn)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
