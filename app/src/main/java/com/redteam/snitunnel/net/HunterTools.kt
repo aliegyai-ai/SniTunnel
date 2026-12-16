@@ -298,6 +298,39 @@ object HunterTools {
         }
     }
 
+    /**
+     * 2.82 (فكرة 2 — «الخادم شاهد» قبل البحث): مرة كل 6 ساعات لكل شبكة، لو قدرنا ندخل الخادم من الشبكة دي مباشرة.
+     * الخادم بيسمع (tcpdump) والموبايل بيخبط على منافذه — فنعرف: الطلب بيوصل والرد بيتحجب؟ ولا مابيوصلش أصلاً؟
+     * (على كل الشبكات حتى الداتا — حوالي 30 كيلو). null = مفيش خادم مربوط أو ماقدرناش ندخله.
+     */
+    suspend fun witnessBeforeHunt(app: Context, group: ServerGroup, netKey: String, serverIp: String): JSONObject? = withContext(Dispatchers.IO) {
+        if (AddressPool.v4(serverIp) == null) return@withContext null
+        witness(app, netKey)?.let { if (System.currentTimeMillis() - it.optLong("at") < AFTER_EVERY) return@withContext it }
+        val ssh = sshProfile(group) ?: return@withContext null
+        val (user, pass) = AwgFetch.savedLogin(app, ssh.id)
+        val key = PanelKey.get(app)
+        if (pass.isBlank() && key == null) return@withContext null
+        withTimeoutOrNull(60_000) {
+            val book = AddressBook
+            val best = book.hosts(app, 1).firstOrNull() ?: "www.speedtest.net"
+            val resolved = ssh.copy(
+                plProxy = if (book.isAuto(ssh.plProxy)) "$best:${ssh.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else ssh.plProxy,
+                plHost = if (book.isAuto(ssh.plHost)) best else ssh.plHost)
+            val sh = ServerShell(resolved, user, pass, key, nativeLibDir = app.applicationInfo.nativeLibraryDir)
+            try {
+                sh.connect()
+                if (sh.restricted) null
+                else witnessRun(sh, serverIp)?.also {
+                    sp(app).edit().putString("wit_$netKey", it.toString()).apply()
+                    AppLog.i(TAG, "الخادم شاهد قبل البحث: ${witnessLine(it)}")
+                }
+            } catch (e: Exception) {
+                AppLog.i(TAG, "الخادم شاهد قبل البحث: تعذّر الدخول إلى الخادم من هذه الشبكة (${e.javaClass.simpleName})")
+                null
+            } finally { runCatching { sh.close() } }
+        }
+    }
+
     private fun sshProfile(group: ServerGroup): ServerProfile? =
         group.profiles.firstOrNull { it.protocol.sshMode != null && !it.protocol.isDnstt }
 

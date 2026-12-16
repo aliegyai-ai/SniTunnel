@@ -74,6 +74,9 @@ import java.util.Random
  * 2.81: **التلقيح المتبادل** — اللي نجح (أو شغّال الآن على الشبكة) في طريقة بيتجرّب في الطرق التانية: عنوان Cloudflare
  *       مع باقي البروتوكولات، واسم تمويه Hysteria2 ↔ AmneziaWG. و«الدائرة صفر» ([PhoneRing]) قبل كل الدواير، والدرجات
  *       بتبدأ من نتايج الشبكات التانية ([HuntOdds]).
+ * 2.82: **الخادم شاهد قبل البحث** (فكرة 2) — مرة كل 6 ساعات لكل شبكة: هل الطلب بيوصل للخادم والرد بيتحجب، ولا مابيوصلش؟
+ *       و**منافذ مباشرة بديلة لـ Reality** (2053 2083 2087 2096 من setup-cf-ports.sh، و5228 5223 993 995 465 587 8883 من
+ *       server/direct-ports.sh لو اتشغّل) — بفحص منفذ رخيص الأول، فالمنفذ المقفول مابيكلّفش.
  */
 object ConnectionHunter {
 
@@ -138,6 +141,22 @@ object ConnectionHunter {
     // 2.79: بصمة الفشل على الشبكة الحالية (المرحلة 1 و2)، والانقطاع بعد كام ثانية في التأكيد
     private val whyCount = java.util.concurrent.ConcurrentHashMap<AddressPool.Why, Int>()
     private val dropSecs = java.util.concurrent.ConcurrentLinkedDeque<Int>()
+    /** 2.82: سطر «الخادم شاهد» للشبكة الحالية */
+    @Volatile private var witnessNote = ""
+
+    /** 2.82: منافذ Reality البديلة (كلها بتتحوّل لـ 443 على الخادم لو السكربتات اتشغّلت — المقفول بيتكشف بفحص المنفذ) */
+    private val REALITY_ALT_PORTS = listOf(2053, 2083, 2087, 2096, 5228, 5223, 993, 995, 465, 587, 8883)
+
+    /** الطرق المباشرة للخادم: الطريقة نفسها + (لـ Reality) نفس الطريقة على المنافذ البديلة */
+    private fun directCands(b: ServerProfile): List<Cand> {
+        val out = arrayListOf(Cand(b, b, ComboLife.routeLabel(b), "مباشر إلى الخادم", false))
+        if (b.protocol.isXray && b.vSecurity.equals("reality", true))
+            REALITY_ALT_PORTS.filter { it != b.vPort }.forEach { port ->
+                val p = b.copy(vPort = port)
+                out += Cand(b, p, ComboLife.routeLabel(p), "منفذ مباشر بديل", false)
+            }
+        return out
+    }
 
     // 2.72 (#5): فشل المرحلة 1 بيتأجّل لآخر الجولة — بيتسجّل بس لو عنوان Cloudflare واحد على الأقل ردّ فيها
     private val pendingNeg = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, Int>>()
@@ -313,7 +332,7 @@ object ConnectionHunter {
             if (netKey != lastNet) {
                 triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false
                 deepRing = null; deepNames = emptyList(); deepCf = emptyList(); idle = 0
-                nearMiss.clear(); pollen.clear(); whyCount.clear(); dropSecs.clear()
+                nearMiss.clear(); pollen.clear(); whyCount.clear(); dropSecs.clear(); witnessNote = ""
                 update { it.copy(traits = "", nearMiss = 0) }
             }
             // 2.77: الحد اليومي لكل شبكة (قرار علي: 50 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
@@ -332,6 +351,11 @@ object ConnectionHunter {
                 quickCheck(app, netKey, netLabel)
                 // 2.81: اللي طلع شغّال الآن على الشبكة دي ← تلقيح
                 TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.forEach { pollen += it.profile }
+                // 2.82: الخادم شاهد (مرة كل 6 ساعات لكل شبكة)
+                update { it.copy(status = "الخادم شاهد: هل تصل طلبات هذه الشبكة إلى الخادم؟…") }
+                val w = runCatching { HunterTools.witnessBeforeHunt(app, group, netKey, serverIp) }.getOrNull()
+                witnessNote = witnessNoteOf(w)
+                if (w != null) update { it.copy(bytes = it.bytes + 30_000, traits = traitsLine()) }
             }
             // 2.75.1: «معروف» بالطريق (النوع + المدخل) مش بالتمويه — اسم SNI أو عنوان Cloudflare تاني مش طريقة جديدة
             // 2.77 (قرار علي): «معروف» = طريق شغّال على الشبكة دي بس. اللي وقف هنا أو اشتغل على شبكة تانية بيتدوّر له
@@ -598,7 +622,7 @@ object ConnectionHunter {
                 }
             }
         }
-        bases.filter(::isDirectTcp).forEach { b -> out += Cand(b, b, ComboLife.routeLabel(b), "مباشر إلى الخادم", false) }
+        bases.filter(::isDirectTcp).forEach { b -> out += directCands(b) }
         val now = System.currentTimeMillis()
         val (ready, resting) = byOdds(app, netKey, out.filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known }
             .distinctBy { key(it) }, Random())
@@ -676,6 +700,15 @@ object ConnectionHunter {
             }
             if (c.nameKind.isNotEmpty()) HuntOdds.record(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", r)
         }
+        // 2.82: Reality مباشر — فحص المنفذ الأول (رخيص) عشان المنافذ البديلة المقفولة ماتكلّفش اتصال كامل
+        if (!c.cf && c.profile.protocol.isXray && c.profile.vSecurity.equals("reality", true) && c.profile.vServer.isNotBlank()) {
+            update { it.copy(bytes = it.bytes + COST_TCP) }
+            val p0 = AddressPool.probe(c.profile.vServer.trim(), c.profile.vPort, 2000)
+            if (p0.why != AddressPool.Why.OK) {
+                noteWhy(p0.why)
+                push(Attempt(c.label, 1, false, "المنفذ لم يرد · ${whyLabel(p0.why)}")); return Outcome.PORT
+            }
+        }
         if (c.cf) {
             update { it.copy(bytes = it.bytes + COST_TCP) }
             // 1) المنفذ
@@ -743,7 +776,7 @@ object ConnectionHunter {
     /** سطر بصمة الحجب: أكتر 3 أسباب + معناها واللي الصيّاد بيعمله + الانقطاع في التأكيد */
     private fun traitsLine(): String {
         val m = whyCount.toMap()
-        if (m.isEmpty() && dropSecs.isEmpty()) return ""
+        if (m.isEmpty() && dropSecs.isEmpty() && witnessNote.isBlank()) return ""
         val top = m.entries.sortedByDescending { it.value }.take(3).joinToString(" · ") { "${whyLabel(it.key)} ${it.value}" }
         val sni = (m[AddressPool.Why.TLS_RESET] ?: 0) + (m[AddressPool.Why.TLS_TIMEOUT] ?: 0)
         val ip = (m[AddressPool.Why.TIMEOUT] ?: 0) + (m[AddressPool.Why.DNS] ?: 0)
@@ -759,7 +792,24 @@ object ConnectionHunter {
         }
         val drops = dropSecs.toList().sorted()
         val drop = if (drops.size >= 2) "الاتصال ينقطع غالباً بعد ~${drops[drops.size / 2]} ثانية" else ""
-        return listOf(if (top.isNotBlank()) "بصمة الحجب: $top" else "", hint, drop).filter { it.isNotBlank() }.joinToString(" — ")
+        return listOf(if (top.isNotBlank()) "بصمة الحجب: $top" else "", hint, drop, witnessNote).filter { it.isNotBlank() }.joinToString(" — ")
+    }
+
+    /** 2.82: معنى «الخادم شاهد» في سطر: الطلب بيوصل والرد بيتحجب، ولا مابيوصلش أصلاً */
+    private fun witnessNoteOf(w: JSONObject?): String {
+        if (w == null || w.has("missing")) return ""
+        val t = w.optJSONObject("tcp") ?: return ""
+        val ks = t.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 0 }
+        val noReply = ks.filter { t.optString(it) == "NO_REPLY" }
+        val blocked = ks.filter { t.optString(it) == "BLOCKED" }
+        val u = w.optJSONObject("udp")
+        val udpBlocked = if (u == null) emptyList()
+            else u.keys().asSequence().toList().filter { u.optString(it) == "BLOCKED" }.sortedBy { it.toIntOrNull() ?: 0 }
+        return listOfNotNull(
+            if (noReply.isNotEmpty()) "الطلب يصل إلى الخادم والرد يُحجب في الطريق (TCP ${noReply.joinToString(" و")})" else null,
+            if (blocked.isNotEmpty()) "لا يصل إلى الخادم أصلاً (TCP ${blocked.joinToString(" و")})" else null,
+            if (udpBlocked.isNotEmpty()) "UDP ${udpBlocked.joinToString(" و")} لا يصل" else null
+        ).joinToString("، ").let { if (it.isBlank()) "" else "الخادم شاهد: $it" }
     }
 
     /** 2.79: الشبكة اتأكد إنها بتفلتر بالاسم في آخر 6 ساعات */
@@ -885,7 +935,7 @@ object ConnectionHunter {
             // DNSTT اتقفل على السيرفر ومنفذه راح لـ Hysteria2 (2026-12-14) — الصيّاد مابيجرّبهوش
             b.protocol.isGoose -> last += Cand(b, b, "GooseRelay", "آخر حل: عبر جوجل", false)
             // 2.75.2: TCP مباشر للخادم — مرحلة 3 على طول
-            isDirectTcp(b) -> direct += Cand(b, b, ComboLife.routeLabel(b), "مباشر إلى الخادم", false)
+            isDirectTcp(b) -> direct += directCands(b)
         }
         // الترتيب: اللي نجح هنا ← أول 8 من Cloudflare ← UDP (Hysteria2/AWG) ← باقي Cloudflare ← DNSTT وGoose
         // 2.75: أي تركيبة ليها سجل (بصمة معروفة) بتتخطّى — الصيّاد بيدوّر على الجديد بس
