@@ -43,6 +43,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     var message by rememberKept<String?>("Tried.msg") { null }
     var failed by rememberKept("Tried.failed") { false }
     var warnings by rememberKept("Tried.warn") { emptyList<String>() }
+    var authRefused by rememberKept("Tried.auth") { false }
     var askUnpair by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf<TriedMethods.Entry?>(null) }
 
@@ -64,6 +65,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
             val r = runCatching { block { progress = it } }.getOrElse { MyServer.Result(false, it.message ?: "حدث خطأ غير متوقع.") }
             busy = false; progress = null
             message = r.message; failed = !r.ok; warnings = r.warnings
+            authRefused = r.authRefused
         }
     }
 
@@ -71,7 +73,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         // ── خادمي ──
         SectionCard("خادمي", Icons.Filled.Dns,
             subtitle = if (my.paired) "مربوط · ${maskIp(my.ip)}" else "اربط خادمك مرة واحدة لتُجلب الطرق منه تلقائياً") {
-            if (!my.paired) PairForm(busy) { ip, user, pass -> runTask { cb -> MyServer.pair(ctx, ip, user, pass, cb) } }
+            if (!my.paired) PairForm(busy, keyMode = authRefused) { ip, user, pass -> runTask { cb -> MyServer.pair(ctx, ip, user, pass, cb) } }
             else {
                 Info("العنوان", maskIp(my.ip) + if (my.domain.isNotBlank()) " · ${my.domain}" else "")
                 Info("آخر جلب", if (my.fetchedAt > 0) ago(my.fetchedAt) else "لم يتم بعد")
@@ -92,6 +94,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
             if (busy && progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             message?.let { Text(it, fontSize = 13.sp, color = if (failed) BrandError else SigLime) }
             warnings.forEach { Text("• $it", fontSize = 12.sp, color = BrandWarn) }
+            if (authRefused && !busy) KeyCommandBox()
         }
 
         // ── من الخادم ──
@@ -133,7 +136,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
 }
 
 @Composable
-private fun PairForm(busy: Boolean, onPair: (String, String, String) -> Unit) {
+private fun PairForm(busy: Boolean, keyMode: Boolean, onPair: (String, String, String) -> Unit) {
     var ip by rememberKept("Tried.ip") { "" }
     var user by rememberKept("Tried.user") { "root" }
     var pass by remember { mutableStateOf("") }
@@ -143,12 +146,45 @@ private fun PairForm(busy: Boolean, onPair: (String, String, String) -> Unit) {
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
         modifier = Modifier.fillMaxWidth())
     OutlinedTextField(user, { user = it.trim() }, label = { Text("اسم المستخدم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    SecretField("كلمة المرور", pass, { pass = it })
-    Hint("تُستخدم كلمة المرور مرة واحدة فقط: يثبّت التطبيق مفتاحاً خاصاً به على الخادم ثم يدخل به دون كلمة مرور. يُفضَّل الربط على شبكة Wi-Fi، لأن بعض شبكات الهاتف تحجب الدخول المباشر للخادم.")
-    Button(onClick = { onPair(ip, user, pass) }, enabled = !busy && okIp && user.isNotBlank() && pass.isNotBlank(),
+    SecretField(if (keyMode) "كلمة المرور (اختيارية بعد إضافة المفتاح)" else "كلمة المرور", pass, { pass = it })
+    if (!keyMode) Hint("تُستخدم كلمة المرور مرة واحدة فقط: يثبّت التطبيق مفتاحاً خاصاً به على الخادم ثم يدخل به دون كلمة مرور. يُفضَّل الربط على شبكة Wi-Fi، لأن بعض شبكات الهاتف تحجب الدخول المباشر للخادم.")
+    Button(onClick = { onPair(ip, user, pass) }, enabled = !busy && okIp && user.isNotBlank() && (keyMode || pass.isNotBlank()),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Icon(Icons.Filled.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-        Text("اربط خادمي")
+        Icon(if (keyMode) Icons.Filled.Refresh else Icons.Filled.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+        Text(if (keyMode) "حاول مرة أخرى" else "اربط خادمي")
+    }
+}
+
+/** خطوات «أمر الربط» لما الخادم يرفض كلمة المرور (الدخول من Termux) */
+@Composable
+private fun KeyCommandBox() {
+    val ctx = LocalContext.current
+    val cmd = remember { MyServer.keyCommand(ctx) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    SigCard(Modifier.fillMaxWidth(), border = SigLime) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("إضافة مفتاح التطبيق (مرة واحدة)", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Step(1, "اضغط «انسخ أمر الربط».")
+            Step(2, "افتح Termux وادخل إلى الخادم بالحساب root كما تفعل عادةً.")
+            Step(3, "الصق الأمر واضغط Enter، وانتظر حتى تظهر الكلمة SNITUNNEL_KEY_OK.")
+            Step(4, "ارجع إلى هنا واضغط «حاول مرة أخرى».")
+            Button(onClick = {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(cmd))
+                Toast.makeText(ctx, "نُسخ أمر الربط.", Toast.LENGTH_SHORT).show()
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                Text("انسخ أمر الربط")
+            }
+            Hint("الأمر يضيف مفتاح التطبيق العام فقط، ولا يغيّر كلمة المرور ولا إعدادات الخادم. يبقى الخادم مغلقاً أمام الدخول بكلمات المرور.")
+        }
+    }
+}
+
+@Composable
+private fun Step(n: Int, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text("$n.", fontSize = 13.sp, color = SigLime, modifier = Modifier.width(22.dp))
+        Text(text, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 

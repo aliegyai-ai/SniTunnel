@@ -44,7 +44,9 @@ object MyServer {
 
     data class Progress(val step: Int, val total: Int, val text: String)
 
-    class Result(val ok: Boolean, val message: String, val methods: List<String> = emptyList(), val warnings: List<String> = emptyList())
+    class Result(val ok: Boolean, val message: String, val methods: List<String> = emptyList(), val warnings: List<String> = emptyList(),
+                 /** الخادم رفض كلمة المرور → التطبيق بيعرض «أمر الربط» */
+                 val authRefused: Boolean = false)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -103,7 +105,9 @@ object MyServer {
      * بيفتح جلسة SSH للخادم: الأول مباشرة على بورت 22، ولو فشل (والخادم مربوط قبل كده)
      * بيجرّب طرق SSH المحفوظة اللي بتعدّي من Cloudflare (زي لوحة الخادم).
      */
-    private fun open(ctx: Context, ip: String, user: String, pass: String, allowRoutes: Boolean): Pair<ServerShell?, String> {
+    private class Opened(val sh: ServerShell?, val why: String, val authRefused: Boolean)
+
+    private fun open(ctx: Context, ip: String, user: String, pass: String, allowRoutes: Boolean): Opened {
         val key = PanelKey.getOrCreate(ctx)
         val host = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("host_key", "").orEmpty()
         val tries = mutableListOf<Pair<String, ServerProfile>>()
@@ -118,20 +122,55 @@ object MyServer {
                     plHost = if (book.isAuto(p.plHost)) best else p.plHost)
             }
         }
-        var last = "تعذّر الاتصال بالخادم"
+        var last = "تعذّر الاتصال بالخادم."
+        var auth = false
         for ((label, p) in tries) {
             val sh = ServerShell(p, user.trim(), pass, key, nativeLibDir = ctx.applicationInfo.nativeLibraryDir)
             try {
                 sh.connect()
                 AppLog.i(TAG, "دخلت الخادم عن طريق: $label (مفتاح=${sh.viaKey})")
-                return sh to label
+                return Opened(sh, label, false)
             } catch (e: Exception) {
                 runCatching { sh.close() }
-                last = "$label: " + ServerShell.explain(e, user.trim(), true)
+                val a = isAuth(e)
+                if (a) auth = true
+                last = "$label: " + why(e, user.trim())
                 AppLog.w(TAG, "فشل الدخول $label — ${e.message}")
             }
         }
-        return null to last
+        return Opened(null, last, auth)
+    }
+
+    private fun isAuth(e: Throwable): Boolean {
+        val l = (e.message.orEmpty() + " " + e.cause?.message.orEmpty()).lowercase()
+        return e is net.schmizz.sshj.userauth.UserAuthException || "exhausted available authentication" in l || "auth fail" in l
+    }
+
+    /** سبب الفشل بالفصحى (رسائل «خادمي» فقط؛ باقي التطبيق في 2.75) */
+    private fun why(e: Throwable, user: String): String {
+        val l = (e.message.orEmpty() + " " + e.cause?.message.orEmpty()).lowercase()
+        return when {
+            isAuth(e) -> if (user == "root") "رفض الخادم الدخول بكلمة المرور للحساب root." else "اسم المستخدم أو كلمة المرور غير صحيحة."
+            "mismatch" in l -> "بصمة الخادم لا تطابق المحفوظة، فأُوقف الاتصال للأمان."
+            e is java.net.UnknownHostException || "unable to resolve" in l -> "تعذّر العثور على العنوان. تحقّق من كتابته."
+            "refused" in l -> "رفض الخادم الاتصال على المنفذ 22. قد تكون خدمة SSH متوقفة."
+            "reset" in l || "broken pipe" in l -> "انقطع الاتصال في الطريق. قد تكون الشبكة تحجب SSH؛ جرّب على Wi-Fi."
+            "unreachable" in l || "no route" in l -> "لا يوجد طريق إلى الخادم من هذه الشبكة."
+            e is java.net.SocketTimeoutException || "timed out" in l || "timeout" in l -> "لم يردّ الخادم في المهلة. قد يكون المنفذ محجوباً على هذه الشبكة؛ جرّب على Wi-Fi."
+            else -> ServerFail.of(e)
+        }
+    }
+
+    /**
+     * «أمر الربط»: سطر واحد يُلصق في Termux بعد الدخول للخادم — بيضيف مفتاح التطبيق مرة واحدة.
+     * بعده التطبيق بيدخل بالمفتاح من غير كلمة المرور (الخادم يفضل مقفول قدام كلمات المرور).
+     */
+    fun keyCommand(ctx: Context): String {
+        val kp = PanelKey.getOrCreate(ctx)
+        val blob = PanelKey.publicBlob(kp)
+        val line = "no-agent-forwarding,no-X11-forwarding ssh-ed25519 $blob $KEY_COMMENT"
+        return "mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && " +
+            "(grep -qF '$blob $KEY_COMMENT' ~/.ssh/authorized_keys || echo '$line' >> ~/.ssh/authorized_keys) && echo SNITUNNEL_KEY_OK"
     }
 
     /** بيضيف مفتاح التطبيق على حساب المستخدم في الخادم (مرة واحدة) */
@@ -151,8 +190,13 @@ object MyServer {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val total = 6
             onProgress(Progress(1, total, "الاتصال بالخادم…"))
-            val (sh, how) = open(ctx, ip, user, pass, allowRoutes = false)
-            if (sh == null) return@withContext Result(false, ServerFail.record(ctx, "خادمي", "الربط", hint(how)))
+            val o = open(ctx, ip, user, pass, allowRoutes = false)
+            val sh = o.sh
+            if (sh == null) {
+                ServerFail.record(ctx, "خادمي", "الربط", o.why)
+                return@withContext if (o.authRefused) Result(false, "رفض الخادم الدخول بكلمة المرور. أضف مفتاح التطبيق إلى الخادم مرة واحدة باتباع الخطوات أدناه.", authRefused = true)
+                else Result(false, hint(o.why))
+            }
             try {
                 if (sh.restricted) return@withContext Result(false, "هذا الحساب لا يملك صلاحية تنفيذ الأوامر. استخدم الحساب root.")
                 onProgress(Progress(2, total, "تثبيت مفتاح التطبيق على الخادم…"))
@@ -176,24 +220,20 @@ object MyServer {
             if (!s.paired) return@withContext Result(false, "الخادم غير مربوط بعد.")
             val pass = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("pass", "").orEmpty()
             onProgress(Progress(1, 5, "الاتصال بالخادم…"))
-            val (sh, how) = open(ctx, s.ip, s.user, pass, allowRoutes = true)
-            if (sh == null) return@withContext Result(false, ServerFail.record(ctx, "خادمي", "الجلب", hint(how)))
+            val o = open(ctx, s.ip, s.user, pass, allowRoutes = true)
+            val sh = o.sh
+            if (sh == null) {
+                ServerFail.record(ctx, "خادمي", "الجلب", o.why)
+                return@withContext if (o.authRefused) Result(false, "رفض الخادم مفتاح التطبيق. أضفه مرة أخرى باتباع الخطوات أدناه.", authRefused = true)
+                else Result(false, hint(o.why))
+            }
             try {
                 if (!sh.viaKey) runCatching { installKey(ctx, sh) }
                 fetchWith(ctx, sh, s.user, pass, onProgress, startStep = 2, total = 5)
             } finally { runCatching { sh.close() } }
         }
 
-    private fun hint(why: String): String {
-        val w = why.lowercase()
-        return when {
-            "auth" in w || "كلمة" in why || "password" in w || "المصادقة" in why ->
-                "$why\nتأكد من اسم المستخدم وكلمة المرور. إذا كان الخادم يمنع دخول root بكلمة المرور، فعّله مؤقتاً من لوحة Contabo (VNC) ثم أعد المحاولة."
-            "timeout" in w || "timed out" in w || "reset" in w || "مهلة" in why ->
-                "$why\nقد تكون الشبكة تحجب الدخول المباشر للخادم. جرّب على شبكة Wi-Fi."
-            else -> why
-        }
-    }
+    private fun hint(why: String): String = "تعذّر الدخول إلى الخادم — $why"
 
     // ───────────────────────── الجلب ─────────────────────────
 
