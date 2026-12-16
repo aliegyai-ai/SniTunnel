@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 20:11** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 20:12** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.90.1** (versionCode 120)، آخر تعديل 2026-12-16 19:41.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.90.1** (versionCode 120)، آخر تعديل 2026-12-16 20:12.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.90.1-test** — 2026-12-16 20:10.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 67 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 68 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **46** (أعلى رقم مستخدم في كل الفروع: 45).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.90.1 (120) | 2026-12-16 19:41 | 2.90.1: Egyptian hosts DB — first CI build got only 1026 names (crt.s… | +67 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49862296092) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.90.1 (120) | 2026-12-16 20:12 | docs: 2.90.1 Egyptian DB result (5849 live names, 689 on Cloudflare) … | +68 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49862296092) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-16 20:12 · `0f5dd3b` · docs: 2.90.1 Egyptian DB result (5849 live names, 689 on Cloudflare) and what to improve [skip ci]
 - 2026-12-16 19:41 · `ae2b080` · 2.90.1: Egyptian hosts DB — first CI build got only 1026 names (crt.sh JSON 502) and cached it for the month; now crt.sh via its public Postgres first, JSON, then CertSpotter/Anubis/RapidDNS/HackerTarget, plus .eg direct, Umbrella + Majestic; DNS by priority (cap 90k); cache saved only when ≥5000 names (restore/save split) — problems.md #45
 - 2026-12-16 19:18 · `fc8e085` · 2.90.0: «عناوين البحث» — my own hunter addresses (first ring, paste/import file, batches of 60), on/off per ring, and a big Egyptian hosts DB built in CI (curated + crt.sh + Tranco .eg, DNS-filtered, Cloudflare-marked; monthly cache, not in repo) sampled 40 per round, 5 rounds/day per network — problems.md #45
 - 2026-12-16 19:16 · `d5707f6` · 2.89.0: version bump and docs for the hunter fixes in 571b536 (they were pushed without them) — problems.md #44
@@ -60,7 +61,6 @@
 - 2026-12-16 15:49 · `c956e12` · 2.85.0: Rust plan Phase 0 — «قياس المحرّكات» tab (connect time, latency, throughput, engine CPU ms per MB from /proc, memory, rough battery draw; direct-line reference; 1–3 rounds with reversed order; waste verdict AmneziaWG vs Hysteria2; last result in the full report) — problems.md #41
 - 2026-12-16 15:36 · `db354d5` · 2.84.0 build fix: name clash (pre) in ConnectionHunter
 - 2026-12-16 15:25 · `e6938d0` · 2.84.0: Rust plan step 1 — snscan tls (raw ClientHello first-reply classifier) and quic (version-negotiation probe); hunter TLS prescreen of all Cloudflare addresses before the round and QUIC check of Hysteria2 ports (main, 53, 80, 8080, hop sample) — problems.md #40
-- 2026-12-16 14:08 · `8b9808a` · 2.83.0: hunter and VPN connection run together; wait countdown + «ابحث الآن» + shorter back-off with early wake; GooseRelay early; skip reasons shown; one working combo per Cloudflare address (alternates from other addresses only, none for UDP) — problems.md #39
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
