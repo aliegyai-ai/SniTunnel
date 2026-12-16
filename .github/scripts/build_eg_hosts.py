@@ -8,6 +8,8 @@
      crt.sh بقاعدة بياناته المفتوحة (psql — أثبت بكتير من صفحة الـ JSON اللي بتقع بـ 502 مع النتايج الكبيرة)،
      وبعدين صفحة الـ JSON، وCertSpotter وAnubis وRapidDNS وHackerTarget كمصادر احتياطية.
   3) Tranco وUmbrella وMajestic (أشهر مليون موقع): المواقع اللي بتخلص بـ .eg، بترتيب شهرتها.
+  4) 2.90.2: Common Crawl (خريطة روابط الويب — ملف ترتيب الدومينات، ~90 مليون دومين مترتبين بأهميتهم): كل دومين
+     مصري ظهر في الويب (com.eg وx.eg المباشرة وغيرهم) — ده اللي بيكبّر com.eg (استعلامها في crt.sh بيقع بـ statement timeout).
 2.90 (أول بناء): crt.sh وقع (502) فطلعت 1026 اسم بس — من هنا: مصادر احتياطية + «good» في GITHUB_OUTPUT
 (القاعدة بتتحفظ في الكاش الشهري بس لو كبيرة كفاية، وإلا البناء الجاي بيحاول تاني).
 بعدين: كل اسم بيتسأل عنه DNS — اللي مابيردّش بيتشال، واللي عنوانه في نطاقات Cloudflare بيتعلّم (cf=1).
@@ -62,9 +64,9 @@ CURATED = {
         hatla2ee.com contactcars.com carrefouregypt.com egyptair.com watchit.com www.payfort.com payfort.com""",
 }
 CT_SUFFIXES = [("ct_gov", ["gov.eg"]), ("ct_edu", ["edu.eg", "sci.eg", "eun.eg"]),
-               ("ct_com", ["com.eg"]), ("ct_org", ["org.eg", "net.eg", "info.eg", "name.eg", "tv.eg", "sport.eg"]),
-               ("ct_eg", ["eg"])]   # «eg» = كل اللي تحت .eg (بيلم x.eg المباشرة) — psql بس (كبيرة على الباقي)
-ORDER = ["telecom", "bank", "gov", "edu", "news", "shop", "ct_gov", "ct_edu", "tranco", "popular", "ct_com", "ct_eg", "ct_org"]
+               ("ct_com", ["com.eg"]), ("ct_org", ["org.eg", "net.eg", "info.eg", "name.eg", "tv.eg", "sport.eg"])]
+# (2.90.1 كان فيه «eg» كلها من crt.sh — بتقع بالوقت؛ x.eg المباشرة بقت من Common Crawl)
+ORDER = ["telecom", "bank", "gov", "edu", "news", "shop", "ct_gov", "ct_edu", "tranco", "popular", "ccrawl", "ct_com", "ct_org"]
 
 CF_V4 = [ipaddress.ip_network(n) for n in """173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18
     108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13
@@ -109,10 +111,9 @@ def under(names, suffix):
     return out
 
 
-# الاستعلامات على قاعدة crt.sh المفتوحة (guest، من غير كلمة سر) — بالترتيب: الأسرع الأول
+# الاستعلامات على قاعدة crt.sh المفتوحة (guest، من غير كلمة سر). 2.90.2: استعلام certificate_identity اتشال
+# (crt.sh بيرجّع عليه ci_error_message في كل مرة)
 CRT_SQL = [
-    "SELECT DISTINCT lower(ci.NAME_VALUE) FROM certificate_identity ci WHERE ci.NAME_TYPE = 'dNSName' "
-    "AND reverse(lower(ci.NAME_VALUE)) LIKE reverse(lower('%.{s}')) LIMIT 400000;",
     "SELECT DISTINCT lower(cai.NAME_VALUE) FROM certificate_and_identities cai "
     "WHERE plainto_tsquery('certwatch', '{s}') @@ identities(cai.CERTIFICATE) AND cai.NAME_VALUE ILIKE '%.{s}' LIMIT 400000;",
 ]
@@ -145,9 +146,11 @@ def crtsh_sql(suffix):
                 return out
             err = (r.stderr or "").strip().splitlines()[-1:] or ["?"]
             log(f"  ! psql {suffix} (استعلام {i + 1}) محاولة {attempt + 1}: {err[0][:160]}")
-            if "does not exist" in err[0] or "syntax" in err[0]:
+            if "does not exist" in err[0] or "syntax" in err[0] or "ci_error_message" in err[0]:
                 _sql_bad.add(i)
                 break
+            if "statement timeout" in err[0]:
+                break   # كبيرة على حد crt.sh — التكرار مش هيفرق
             time.sleep(15)
     return set()
 
@@ -244,6 +247,58 @@ def tranco():
     return top_list("https://tranco-list.eu/top-1m.csv.zip", 1, True)
 
 
+CC_DATA = "https://data.commoncrawl.org/"
+
+
+def cc_graph_ids():
+    """أحدث نسخ خريطة روابط Common Crawl (الأحدث الأول)"""
+    ids = []
+    data = fetch("https://index.commoncrawl.org/graphinfo.json", timeout=60, tries=2)
+    if data:
+        try:
+            for g in json.loads(data):
+                gid = str(g.get("id", ""))
+                if re.fullmatch(r"cc-main-[a-z0-9-]{4,60}", gid):
+                    ids.append(gid)
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! graphinfo: {e}")
+    if not ids:
+        page = fetch("https://commoncrawl.org/web-graphs", timeout=60, tries=2)
+        if page:
+            found = re.findall(r"cc-main-20\d\d-[a-z0-9]+(?:-[a-z0-9]+)*", page.decode("utf-8", "replace"))
+            ids = sorted({re.sub(r"-(host|domain)(-.*)?$", "", f) for f in found}, reverse=True)
+    log(f"  Common Crawl: {ids[:3]}")
+    return ids[:3]
+
+
+def common_crawl():
+    """الدومينات المصرية من ملف ترتيب الدومينات (بترتيب الأهمية). بيقرا الملف كله كـ stream (حوالي 2–4 جيجا مضغوط)
+    ويفلتر بـ grep — مابيتحفظش على القرص."""
+    for gid in cc_graph_ids():
+        url = f"{CC_DATA}projects/hyperlinkgraph/{gid}/domain/{gid}-domain-ranks.txt.gz"
+        t = time.time()
+        cmd = (f"curl -sSfL --retry 3 --connect-timeout 30 '{url}' | gzip -dc 2>/dev/null"
+               " | LC_ALL=C grep -P '\\teg\\.[a-z0-9.-]+(\\t|$)' | head -n 300000")
+        try:
+            r = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=1500)
+        except subprocess.TimeoutExpired:
+            log(f"  ! Common Crawl {gid}: انتهى الوقت")
+            continue
+        out = []
+        for line in r.stdout.splitlines():
+            for f in line.split("\t"):
+                if f.startswith("eg."):
+                    n = ok_name(".".join(reversed(f.split("."))))
+                    if n:
+                        out.append(n)
+                    break
+        log(f"  Common Crawl {gid}: {len(out)} دومين مصري — {int(time.time() - t)} ثانية"
+            + (f" ({(r.stderr or '').strip()[:160]})" if not out else ""))
+        if out:
+            return out
+    return []
+
+
 def registered(n):
     """الدومين المسجّل التقريبي: x.com.eg / x.edu.eg / x.eg"""
     p = n.split(".")
@@ -327,6 +382,24 @@ def main():
     add("popular", pop)
     for i, n in enumerate(pop):
         tranco_rank.setdefault(n, 10 ** 6 + i)
+    log("Common Crawl …")
+    ccd = common_crawl()
+    dom_rank = {d: i for i, d in enumerate(ccd)}
+    cc_names = set()
+    by_cat = {}
+    for d in ccd:
+        sfx = d.split(".", 1)[1] if d.count(".") >= 2 else "eg"
+        c = "ct_gov" if sfx == "gov.eg" else "ct_edu" if sfx in ("edu.eg", "sci.eg", "eun.eg") else "ccrawl"
+        for n in (d, "www." + d):
+            if n not in cats:
+                cc_names.add(n)
+            by_cat.setdefault(c, []).append(n)
+    for c, lst in by_cat.items():
+        add(c, lst)
+    log(f"Common Crawl: {len(ccd)} دومين ← {len(cc_names)} اسم جديد")
+
+    def rank(n):
+        return min(tranco_rank.get(n, 10 ** 7), 2 * 10 ** 6 + dom_rank.get(registered(n), 10 ** 7))
 
     # تنويع: PER_DOMAIN بالكتير لكل دومين مسجّل (اليدوية مستثناة)
     per = {}
@@ -341,7 +414,7 @@ def main():
         per[r] = per.get(r, 0) + 1
         names.append(n)
     # بالأولوية (عشان لو الأسماء كتير، الـ DNS يبدأ بالأهم)
-    names.sort(key=lambda n: (ORDER.index(cats[n]) if cats[n] in ORDER else len(ORDER), tranco_rank.get(n, 10 ** 7)))
+    names.sort(key=lambda n: (ORDER.index(cats[n]) if cats[n] in ORDER else len(ORDER), rank(n)))
     if len(names) > MAX_DNS:
         log(f"قبل DNS: {len(names)} اسماً ← أول {MAX_DNS} بالأولوية")
         names = names[:MAX_DNS]
@@ -353,6 +426,8 @@ def main():
         for n, ips in zip(names, ex.map(q, names)):
             res[n] = ips
     alive = {n: ips for n, ips in res.items() if ips}
+    # Common Crawl: اسم واحد لكل دومين (الدومين نفسه، أو www لو هو مابيردّش)
+    alive = {n: ips for n, ips in alive.items() if not (n in cc_names and n.startswith("www.") and n[4:] in alive)}
     log(f"بعد DNS: {len(alive)} اسماً يرد")
     curated_only = len(alive) == 0
     if curated_only:
@@ -363,8 +438,7 @@ def main():
 
     def sort_key(n):
         c = cats[n]
-        return (ORDER.index(c) if c in ORDER else len(ORDER), 0 if is_cf(alive[n]) else 1,
-                tranco_rank.get(n, 10 ** 7), first[n])
+        return (ORDER.index(c) if c in ORDER else len(ORDER), 0 if is_cf(alive[n]) else 1, rank(n), first[n])
 
     final = sorted(alive, key=sort_key)[:MAX_TOTAL]
     cat_list = [c for c in ORDER if any(cats[n] == c for n in final)]

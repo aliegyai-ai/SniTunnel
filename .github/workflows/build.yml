@@ -176,7 +176,7 @@ jobs:
           file app/src/main/jniLibs/arm64-v8a/libsnscan.so
           ls -la app/src/main/jniLibs/arm64-v8a/libsnscan.so
 
-      # 2.90 (طلب علي): «القاعدة المصرية» للصيّاد — سجلات الشهادات (crt.sh بـ psql + احتياطية) + Tranco/Umbrella/Majestic
+      # 2.90 (طلب علي): «القاعدة المصرية» للصيّاد — سجلات الشهادات (crt.sh بـ psql + احتياطية) + Tranco/Umbrella/Majestic + Common Crawl
       # + قوايم يدوية، وفلترة بالـ DNS وعلامة Cloudflare. بتتحفظ في كاش شهري بس لو كبيرة (good=true)، وإلا البناء الجاي
       # يحاول تاني. لو فشلت، التطبيق بيتبني من غيرها (أو بالصغيرة) والصيّاد بيكمّل بالدواير العادية.
       - name: Month key
@@ -192,7 +192,7 @@ jobs:
         id: eghosts
         if: steps.eghosts-cache.outputs.cache-hit != 'true'
         continue-on-error: true
-        timeout-minutes: 40
+        timeout-minutes: 50
         run: |
           command -v psql >/dev/null || sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
           python3 -m pip install --quiet --break-system-packages dnspython || python3 -m pip install --quiet dnspython || true
