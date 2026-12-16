@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 16:00** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 16:14** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.85.0** (versionCode 114)، آخر تعديل 2026-12-16 15:49.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.85.0** (versionCode 114)، آخر تعديل 2026-12-16 16:13.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.85.0-test** — 2026-12-16 15:58.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 59 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 60 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **42** (أعلى رقم مستخدم في كل الفروع: 41).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.85.0 (114) | 2026-12-16 15:49 | 2.85.0: Rust plan Phase 0 — «قياس المحرّكات» tab (connect time, laten… | +59 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49812047043) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.85.0 (114) | 2026-12-16 16:13 | docs: Phase 0 result on Vodafone data — AmneziaWG 1.25x Hysteria2 CPU… | +60 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49812047043) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-16 16:13 · `f61015e` · docs: Phase 0 result on Vodafone data — AmneziaWG 1.25x Hysteria2 CPU per MB, 121% speed → no waste, stays Go; Rust step 3 dropped [skip ci]
 - 2026-12-16 15:49 · `c956e12` · 2.85.0: Rust plan Phase 0 — «قياس المحرّكات» tab (connect time, latency, throughput, engine CPU ms per MB from /proc, memory, rough battery draw; direct-line reference; 1–3 rounds with reversed order; waste verdict AmneziaWG vs Hysteria2; last result in the full report) — problems.md #41
 - 2026-12-16 15:36 · `db354d5` · 2.84.0 build fix: name clash (pre) in ConnectionHunter
 - 2026-12-16 15:25 · `e6938d0` · 2.84.0: Rust plan step 1 — snscan tls (raw ClientHello first-reply classifier) and quic (version-negotiation probe); hunter TLS prescreen of all Cloudflare addresses before the round and QUIC check of Hysteria2 ports (main, 53, 80, 8080, hop sample) — problems.md #40
@@ -60,7 +61,6 @@
 - 2026-12-16 12:36 · `0c88825` · 2.81.0: cross-pollination (working Cloudflare address tried with the other protocols, Hysteria2 ↔ AmneziaWG disguise names, odds start from other networks) and ring zero from the phone's own apps (ordered by mobile data use when usage access is on) — problems.md #37
 - 2026-12-16 12:22 · `98203aa` · 2.80.0: short-lived and partial successes are kept (own section, no 2h rest, seeds for mutation); VPN service refreshes a short-lived combo before its expected drop without closing the VPN — problems.md #36
 - 2026-12-16 12:10 · `2eb9039` · 2.79.0: hunter keeps anything that might work — failure fingerprint (Why per port/handshake failure, SNI-filter → early TLS tricks, drop-after-N-seconds), near-miss seeds mutated one variable at a time, HuntOdds (partial credit, 6h forgetting, hour map, Thompson ordering) instead of 3-day dead ranges — problems.md #35
-- 2026-12-16 11:47 · `48117ba` · 2.78.0: Rust scan engine (native/snscan, std only, ~400 KB) replaces dnsx (30 MB) and CloudflareSpeedTest (8.5 MB) — dns and cf commands, early stop at 64 good Cloudflare IPs; tools shown as «فحص DNS» and «فحص Cloudflare» — problems.md #34
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
