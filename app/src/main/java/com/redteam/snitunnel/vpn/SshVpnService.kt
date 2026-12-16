@@ -469,11 +469,12 @@ class SshVpnService : VpnService() {
             }
             if (tick % 60 == 0) checkDataPlan()
             if (tick % 5 == 0) { maybeStandby(); maybeRecordTried() }
-            // 2.80: «النجاح القصير نجاح» — التركيبة بتنقطع بعد وقت معروف، فبنجدّد الاتصال (أو ننقل لنسخة تانية) قبله
+            // 2.80: «النجاح القصير نجاح» — التركيبة بتنقطع بعد وقت معروف، فبنجدّد الاتصال قبله.
+            // 2.86 (problems.md #42): التجديد بنفس التركيبة بس. كان بينقل لنسخة تانية (comboSwitch) — واللي بيكتبها مكان
+            // الطريقة المحفوظة — فمع كل تجديد كل كام دقيقة الطريقة اللي كانت شغّالة كانت بتتبدّل بنسخة ممكن ماتشتغلش.
+            // النقل لنسخة تانية بيفضل عند الانقطاع الفعلي بس (زي قبل 2.80).
             if (tick % 5 == 0 && rotateDue()) {
-                val sw = comboSwitch(rested = true, why = "تجديد قبل الانقطاع المتوقع")
                 comboSince = 0   // مش جلسة انقطعت — مابنسجّلهاش عشان العمر المعتاد مايقصرش مع كل تجديد
-                if (sw != null) activeCfg = sw
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "تجديد الاتصال قبل الانقطاع المتوقع…")
                 activeCfg = reconnect(activeCfg)

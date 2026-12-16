@@ -85,8 +85,8 @@ import java.util.Random
  * 2.84 (Rust — خطة علي): **فحص TLS** — قبل الجولة، محرك الفحص بيعمل مصافحة TLS خام باسمنا على كل عناوين Cloudflare في
  *       الجولة مرة واحدة (48 مع بعض)، واللي مابيوصلش بيتشال قبل ما ياخد دوره (وبصمته بتتسجّل، واللي اتقطع عند الاسم بيروح
  *       للحيل). **فحص QUIC** — منافذ Hysteria2 (الأساسي و53 و80 و8080 وعيّنة من نطاق التنقّل) بتتفحص بحزمة QUIC صغيرة
- *       قبل المحرّك الكامل: اللي بيرد يتقدّم، واللي مابيردّش يتأخر (مابيتشالش). (80 و8080 بيتفحصوا بس — تجربتهم كطريقة
- *       لسه اقتراح مستني موافقة علي.)
+ *       قبل المحرّك الكامل: اللي بيرد يتقدّم، واللي مابيردّش يتأخر (مابيتشالش).
+ * 2.86: Hysteria2 بيتجرّب كمان على UDP 80 و8080 (الخادم بيحوّلهم لـ 443).
  */
 object ConnectionHunter {
 
@@ -1128,6 +1128,12 @@ object ConnectionHunter {
                 // UDP 53 بيتحوّل لـ Hysteria2 على السيرفر (dnstt-to-hy2.sh) — منفذ ثابت من غير تنقّل
                 if (b.hyPort != 53) listOf(b.hySni.ifBlank { HY_SNIS.first() }).forEach { n ->
                     udp += Cand(b, b.copy(hyPort = 53, hyHop = ""), "Hysteria2 · UDP 53 · SNI $n", "منفذ 53", false)
+                }
+                // 2.86 (موافقة علي): الخادم بيحوّل UDP 80 و8080 لـ Hysteria2 كمان (اتشاف في iptables 2026-12-16).
+                // لو فحص QUIC قال المنفذ مابيردّش، التركيبة بتتأخر لآخر الجولة (lateUdp) — مش بتتشال
+                listOf(80, 8080).filter { it != b.hyPort }.forEach { port ->
+                    val n = b.hySni.ifBlank { HY_SNIS.first() }
+                    udp += Cand(b, b.copy(hyPort = port, hyHop = ""), "Hysteria2 · UDP $port · SNI $n", "منفذ $port", false)
                 }
             }
             b.protocol.isAwg -> {
