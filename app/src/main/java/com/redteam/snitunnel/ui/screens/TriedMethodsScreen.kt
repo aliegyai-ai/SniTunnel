@@ -113,6 +113,9 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                 if (hunt.cfBlocked) Text("Cloudflare مغلق على هذه الشبكة — يُعاد فحصه كل 30 دقيقة", fontSize = 12.sp, color = BrandWarn)
                 // 2.77: دوائر البحث + حد اليوم على الشبكة
                 if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
+                // 2.79: بصمة الحجب + المحاولات القريبة
+                if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 12.sp, color = BrandWarn)
+                if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 12.sp, color = SigMuted)
                 Text("بحث اليوم على هذه الشبكة: ${com.redteam.snitunnel.formatBytes(hunt.dayBytes)} من " +
                     "${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت", fontSize = 12.sp, color = SigMuted)
                 Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",

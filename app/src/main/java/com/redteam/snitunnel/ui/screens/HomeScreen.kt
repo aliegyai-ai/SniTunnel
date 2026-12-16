@@ -209,6 +209,9 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                         fontSize = 11.sp, color = SigMuted)
                     // 2.77: الدائرة الحالية
                     if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
+                    // 2.79: بصمة الحجب على الشبكة + المحاولات القريبة
+                    if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 11.sp, color = BrandWarn, maxLines = 3)
+                    if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 11.sp, color = SigMuted)
                     // 2.75: الفحص السريع للقديم + الجديد اللي لقاه
                     if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
                         val line = buildString {

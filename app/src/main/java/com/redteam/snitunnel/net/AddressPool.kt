@@ -38,6 +38,7 @@ object AddressPool {
                 // لازم الشهادة تكون لنطاقنا — بعض عناوين Cloudflare بتخدم مواقع تانية بشهادات تانية
                 if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(sni.ifBlank { wsHost }, it.session))
                     throw javax.net.ssl.SSLPeerUnverifiedException("certificate is not for ${sni.ifBlank { wsHost }}")
+                tlsDone.set(true)
             }
         } else raw
         val req = "GET ${path.ifBlank { "/" }} HTTP/1.1\r\nHost: $wsHost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
@@ -60,6 +61,7 @@ object AddressPool {
             it.startHandshake()
             if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(name, it.session))
                 throw javax.net.ssl.SSLPeerUnverifiedException("certificate is not for $name")
+            tlsDone.set(true)
         }
     }
 
@@ -118,6 +120,60 @@ object AddressPool {
         if (first.await(timeoutMs + (if (verify != null) 6000L else 1000L), TimeUnit.MILLISECONDS)) Thread.sleep(graceMs)
         threads.forEach { runCatching { it.interrupt() } }
         return found.sortedBy { it.second }.map { it.first }.distinct().take(max)
+    }
+
+    // ---------- 2.79: بصمة الفشل — «إزاي فشل؟» مش بس «فشل» ----------
+
+    /** المصافحة (TLS باسمنا) عدّت في الفحص الحالي — بيتحط من wsProbe وtlsWrap على نفس الـ thread */
+    private val tlsDone = ThreadLocal<Boolean>()
+
+    /**
+     * OK · DNS: الاسم ماتحلّش · TIMEOUT: مفيش رد خالص (العنوان محجوب أو واقع) · REFUSED: رفض فوري ·
+     * RESET: قطع فوري عند فتح الاتصال · TLS_RESET: الاتصال اتفتح واتقطع بعد ما بعتنا الاسم (فلتر بالاسم غالباً) ·
+     * TLS_TIMEOUT: الاتصال اتفتح ومفيش رد على الاسم (تجاهل بعد الاسم) · TLS_CERT: شهادة مش بتاعتنا (وسيط في السكة) ·
+     * NO_UPGRADE: المصافحة عدّت باسمنا لكن الخادم ماكمّلش (وصلنا — المشكلة بعد كده) · OTHER
+     */
+    enum class Why { OK, DNS, TIMEOUT, REFUSED, RESET, TLS_RESET, TLS_TIMEOUT, TLS_CERT, NO_UPGRADE, OTHER }
+    data class Probe(val ms: Long?, val why: Why)
+
+    fun probe(host: String, port: Int, timeoutMs: Int, verify: ((Socket) -> Boolean)? = null): Probe {
+        val t = System.nanoTime()
+        val addr = try { InetAddress.getByName(host) } catch (_: Exception) { return Probe(null, Why.DNS) }
+        val sock = Socket()
+        try {
+            try {
+                sock.connect(InetSocketAddress(addr, port), timeoutMs)
+            } catch (e: Exception) {
+                return Probe(null, classify(e, connect = true))
+            }
+            if (verify == null) return Probe((System.nanoTime() - t) / 1_000_000, Why.OK)
+            tlsDone.set(false)
+            return try {
+                if (verify(sock)) Probe((System.nanoTime() - t) / 1_000_000, Why.OK) else Probe(null, Why.NO_UPGRADE)
+            } catch (e: Exception) {
+                // المصافحة عدّت والفشل جه بعدها = وصلنا لـ Cloudflare/الخادم باسمنا
+                if (tlsDone.get() == true) Probe(null, Why.NO_UPGRADE) else Probe(null, classify(e, connect = false))
+            }
+        } finally {
+            tlsDone.remove()
+            runCatching { sock.close() }
+        }
+    }
+
+    private fun classify(e: Throwable, connect: Boolean): Why {
+        val m = (e.message ?: "").lowercase()
+        return when {
+            e is java.net.SocketTimeoutException -> if (connect) Why.TIMEOUT else Why.TLS_TIMEOUT
+            e is javax.net.ssl.SSLPeerUnverifiedException -> Why.TLS_CERT
+            e is javax.net.ssl.SSLHandshakeException && ("cert" in m || "trust" in m || "verif" in m) -> Why.TLS_CERT
+            "refused" in m -> Why.REFUSED
+            "reset" in m || "broken pipe" in m || "closed" in m || "eof" in m || e is java.io.EOFException ->
+                if (connect) Why.RESET else Why.TLS_RESET
+            "timed out" in m || "timeout" in m -> if (connect) Why.TIMEOUT else Why.TLS_TIMEOUT
+            "unreachable" in m || "no route" in m -> Why.TIMEOUT
+            !connect && e is javax.net.ssl.SSLException -> Why.TLS_RESET
+            else -> Why.OTHER
+        }
     }
 
     /** فحص عنوان واحد: يرجّع الزمن بالملّي ثانية لو نجح، أو null */

@@ -65,6 +65,11 @@ import java.util.Random
  *       (أسماء فرعية من الشهادة + جيران الـ IP)، وبعدين الدايرة اللي بعدها. «معروف» بقى = شغّال **على الشبكة دي** بس
  *       (طريق وقف هنا أو اشتغل على شبكة تانية بيتدوّر له). حد يومي 50 ميجا لكل شبكة. بعد ما كل الدواير تخلص: بحث واسع
  *       بفترات بتطول (5 ← 15 ← 30 دقيقة)، وأي تغيير في الشبكة بيرجّعه للسرعة العادية.
+ * 2.79: **نمسك في أي حاجة ممكن تنجح** (فكرة علي): (1) **بصمة الفشل** — كل فشل بيتصنّف (لا ردّ / رفض / قطع عند الاسم /
+ *       وصل ولم يكمل…) والصيّاد بيرد على السبب: فلتر بالاسم ← حيل TLS بدري، وصل ولم يكمل ← نقل أو منفذ تاني على نفس
+ *       العنوان. (2) **أنصاف النجاح بذرة** — التركيبة اللي قرّبت (عدّت المصافحة ووقعت بعدها، أو فشلت في التأكيد) بتتولّد
+ *       منها نسخ بتغيير حاجة واحدة (منفذ / طريقة / حيلة) أول الجولة الجاية. (3) **مفيش ميت للأبد** — [HuntOdds]: درجة
+ *       احتمال لكل عنوان ومنفذ واسم وحيلة على كل شبكة، بنجاح جزئي ونسيان وخريطة بالساعة، والترتيب بعيّنة عشوائية منها.
  */
 object ConnectionHunter {
 
@@ -105,7 +110,11 @@ object ConnectionHunter {
         /** 2.77: الدايرة الحالية للعرض («الدائرة 3 من 9: مواقع مصرية») */
         val ring: String = "",
         /** 2.77: استهلاك البحث النهارده على الشبكة دي (الحد [HuntRings.DAY_BUDGET]) */
-        val dayBytes: Long = 0
+        val dayBytes: Long = 0,
+        /** 2.79: بصمة الحجب على الشبكة دي للعرض («قطع عند الاسم 12 · لا ردّ 40 — …») */
+        val traits: String = "",
+        /** 2.79: نسخ معدّلة من محاولات قرّبت، اتحطت أول الجولة */
+        val nearMiss: Int = 0
     )
 
     /** 2.72: تقدّم التأكيد للعرض */
@@ -119,6 +128,10 @@ object ConnectionHunter {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var job: Job? = null
+
+    // 2.79: بصمة الفشل على الشبكة الحالية (المرحلة 1 و2)، والانقطاع بعد كام ثانية في التأكيد
+    private val whyCount = java.util.concurrent.ConcurrentHashMap<AddressPool.Why, Int>()
+    private val dropSecs = java.util.concurrent.ConcurrentLinkedDeque<Int>()
 
     // 2.72 (#5): فشل المرحلة 1 بيتأجّل لآخر الجولة — بيتسجّل بس لو عنوان Cloudflare واحد على الأقل ردّ فيها
     private val pendingNeg = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, Int>>()
@@ -155,7 +168,8 @@ object ConnectionHunter {
                             /** 2.77: id الدايرة اللي التركيبة جاية منها (فاضي = البحث الواسع) */
                             val ring: String = "")
 
-    private enum class Outcome { PORT, HANDSHAKE, FULL, WIN }
+    /** UPGRADE (2.79): المصافحة عدّت باسمنا والخادم ماكمّلش — قرّب جداً (مش فلتر بالاسم) */
+    private enum class Outcome { PORT, HANDSHAKE, UPGRADE, FULL, WIN }
 
     /** حيل TLS لتركيبة اتقطعت عند المصافحة */
     private fun trickVariants(c: Cand): List<Cand> = listOf(
@@ -280,6 +294,8 @@ object ConnectionHunter {
         var deepNames: List<String> = emptyList()
         var deepCf: List<Pair<String, String>> = emptyList()
         var idle = 0
+        // 2.79: المحاولات اللي قرّبت (بذرة للجولة الجاية)
+        val nearMiss = ArrayList<Cand>()
         while (currentCoroutineContext().isActive) {
             if (!online(app)) {
                 update { it.copy(status = "لا يوجد اتصال بالإنترنت — في الانتظار") }
@@ -289,6 +305,8 @@ object ConnectionHunter {
             if (netKey != lastNet) {
                 triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false
                 deepRing = null; deepNames = emptyList(); deepCf = emptyList(); idle = 0
+                nearMiss.clear(); whyCount.clear(); dropSecs.clear()
+                update { it.copy(traits = "", nearMiss = 0) }
             }
             // 2.77: الحد اليومي لكل شبكة (قرار علي: 50 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
             if (HuntRings.overBudget(app, netKey)) {
@@ -379,6 +397,17 @@ object ConnectionHunter {
             if (wide && (cands.isEmpty() || (!cfOff && bases.any(::isCf) && cands.none { it.cf }))) {
                 triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
             }
+            // 2.79: أنصاف النجاح بذرة — نسخ من المحاولات اللي قرّبت، بتغيير حاجة واحدة، أول الجولة
+            val seeds = nearMiss.distinctBy { key(it) }.takeLast(6)
+            nearMiss.clear()
+            val muts = seeds.flatMap { mutate(app, it, bases, netKey) }
+                .filter { key(it) !in triedThisNet && ComboLife.routeSig(it.profile) !in known }.distinctBy { key(it) }.take(18)
+            if (muts.isNotEmpty()) {
+                val mk = muts.map { key(it) }.toSet()
+                cands = muts + cands.filter { key(it) !in mk }
+                AppLog.i("Hunter", "${seeds.size} محاولة قرّبت من النجاح — ${muts.size} نسخة معدّلة أول الجولة")
+            }
+            update { it.copy(nearMiss = muts.size) }
             AppLog.i("Hunter", "$ringLine — ${cands.size} تركيبة")
             update { it.copy(status = "$ringLine — ${cands.size} تركيبة على $netLabel") }
             pendingNeg.clear(); roundAlive.set(0)
@@ -405,7 +434,9 @@ object ConnectionHunter {
                     batch.filter { it.cf || it.trick || !isUdp(it) }.forEach { triedThisNet += key(it) }
                     val results = coroutineScope { batch.map { c -> async { c to tryCand(app, c, netKey) } }.awaitAll() }
                     results.forEach { (c, o) ->
-                        if (c.ring.isNotEmpty() && c.cf && (o == Outcome.FULL || o == Outcome.WIN)) ringCf += c
+                        if (c.ring.isNotEmpty() && c.cf && (o == Outcome.FULL || o == Outcome.WIN || o == Outcome.UPGRADE)) ringCf += c
+                        // 2.79: قرّبت — عدّت المصافحة (أو وصلت باسمنا) ووقعت بعدها
+                        if ((c.cf || c.trick) && (o == Outcome.FULL || o == Outcome.UPGRADE)) nearMiss += c
                         if (c.ring.isNotEmpty() && !c.cf && o == Outcome.WIN) ringUdp += c
                     }
                     results.filter { it.second == Outcome.HANDSHAKE && it.first.cf && it.first.base.vSecurity.equals("tls", true) }
@@ -417,7 +448,10 @@ object ConnectionHunter {
                     for (c in passed) {
                         if (!currentCoroutineContext().isActive) return true
                         if (ComboLife.routeSig(c.profile) in known) continue
-                        if (verifyCand(app, c, netKey)) {
+                        val verified = verifyCand(app, c, netKey)
+                        // 2.79: نجح 3 مراحل ووقع في التأكيد = قرّب جداً — بذرة
+                        if (!verified) nearMiss += c
+                        if (verified) {
                             // 2.75 (3): جديدة ✨ — بتتحفظ ويواصل الصيّاد البحث (مابيتصلش ولا بيقف)
                             known += ComboLife.routeSig(c.profile)
                             foundNow++
@@ -444,6 +478,13 @@ object ConnectionHunter {
                 udpDead = true
                 AppLog.i("Hunter", "الجولة $round: فشلت جميع تجارب UDP ($udpTried) — ستُجرَّب Hysteria2 وAWG كل $UDP_EVERY جولات")
             }
+            // 2.79: بصمة الحجب + فلتر بالاسم ← حيل TLS بدري لمدة 6 ساعات
+            val wc = whyCount.toMap()
+            val sniFails = (wc[AddressPool.Why.TLS_RESET] ?: 0) + (wc[AddressPool.Why.TLS_TIMEOUT] ?: 0)
+            val stage2 = sniFails + (wc[AddressPool.Why.NO_UPGRADE] ?: 0) + (wc[AddressPool.Why.TLS_CERT] ?: 0)
+            if (sniFails >= 3 && sniFails * 2 >= stage2) sp(app).edit().putLong("sni_filter_$netKey", System.currentTimeMillis()).apply()
+            update { it.copy(traits = traitsLine()) }
+            HuntOdds.flush(app, netKey)
             // 2.77: حساب الدايرة — تعمّق لو فيه إشارة، وإلا الدايرة خلصت على الشبكة دي (24 ساعة)
             HuntRings.spend(app, netKey, _state.value.bytes - bytes0)
             if (ring != null && !wide) {
@@ -538,10 +579,36 @@ object ConnectionHunter {
         }
         bases.filter(::isDirectTcp).forEach { b -> out += Cand(b, b, ComboLife.routeLabel(b), "مباشر إلى الخادم", false) }
         val now = System.currentTimeMillis()
-        val (ready, resting) = out.filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known }
-            .distinctBy { key(it) }
+        val (ready, resting) = byOdds(app, netKey, out.filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known }
+            .distinctBy { key(it) }, Random())
             .partition { !ComboLife.stat(app, netKey, it.profile).resting(now) }
         return ready + resting
+    }
+
+    /**
+     * 2.79: ترتيب بعيّنة من درجات [HuntOdds] (بتتحسب مرة واحدة لكل تركيبة قبل الترتيب).
+     * Cloudflare: العنوان × المنفذ × الحيلة، والعنصر الجديد بيبدأ من درجة على حسب مصدره. UDP: اسم التمويه. الباقي: 0.5.
+     */
+    private fun byOdds(app: Context, netKey: String, list: List<Cand>, rnd: Random): List<Cand> {
+        if (list.size < 2) return list
+        fun prior(why: String) = when {
+            why.startsWith("عنوان الطريقة") || why.startsWith("دفتر") -> 0.6
+            why.startsWith("فحص Cloudflare") -> 0.65
+            why.startsWith("فحص DNS") -> 0.55
+            why.startsWith("عينة") -> 0.45
+            else -> 0.5
+        }
+        return list.map { c ->
+            val score = when {
+                c.host.isNotBlank() && (c.cf || c.trick) ->
+                    HuntOdds.sample(app, netKey, HuntOdds.IP, HuntOdds.ipKey(c.host), rnd, prior(c.why)) *
+                        HuntOdds.sample(app, netKey, HuntOdds.PORT, c.port.toString(), rnd) *
+                        HuntOdds.sample(app, netKey, HuntOdds.TRICK, HuntOdds.trickKey(c.profile.vFragment, c.profile.vSniMixed, c.profile.vFp), rnd, 0.6)
+                c.nameKind.isNotEmpty() -> HuntOdds.sample(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", rnd)
+                else -> 0.5
+            }
+            c to score
+        }.sortedByDescending { it.second }.map { it.first }
     }
 
     /** 2.77: التعمّق حوالين عنوان Cloudflare عدّى المصافحة: أسماء فرعية من شهادته (على Cloudflare) + جيران الـ IP */
@@ -573,16 +640,31 @@ object ConnectionHunter {
         return cm.activeNetwork != null
     }
 
-    /** المراحل التلاتة لتركيبة واحدة — true لو المرحلة 3 نجحت */
+    /** المراحل التلاتة لتركيبة واحدة. 2.79: كل فشل بيتصنّف (بصمة)، وكل محاولة بتدّي نجاح جزئي لعناصرها في [HuntOdds] */
     private suspend fun tryCand(app: Context, c: Cand, netKey: String): Outcome {
         val b = c.base
         update { it.copy(tried = it.tried + 1) }
+        val ipK = HuntOdds.ipKey(c.host)
+        val portK = c.port.toString()
+        val trK = HuntOdds.trickKey(c.profile.vFragment, c.profile.vSniMixed, c.profile.vFp)
+        fun odds(r: Double) {
+            if ((c.cf || c.trick) && c.host.isNotBlank()) {
+                HuntOdds.record(app, netKey, HuntOdds.IP, ipK, r)
+                HuntOdds.record(app, netKey, HuntOdds.PORT, portK, r)
+                HuntOdds.record(app, netKey, HuntOdds.TRICK, trK, r)
+            }
+            if (c.nameKind.isNotEmpty()) HuntOdds.record(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", r)
+        }
         if (c.cf) {
             update { it.copy(bytes = it.bytes + COST_TCP) }
             // 1) المنفذ
-            if (AddressPool.check(c.host, c.port, 1500) == null) {
+            val p1 = AddressPool.probe(c.host, c.port, 1500)
+            if (p1.why != AddressPool.Why.OK) {
                 pendingNeg += c.host to c.port   // 2.72: بيتسجّل آخر الجولة لو الشبكة نفسها تعمل
-                push(Attempt(c.label, 1, false, "المنفذ لم يرد")); return Outcome.PORT
+                noteWhy(p1.why)
+                HuntOdds.record(app, netKey, HuntOdds.IP, ipK, 0.0)
+                HuntOdds.record(app, netKey, HuntOdds.PORT, portK, 0.0)
+                push(Attempt(c.label, 1, false, "المنفذ لم يرد · ${whyLabel(p1.why)}")); return Outcome.PORT
             }
             roundAlive.incrementAndGet()
             update { it.copy(passed1 = it.passed1 + 1, bytes = it.bytes + COST_PROBE) }
@@ -590,10 +672,18 @@ object ConnectionHunter {
             val path = when (b.protocol) { ProtocolType.TROJAN -> b.vPath.ifBlank { "/trojan" }; ProtocolType.VMESS -> b.vPath.ifBlank { "/" }; else -> b.vPath.ifBlank { "/vless" } }
             val sni = b.vSni.ifBlank { b.vHost }
             val verify = AddressPool.probeFor(b.vNetwork, b.vSecurity, b.vHost, path, sni)
-            if (verify != null && AddressPool.check(c.host, c.port, 3500, verify) == null) {
-                portStat(app, netKey, c.port, false)
-                HunterMemory(app).update(netKey, listOf(c.host to false))
-                push(Attempt(c.label, 2, false, "المصافحة فشلت")); return Outcome.HANDSHAKE
+            if (verify != null) {
+                val p2 = AddressPool.probe(c.host, c.port, 3500, verify)
+                if (p2.why != AddressPool.Why.OK) {
+                    noteWhy(p2.why)
+                    // وصل باسمنا والخادم ماكمّلش = العنوان والمنفذ كويسين (مش فلتر بالاسم)
+                    val up = p2.why == AddressPool.Why.NO_UPGRADE
+                    portStat(app, netKey, c.port, up)
+                    HunterMemory(app).update(netKey, listOf(c.host to up))
+                    odds(if (up) 0.6 else 0.35)
+                    push(Attempt(c.label, 2, false, if (up) "وصل باسمنا ولم يكمل الخادم" else "المصافحة فشلت · ${whyLabel(p2.why)}"))
+                    return if (up) Outcome.UPGRADE else Outcome.HANDSHAKE
+                }
             }
             portStat(app, netKey, c.port, true)
             HunterMemory(app).update(netKey, listOf(c.host to true))
@@ -607,8 +697,77 @@ object ConnectionHunter {
             AddressBook.record(app, c.host, r.ok, ms = r.totalMs.takeIf { r.ok }, port = c.port)
             if (r.ok) HunterMemory(app).update(netKey, emptyList(), real = listOf(c.host))
         }
+        odds(when { r.ok -> 0.9; c.cf -> 0.6; c.trick -> 0.3; else -> 0.0 })
         push(Attempt(c.label, 3, r.ok, if (r.ok) "${r.totalMs} ms" else r.summary))
         return if (r.ok) Outcome.WIN else Outcome.FULL
+    }
+
+    // ---------- 2.79: بصمة الفشل وأنصاف النجاح ----------
+
+    private fun noteWhy(w: AddressPool.Why) { whyCount.merge(w, 1) { a, b -> a + b } }
+
+    private fun whyLabel(w: AddressPool.Why): String = when (w) {
+        AddressPool.Why.OK -> "نجح"
+        AddressPool.Why.DNS -> "فشل DNS"
+        AddressPool.Why.TIMEOUT -> "لا ردّ"
+        AddressPool.Why.REFUSED -> "رفض فوري"
+        AddressPool.Why.RESET -> "قطع فوري"
+        AddressPool.Why.TLS_RESET -> "قطع عند الاسم"
+        AddressPool.Why.TLS_TIMEOUT -> "تجاهل بعد الاسم"
+        AddressPool.Why.TLS_CERT -> "شهادة غريبة"
+        AddressPool.Why.NO_UPGRADE -> "وصل ولم يكمل"
+        AddressPool.Why.OTHER -> "سبب آخر"
+    }
+
+    /** سطر بصمة الحجب: أكتر 3 أسباب + معناها واللي الصيّاد بيعمله + الانقطاع في التأكيد */
+    private fun traitsLine(): String {
+        val m = whyCount.toMap()
+        if (m.isEmpty() && dropSecs.isEmpty()) return ""
+        val top = m.entries.sortedByDescending { it.value }.take(3).joinToString(" · ") { "${whyLabel(it.key)} ${it.value}" }
+        val sni = (m[AddressPool.Why.TLS_RESET] ?: 0) + (m[AddressPool.Why.TLS_TIMEOUT] ?: 0)
+        val ip = (m[AddressPool.Why.TIMEOUT] ?: 0) + (m[AddressPool.Why.DNS] ?: 0)
+        val rej = (m[AddressPool.Why.REFUSED] ?: 0) + (m[AddressPool.Why.RESET] ?: 0)
+        val up = m[AddressPool.Why.NO_UPGRADE] ?: 0
+        val mx = maxOf(sni, ip, rej, up)
+        val hint = when {
+            mx == 0 -> ""
+            sni == mx -> "الشبكة تفلتر باسم الموقع — تُجرَّب حيل TLS أولاً"
+            up == mx -> "العناوين تصل والخادم لا يكمل — يُجرَّب نقل أو منفذ آخر على العنوان نفسه"
+            rej == mx -> "الشبكة ترفض المنافذ — تُبدَّل المنافذ"
+            else -> "الشبكة تحجب العناوين نفسها — تُبدَّل العناوين والنطاقات"
+        }
+        val drops = dropSecs.toList().sorted()
+        val drop = if (drops.size >= 2) "الاتصال ينقطع غالباً بعد ~${drops[drops.size / 2]} ثانية" else ""
+        return listOf(if (top.isNotBlank()) "بصمة الحجب: $top" else "", hint, drop).filter { it.isNotBlank() }.joinToString(" — ")
+    }
+
+    /** 2.79: الشبكة اتأكد إنها بتفلتر بالاسم في آخر 6 ساعات */
+    private fun sniFilter(app: Context, netKey: String): Boolean =
+        System.currentTimeMillis() - sp(app).getLong("sni_filter_$netKey", 0) < 6 * 3600_000L
+
+    /**
+     * 2.79: نسخ من محاولة قرّبت، كل نسخة متغيّر فيها حاجة واحدة: منفذ تاني من نفس النوع، أو طريقة تانية (نقل أو بروتوكول)
+     * على نفس العنوان والمنفذ، أو حيل TLS.
+     */
+    private fun mutate(app: Context, c: Cand, bases: List<ServerProfile>, netKey: String): List<Cand> {
+        val out = ArrayList<Cand>()
+        val p = c.profile
+        if (c.host.isBlank() || !isCf(p)) return out
+        val why = "تعديل على محاولة قريبة"
+        val tls = p.vSecurity.equals("tls", true)
+        val sfx = if (c.trick) " · " + c.label.substringAfterLast(" · ") else ""
+        val rank = portRank(app, netKey)
+        (if (tls) TLS_PORTS else PLAIN_PORTS).filter { it != c.port }.sortedByDescending { rank[it] ?: 0 }.take(2).forEach { port ->
+            out += Cand(c.base, p.copy(vPort = port), "${c.base.protocol.label} · ${c.host}:$port$sfx", "$why: منفذ آخر",
+                true, c.host, port, ring = c.ring)
+        }
+        bases.filter { isCf(it) && it.id != c.base.id && it.vSecurity.equals(p.vSecurity, true) }.take(2).forEach { b2 ->
+            out += Cand(b2, b2.copy(vServer = c.host, vPort = c.port, backupAddresses = "", vFragment = p.vFragment,
+                vSniMixed = p.vSniMixed, vFp = p.vFp), "${b2.protocol.label} · ${c.host}:${c.port}$sfx", "$why: طريقة أخرى",
+                true, c.host, c.port, ring = c.ring)
+        }
+        if (tls && !c.trick) out += trickVariants(c)
+        return out
     }
 
     /** ترتيب التركيبات: اللي نجح هنا ← جيرانه ← دفتر العناوين ← عينة متوازنة من Cloudflare */
@@ -617,7 +776,8 @@ object ConnectionHunter {
                      includeUdp: Boolean = true, known: Set<String> = emptySet(), cfOff: Boolean = false): List<Cand> {
         val rnd = Random()
         val hm = HunterMemory(app)
-        val dead = hm.dead(netKey)
+        // 2.79: «مفيش ميت للأبد» — النطاق اللي فشل بياخد فرصة على حسب درجته (بتعلى مع الوقت)، مش بيتشال 3 أيام
+        val dead = hm.dead(netKey).filter { HuntOdds.sample(app, netKey, HuntOdds.IP, it, rnd, prior = 0.3) < 0.4 }.toSet()
         val hosts = LinkedHashMap<String, String>()
         fun add(h: String, why: String) {
             val t = h.trim()
@@ -680,14 +840,16 @@ object ConnectionHunter {
         // الترتيب: اللي نجح هنا ← أول 8 من Cloudflare ← UDP (Hysteria2/AWG) ← باقي Cloudflare ← DNSTT وGoose
         // 2.75: أي تركيبة ليها سجل (بصمة معروفة) بتتخطّى — الصيّاد بيدوّر على الجديد بس
         val fresh = { l: List<Cand> -> l.filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known } }
-        val cfF = fresh(cf)
+        // 2.79: الترتيب بعيّنة من درجة كل عنوان ومنفذ (اللي قرّب ينجح الأول، والجديد بعشوائية)
+        val cfF = byOdds(app, netKey, fresh(cf), rnd)
         // 2.70: الطرق اللي الأدوات قالت إنها هتقع بتتأخر (مابتتشالش)
         fun lateUdp(c: Cand) = (c.base.protocol.isHysteria && ("hy" in later || (c.profile.hyPort == 53 && "hy53" in later))) ||
             (c.base.protocol.isAwg && "awg" in later)
-        val udpF = if (includeUdp) fresh(udp) else emptyList()
+        val udpF = if (includeUdp) byOdds(app, netKey, fresh(udp), rnd) else emptyList()
         val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
         // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
-        val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL" || HunterTools.tlsBlocked(app, netKey))
+        val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL" || HunterTools.tlsBlocked(app, netKey) ||
+            sniFilter(app, netKey))
             cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known }
         else emptyList()
         val directF = fresh(direct)
@@ -737,7 +899,17 @@ object ConnectionHunter {
         else {
             AppLog.w("Hunter", "✗ نجاح مزيّف: ${c.label} — ${r.reason}")
             ComboLife.rest(app, netKey, c.profile, "التأكيد فشل: ${r.reason}", ComboLife.FAKE_REST_MS)
+            // 2.79: بيقع بعد كام ثانية؟ (بصمة: الشبكة بتقطع الاتصالات الطويلة)
+            if (r.reason.contains("انقطع") || r.reason.contains("وقف بعد")) {
+                dropSecs.addLast(r.sec)
+                while (dropSecs.size > 10) dropSecs.pollFirst()
+            }
         }
+        if (c.host.isNotBlank()) {
+            HuntOdds.record(app, netKey, HuntOdds.IP, HuntOdds.ipKey(c.host), if (r.ok) 1.0 else 0.5)
+            HuntOdds.record(app, netKey, HuntOdds.PORT, c.port.toString(), if (r.ok) 1.0 else 0.5)
+        }
+        if (c.nameKind.isNotEmpty()) HuntOdds.record(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", if (r.ok) 1.0 else 0.5)
         return r.ok
     }
 
