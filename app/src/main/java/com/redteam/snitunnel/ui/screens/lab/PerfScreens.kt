@@ -39,6 +39,12 @@ import java.util.Locale
 
 private fun mbps(v: Double?) = v?.let { String.format(Locale.US, "%.1f Mbps", it) } ?: "—"
 
+/** 2.87: شرح التبويبات الثلاثة (ورا ⓘ) */
+private const val SPEED_INFO = "سرعة الشبكة: زمن الاستجابة والتذبذب (Jitter) والطلبات الفاشلة وسرعة التحميل، مباشرةً وعبر النفق. إن لم تكن متصلاً يختبر النفق بالخادم النشط مؤقتاً.\n\n" +
+    "ترتيب الخوادم: يختبر الخوادم المختارة واحداً بعد الآخر بتحميل حقيقي ثم يرتّبها. النتائج تُضاف إلى ذاكرة الشبكة الحالية.\n\n" +
+    "المحرّكات: يقارن المحرّكات على هذه الشبكة: زمن فتح النفق والاستجابة والسرعة ووقت المعالج لكل ميغابايت والذاكرة والبطارية التقريبية — لمعرفة هل يستحق AmneziaWG محرّكاً بـ Rust.\n\n" +
+    "• حين يبطؤ الاتصال ولا تعرف السبب.\n\n• لاختيار أسرع طريقة على شبكة جديدة."
+
 // ───────────────────────── Cloudflare Hunter ─────────────────────────
 
 @Composable
@@ -57,12 +63,8 @@ fun HunterScreen(onBack: () -> Unit) {
     var applyIp by com.redteam.snitunnel.ui.components.rememberKept<String?>("PerfHunter.applyIp") { null }
     val running = job != null
 
-    LabScaffold("صيّاد Cloudflare", onBack) {
-        com.redteam.snitunnel.ui.components.WifiNamePrompt(netState)
+    LabScaffold("صيّاد Cloudflare", onBack, info = "يبحث على الشبكة الحالية فقط، ويبني على ما نجح هنا من قبل (جيرانه ونطاقه) بدل العشوائي. يرشّح بسرعة، ثم يتأكد أن أفضل العناوين تصل إلى خادمك فعلاً، ويختبر ثباتها 3 مرات.") {
         Text("الشبكة: ${netState.label}", style = MaterialTheme.typography.titleSmall)
-        Text("يبحث على الشبكة الحالية فقط، ويبني على ما نجح هنا من قبل (جيرانه ونطاقه) بدل العشوائي. " +
-            "يرشّح بسرعة، ثم يتأكد أن أفضل العناوين تصل إلى خادمك فعلاً، ويختبر ثباتها 3 مرات.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CloudflareHunter.Mode.values().forEach { m ->
                 FilterChip(mode == m, { if (!running) mode = m }, { Text(m.title) })
@@ -173,11 +175,9 @@ fun SpeedScreen(onBack: () -> Unit) {
     var stage by com.redteam.snitunnel.ui.components.rememberKept("Speed.stage") { "" }
     val fmt = remember { SimpleDateFormat("d MMM HH:mm", Locale.US) }
 
-    LabScaffold("اختبار السرعة", onBack, actions = {
+    LabScaffold("اختبار السرعة", onBack, info = SPEED_INFO, actions = {
         if (history.isNotEmpty()) IconButton(onClick = { SpeedLab.clear(ctx); history = emptyList() }) { Icon(Icons.Filled.DeleteSweep, "مسح") }
     }) {
-        Text("يقيس الشبكة مباشرة وعبر النفق: زمن الاستجابة، والتذبذب (Jitter)، والطلبات الفاشلة، وسرعة التحميل. " +
-            "إن لم تكن متصلاً يختبر النفق بالخادم النشط مؤقتاً.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
             running = true
             scope.launch {
@@ -255,10 +255,8 @@ fun TournamentScreen(onBack: () -> Unit) {
     var ranking by com.redteam.snitunnel.ui.components.rememberKept<List<Tournament.Entry>?>("Tournament.ranking") { null }
     val running = current != null || (results.isNotEmpty() && ranking == null)
 
-    LabScaffold("البطولة", onBack) {
-        Text("يختبر الخوادم المختارة واحداً تلو الآخر بتحميل حقيقي، ثم يرتّبها. النتائج تُضاف إلى ذاكرة الشبكة الحالية.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SectionCard("الخوادم", Icons.Filled.Dns, subtitle = "${selected.size} selected · ~${selected.size * 20}s") {
+    LabScaffold("البطولة", onBack, info = SPEED_INFO) {
+        SectionCard("الخوادم", Icons.Filled.Dns, subtitle = "${selected.size} مختارة · حوالي ${selected.size * 20} ثانية") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 all.forEach { p ->
                     FilterChip(selected = p.id in selected, enabled = !running, onClick = {
@@ -276,7 +274,7 @@ fun TournamentScreen(onBack: () -> Unit) {
             }
         }) {
             if (running) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp))
-                Text("Testing ${all.firstOrNull { it.id == current }?.name ?: ""}…", maxLines = 1) }
+                Text("جارٍ اختبار ${all.firstOrNull { it.id == current }?.name ?: ""}…", maxLines = 1) }
             else { Icon(Icons.Filled.EmojiEvents, null); Spacer(Modifier.width(6.dp)); Text("بدء البطولة") }
         }
 
@@ -293,7 +291,7 @@ fun TournamentScreen(onBack: () -> Unit) {
                     }
                     when {
                         current == p.id -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        r == null -> Text("waiting", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        r == null -> Text("في الانتظار", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         r.ok -> Column(horizontalAlignment = Alignment.End) {
                             Text(mbps(r.mbps), color = BrandSuccess, fontSize = 13.sp)
                             Text("${r.latencyMs} ms", fontSize = 11.sp)
@@ -304,9 +302,9 @@ fun TournamentScreen(onBack: () -> Unit) {
             }
         }
         ranking?.firstOrNull()?.takeIf { it.result?.ok == true }?.let { w ->
-            Button(onClick = { store.setActive(w.profile.id); Toast.makeText(ctx, "Active: ${w.profile.name}", Toast.LENGTH_SHORT).show() },
+            Button(onClick = { store.setActive(w.profile.id); Toast.makeText(ctx, "النشط الآن: ${w.profile.name}", Toast.LENGTH_SHORT).show() },
                 modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Check, null); Spacer(Modifier.width(6.dp)); Text("Use winner: ${w.profile.name}")
+                Icon(Icons.Filled.Check, null); Spacer(Modifier.width(6.dp)); Text("استخدم الفائز: ${w.profile.name}")
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -337,10 +335,7 @@ fun EngineBenchScreen(onBack: () -> Unit) {
     var history by com.redteam.snitunnel.ui.components.rememberKept("Bench.history") { com.redteam.snitunnel.net.EngineBench.history(ctx) }
     val hunting = hunt.running
 
-    LabScaffold("قياس المحرّكات", onBack) {
-        Text("يقيس كل طريقة مختارة على هذه الشبكة: زمن فتح النفق، والاستجابة، والسرعة، ووقت المعالج لكل ميغابايت، والذاكرة، " +
-            "واستهلاك البطارية التقريبي — لمقارنة AmneziaWG بـ Hysteria2 وتقرير هل يستحق AmneziaWG محرّكاً بـ Rust.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    LabScaffold("قياس المحرّكات", onBack, info = SPEED_INFO) {
         if (hunting) Text("الصيّاد يعمل الآن — أوقفه أولاً حتى لا تختلط تجاربه بالقياس.", fontSize = 12.sp, color = BrandWarn)
         else if (vpn == com.redteam.snitunnel.VpnStatus.CONNECTED)
             Text("للدقة: افصل الـ VPN أثناء القياس (حركة التطبيقات الأخرى تشارك الخط).", fontSize = 12.sp, color = BrandWarn)

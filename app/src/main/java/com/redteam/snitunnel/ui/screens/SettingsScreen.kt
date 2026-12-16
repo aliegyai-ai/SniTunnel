@@ -43,86 +43,85 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }
         })
     }) { pad ->
+        // 2.87 (طلب علي): مفيش سطور شرح تحت كل خيار — شرح كل قسم ورا ⓘ جنب عنوانه
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
             BackupSection()
 
-            TlsTricksSection()
+            SectionCard("الاتصال", Icons.Filled.Bolt, info = "التبديل التلقائي: إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية.\n\n" +
+                "الصيد التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد 50 ميغابايت في اليوم لكل شبكة).\n\n" +
+                "متعدد العناوين: يوزّع اتصالات VLESS وTrojan وVMess على 3 عناوين Cloudflare بدل عنوان واحد، ويستبعد العنوان المتعطّل تلقائياً. جرّبه وقارن السرعة.\n\n" +
+                "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.") {
+                var fb by remember { mutableStateOf(s.autoFallback) }
+                SwitchRow("التبديل التلقائي", fb) { fb = it; s.autoFallback = it }
+                var hunt by remember { mutableStateOf(s.autoHunt) }
+                SwitchRow("الصيد التلقائي", hunt) { hunt = it; s.autoHunt = it }
+                var multi by remember { mutableStateOf(s.multiAddress) }
+                SwitchRow("متعدد العناوين · تجريبي", multi) { multi = it; s.multiAddress = it }
+                var boot by remember { mutableStateOf(s.connectOnBoot) }
+                SwitchRow("الاتصال عند تشغيل الهاتف", boot) { boot = it; s.connectOnBoot = it }
+            }
 
-            SectionCard("الشبكة", Icons.Filled.Lan) {
+            SectionCard("الشبكة", Icons.Filled.Lan, info = "MTU: القيمة 1400 مناسبة لمعظم الشبكات. إذا توقفت بعض الصفحات عن التحميل فجرّب 1300.\n\n" +
+                "خادم DNS داخل النفق: «تلقائي» يختاره حسب البروتوكول. AdGuard يحجب الإعلانات.\n\n" +
+                "حظر IPv6: يمنع تسرّب الاتصالات خارج النفق عبر IPv6.\n\n" +
+                "تجاوز الشبكة المحلية: تتصل الأجهزة المحلية (الموجّه وأجهزة المنزل) مباشرةً دون المرور بالنفق.\n\n" +
+                "الوضع الخفيف: يمنع QUIC ويستخدم DNS يحجب الإعلانات لتوفير سعة الأنفاق الضيقة.") {
                 ComboField("MTU", mtu, listOf("1500", "1400", "1350", "1300", "1280").map {
                     Opt(it, it, if (it == "1400") "موصى به" else null)
-                }, { v -> mtu = v; v.toIntOrNull()?.let { s.mtu = it } }, keyboard = KeyboardType.Number,
-                    hint = "القيمة 1400 مناسبة لمعظم الشبكات. إذا توقفت بعض الصفحات عن التحميل فجرّب 1300.")
-                ComboField("VPN DNS", dns, listOf(
-                    Opt("", "Auto", "حسب البروتوكول"),
+                }, { v -> mtu = v; v.toIntOrNull()?.let { s.mtu = it } }, keyboard = KeyboardType.Number)
+                ComboField("خادم DNS داخل النفق", dns, listOf(
+                    Opt("", "تلقائي", "حسب البروتوكول"),
                     Opt("1.1.1.1", "Cloudflare", "1.1.1.1"),
                     Opt("8.8.8.8", "Google", "8.8.8.8"),
                     Opt("9.9.9.9", "Quad9", "9.9.9.9"),
                     Opt("94.140.14.14", "AdGuard", "94.140.14.14 — يحجب الإعلانات")
-                ), { v -> dns = v; s.vpnDns = v }, hint = "خادم DNS المستخدم داخل النفق.")
-                SwitchRow("حظر IPv6", blockV6, "يمنع تسرّب الاتصالات خارج النفق عبر IPv6.") { blockV6 = it; s.blockIpv6 = it }
-                SwitchRow("تجاوز الشبكة المحلية", lan, "تتصل الأجهزة المحلية (الموجّه وأجهزة المنزل) مباشرةً دون المرور بالنفق.") { lan = it; s.bypassLan = it }
-            }
-
-            SectionCard("باقة البيانات", Icons.Filled.DataUsage,
-                subtitle = "متابعة باقة بيانات الجوال وتوقّع موعد نفادها") {
-                with(com.redteam.snitunnel.DataPlan) {
-                    var quota by remember { mutableStateOf(ctx.quotaGb.let { if (it <= 0f) "" else if (it % 1f == 0f) it.toInt().toString() else it.toString() }) }
-                    ComboField("Monthly quota (GB)", quota, listOf("", "10", "20", "40", "60", "100").map {
-                        Opt(it, if (it.isEmpty()) "Off" else "$it GB")
-                    }, { v -> quota = v.filter { it.isDigit() || it == '.' }; ctx.quotaGb = quota.toFloatOrNull() ?: 0f },
-                        keyboard = KeyboardType.Decimal)
-                    NumberComboField("يوم التجديد", ctx.renewDay, listOf(1, 5, 10, 15, 20, 25).map { Opt("$it", "$it") },
-                        { ctx.renewDay = it }, hint = "يوم تجديد الباقة في الشهر (1–28)")
-                    Hint("يُحسب فقط ما يمر عبر النفق وأنت على بيانات الجوال؛ استخدام الواي فاي والتطبيقات المستثناة لا يُحسب.")
-                }
-            }
-
-            SectionCard("الوضع الخفيف", Icons.Filled.Speed,
-                subtitle = "يمنع QUIC ويستخدم DNS يحجب الإعلانات لتوفير سعة الأنفاق الضيقة.") {
+                ), { v -> dns = v; s.vpnDns = v })
+                SwitchRow("حظر IPv6", blockV6) { blockV6 = it; s.blockIpv6 = it }
+                SwitchRow("تجاوز الشبكة المحلية", lan) { lan = it; s.bypassLan = it }
                 var lite by remember { mutableStateOf(s.liteMode) }
                 ComboField("الوضع الخفيف", lite, listOf(
-                    Opt("dnstt", "Auto", "مع DNSTT فقط"),
+                    Opt("dnstt", "تلقائي", "مع DNSTT فقط"),
                     Opt("always", "دائماً", "دائماً"),
-                    Opt("off", "Off", "متوقف")
+                    Opt("off", "متوقف", "متوقف")
                 ), { lite = it; s.liteMode = it }, allowCustom = false)
             }
 
-            SectionCard("وكيل لكل تطبيق", Icons.Filled.Apps) {
+            TlsTricksSection()
+
+            SectionCard("باقة البيانات", Icons.Filled.DataUsage, info = "متابعة باقة بيانات الجوال وتوقّع موعد نفادها (شريط في الرئيسية).\n\n" +
+                "يُحسب فقط ما يمر عبر النفق وأنت على بيانات الجوال؛ استخدام الواي فاي والتطبيقات المستثناة لا يُحسب.\n\n" +
+                "يوم التجديد: يوم تجديد الباقة في الشهر (1–28).") {
+                with(com.redteam.snitunnel.DataPlan) {
+                    var quota by remember { mutableStateOf(ctx.quotaGb.let { if (it <= 0f) "" else if (it % 1f == 0f) it.toInt().toString() else it.toString() }) }
+                    ComboField("الحصة الشهرية (جيجابايت)", quota, listOf("", "10", "20", "40", "60", "100").map {
+                        Opt(it, if (it.isEmpty()) "متوقفة" else "$it جيجابايت")
+                    }, { v -> quota = v.filter { it.isDigit() || it == '.' }; ctx.quotaGb = quota.toFloatOrNull() ?: 0f },
+                        keyboard = KeyboardType.Decimal)
+                    NumberComboField("يوم التجديد", ctx.renewDay, listOf(1, 5, 10, 15, 20, 25).map { Opt("$it", "$it") },
+                        { ctx.renewDay = it })
+                }
+            }
+
+            SectionCard("وكيل لكل تطبيق", Icons.Filled.Apps, info = "كل التطبيقات: تمر كلها عبر النفق.\n\nالتطبيقات المحددة فقط: المختارة فقط تمر عبر النفق.\n\n" +
+                "تجاوز التطبيقات المحددة: كل التطبيقات ما عدا المختارة.\n\nتُطبَّق التغييرات عند الاتصال التالي.") {
                 ComboField("الوضع", mode, listOf(
                     Opt("off", "كل التطبيقات", "تمر كل التطبيقات عبر النفق"),
                     Opt("include", "التطبيقات المحددة فقط", "التطبيقات المختارة فقط"),
                     Opt("exclude", "تجاوز التطبيقات المحددة", "كل التطبيقات ما عدا المختارة")
-                ), { mode = it; s.perAppMode = it }, allowCustom = false,
-                    hint = "تُطبَّق التغييرات عند الاتصال التالي.")
+                ), { mode = it; s.perAppMode = it }, allowCustom = false)
                 if (mode != "off") {
                     OutlinedButton(onClick = onOpenApps, modifier = Modifier.fillMaxWidth()) {
-                        Text("Select Apps (${s.perAppList.size})")
+                        Text("اختيار التطبيقات (${s.perAppList.size})")
                     }
                 }
             }
 
-            SectionCard("عام", Icons.Filled.Tune) {
+            SectionCard("عام", Icons.Filled.Tune, info = "ذاكرة الشبكة: يتذكر التطبيق أي خادم نجح على كل شبكة (Wi-Fi وبيانات كل مشغّل) ليرتّب الخوادم ويقترح الأفضل. إعادة ضبطها تمسح هذا التاريخ.\n\n" +
+                "تحسين البطارية: استثناء التطبيق من توفير البطارية يمنع النظام من إيقاف النفق في الخلفية.") {
                 OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("ملفات الخوادم") }
-                SwitchRow("تأكيد قبل الحذف", confirm, "يطلب التأكيد قبل حذف أي خادم.") { confirm = it; s.confirmDelete = it }
-                var fb by remember { mutableStateOf(s.autoFallback) }
-                SwitchRow("التبديل التلقائي", fb, "إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية.") { fb = it; s.autoFallback = it }
-                var hunt by remember { mutableStateOf(s.autoHunt) }
-                SwitchRow("الصيد التلقائي", hunt, "إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد 50 ميغابايت).") { hunt = it; s.autoHunt = it }
-                var multi by remember { mutableStateOf(s.multiAddress) }
-                SwitchRow("متعدد العناوين (تجريبي)", multi,
-                    "يوزّع اتصالات VLESS/Trojan/VMess على 3 عناوين Cloudflare بدل عنوان واحد. جرّبه وقارن السرعة؛ ويستبعد العنوان المتعطّل تلقائياً.") { multi = it; s.multiAddress = it }
-                var memCleared by remember { mutableStateOf(false) }
-                OutlinedButton(onClick = { com.redteam.snitunnel.NetworkMemory.clear(ctx); memCleared = true },
-                    modifier = Modifier.fillMaxWidth(), enabled = !memCleared) {
-                    Text(if (memCleared) "تم مسح ذاكرة الشبكة" else "إعادة ضبط ذاكرة الشبكة")
-                }
-                Hint("يتذكر التطبيق أي خادم نجح على كل شبكة (Wi-Fi وبيانات كل مشغّل) ليرتّب الخوادم ويقترح الأفضل.")
-                var boot by remember { mutableStateOf(s.connectOnBoot) }
-                SwitchRow("الاتصال عند الإقلاع", boot, "يتصل تلقائياً بالخادم النشط بعد تشغيل الهاتف.") { boot = it; s.connectOnBoot = it }
-                Hint("يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.")
+                SwitchRow("تأكيد قبل حذف خادم", confirm) { confirm = it; s.confirmDelete = it }
                 OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     try {
                         ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -131,11 +130,21 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                         ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                     }
                 }) {
-                    Text(if (batteryOk) "✅ تم تعطيل تحسين البطارية" else "تعطيل تحسين البطارية")
+                    Text(if (batteryOk) "✓ تحسين البطارية معطّل" else "تعطيل تحسين البطارية")
                 }
-                Hint("استثناء التطبيق من توفير البطارية يمنع النظام من إيقاف النفق في الخلفية.")
+                var memCleared by remember { mutableStateOf(false) }
+                TextButton(onClick = { com.redteam.snitunnel.NetworkMemory.clear(ctx); memCleared = true },
+                    modifier = Modifier.fillMaxWidth(), enabled = !memCleared) {
+                    Text(if (memCleared) "تم مسح ذاكرة الشبكة" else "إعادة ضبط ذاكرة الشبكة",
+                        color = if (memCleared) com.redteam.snitunnel.ui.theme.SigMuted else com.redteam.snitunnel.ui.theme.BrandError)
+                }
             }
             LaunchedEffect(Unit) { batteryOk = pm.isIgnoringBatteryOptimizations(ctx.packageName) }
+
+            // 2.87: رقم النسخة هنا (اتشال من الرئيسية)
+            Text("SNI Tunnel  v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}", style = com.redteam.snitunnel.ui.theme.MonoStyle,
+                fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
@@ -152,19 +161,20 @@ private fun TlsTricksSection() {
     var mixedAll by remember { mutableStateOf(T.mixedSniAll) }
     val lenOk = T.validRange(length); val intOk = T.validRange(interval)
     fun save() { if (lenOk && intOk) T.save(ctx, packets, length.trim(), interval.trim(), mixedAll) }
-    SectionCard("حيل TLS", Icons.Filled.ContentCut) {
-        Hint("إعدادات Fragment تنطبق على أي طريقة TLS مفعّل فيها Fragment. يجرّب الصيّاد Fragment والحروف المختلطة وبصمة TLS مختلفة تلقائياً إن انقطعت المصافحة.")
+    SectionCard("حيل TLS", Icons.Filled.ContentCut, info = "إعدادات Fragment تنطبق على أي طريقة TLS مفعّل فيها Fragment. يجرّب الصيّاد Fragment والحروف المختلطة وبصمة TLS مختلفة تلقائياً إن انقطعت المصافحة.\n\n" +
+        "طول التجزئة وفاصلها: رقم أو مدى، مثل 10-30 أو 100-200 (بايت)، و2-8 أو 10-20 (ms).\n\n" +
+        "SNI بحروف مختلطة للجميع: كل طرق Xray التي تستخدم TLS تكتب اسم الموقع بحروف مختلطة.\n\n" +
+        "Xray لا يدعم Padding لأول حزمة TLS؛ البديل: تغيير بصمة TLS (Fingerprint) من إعداد الطريقة — والصيّاد يجرّبها.") {
         Text("حزم التجزئة", fontSize = 13.sp)
         Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             T.PACKET_OPTIONS.forEach { o -> FilterChip(selected = packets == o, onClick = { packets = o; save() }, label = { Text(o) }) }
         }
         OutlinedTextField(length, { length = it; save() }, label = { Text("طول التجزئة (بايت)") }, singleLine = true,
-            isError = !lenOk, supportingText = { Text(if (lenOk) "مثال: 10-30 أو 100-200" else "اكتب رقم أو مدى مثل 10-30") },
+            isError = !lenOk, supportingText = if (lenOk) null else ({ Text("اكتب رقماً أو مدى مثل 10-30") }),
             modifier = Modifier.fillMaxWidth())
         OutlinedTextField(interval, { interval = it; save() }, label = { Text("فاصل التجزئة (ms)") }, singleLine = true,
-            isError = !intOk, supportingText = { Text(if (intOk) "مثال: 2-8 أو 10-20" else "اكتب رقم أو مدى مثل 2-8") },
+            isError = !intOk, supportingText = if (intOk) null else ({ Text("اكتب رقماً أو مدى مثل 2-8") }),
             modifier = Modifier.fillMaxWidth())
-        SwitchRow("SNI بحروف مختلطة للجميع", mixedAll, "كل طرق Xray التي تستخدم TLS تكتب اسم الموقع بحروف مختلطة.") { mixedAll = it; save() }
-        Hint("Xray لا يدعم Padding لأول حزمة TLS؛ البديل: تغيير بصمة TLS (Fingerprint) من إعداد الطريقة — والصيّاد يجرّبها.")
+        SwitchRow("SNI بحروف مختلطة للجميع", mixedAll) { mixedAll = it; save() }
     }
 }

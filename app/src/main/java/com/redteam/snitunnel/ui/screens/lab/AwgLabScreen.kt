@@ -19,10 +19,10 @@ fun AwgLabScreen(onBack: () -> Unit) {
     var selId by remember { mutableStateOf(awg.firstOrNull { it.id == store.activeId.value }?.id ?: awg.firstOrNull()?.id) }
     val p = awg.firstOrNull { it.id == selId }
 
-    LabScaffold("AmneziaWG Test", onBack) {
+    LabScaffold("اختبار AmneziaWG", onBack, info = "يختبر المصافحة وDNS داخل نفق AmneziaWG على الشبكة الحالية من غير تشغيل الـ VPN، ويقارن أسماء المواقع (I1) لاختيار أفضل تمويه.") {
         SectionCard("الخادم", Icons.Filled.VpnLock) {
             if (awg.isEmpty()) Hint("لا يوجد خادم AmneziaWG بعد — أضفه من شاشة الخوادم (استيراد ملف .conf أو «From Server»).", error = true)
-            else ComboField("AmneziaWG server", selId ?: "", awg.map { Opt(it.id, it.name, it.awgEndpoint) },
+            else ComboField("خادم AmneziaWG", selId ?: "", awg.map { Opt(it.id, it.name, it.awgEndpoint) },
                 { selId = it }, allowCustom = false)
         }
         p?.let { AwgTestCard(it, onUse = { updated -> store.upsert(updated) }) }

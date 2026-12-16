@@ -129,3 +129,30 @@ fun WifiNamePrompt(state: NetState) {
             "لا يستخدم التطبيق موقعك في أي أمر آخر.") },
         confirmButton = { TextButton(onClick = { info = false }) { Text("حسناً") } })
 }
+
+/**
+ * 2.87: سطر «اسم الشبكة · غير معروف · اسمح» جوه ورقة الشبكة (بدل الشريط اللي كان فوق في الرئيسية ودفتر العناوين).
+ * بيطلب صلاحية الموقع مرة واحدة (أندرويد مابيدّيش اسم الواي فاي من غيرها)، وبعدها لو الـ GPS مقفول بيفتح إعداداته.
+ */
+@Composable
+fun WifiNameRow(state: NetState) {
+    if (!state.unnamedWifi) return
+    val ctx = LocalContext.current
+    var asked by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        asked = true; state.refresh(ctx)
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable { info = true }) {
+            Text("اسم الشبكة", fontSize = 15.sp)
+            Text(if (!asked) "غير معروف" else "فعّل الموقع (GPS)", fontSize = 13.sp, color = com.redteam.snitunnel.ui.theme.BrandWarn)
+        }
+        OutlinedButton(onClick = {
+            if (!asked) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            else try { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        }) { Text(if (!asked) "اسمح" else "الإعدادات") }
+    }
+    if (info) InfoSheet("لماذا اسم الواي فاي؟", "لكي يكون لكل شبكة واي فاي عناوينها وترشيحاتها، يحتاج التطبيق إلى معرفة اسمها. " +
+        "لا يعطي أندرويد اسم الواي فاي إلا بصلاحية الموقع، ويجب أن يكون الموقع (GPS) مفعّلاً.\n\nلا يستخدم التطبيق موقعك في أي أمر آخر.") { info = false }
+}

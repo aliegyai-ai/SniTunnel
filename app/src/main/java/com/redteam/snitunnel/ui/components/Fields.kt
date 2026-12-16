@@ -121,6 +121,8 @@ fun SectionCard(
     subtitle: String? = null,
     collapsible: Boolean = false,
     initiallyExpanded: Boolean = true,
+    /** 2.87: شرح القسم ورا زرار ⓘ جنب العنوان (بدل سطور شرح تحت كل خيار) */
+    info: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var open by rememberSaveable(title) { mutableStateOf(initiallyExpanded || !collapsible) }
@@ -140,6 +142,7 @@ fun SectionCard(
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     subtitle?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
+                info?.let { InfoButton(title, it, Modifier.size(36.dp)) }
                 if (collapsible) Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
             }
             AnimatedVisibility(open) {

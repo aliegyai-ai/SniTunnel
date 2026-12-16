@@ -83,7 +83,10 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         }
     }
 
-    LabScaffold("الطرق المجرَّبة", onBack) {
+    LabScaffold("الطرق المجرَّبة", onBack, info = "خادمي: يدخل التطبيق إلى خادمك ويقرأ الطرق المثبّتة عليه، ثم يضيفها أو يحدّثها هنا. يعمل مباشرة، وإن كان الدخول المباشر محجوباً يمرّ عبر طرق SSH المحفوظة.\n\n" +
+        "الصيّاد: يتأكد سريعاً من الطرق القديمة، ثم يبحث عن طرق جديدة فقط. لا يتصل بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «تعمل الآن» ويصلك إشعار، ويمكنك الاتصال بأي طريقة والصيّاد يكمل في الخلفية.\n\n" +
+        "تعمل جزئياً أو لفترة قصيرة: ليست نجاحاً كاملاً، لكنها قد تكفي عند الحاجة. الصيّاد مستمر في البحث عن نسخة كاملة منها.\n\n" +
+        "• اضغط أي طريقة للاتصال بها، واضغط مطوّلاً للحذف.") {
         // ── خادمي ──
         SectionCard("خادمي", Icons.Filled.Dns,
             subtitle = if (my.paired) "مربوط · ${maskIp(my.ip)}" else "اربط خادمك مرة واحدة لتُجلب الطرق منه تلقائياً") {
@@ -98,7 +101,6 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                     Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                     Text("اجلب الطرق من الخادم")
                 }
-                Hint("يدخل التطبيق إلى خادمك ويقرأ الطرق المثبّتة عليه، ثم يضيفها أو يحدّثها هنا. يعمل مباشرة، وإن كان الدخول المباشر محجوباً يمرّ عبر طرق SSH المحفوظة.")
                 TextButton(onClick = { askUnpair = true }, enabled = !busy) { Text("إلغاء الربط", color = BrandError) }
             }
             progress?.let { p ->
@@ -112,8 +114,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         }
 
         // ── 2.75: الصيّاد ──
-        if (my.paired) SectionCard("الصيّاد", Icons.Filled.TravelExplore,
-            subtitle = "يتأكد سريعاً من الطرق القديمة، ثم يبحث عن طرق جديدة فقط") {
+        if (my.paired) SectionCard("الصيّاد", Icons.Filled.TravelExplore) {
             if (hunting) {
                 Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
                 if (hunt.checkedRoutes > 0) Text("الطرق القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} ما زالت تعمل (${hunt.liveCount} من ${hunt.checked} نسخ)", fontSize = 12.sp, color = SigMuted)
@@ -154,7 +155,6 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                     Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                     Text("ابحث عن طرق جديدة")
                 }
-                Hint("لا يتصل الصيّاد بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «تعمل الآن» ويصلك إشعار. يمكنك الاتصال بأي طريقة والصيّاد يكمل في الخلفية.")
             }
         }
 
@@ -174,7 +174,6 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         // ── 2.80: تعمل جزئياً أو لفترة قصيرة ──
         if (partialList.isNotEmpty()) {
             SectionLabel("تعمل جزئياً أو لفترة قصيرة", Modifier.padding(top = 6.dp))
-            Hint("ليست نجاحاً كاملاً، لكنها قد تكفي عند الحاجة. الصيّاد مستمر في البحث عن نسخة كاملة منها.")
             partialList.forEach { r ->
                 MethodRow(r.label, variantsLine(r.best.profile, r.variants.map { it.profile }),
                     "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · ${r.partialNote.ifBlank { "تعمل جزئياً" }} · ${ago(r.partialAt)}" +
@@ -189,7 +188,6 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         SectionLabel("نجحت سابقاً", Modifier.padding(top = 6.dp))
         if (pastList.isEmpty()) Hint("ستظهر هنا كل طريقة نجحت من قبل ولم تُؤكَّد حديثاً.")
         else {
-            Hint("اضغط للاتصال · اضغط مطوّلاً للحذف")
             pastList.forEach { r ->
                 MethodRow(r.label, variantsLine(r.best.profile, r.variants.map { it.profile }),
                     "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · " +

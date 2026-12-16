@@ -101,94 +101,111 @@ fun NetRecoCard(net: NetState) {
 }
 
 /**
- * كارت الشبكة في Connect (بدل كارت «الأنسب» الكبير اللي كان في Tools):
- * سطر واحد مقفول — الشبكة ونسبة نجاح السيرفر الحالي وزمن أحسن عنوان.
- * لما تدوس عليه يفتح: أحسن 3 عناوين، والسيرفر الأنسب هنا مع «استخدمه»، و↻ لتحديث الترشيحات.
+ * كارت الشبكة في Connect: سطر واحد — الشبكة ونسبة نجاح الخادم الحالي وزمن أحسن عنوان.
+ * 2.87 (طلب علي): الضغط عليه بيفتح ورقة من تحت (بدل ما يتمدّد في الصفحة): عدد العناوين اللي شغّالة هنا وأسرعها،
+ * والخادم الأنسب هنا مع «استخدمه»، و«اسم الشبكة · اسمح» (بدل شريط «اسم الواي فاي غير معروف» اللي كان فوق)،
+ * و«حدّث الترشيحات» و«دفتر العناوين».
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NetCard(
     net: NetState, dotColor: androidx.compose.ui.graphics.Color, statLine: String?,
     bestHere: com.redteam.snitunnel.profile.ServerProfile?, suggest: Boolean, onUse: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, onOpenBook: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     val items by AddressBook.items.collectAsState()
     LaunchedEffect(Unit) { AddressBook.ensure(ctx) }
-    var open by com.redteam.snitunnel.ui.components.rememberKept("NetCard.open") { false }
+    var open by remember { mutableStateOf(false) }
     var busy by com.redteam.snitunnel.ui.components.rememberKept<String?>("NetCard.busy") { null }
     var refresh by com.redteam.snitunnel.ui.components.rememberKept("NetCard.refresh") { 0 }
     val key = net.key
-    val addrs = remember(items, key, refresh) { AddressBook.ranked(ctx, key).filter { AddressBook.usable(it, key) }.take(3) }
+    val usable = remember(items, key, refresh) { AddressBook.ranked(ctx, key).filter { AddressBook.usable(it, key) } }
     val payload = remember(key, refresh) {
         val m = EvolveMemory(ctx)
         (m.load(key, false) + m.load(key, true)).maxByOrNull { it.okRate }?.payload
     }
-    val firstMs = addrs.firstOrNull()?.on(key)?.ms?.takeIf { it > 0 }
-    val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "rot")
+    val first = usable.firstOrNull()
+    val firstMs = first?.on(key)?.ms?.takeIf { it > 0 }
+    val muted = com.redteam.snitunnel.ui.theme.SigMuted
+    val lime = com.redteam.snitunnel.ui.theme.SigLime
 
-    com.redteam.snitunnel.ui.components.SigCard(modifier.fillMaxWidth(), onClick = { open = !open }) {
-        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    com.redteam.snitunnel.ui.components.SigCard(modifier.fillMaxWidth(), onClick = { open = true }) {
+        Row(Modifier.heightIn(min = 52.dp).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dotColor))
-            Spacer(Modifier.width(8.dp))
-            Text(net.label, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            Text(net.label, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
             statLine?.let {
                 Spacer(Modifier.width(6.dp))
-                Text("· $it", fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted, maxLines = 1)
+                Text("· $it", fontSize = 12.sp, color = muted, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
-            if (suggest) Icon(Icons.Filled.AutoAwesome, "في خادم أنسب هنا", Modifier.size(16.dp), tint = com.redteam.snitunnel.ui.theme.SigLime)
+            if (suggest) Icon(Icons.Filled.AutoAwesome, "يوجد خادم أنسب هنا", Modifier.size(16.dp), tint = lime)
             firstMs?.let {
                 Spacer(Modifier.width(6.dp))
-                Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigLime)
+                Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 13.sp, color = lime)
             }
-            Icon(androidx.compose.material.icons.Icons.Filled.ExpandMore, null, tint = com.redteam.snitunnel.ui.theme.SigMuted,
-                modifier = Modifier.padding(start = 4.dp).size(20.dp).graphicsLayer { rotationZ = rot })
+            Icon(Icons.Filled.ExpandMore, null, tint = muted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
         }
-        androidx.compose.animation.AnimatedVisibility(open) {
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLine)
-                if (bestHere != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("الأنسب هنا", fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
-                        Text(bestHere.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    TextButton(onClick = { onUse(bestHere.id); open = false }) { Text("استخدمه") }
-                }
-                Text("أفضل العناوين هنا", fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
-                if (addrs.isEmpty()) Text("لا يوجد عنوان متأكدين منه على هذه الشبكة — اضغط ↻", fontSize = 12.sp)
-                addrs.forEach { e ->
-                    Row {
-                        Text(e.host, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                        e.on(key)?.ms?.takeIf { it > 0 }?.let {
-                            Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigLime)
+    }
+
+    if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = com.redteam.snitunnel.ui.theme.SigSurface2) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(net.label, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                firstMs?.let { Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 15.sp, color = lime) }
+            }
+            com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth()) {
+                Column {
+                    @Composable
+                    fun Line(label: String, last: Boolean = false, value: @Composable RowScope.() -> Unit) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            value()
                         }
+                        if (!last) HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLine)
                     }
+                    val wifiRow = net.unnamedWifi
+                    Line("عناوين تعمل هنا", last = first == null && bestHere == null && payload == null && !wifiRow) {
+                        Text("${usable.size}", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 15.sp, color = if (usable.isEmpty()) muted else lime)
+                    }
+                    if (first != null) Line("أسرع عنوان", last = bestHere == null && payload == null && !wifiRow) {
+                        Text(first.host, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 13.sp, color = muted, maxLines = 1)
+                    }
+                    if (bestHere != null) Line("الأنسب هنا", last = payload == null && !wifiRow) {
+                        Text(bestHere.name, fontSize = 13.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 150.dp))
+                        TextButton(onClick = { onUse(bestHere.id); open = false }) { Text("استخدمه") }
+                    }
+                    if (payload != null) Line("الحمولة", last = !wifiRow) {
+                        Text(payload.replace("[crlf]", " ").take(40), fontSize = 12.sp, color = muted, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+                    }
+                    if (wifiRow) com.redteam.snitunnel.ui.components.WifiNameRow(net)
                 }
-                payload?.let {
-                    Text("الحمولة: ${it.replace("[crlf]", " ").take(60)}", fontSize = 11.sp,
-                        color = com.redteam.snitunnel.ui.theme.SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = busy == null, modifier = Modifier.weight(1f).heightIn(min = 48.dp), onClick = {
+                    scope.launch {
+                        try {
+                            val all = AddressBook.ranked(ctx, key, includeHidden = true).map { it.host }
+                            if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "بفحص الدفتر $d/$t" }
+                            val r = CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { p -> busy = "${p.stage} ${p.done}/${p.total}" }
+                            val ok = r.hits.count { it.verdict == com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER }
+                            Toast.makeText(ctx, if (ok > 0) "وجدتُ $ok عنواناً يعمل على ${net.label}" else "لم يصل أي عنوان إلى خادمك على هذه الشبكة",
+                                Toast.LENGTH_LONG).show()
+                        } finally { busy = null; refresh++ }
+                    }
+                }) {
                     if (busy != null) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = com.redteam.snitunnel.ui.theme.SigLime)
-                        Spacer(Modifier.width(8.dp))
-                        Text(busy!!, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
-                    } else TextButton(onClick = {
-                        scope.launch {
-                            try {
-                                val all = AddressBook.ranked(ctx, key, includeHidden = true).map { it.host }
-                                if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "بفحص الدفتر $d/$t" }
-                                val r = CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { p -> busy = "الهنتر: ${p.stage} ${p.done}/${p.total}" }
-                                val ok = r.hits.count { it.verdict == com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER }
-                                Toast.makeText(ctx, if (ok > 0) "وجدتُ $ok عنواناً يعمل على ${net.label}" else "لم يصل أي عنوان إلى خادمك على هذه الشبكة",
-                                    Toast.LENGTH_LONG).show()
-                            } finally { busy = null; refresh++ }
-                        }
-                    }) { Text("↻ حدّث الترشيحات", fontSize = 12.sp) }
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = lime)
+                        Spacer(Modifier.width(8.dp)); Text(busy!!, fontSize = 12.sp, maxLines = 1)
+                    } else Text("حدّث الترشيحات")
                 }
+                if (onOpenBook != null) OutlinedButton(onClick = { open = false; onOpenBook() },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("دفتر العناوين") }
             }
         }
     }
 }
-

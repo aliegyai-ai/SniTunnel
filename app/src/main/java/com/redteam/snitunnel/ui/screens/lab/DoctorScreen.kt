@@ -48,23 +48,21 @@ fun DoctorScreen(onBack: () -> Unit) {
         }
     }
 
-    LabScaffold("طبيب الشبكة", onBack, actions = {
+    LabScaffold("طبيب الشبكة", onBack, info = "فحص الشبكة: يفحص DNS، والوصول إلى Cloudflare على 443 و80، والحجب بالاسم (SNI)، والوصول المباشر إلى عنوان الخادم، وUDP، وQUIC، وIPv6، وأنسب MTU.\n\nالفحص يتم على الشبكة الحقيقية حتى لو كان الـ VPN متصلاً.\n\n• استخدمه حين لا تعمل أي طريقة ولا تعرف السبب، أو على شبكة جديدة.", actions = {
         report?.let { r ->
             IconButton(onClick = {
                 val text = NetworkDoctor.reportText(r, netLabel)
                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("الطبيب", text))
-                Toast.makeText(ctx, "Copied | تم النسخ", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "تم النسخ", Toast.LENGTH_SHORT).show()
             }) { Icon(Icons.Filled.ContentCopy, "نسخ التقرير") }
         }
     }) {
-        Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { start() }, enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ الفحص…") }
             else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (report == null) "تشغيل الفحوص" else "تشغيل مجدداً") }
         }
         if (checks.isEmpty() && !running) {
-            Text("يفحص: DNS، الوصول إلى Cloudflare على 443 و80، الحجب بالـ SNI، الوصول المباشر إلى IP الخادم، UDP، QUIC، IPv6، وأنسب MTU. " +
-                "الفحص يتم على الشبكة الحقيقية حتى لو كان الـ VPN متصلاً.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         report?.let { r ->

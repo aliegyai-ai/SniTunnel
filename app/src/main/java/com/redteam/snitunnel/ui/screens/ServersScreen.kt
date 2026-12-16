@@ -437,7 +437,7 @@ private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
                 TextButton(onClick = {
                     (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                         .setPrimaryClip(ClipData.newPlainText("SNI Tunnel link", link))
-                    android.widget.Toast.makeText(ctx, "Copied | تم النسخ", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, "تم النسخ", android.widget.Toast.LENGTH_SHORT).show()
                 }) { Text("نسخ") }
                 TextButton(onClick = {
                     val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }

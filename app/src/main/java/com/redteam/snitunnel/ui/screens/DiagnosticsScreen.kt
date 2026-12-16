@@ -75,8 +75,10 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             title = { Text(tabs?.title ?: "التشخيص") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
             actions = {
+                // 2.87: الشرح ورا ⓘ
+                com.redteam.snitunnel.ui.components.InfoButton("اختبار كل الطرق", "يختبر كل البروتوكولات على هذه الشبكة بنفس طريقة الاتصال الفعلي، ويقيس الزمن والسرعة. يستغرق دقيقة إلى ثلاث دقائق.\n\n• أعد الاختبار على الواي فاي وعلى بيانات الجوال.")
                 if (items.isNotEmpty() && !running) {
                     IconButton(onClick = {
                         val cm = ctx.getSystemService(ClipboardManager::class.java)
@@ -93,12 +95,10 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (tabs != null) com.redteam.snitunnel.ui.screens.lab.ToolTabsRowPublic(tabs)
-            Hint("يختبر كل البروتوكولات على هذه الشبكة بنفس طريقة الاتصال الفعلي، ويقيس الزمن والسرعة. " +
-                "يستغرق دقيقة إلى ثلاث دقائق. أعد الاختبار على الواي فاي وعلى بيانات الهاتف.")
             Button(enabled = !running, onClick = { run() }, modifier = Modifier.fillMaxWidth()) {
                 if (running) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(8.dp)); Text("Running ${current + 1} / ${items.size}…")
+                    Spacer(Modifier.width(8.dp)); Text("جارٍ الاختبار ${current + 1} / ${items.size}…")
                 } else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("تشغيل التشخيص") }
             }
             if (header.isNotBlank()) Text(header, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

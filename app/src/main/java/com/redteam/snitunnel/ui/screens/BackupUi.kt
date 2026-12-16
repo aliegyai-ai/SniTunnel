@@ -82,18 +82,31 @@ fun BackupSection() {
         }.getOrNull())
     }
 
-    SectionCard("النسخ الاحتياطي", Icons.Filled.Backup, subtitle = age) {
-        Hint("ملف واحد فيه كل الخوادم وطرق الاتصال والإعدادات وذاكرة الشبكات. احتفظ به خارج الهاتف.")
-        Button(onClick = { dialog = BackupDialog.Export(toFile = true) }, modifier = Modifier.fillMaxWidth()) { Text("تصدير الكل إلى ملف") }
-        OutlinedButton(onClick = { dialog = BackupDialog.Export(toFile = false) }, modifier = Modifier.fillMaxWidth()) { Text("نسخ الكل إلى الحافظة") }
+    // 2.87 (طلب علي): زرارين بس — «تصدير» و«استيراد»، وكل واحد بيسأل ملف ولا حافظة
+    SectionCard("النسخ الاحتياطي", Icons.Filled.Backup, subtitle = age,
+        info = "ملف واحد فيه كل الخوادم وطرق الاتصال والإعدادات وذاكرة الشبكات. احتفظ به خارج الهاتف.\n\nالاستيراد يدمج ولا يحذف: الموجود يتحدّث والجديد يُضاف.") {
+        var exportMenu by remember { mutableStateOf(false) }
+        var importMenu by remember { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("استيراد ملف") }
-            OutlinedButton(onClick = {
-                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                startImport(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString())
-            }, modifier = Modifier.weight(1f)) { Text("استيراد من الحافظة") }
+            Box(Modifier.weight(1f)) {
+                Button(onClick = { exportMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("تصدير") }
+                DropdownMenu(exportMenu, { exportMenu = false }) {
+                    DropdownMenuItem(text = { Text("إلى ملف") }, onClick = { exportMenu = false; dialog = BackupDialog.Export(toFile = true) })
+                    DropdownMenuItem(text = { Text("إلى الحافظة") }, onClick = { exportMenu = false; dialog = BackupDialog.Export(toFile = false) })
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { importMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("استيراد") }
+                DropdownMenu(importMenu, { importMenu = false }) {
+                    DropdownMenuItem(text = { Text("من ملف") }, onClick = { importMenu = false; openLauncher.launch(arrayOf("*/*")) })
+                    DropdownMenuItem(text = { Text("من الحافظة") }, onClick = {
+                        importMenu = false
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        startImport(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString())
+                    })
+                }
+            }
         }
-        Hint("الاستيراد يدمج ولا يحذف: الموجود يتحدّث والجديد يُضاف.")
         result?.let { Text(it, fontSize = 12.sp) }
     }
 

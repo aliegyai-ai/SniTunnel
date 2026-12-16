@@ -30,7 +30,6 @@ import com.redteam.snitunnel.net.AddressBook
 import com.redteam.snitunnel.net.AddressProbe
 import com.redteam.snitunnel.net.AddressPool
 import com.redteam.snitunnel.net.SimilarFinder
-import com.redteam.snitunnel.ui.components.WifiNamePrompt
 import com.redteam.snitunnel.ui.components.rememberNetState
 import com.redteam.snitunnel.ui.theme.BrandWarn
 import kotlinx.coroutines.Job
@@ -188,7 +187,6 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
         }
     }
 
-    WifiNamePrompt(netState)
 
     // ── الشبكة + الأزرار ──
     SigCard(Modifier.fillMaxWidth()) {

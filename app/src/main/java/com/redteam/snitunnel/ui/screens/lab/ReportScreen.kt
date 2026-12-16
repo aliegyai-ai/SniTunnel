@@ -51,17 +51,10 @@ fun ReportScreen(onBack: () -> Unit) {
         }, "مشاركة التقرير"))
     }
 
-    LabScaffold("تقرير شامل", onBack, actions = {
+    LabScaffold("تقرير شامل", onBack, info = "الشبكة والحالة ونتائج كل طريقة هنا والصيّاد وآخر فحص والسجل — في نص واحد تلصقه في Claude أو أي نموذج حين يتعطّل شيء.\n\nيُزال من التقرير تلقائياً: عنوان IP الخادم والنطاق وكلمات المرور والمفاتيح.", actions = {
         IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "تحديث") }
     }) {
-        Text("الشبكة، والحالة، ونتايج كل طريقة هنا، والصيّاد، وآخر فحص، والسجل — في نص واحد تلصقه في Claude أو أي نموذج لما شيء تبوظ.",
-            fontSize = 12.sp, color = SigMuted)
-        SigCard(Modifier.fillMaxWidth(), border = SigLime) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("🔒", fontSize = 16.sp); Spacer(Modifier.width(8.dp))
-                Text("أُزيل من التقرير تلقائياً: عنوان IP الخادم والنطاق وكلمات المرور والمفاتيح.", fontSize = 12.sp, color = SigLime)
-            }
-        }
+        Text("🔒 بلا عنوان الخادم ولا كلمات المرور ولا المفاتيح", fontSize = 12.sp, color = SigLime)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(withLogs, { withLogs = it })
             Text("ضمّ السجل (آخر 200 سطر)", fontSize = 13.sp)

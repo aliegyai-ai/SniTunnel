@@ -48,8 +48,8 @@ fun LabPayloadScreen(onBack: () -> Unit) {
         ?: store.profiles.value.firstOrNull(usable)?.id) }
     var open by remember { mutableStateOf(false) }
 
-    LabScaffold("ورشة الحمولات", onBack) {
-        SectionCard("الخادم", Icons.Filled.Dns, subtitle = "اختر خادم SSH + Payload لاختبار الحمولة عليه") {
+    LabScaffold("ورشة الحمولات", onBack, info = "اختبار الحمولات (Payload) على خادم SSH + Payload: Repeater وIntruder وتطوير جيني.\n\nزر Apply داخل الورشة يحفظ الحمولة والمنفذ في الخادم المختار فوراً.") {
+        SectionCard("الخادم", Icons.Filled.Dns) {
             ServerPicker("الخادم", usable, selId) { selId = it }
             Button(onClick = { open = true }, enabled = selId != null, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("افتح الورشة")
@@ -58,7 +58,6 @@ fun LabPayloadScreen(onBack: () -> Unit) {
                 val p = ServerProfile(name = "اختبار الحمولة", protocol = ProtocolType.SSH_TLS_PAYLOAD, plPort = 443)
                 store.upsert(p); selId = p.id; open = true
             }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("خادم اختبار جديد") }
-            Hint("زر Apply داخل الورشة يحفظ الحمولة والمنفذ في الخادم المختار فوراً.")
         }
     }
     val p = selId?.let { store.get(it) }
@@ -82,19 +81,19 @@ fun LabScannerScreen(onBack: () -> Unit) {
     var selId by remember { mutableStateOf(all.firstOrNull { usable(it) && it.id == store.activeId.value }?.id ?: all.firstOrNull(usable)?.id) }
     val p = all.firstOrNull { it.id == selId }
 
-    LabScaffold("Scanner", onBack) {
+    LabScaffold("فحص النطاقات", onBack) {
         SectionCard("الخادم", Icons.Filled.Dns, subtitle = "النتيجة التي تختارها تُحفظ في الخادم مباشرة") {
             ServerPicker("الخادم", usable, selId) { selId = it }
         }
         if (p != null) {
             SectionCard("العناوين", Icons.Filled.Radar, subtitle = "أي عناوين Cloudflare تصل إلى خادمك على هذه الشبكة") {
-                AddressScan(p, onPick = { store.upsert(it); Toast.makeText(ctx, "Saved | تم الحفظ", Toast.LENGTH_SHORT).show() }) { ok, real ->
+                AddressScan(p, onPick = { store.upsert(it); Toast.makeText(ctx, "تم الحفظ", Toast.LENGTH_SHORT).show() }) { ok, real ->
                     settings.addWorking(ok, real)
                 }
             }
             if (p.protocol.isXray && p.protocol != ProtocolType.SMART) {
                 SectionCard("المنافذ", Icons.Filled.SettingsEthernet, subtitle = "أي منافذ Cloudflare تعمل مع العنوان الحالي (${p.vServer})") {
-                    PortScan(p) { port -> store.upsert(p.copy(vPort = port)); Toast.makeText(ctx, "Port $port saved", Toast.LENGTH_SHORT).show() }
+                    PortScan(p) { port -> store.upsert(p.copy(vPort = port)); Toast.makeText(ctx, "حُفظ المنفذ $port", Toast.LENGTH_SHORT).show() }
                 }
             } else {
                 Hint("لفحص المنافذ مع الحمولة استخدم Compare داخل Payload Lab.", error = false)

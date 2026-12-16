@@ -53,22 +53,11 @@ fun AutoSetupScreen(onBack: () -> Unit) {
     var full by com.redteam.snitunnel.ui.components.rememberKept("AutoSetup.full") { false }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
-    LabScaffold("الإعداد التلقائي", onBack) {
-        Card(shape = RoundedCornerShape(6.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("الشبكة الحالية: $netLabel", fontWeight = FontWeight.SemiBold)
-                Text("يفحص الشبكة، ويبحث عن أسرع عناوين Cloudflare، ويجرّب المنافذ وكل أنواع خوادمك المحفوظة، " +
-                    "ثم يحفظ أفضل 3 إعدادات كخوادم جاهزة لهذه الشبكة ويجعل الأول نشطاً. يستغرق 3–5 دقائق.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("شغّله مرة على بيانات الجوال ومرة على الواي فاي.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+    LabScaffold("الإعداد التلقائي", onBack, info = "يفحص الشبكة، ويبحث عن أسرع عناوين Cloudflare، ويجرّب المنافذ وكل أنواع خوادمك المحفوظة، ثم يحفظ أفضل 3 إعدادات كخوادم جاهزة لهذه الشبكة ويجعل الأول نشطاً. يستغرق 3–5 دقائق.\n\n• شغّله مرة على بيانات الجوال ومرة على الواي فاي.\n\nبطاقة الخادم: بها يبني المولّد كل البروتوكولات من الصفر (العنوان والمنفذ والحمولة) حتى لو لم يكن لديك أي خادم محفوظ. شغّل على الخادم في Termux: bash make-card.sh وانسخ الرابط الذي سيظهر، ثم اضغط «تحديث البطاقة». إن غيّرت شيئاً على الخادم فأعد تشغيله والصق الرابط الجديد.") {
+        Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // ── بطاقة السيرفر ──
         SectionCard("بطاقة الخادم", Icons.Filled.Badge,
             subtitle = cardInfo?.let { (_, c) -> "${c.domain} · ${c.features().joinToString(" · ")}" } ?: "غير موجودة بعد") {
-            if (cardInfo == null) Hint("بالبطاقة يبني المولّد كل البروتوكولات من الصفر (العنوان والمنفذ والحمولة) حتى لو لم يكن لديك أي خادم محفوظ. " +
-                "شغّل على الخادم في Termux:\nbash make-card.sh\nوانسخ الرابط الذي سيظهر، ثم اضغط هذا الزر.")
-            else Hint("سيستخدم المولّد هذه البطاقة. إن غيّرت شيئاً على الخادم فأعد تشغيل make-card.sh والصق الرابط الجديد.")
             OutlinedButton(onClick = {
                 val text = clipboard.getText()?.text.orEmpty()
                 val card = com.redteam.snitunnel.profile.ServerCard.parseLink(text)

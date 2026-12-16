@@ -31,10 +31,8 @@ fun ResolverScreen(onBack: () -> Unit) {
     var results by com.redteam.snitunnel.ui.components.rememberKept("Resolver.results") { ResolverScanner.saved(ctx) }
     var progress by com.redteam.snitunnel.ui.components.rememberKept<String?>("Resolver.progress") { null }
 
-    LabScaffold("DNS Resolvers", onBack) {
+    LabScaffold("DNS Resolvers", onBack, info = "يبحث عن خوادم DNS (resolvers) على هذه الشبكة تستطيع الوصول إلى خادم DNSTT الخاص بك، ويبدأ DNSTT بأسرعها تلقائياً (حين يكون Resolver = Auto).\n\n• مفيد حين يكون Google DNS بطيئاً أو محجوباً.") {
         Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Hint("يبحث عن resolvers على هذه الشبكة تستطيع الوصول إلى خادم DNSTT الخاص بك. ويبدأ DNSTT بأسرعها تلقائياً " +
-            "(لما Resolver = Auto). مفيد جداً لما Google DNS يبقى بطيء أو محجوب.")
         SectionCard("الإعداد", Icons.Filled.Dns) {
             OutlinedTextField(domain, { domain = it.trim() }, Modifier.fillMaxWidth(), label = { Text("نطاق النفق") },
                 placeholder = { Text("t.snitunnel.site") }, singleLine = true)

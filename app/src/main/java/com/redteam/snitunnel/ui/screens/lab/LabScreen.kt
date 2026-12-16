@@ -29,7 +29,7 @@ val LAB_TOOLS = listOf(
     // تشخيص
     LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق في تقرير واحد", Icons.Outlined.MedicalServices, Color(0xFF4ADE80)),
     LabTool("lab/diary", "مفكرة الشبكة", "أي طريقة تعمل في أي ساعة", Icons.Outlined.CalendarMonth, Color(0xFF4ADE80)),
-    LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، وقياس المحرّكات", Icons.Outlined.Speed, Color(0xFF22D3EE)),
+    LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، والمحرّكات", Icons.Outlined.Speed, Color(0xFF22D3EE)),
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, Color(0xFF94A3B8)),
     // متابعة
     LabTool("tried", "الطرق المجرَّبة", "خادمي، والطرق التي نجحت سابقاً", Icons.Outlined.History, Color(0xFFC6F432)),
@@ -40,56 +40,88 @@ val LAB_TOOLS = listOf(
     // معامل
     LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, Color(0xFF34D399)),
     LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, Color(0xFFA78BFA)),
-    LabTool("lab/awg", "AmneziaWG Test", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, Color(0xFFE879F9)),
+    LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, Color(0xFFE879F9)),
     LabTool("lab/resolvers", "DNS Resolvers", "خوادم DNS التي تصل إلى DNSTT", Icons.Outlined.Dns, Color(0xFFF59E0B)),
 )
 
 @Composable
 fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit) {
+    // 2.87 (طلب علي): كروت أيقونة واسم بس (3 في الصف)، والأدوات اللي مالهاش خادم مناسب بتستخبى،
+    // والنادرة تحت «المزيد» مقفولة
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("الأدوات", style = MaterialTheme.typography.headlineSmall)
-        Text("أدوات متقدمة · الاستخدام اليومي من «اتصال»", fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("الأدوات", style = MaterialTheme.typography.headlineSmall)
+        }
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
         // DNS Resolvers بيظهر بس لو في طريقة DNSTT (DNSTT واقف من 2.57)
         val hasDnstt = profiles.any { it.protocol.isDnstt }
-        val all = (LAB_TOOLS + extraTools).filter { it.route != "lab/resolvers" || (hasDnstt && com.redteam.snitunnel.profile.ProtocolType.SSH_DNSTT.implemented) }
+        val hasPayload = profiles.any { it.protocol.usesPayload }
+        val hasAwg = profiles.any { it.protocol.isAwg }
+        val all = (LAB_TOOLS + extraTools).filter { t ->
+            when (t.route) {
+                "lab/resolvers" -> hasDnstt && com.redteam.snitunnel.profile.ProtocolType.SSH_DNSTT.implemented
+                "lab/payload" -> hasPayload
+                "lab/awg" -> hasAwg
+                else -> true
+            }
+        }
         var idx = 0
-        TOOL_GROUPS.forEachIndexed { gi, (title, routes) ->
-            val tools = all.filter { it.route in routes } + if (gi == TOOL_GROUPS.lastIndex) all.filter { t -> TOOL_GROUPS.none { t.route in it.second } } else emptyList()
-            if (tools.isEmpty()) return@forEachIndexed
-            com.redteam.snitunnel.ui.components.SectionLabel(title, Modifier.padding(top = 6.dp))
-            tools.chunked(2).forEach { pair ->
+        @Composable
+        fun Grid(tools: List<LabTool>) {
+            tools.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { t ->
+                    row.forEach { t ->
                         val i = idx++
                         com.redteam.snitunnel.ui.components.SigCard(
-                            Modifier.weight(1f).heightIn(min = 104.dp).riseIn(i), onClick = { onOpen(t.route) }) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(t.icon, null, tint = com.redteam.snitunnel.ui.theme.SigLime, modifier = Modifier.size(22.dp))
-                                Text(t.title, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
-                                Text(t.desc, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Modifier.weight(1f).height(96.dp).riseIn(i), onClick = { onOpen(t.route) }) {
+                            Column(Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Icon(t.icon, null, tint = com.redteam.snitunnel.ui.theme.SigLime, modifier = Modifier.size(24.dp))
+                                Spacer(Modifier.height(10.dp))
+                                Text(t.title, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 16.sp)
                             }
                         }
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        TOOL_GROUPS.forEach { (title, routes) ->
+            val tools = all.filter { it.route in routes }
+            if (tools.isEmpty()) return@forEach
+            com.redteam.snitunnel.ui.components.SectionLabel(title, Modifier.padding(top = 6.dp))
+            Grid(tools)
+        }
+        // «المزيد»: كل اللي مش في المجموعات (الإعداد التلقائي، ورشة الحمولات، اختبار AmneziaWG، DNS Resolvers…)
+        val more = all.filter { t -> TOOL_GROUPS.none { t.route in it.second } }
+        if (more.isNotEmpty()) {
+            var open by com.redteam.snitunnel.ui.components.rememberKept("Lab.more") { false }
+            com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth().padding(top = 8.dp), onClick = { open = !open }) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("المزيد · ${more.size}", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                        if (!open) Text(more.joinToString(" · ") { it.title }, fontSize = 12.sp, maxLines = 1,
+                            color = com.redteam.snitunnel.ui.theme.SigMuted, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = com.redteam.snitunnel.ui.theme.SigMuted)
+                }
+            }
+            if (open) Grid(more)
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
 /** ترتيب الأدوات في مجموعات (Tools) */
 private val TOOL_GROUPS = listOf(
     "تشخيص" to setOf("lab/doctor", "lab/diary", "lab/speed", "lab/report"),
-    "متابعة" to setOf("tried", "lab/book", "lab/panel", "logs", "lab/data"),
-    "معامل" to setOf("lab/auto", "lab/payload", "lab/awg", "lab/resolvers")
+    "متابعة" to setOf("tried", "lab/book", "lab/panel", "logs", "lab/data")
+    // الباقي (الإعداد التلقائي، ورشة الحمولات، اختبار AmneziaWG، DNS Resolvers) تحت «المزيد»
 )
 
 /** تبويبات أداة مدموجة (مثلاً السرعة + ترتيب السيرفرات): LabScaffold بيرسمها تحت العنوان */
@@ -128,12 +160,17 @@ private fun ToolTabsRow(t: ToolTabs) {
 /** شريط علوي موحّد لشاشات المختبر */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LabScaffold(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun LabScaffold(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
+                info: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val tabs = LocalToolTabs.current
     Scaffold(topBar = {
         TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(tabs?.title ?: title) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-            actions = actions)
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
+            actions = {
+                actions()
+                // 2.87: شرح الأداة ووقت استخدامها ورا ⓘ بدل فقرة في أول الصفحة
+                info?.let { com.redteam.snitunnel.ui.components.InfoButton(title, it) }
+            })
     }) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
