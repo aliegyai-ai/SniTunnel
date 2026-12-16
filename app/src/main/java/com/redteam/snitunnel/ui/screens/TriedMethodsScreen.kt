@@ -41,7 +41,9 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     val hunting = hunt.running
     val now = System.currentTimeMillis()
     // 2.75.1: كارت واحد لكل طريق (كل أسماء التمويه/العناوين بتاعته جوّاه)
-    val (liveList, pastList) = TriedMethods.routes(tried, now).partition { it.live(now) }
+    val (liveList, notLive) = TriedMethods.routes(tried, now).partition { it.live(now) }
+    // 2.80: «شغّالة جزئياً أو لفترة قصيرة» (آخر 24 ساعة) — قسم لوحده
+    val (partialList, pastList) = notLive.partition { now - it.partialAt < 24 * 3600_000L }
 
     var busy by rememberKept("Tried.busy") { false }
     var progress by rememberKept<MyServer.Progress?>("Tried.progress") { null }
@@ -116,6 +118,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                 // 2.79: بصمة الحجب + المحاولات القريبة
                 if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 12.sp, color = BrandWarn)
                 if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 12.sp, color = SigMuted)
+                if (hunt.partials > 0) Text("تعمل جزئياً أو لفترة قصيرة: ${hunt.partials}", fontSize = 12.sp, color = SigMuted)
                 Text("بحث اليوم على هذه الشبكة: ${com.redteam.snitunnel.formatBytes(hunt.dayBytes)} من " +
                     "${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت", fontSize = 12.sp, color = SigMuted)
                 Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
@@ -147,6 +150,20 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                 badge = if (r.isNew) "جديدة ✨" else null,
                 onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
                 onLongClick = { askDelete = r })
+        }
+
+        // ── 2.80: تعمل جزئياً أو لفترة قصيرة ──
+        if (partialList.isNotEmpty()) {
+            SectionLabel("تعمل جزئياً أو لفترة قصيرة", Modifier.padding(top = 6.dp))
+            Hint("ليست نجاحاً كاملاً، لكنها قد تكفي عند الحاجة. الصيّاد مستمر في البحث عن نسخة كاملة منها.")
+            partialList.forEach { r ->
+                MethodRow(r.label, variantsLine(r.best.profile, r.variants.map { it.profile }),
+                    "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · ${r.partialNote.ifBlank { "تعمل جزئياً" }} · ${ago(r.partialAt)}" +
+                        (if (r.ring.isNotBlank()) " · من دائرة: ${r.ring}" else ""),
+                    badge = "◐",
+                    onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
+                    onLongClick = { askDelete = r })
+            }
         }
 
         // ── نجحت سابقاً ──

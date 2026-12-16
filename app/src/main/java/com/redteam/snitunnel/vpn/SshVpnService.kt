@@ -469,6 +469,17 @@ class SshVpnService : VpnService() {
             }
             if (tick % 60 == 0) checkDataPlan()
             if (tick % 5 == 0) { maybeStandby(); maybeRecordTried() }
+            // 2.80: «النجاح القصير نجاح» — التركيبة بتنقطع بعد وقت معروف، فبنجدّد الاتصال (أو ننقل لنسخة تانية) قبله
+            if (tick % 5 == 0 && rotateDue()) {
+                val sw = comboSwitch(rested = true, why = "تجديد قبل الانقطاع المتوقع")
+                comboSince = 0   // مش جلسة انقطعت — مابنسجّلهاش عشان العمر المعتاد مايقصرش مع كل تجديد
+                if (sw != null) activeCfg = sw
+                VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
+                setState(VpnStatus.CONNECTING, "تجديد الاتصال قبل الانقطاع المتوقع…")
+                activeCfg = reconnect(activeCfg)
+                healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                continue
+            }
             if (tick % 5 != 0) continue
             val mgr = tunnelManager
             if (mgr == null || !mgr.isConnected()) {
@@ -706,6 +717,27 @@ class SshVpnService : VpnService() {
             val label = com.redteam.snitunnel.NetworkMemory.current(this).second
             com.redteam.snitunnel.net.TriedMethods.record(this, p, memNet, label)
         }
+    }
+
+    /**
+     * 2.80: التركيبة الحالية عمرها قصير ومعروف (انقطعت مرتين على الأقل في آخر 24 ساعة، والعمر المعتاد بين 20 ثانية و10 دقايق)
+     * وعدّى 75% منه — نجدّد قبل ما تقع. مرة كل 15 ثانية بالكتير.
+     */
+    @Volatile private var lastRotateAt = 0L
+    private fun rotateDue(): Boolean {
+        if (VpnStateHolder.status.value != VpnStatus.CONNECTED) return false
+        val p = curCombo ?: return false
+        val since = comboSince
+        if (since <= 0) return false
+        val now = System.currentTimeMillis()
+        if (now - lastRotateAt < 15_000) return false
+        val st = com.redteam.snitunnel.net.ComboLife.stat(this, memNet, p)
+        val life = st.lifeMs
+        if (st.sessions.size < 2 || st.drops.size < 2 || life < 20_000 || life > 10 * 60_000L) return false
+        if (now - since < life * 3 / 4) return false
+        lastRotateAt = now
+        AppLog.i(TAG, "${com.redteam.snitunnel.net.ComboLife.label(p)} تنقطع عادةً بعد ~${life / 1000} ثانية، ومرّ ${(now - since) / 1000} ثانية — تجديد قبل الانقطاع")
+        return true
     }
 
     /** الجلسة خلصت — بيرجّع true لو التركيبة دخلت راحة (فصلت مرتين في نص ساعة) */

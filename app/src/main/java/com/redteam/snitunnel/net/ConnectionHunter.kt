@@ -114,7 +114,9 @@ object ConnectionHunter {
         /** 2.79: بصمة الحجب على الشبكة دي للعرض («قطع عند الاسم 12 · لا ردّ 40 — …») */
         val traits: String = "",
         /** 2.79: نسخ معدّلة من محاولات قرّبت، اتحطت أول الجولة */
-        val nearMiss: Int = 0
+        val nearMiss: Int = 0,
+        /** 2.80: طرق شغّالة جزئياً أو لفترة قصيرة لقاها في البحث ده */
+        val partials: Int = 0
     )
 
     /** 2.72: تقدّم التأكيد للعرض */
@@ -448,10 +450,12 @@ object ConnectionHunter {
                     for (c in passed) {
                         if (!currentCoroutineContext().isActive) return true
                         if (ComboLife.routeSig(c.profile) in known) continue
-                        val verified = verifyCand(app, c, netKey)
-                        // 2.79: نجح 3 مراحل ووقع في التأكيد = قرّب جداً — بذرة
-                        if (!verified) nearMiss += c
-                        if (verified) {
+                        val v = verifyCand(app, c, netKey, serverKey, netLabel)
+                        // 2.79: نجح 3 مراحل ووقع في التأكيد = قرّب جداً — بذرة (والجزئي كمان: يمكن نسخة منه تبقى كاملة)
+                        if (v != V.OK) nearMiss += c
+                        // 2.80: الجزئي اتحفظ — مانعيدش تأكيده في نفس الشبكة لحد ما القايمة تتجدّد
+                        if (v == V.PARTIAL) triedThisNet += key(c)
+                        if (v == V.OK) {
                             // 2.75 (3): جديدة ✨ — بتتحفظ ويواصل الصيّاد البحث (مابيتصلش ولا بيقف)
                             known += ComboLife.routeSig(c.profile)
                             foundNow++
@@ -882,7 +886,10 @@ object ConnectionHunter {
      * 2.72 (#1): المرحلة 4 — «النجاح الحقيقي». التركيبة لازم تفضل شغّالة [VERIFY_SEC] ثانية وتفتح مواقع مختلفة وتنزّل داتا.
      * اللي تفشل بترتاح ساعتين (ComboLife) وبتتسجّل بالسبب.
      */
-    private suspend fun verifyCand(app: Context, c: Cand, netKey: String): Boolean {
+    /** 2.80: نتيجة التأكيد — PARTIAL = شغّالة جزئياً أو لفترة قصيرة (بتتحفظ في قسم لوحدها، مش «تعمل الآن») */
+    private enum class V { OK, PARTIAL, FAIL }
+
+    private suspend fun verifyCand(app: Context, c: Cand, netKey: String, serverKey: String, netLabel: String): V {
         update { it.copy(status = "✓ ${c.label} اجتازت المراحل الثلاث — جارٍ التأكد من عملها فعلاً (دقيقة ونصف)…",
             verify = Verify(c.label, 0, VERIFY_SEC, 0, 0, 0, "جارٍ فتح النفق…")) }
         AppLog.i("Hunter", "المرحلة 4 (التأكيد): ${c.label}")
@@ -896,21 +903,42 @@ object ConnectionHunter {
         update { it.copy(verify = null) }
         push(Attempt(c.label, 4, r.ok, r.reason))
         if (r.ok) AppLog.i("Hunter", "✅ التأكيد نجح: ${c.label} — ${r.reason}" + (if (r.exitIpOk == true) " · الطلبات خارجة من الخادم" else ""))
-        else {
-            AppLog.w("Hunter", "✗ نجاح مزيّف: ${c.label} — ${r.reason}")
-            ComboLife.rest(app, netKey, c.profile, "التأكيد فشل: ${r.reason}", ComboLife.FAKE_REST_MS)
+        var v = if (r.ok) V.OK else V.FAIL
+        if (!r.ok) {
+            val dropped = r.reason.contains("انقطع") || r.reason.contains("وقف بعد")
             // 2.79: بيقع بعد كام ثانية؟ (بصمة: الشبكة بتقطع الاتصالات الطويلة)
-            if (r.reason.contains("انقطع") || r.reason.contains("وقف بعد")) {
+            if (dropped) {
                 dropSecs.addLast(r.sec)
                 while (dropSecs.size > 10) dropSecs.pollFirst()
             }
+            // 2.80: «النجاح القصير نجاح» و«النجاح الجزئي نجاح» — بشرط إن الطلبات خرجت من الخادم فعلاً
+            val viaServer = r.exitIpOk != false
+            val short = dropped && viaServer && r.sec >= 20 && r.sitesOk >= 1
+            val partial = !dropped && viaServer && r.sitesOk >= 2 && r.distinctOk >= 2
+            if (short || partial) {
+                v = V.PARTIAL
+                val credId = if (serverKey == ServerGroups.OTHER) c.base.credId else serverKey
+                val note = if (short) "تنقطع بعد ~${r.sec} ثانية — يُجدَّد الاتصال تلقائياً قبلها"
+                    else "تعمل جزئياً: فُتح ${r.sitesOk} من 5 مواقع"
+                TriedMethods.recordPartial(app, c.profile.copy(credId = credId, backupAddresses = ""), netKey, netLabel,
+                    if (short) "short" else "partial", note, HuntRings.nameOf(app, c.ring))
+                // العمر المعتاد للتركيبة (الخدمة بتجدّد الاتصال قبله)
+                if (short) ComboLife.session(app, netKey, c.profile, r.sec * 1000L, dropped = true)
+                AppLog.i("Hunter", "◐ ${c.label}: $note — محفوظة في «تعمل جزئياً أو لفترة قصيرة»، والبحث مستمر عن نسخة كاملة")
+                update { it.copy(partials = it.partials + 1,
+                    status = "◐ ${ComboLife.routeLabel(c.profile)}: $note — والبحث مستمر") }
+            } else {
+                AppLog.w("Hunter", "✗ نجاح مزيّف: ${c.label} — ${r.reason}")
+                ComboLife.rest(app, netKey, c.profile, "التأكيد فشل: ${r.reason}", ComboLife.FAKE_REST_MS)
+            }
         }
+        val reward = when (v) { V.OK -> 1.0; V.PARTIAL -> 0.75; V.FAIL -> 0.5 }
         if (c.host.isNotBlank()) {
-            HuntOdds.record(app, netKey, HuntOdds.IP, HuntOdds.ipKey(c.host), if (r.ok) 1.0 else 0.5)
-            HuntOdds.record(app, netKey, HuntOdds.PORT, c.port.toString(), if (r.ok) 1.0 else 0.5)
+            HuntOdds.record(app, netKey, HuntOdds.IP, HuntOdds.ipKey(c.host), reward)
+            HuntOdds.record(app, netKey, HuntOdds.PORT, c.port.toString(), reward)
         }
-        if (c.nameKind.isNotEmpty()) HuntOdds.record(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", if (r.ok) 1.0 else 0.5)
-        return r.ok
+        if (c.nameKind.isNotEmpty()) HuntOdds.record(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", reward)
+        return v
     }
 
     // ---------- 2.71: TLS ping وCloudflareSpeedTest ----------

@@ -37,7 +37,12 @@ object TriedMethods {
         /** 2.75: الصيّاد لقاها جديدة (مالهاش سجل من قبل) */
         val isNew: Boolean = false,
         /** 2.77: اسم دايرة البحث اللي الصيّاد لقاها فيها (فاضي = مش من دواير البحث) */
-        val ring: String = ""
+        val ring: String = "",
+        /** 2.80: آخر مرة الصيّاد لقاها «شغّالة جزئياً» أو «لفترة قصيرة» (مش نجاح كامل — الصيّاد بيكمّل يدوّر للطريق ده) */
+        val partialAt: Long = 0,
+        /** "partial" (بعض المواقع بس) أو "short" (بتنقطع بعد وقت معروف — الخدمة بتجدّد الاتصال قبله) */
+        val partialKind: String = "",
+        val partialNote: String = ""
     ) {
         /** شغّالة دلوقتي: اتأكدت خلال آخر [LIVE_MS] وماوقفتش بعدها */
         fun live(now: Long = System.currentTimeMillis()) = liveAt > 0 && liveAt >= deadAt && now - liveAt < LIVE_MS
@@ -46,12 +51,14 @@ object TriedMethods {
         fun toJson(): JSONObject = JSONObject().put("sig", sig).put("label", label).put("p", profile.toJson())
             .put("net", netKey).put("netLabel", netLabel).put("first", firstAt).put("last", lastAt).put("n", count)
             .put("live", liveAt).put("dead", deadAt).put("new", isNew).put("ring", ring)
+            .put("pAt", partialAt).put("pKind", partialKind).put("pNote", partialNote)
 
         companion object {
             fun fromJson(o: JSONObject) = Entry(o.getString("sig"), o.optString("label"),
                 ServerProfile.fromJson(o.getJSONObject("p")), o.optString("net"), o.optString("netLabel"),
                 o.optLong("first"), o.optLong("last"), o.optInt("n", 1),
-                o.optLong("live"), o.optLong("dead"), o.optBoolean("new"), o.optString("ring"))
+                o.optLong("live"), o.optLong("dead"), o.optBoolean("new"), o.optString("ring"),
+                o.optLong("pAt"), o.optString("pKind"), o.optString("pNote"))
         }
     }
 
@@ -111,6 +118,24 @@ object TriedMethods {
         store(ctx, list)
     }
 
+    /**
+     * 2.80: الصيّاد لقى طريقة «شغّالة جزئياً» (فتحت بعض المواقع) أو «لفترة قصيرة» (بتنقطع بعد [note]).
+     * مابتتحسبش «تعمل الآن» (فالصيّاد بيكمّل يدوّر للطريق ده)، لكن بتظهر في قسم لوحدها وتقدر تتصل بيها.
+     */
+    @Synchronized
+    fun recordPartial(ctx: Context, p: ServerProfile, netKey: String, netLabel: String, kind: String, note: String, ring: String = "") {
+        val now = System.currentTimeMillis()
+        val k = key(p, netKey)
+        val list = load(ctx).toMutableList()
+        val i = list.indexOfFirst { it.sig == k }
+        val name = ComboLife.label(p)
+        if (i >= 0) list[i] = list[i].copy(lastAt = now, partialAt = now, partialKind = kind, partialNote = note, netLabel = netLabel,
+            ring = ring.ifBlank { list[i].ring })
+        else list += Entry(k, name, clean(p).copy(name = name), netKey, netLabel, now, now, 0,
+            partialAt = now, partialKind = kind, partialNote = note, ring = ring)
+        store(ctx, list)
+    }
+
     /** 2.75: نتيجة الفحص السريع على الشبكة الحالية */
     @Synchronized
     fun markCheck(ctx: Context, p: ServerProfile, netKey: String, netLabel: String, ok: Boolean) {
@@ -143,6 +168,9 @@ object TriedMethods {
         fun live(now: Long = System.currentTimeMillis()) = variants.any { it.live(now) }
         fun liveVariants(now: Long = System.currentTimeMillis()) = variants.filter { it.live(now) }
         val isNew get() = variants.any { it.isNew }
+        /** 2.80: آخر «شغّالة جزئياً / لفترة قصيرة» في نسخ الطريق */
+        val partialAt get() = variants.maxOf { it.partialAt }
+        val partialNote get() = variants.maxByOrNull { it.partialAt }?.partialNote.orEmpty()
         /** 2.77: الدايرة اللي الصيّاد لقى فيها الطريق */
         val ring get() = variants.firstOrNull { it.ring.isNotBlank() }?.ring.orEmpty()
         val liveAt get() = variants.maxOf { it.liveAt }
