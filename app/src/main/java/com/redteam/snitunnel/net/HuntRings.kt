@@ -151,7 +151,10 @@ object HuntRings {
         synchronized(this) {
             if (dbLoaded) return dbCache
             dbCache = runCatching {
-                val txt = java.util.zip.GZIPInputStream(ctx.assets.open("eg_hosts.json.gz")).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                // ⚠ 2.90.2: Gradle بيفك أي asset اسمه *.gz وبيشيل الامتداد ← في الـ APK اسمها eg_hosts.json (نص عادي).
+                // 2.90.0/2.90.1 كانت بتدوّر على eg_hosts.json.gz فكانت بتقول «غير موجودة» (صورة علي 2026-12-16).
+                val txt = runCatching { ctx.assets.open("eg_hosts.json").bufferedReader(Charsets.UTF_8).use { it.readText() } }
+                    .getOrElse { java.util.zip.GZIPInputStream(ctx.assets.open("eg_hosts.json.gz")).bufferedReader(Charsets.UTF_8).use { it.readText() } }
                 val o = JSONObject(txt)
                 val cats = o.getJSONArray("cats").let { a -> (0 until a.length()).map { a.getString(it) } }
                 val h = o.getJSONArray("h")

@@ -28,6 +28,8 @@ import com.redteam.snitunnel.net.TriedMethods
 import com.redteam.snitunnel.ui.components.SectionCard
 import com.redteam.snitunnel.ui.screens.lab.LabScaffold
 import com.redteam.snitunnel.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 2.90 (طلب علي): «عناوين البحث» — علي بيضيف عناوين الصيّاد يدوّر فيها (دايرة «عناويني»، أول دايرة خالص)،
@@ -40,8 +42,15 @@ fun HuntRingsScreen(onBack: () -> Unit) {
     var mine by remember { mutableStateOf(HuntRings.mine(ctx)) }
     var input by rememberSaveable { mutableStateOf("") }
     var off by remember { mutableStateOf(HuntRings.off(ctx)) }
-    val rings = remember(mine, off) { HuntRings.allWithOff(ctx) }
-    val db = remember { HuntRings.db(ctx) }
+    // القاعدة ممكن تبقى آلاف الأسماء — بتتقري برّه الـ main thread (أول مرة بس، وبعدين من الذاكرة)
+    var rings by remember { mutableStateOf<List<HuntRings.Ring>>(emptyList()) }
+    var db by remember { mutableStateOf<HuntRings.Db?>(null) }
+    var dbChecked by remember { mutableStateOf(false) }
+    LaunchedEffect(mine, off) {
+        val (d, r) = withContext(Dispatchers.IO) { HuntRings.db(ctx) to HuntRings.allWithOff(ctx) }
+        db = d; rings = r
+        dbChecked = true
+    }
     val netKey = remember { NetworkMemory.current(ctx).first }
     LaunchedEffect(Unit) { TriedMethods.load(ctx) }
     val tried by TriedMethods.entries.collectAsStateWithLifecycle()
@@ -132,8 +141,10 @@ fun HuntRingsScreen(onBack: () -> Unit) {
                     })
                 }
             }
-            if (db == null) Text("القاعدة المصرية غير موجودة في هذه النسخة.", fontSize = 12.sp, color = SigMuted)
-            else Text("آخر تحديث للقاعدة: ${db.built}", fontSize = 12.sp, color = SigMuted)
+            val d = db
+            if (!dbChecked) Text("جارٍ التحميل…", fontSize = 12.sp, color = SigMuted)
+            else if (d == null) Text("القاعدة المصرية غير موجودة في هذه النسخة.", fontSize = 12.sp, color = SigMuted)
+            else Text("آخر تحديث للقاعدة: ${d.built}", fontSize = 12.sp, color = SigMuted)
         }
     }
 

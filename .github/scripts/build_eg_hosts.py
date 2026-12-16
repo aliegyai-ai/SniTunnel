@@ -308,30 +308,50 @@ def registered(n):
 
 
 def resolver():
+    """بيرجّع (سؤال سريع، سؤال تاني أبطأ). النتيجة: قايمة عناوين = شغّال، [] = مش موجود أكيد، None = مش معروف
+    (وقت/SERVFAIL — ممكن يكون من حد السرعة عند الـ resolver، فبيتسأل تاني).
+    2.90.2: بناء فيه 15 ألف اسم طلّع 27% بس شغّالين (و74% قبلها مع 8 آلاف) — الـ resolvers العامة كانت بتخنق 300 سؤال
+    مع بعض ← 8 resolvers بالتناوب، و120 سؤال مع بعض، ومحاولة تانية للـ «مش معروف» بـ resolver الجهاز."""
     try:
         import dns.resolver  # type: ignore
-        r = dns.resolver.Resolver(configure=False)
-        r.nameservers = ["1.1.1.1", "8.8.8.8", "9.9.9.9"]
-        r.timeout = 2.0
-        r.lifetime = 3.5
 
-        def q(n):
-            try:
-                return [a.to_text() for a in r.resolve(n, "A")]
-            except Exception:  # noqa: BLE001
-                return None
-        log("DNS: dnspython (1.1.1.1 / 8.8.8.8 / 9.9.9.9)")
-        return q
+        def mk(ns, timeout, lifetime):
+            r = dns.resolver.Resolver(configure=ns is None)
+            if ns:
+                r.nameservers = ns
+                r.rotate = True
+            r.timeout, r.lifetime = timeout, lifetime
+            return r
+        pub = mk(["1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112", "208.67.222.222", "208.67.220.220"],
+                 2.5, 5.0)
+        try:
+            sysr = mk(None, 3.0, 8.0)
+        except Exception:  # noqa: BLE001
+            sysr = pub
+
+        def ask(r):
+            def q(n):
+                try:
+                    return [a.to_text() for a in r.resolve(n, "A")]
+                except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+                    return []
+                except Exception:  # noqa: BLE001
+                    return None
+            return q
+        log("DNS: dnspython — 8 resolvers عامة بالتناوب، والمحاولة التانية بـ resolver الجهاز")
+        return ask(pub), ask(sysr)
     except ImportError:
         socket.setdefaulttimeout(4)
 
         def q(n):
             try:
                 return sorted({ai[4][0] for ai in socket.getaddrinfo(n, 443, socket.AF_INET)})
+            except socket.gaierror as e:
+                return [] if e.errno in (socket.EAI_NONAME, getattr(socket, "EAI_NODATA", -5)) else None
             except Exception:  # noqa: BLE001
                 return None
         log("DNS: resolver النظام")
-        return q
+        return q, q
 
 
 def is_cf(ips):
@@ -420,11 +440,20 @@ def main():
         names = names[:MAX_DNS]
     log(f"قبل DNS: {len(names)} اسماً")
 
-    q = resolver()
+    q1, q2 = resolver()
     res = {}
-    with cf_pool.ThreadPoolExecutor(max_workers=300) as ex:
-        for n, ips in zip(names, ex.map(q, names)):
+    with cf_pool.ThreadPoolExecutor(max_workers=120) as ex:
+        for n, ips in zip(names, ex.map(q1, names)):
             res[n] = ips
+    unknown = [n for n, v in res.items() if v is None]
+    log(f"DNS (1): {sum(1 for v in res.values() if v)} يرد، {sum(1 for v in res.values() if v == [])} مش موجود، "
+        f"{len(unknown)} مش معروف")
+    if unknown:
+        time.sleep(10)
+        with cf_pool.ThreadPoolExecutor(max_workers=60) as ex:
+            for n, ips in zip(unknown, ex.map(q2, unknown)):
+                res[n] = ips
+        log(f"DNS (2): من {len(unknown)} مش معروف ← {sum(1 for n in unknown if res[n])} يرد")
     alive = {n: ips for n, ips in res.items() if ips}
     # Common Crawl: اسم واحد لكل دومين (الدومين نفسه، أو www لو هو مابيردّش)
     alive = {n: ips for n, ips in alive.items() if not (n in cc_names and n.startswith("www.") and n[4:] in alive)}
