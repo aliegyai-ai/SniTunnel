@@ -2,16 +2,16 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 07:50** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 07:52** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.74.1** (versionCode 100)، آخر تعديل 2026-12-16 07:49.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.74.1** (versionCode 100)، آخر تعديل 2026-12-16 07:52.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.74.1-test** — 2026-12-16 07:21.
-- **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 07:50.
-  - `phase-5-ui` قدّام main بـ 36 commit ووراه بـ 4 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+- **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 07:52.
+  - `phase-5-ui` قدّام main بـ 37 commit ووراه بـ 5 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **28** (أعلى رقم مستخدم في كل الفروع: 27).
 
 ## ⚠️ تنبيهات
@@ -19,28 +19,26 @@
 - رقم المشكلة **9** مستخدم لأكتر من مشكلة: «setup-reality.sh بيرفض SNI شغال ("doesn't answer …» في `main` / «مفتاح التوقيع كان مكشوف في الريبو العام» في `phase-5-ui`, `nmap-android-try`
 - المشكلة **#9** «setup-reality.sh بيرفض SNI شغال ("doesn't answer TLS 1.3")» موجودة في `main` ومش في `phase-5-ui` — ماتضيعش وقت الدمج.
 - المشكلة **#17** «IP السيرفر كان لسه مكتوب في ملفات GooseRelay والريبو عام» موجودة في `main` ومش في `phase-5-ui` — ماتضيعش وقت الدمج.
-- `main`: آخر 1 تعديل من غير تحديث `docs/`.
-- `nmap-android-try`: آخر 2 تعديل من غير تحديث `docs/`.
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `main` | 2.52.0 (77) | 2026-12-16 07:50 | ci: الحالة الحية أوتوماتيك (STATUS.md في فرع status) + CLAUDE.md [ski… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ⚠️ 1 تعديل من غير تحديث docs |
-| `phase-5-ui` | 2.74.1 (100) | 2026-12-16 07:49 | docs: HANDOFF أوضح + الحالة الحية أوتوماتيك (STATUS.md في فرع status)… | +36 / −4 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49724614957) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
-| `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −4 | — | ⚠️ 2 تعديل من غير تحديث docs |
+| `main` | 2.52.0 (77) | 2026-12-16 07:52 | status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci] | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.74.1 (100) | 2026-12-16 07:52 | status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci] | +37 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49724614957) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −5 | — | ✅ آخر تعديل فيه توثيق |
 
 ## فروع قديمة (مدموجة في main، أو جوه `phase-5-ui`، أو مالمسهاش حد من 5 أيام)
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-4-size` | 2.61.0 (86) | 2026-12-14 18:33 | HANDOFF: حالة خطة 3.0 — المرحلة 4 وقفت عند 34 ميجا | +12 / −4 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49336294115) | ✅ آخر تعديل فيه توثيق |
-| `phase-3-tls` | 2.57.0 (82) | 2026-12-14 16:02 | 2.57.0: DNSTT اتقفل وبورته UDP 53 راح لـ Hysteria2 | +5 / −4 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49303920407) | ✅ آخر تعديل فيه توثيق |
-| `phase-2-hunter` | 2.55.0 (80) | 2026-12-14 11:02 | 2.55.0: حارس الاتصال + الصيّاد من زرار الاتصال | +3 / −4 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49250044599) | ⚠️ 4 تعديل من غير تحديث docs |
-| `phase-1-organize` | 2.52.0 (77) | 2026-12-14 09:38 | ci: pre-release تجريبي من فروع phase-* | +0 / −4 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49236966676) | ⚠️ 1 تعديل من غير تحديث docs |
-| `signing-key-secrets` | 2.50.0 (75) | 2026-12-14 06:24 | 2.50.0: مفتاح توقيع جديد من GitHub Secrets | +0 / −8 | — | ⚠️ 1 تعديل من غير تحديث docs |
-| `size-slim` | 2.49.0 (73) | 2026-12-13 19:55 | 2.49.0: تصغير الحجم — arm64 بس + R8 | +0 / −10 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49143459269) | ✅ آخر تعديل فيه توثيق |
-| `restore-v2.1.5` | 2.1.5 (18) | 2026-12-10 07:46 | v2.1.5: restore app after direct GitHub edits broke the build and add… | +1 / −84 | — | — |
+| `phase-4-size` | 2.61.0 (86) | 2026-12-14 18:33 | HANDOFF: حالة خطة 3.0 — المرحلة 4 وقفت عند 34 ميجا | +12 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49336294115) | ✅ آخر تعديل فيه توثيق |
+| `phase-3-tls` | 2.57.0 (82) | 2026-12-14 16:02 | 2.57.0: DNSTT اتقفل وبورته UDP 53 راح لـ Hysteria2 | +5 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49303920407) | ✅ آخر تعديل فيه توثيق |
+| `phase-2-hunter` | 2.55.0 (80) | 2026-12-14 11:02 | 2.55.0: حارس الاتصال + الصيّاد من زرار الاتصال | +3 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49250044599) | ⚠️ 4 تعديل من غير تحديث docs |
+| `phase-1-organize` | 2.52.0 (77) | 2026-12-14 09:38 | ci: pre-release تجريبي من فروع phase-* | +0 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49236966676) | ⚠️ 1 تعديل من غير تحديث docs |
+| `signing-key-secrets` | 2.50.0 (75) | 2026-12-14 06:24 | 2.50.0: مفتاح توقيع جديد من GitHub Secrets | +0 / −9 | — | ⚠️ 1 تعديل من غير تحديث docs |
+| `size-slim` | 2.49.0 (73) | 2026-12-13 19:55 | 2.49.0: تصغير الحجم — arm64 بس + R8 | +0 / −11 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49143459269) | ✅ آخر تعديل فيه توثيق |
+| `restore-v2.1.5` | 2.1.5 (18) | 2026-12-10 07:46 | v2.1.5: restore app after direct GitHub edits broke the build and add… | +1 / −85 | — | — |
 
 ## آخر الإصدارات
 
@@ -57,6 +55,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-16 07:52 · `9eb5253` · status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci]
 - 2026-12-16 07:49 · `ae0d8a0` · docs: HANDOFF أوضح + الحالة الحية أوتوماتيك (STATUS.md في فرع status) [skip ci]
 - 2026-12-16 07:13 · `d6ebcc7` · 2.74.1: pairing — when root password is refused, show a one-line key command for Termux and retry with the key; MSA error messages
 - 2026-12-16 06:53 · `bb3517a` · 2.74.0: My Server (one-time pairing + fetch all methods), Tried Methods section, welcome screen, Arabic bottom bar (MSA)
@@ -68,7 +67,6 @@
 - 2026-12-15 16:47 · `5a95928` · CI: build hunter tools (dnsx, CloudflareSpeedTest, iperf3, RealiTLScanner) from official sources
 - 2026-12-15 14:43 · `789fc60` · 2.70.0: الصيّاد بيستخدم Nmap ونتايج السيرفر عشان يلاقي طريقة شغالة
 - 2026-12-15 10:48 · `842a235` · 2.69.0: port check — hunter's first step (skips closed Cloudflare ports per network) + «افحص البورتات» in server security (Wi-Fi only, ss read-only); problems.md #21
-- 2026-12-15 10:21 · `a2d853f` · 2.68.0: «أمان السيرفر» screen (score, findings by severity, safe fixes, history); Lynis results in full report; agreed security plan in HANDOFF
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
