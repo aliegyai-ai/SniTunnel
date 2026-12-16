@@ -32,6 +32,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/speed", "Speed Test", "سرعة الشبكة وترتيب السيرفرات بتحميل حقيقي", Icons.Outlined.Speed, Color(0xFF22D3EE)),
     LabTool("lab/report", "تقرير شامل", "كل حاجة في نص واحد، من غير IP وباسوردات", Icons.Outlined.Summarize, Color(0xFF94A3B8)),
     // متابعة
+    LabTool("tried", "الطرق المجرَّبة", "خادمي، والطرق التي نجحت سابقاً", Icons.Outlined.History, Color(0xFFC6F432)),
     LabTool("lab/book", "Address Book", "العناوين حسب الشبكة، ولاقي العناوين", Icons.Outlined.MenuBook, Color(0xFF2DD4BF)),
     LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Outlined.Terminal, Color(0xFFFBBF24)),
     LabTool("logs", "Logs", "سجل الأحداث مع فلترة بالمستوى والفئة", Icons.Outlined.ReceiptLong, Color(0xFF94A3B8)),
@@ -49,8 +50,8 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Tools", style = MaterialTheme.typography.headlineSmall)
-        Text("أدوات متقدمة · الاستخدام اليومي من Connect", fontSize = 12.sp,
+        Text("الأدوات", style = MaterialTheme.typography.headlineSmall)
+        Text("أدوات متقدمة · الاستخدام اليومي من «اتصال»", fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
@@ -87,7 +88,7 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
 /** ترتيب الأدوات في مجموعات (Tools) */
 private val TOOL_GROUPS = listOf(
     "تشخيص" to setOf("lab/doctor", "lab/diary", "lab/speed", "lab/report"),
-    "متابعة" to setOf("lab/book", "lab/panel", "logs", "lab/data"),
+    "متابعة" to setOf("tried", "lab/book", "lab/panel", "logs", "lab/data"),
     "معامل" to setOf("lab/auto", "lab/payload", "lab/awg", "lab/resolvers")
 )
 

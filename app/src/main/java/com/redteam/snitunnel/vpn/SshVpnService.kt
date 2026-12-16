@@ -468,7 +468,7 @@ class SshVpnService : VpnService() {
                 }
             }
             if (tick % 60 == 0) checkDataPlan()
-            if (tick % 5 == 0) maybeStandby()
+            if (tick % 5 == 0) { maybeStandby(); maybeRecordTried() }
             if (tick % 5 != 0) continue
             val mgr = tunnelManager
             if (mgr == null || !mgr.isConnected()) {
@@ -692,6 +692,20 @@ class SshVpnService : VpnService() {
             standby = com.redteam.snitunnel.net.ComboLife.standby(this, memNet)?.takeIf { s -> s.sig != com.redteam.snitunnel.net.ComboLife.sig(p) }) }
         // الاحتياطي بيتجهّز بعد ما الاتصال يثبت دقيقتين (زي أدوات ما بعد النجاح)
         standbyNextAt = maxOf(standbyNextAt, comboSince + 120_000)
+    }
+
+    /** 2.74: الطريقة ثبتت دقيقتين → تتسجل في «الطرق المجرَّبة» (مرة لكل جلسة) */
+    @Volatile private var triedFor: Long = 0
+    private fun maybeRecordTried() {
+        if (VpnStateHolder.status.value != VpnStatus.CONNECTED) return
+        val p = curCombo ?: return
+        val since = comboSince
+        if (since <= 0 || since == triedFor || System.currentTimeMillis() - since < com.redteam.snitunnel.net.TriedMethods.STABLE_MS) return
+        triedFor = since
+        runCatching {
+            val label = com.redteam.snitunnel.NetworkMemory.current(this).second
+            com.redteam.snitunnel.net.TriedMethods.record(this, p, memNet, label)
+        }
     }
 
     /** الجلسة خلصت — بيرجّع true لو التركيبة دخلت راحة (فصلت مرتين في نص ساعة) */

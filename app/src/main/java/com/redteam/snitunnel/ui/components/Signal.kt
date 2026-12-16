@@ -230,7 +230,8 @@ fun SigNavBar(items: List<NavItem>, selected: String?, connecting: Boolean = fal
                                 .clip(androidx.compose.foundation.shape.CircleShape).background(SigLime))
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(item.label, style = MonoStyle, fontSize = 11.sp, letterSpacing = 0.4.sp, color = col)
+                    Text(item.label, style = com.redteam.snitunnel.ui.theme.mono(item.label), fontSize = 11.sp,
+                        letterSpacing = if (com.redteam.snitunnel.ui.theme.hasArabic(item.label)) 0.sp else 0.4.sp, color = col)
                     Spacer(Modifier.height(8.dp))
                 }
             }

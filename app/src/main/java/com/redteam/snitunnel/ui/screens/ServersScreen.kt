@@ -188,7 +188,7 @@ fun ServersScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                title = { Text("Servers") },
+                title = { Text("الخوادم") },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
                     TextButton(enabled = profiles.isNotEmpty() && testingIds.isEmpty(), onClick = { test(profiles) }) {
@@ -286,7 +286,7 @@ fun ServersScreen(
                 Text("إضافة سيرفر", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text("من أي مكان — والتطبيق بيتعرّف على النوع لوحده", fontSize = 12.sp, color = SigMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AddTile("From server", Icons.Filled.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("lab/panel") }
+                    AddTile("من خادمي", Icons.Filled.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("tried") }
                     AddTile("Clipboard", Icons.Filled.ContentPaste, Modifier.weight(1f).riseIn(1)) {
                         addSheet = false
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -309,7 +309,7 @@ fun ServersScreen(
                     }
                     AddTile("Manual", Icons.Filled.Edit, Modifier.weight(1f).riseIn(5)) { addSheet = false; onAdd() }
                 }
-                Hint("File يقبل: روابط السيرفرات، ملف AmneziaWG (.conf)، بطاقة السيرفر، أو نسخة احتياطية كاملة. From server يفتح لوحة السيرفر لجلب بطاقته.")
+                Hint("File يقبل: روابط الخوادم، ملف AmneziaWG (.conf)، بطاقة الخادم، أو نسخة احتياطية كاملة. «من خادمي» يربط خادمك مرة واحدة ويجلب كل الطرق منه.")
             }
         }
     }

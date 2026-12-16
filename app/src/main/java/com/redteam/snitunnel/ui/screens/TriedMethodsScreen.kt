@@ -1,0 +1,196 @@
+package com.redteam.snitunnel.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.redteam.snitunnel.net.MyServer
+import com.redteam.snitunnel.net.TriedMethods
+import com.redteam.snitunnel.profile.ProfileStore
+import com.redteam.snitunnel.quick.VpnControl
+import com.redteam.snitunnel.ui.components.*
+import com.redteam.snitunnel.ui.screens.lab.LabScaffold
+import com.redteam.snitunnel.ui.theme.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * 2.74: «الطرق المجرَّبة» — خادمي (الربط والجلب) + الطرق من الخادم + الطرق التي نجحت سابقاً.
+ * كل النصوص بالفصحى (قرار علي 2026-12-16).
+ */
+@Composable
+fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberBgScope()
+    LaunchedEffect(Unit) { MyServer.load(ctx); TriedMethods.load(ctx) }
+    val my by MyServer.state.collectAsStateWithLifecycle()
+    val tried by TriedMethods.entries.collectAsStateWithLifecycle()
+    val profiles by ProfileStore.get(ctx).profiles.collectAsStateWithLifecycle()
+    val fromServer = profiles.filter { it.name.startsWith(MyServer.PREFIX) }
+
+    var busy by rememberKept("Tried.busy") { false }
+    var progress by rememberKept<MyServer.Progress?>("Tried.progress") { null }
+    var message by rememberKept<String?>("Tried.msg") { null }
+    var failed by rememberKept("Tried.failed") { false }
+    var warnings by rememberKept("Tried.warn") { emptyList<String>() }
+    var askUnpair by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf<TriedMethods.Entry?>(null) }
+
+    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
+
+    fun connectTo(id: String) {
+        val store = ProfileStore.get(ctx)
+        store.setActive(id)
+        scope.launch {
+            if (VpnControl.isActive) { VpnControl.disconnect(ctx); delay(1200) }
+            if (!VpnControl.connect(ctx)) toast("اضغط زر الاتصال في الشاشة الرئيسية لمنح إذن الشبكة الافتراضية.")
+            onGoHome()
+        }
+    }
+
+    fun runTask(block: suspend ((MyServer.Progress) -> Unit) -> MyServer.Result) {
+        busy = true; message = null; warnings = emptyList(); failed = false
+        scope.launch {
+            val r = runCatching { block { progress = it } }.getOrElse { MyServer.Result(false, it.message ?: "حدث خطأ غير متوقع.") }
+            busy = false; progress = null
+            message = r.message; failed = !r.ok; warnings = r.warnings
+        }
+    }
+
+    LabScaffold("الطرق المجرَّبة", onBack) {
+        // ── خادمي ──
+        SectionCard("خادمي", Icons.Filled.Dns,
+            subtitle = if (my.paired) "مربوط · ${maskIp(my.ip)}" else "اربط خادمك مرة واحدة لتُجلب الطرق منه تلقائياً") {
+            if (!my.paired) PairForm(busy) { ip, user, pass -> runTask { cb -> MyServer.pair(ctx, ip, user, pass, cb) } }
+            else {
+                Info("العنوان", maskIp(my.ip) + if (my.domain.isNotBlank()) " · ${my.domain}" else "")
+                Info("آخر جلب", if (my.fetchedAt > 0) ago(my.fetchedAt) else "لم يتم بعد")
+                Info("عدد الطرق", "${fromServer.size}")
+                if (my.note.isNotBlank()) Hint(my.note)
+                Button(onClick = { runTask { cb -> MyServer.fetch(ctx, cb) } }, enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Text("اجلب الطرق من الخادم")
+                }
+                Hint("يدخل التطبيق إلى خادمك ويقرأ الطرق المثبّتة عليه، ثم يضيفها أو يحدّثها هنا. يعمل مباشرة، وإن كان الدخول المباشر محجوباً يمرّ عبر طرق SSH المحفوظة.")
+                TextButton(onClick = { askUnpair = true }, enabled = !busy) { Text("إلغاء الربط", color = BrandError) }
+            }
+            progress?.let { p ->
+                LinearProgressIndicator(progress = { p.step.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
+                Text("${p.step}/${p.total} · ${p.text}", fontSize = 12.sp, color = SigMuted)
+            }
+            if (busy && progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            message?.let { Text(it, fontSize = 13.sp, color = if (failed) BrandError else SigLime) }
+            warnings.forEach { Text("• $it", fontSize = 12.sp, color = BrandWarn) }
+        }
+
+        // ── من الخادم ──
+        if (fromServer.isNotEmpty()) {
+            SectionLabel("من الخادم", Modifier.padding(top = 6.dp))
+            fromServer.forEach { p ->
+                MethodRow(p.name.removePrefix(MyServer.PREFIX), p.protocol.label, null, onClick = { connectTo(p.id) })
+            }
+        }
+
+        // ── نجحت سابقاً ──
+        SectionLabel("نجحت سابقاً", Modifier.padding(top = 6.dp))
+        if (tried.isEmpty()) Hint("ستظهر هنا كل طريقة يثبت عليها الاتصال دقيقتين أو أكثر، مع الشبكة وآخر نجاح. اضغط على أي طريقة للاتصال بها مباشرةً.")
+        else {
+            Hint("اضغط للاتصال · اضغط مطوّلاً للحذف")
+            tried.forEach { e ->
+                MethodRow(e.profile.name, e.label,
+                    "${e.netLabel.ifBlank { "شبكة غير معروفة" }} · آخر نجاح ${ago(e.lastAt)} · ${times(e.count)}",
+                    onClick = { connectTo(TriedMethods.prepare(ctx, e)) },
+                    onLongClick = { askDelete = e })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (askUnpair) AlertDialog(
+        onDismissRequest = { askUnpair = false },
+        title = { Text("إلغاء ربط الخادم؟") },
+        text = { Text("ستبقى الطرق الحالية كما هي، لكن لن يجلب التطبيق طرقاً جديدة حتى تربط الخادم مرة أخرى.") },
+        confirmButton = { TextButton(onClick = { MyServer.unpair(ctx); askUnpair = false; message = null }) { Text("إلغاء الربط", color = BrandError) } },
+        dismissButton = { TextButton(onClick = { askUnpair = false }) { Text("تراجع") } })
+
+    askDelete?.let { e -> AlertDialog(
+        onDismissRequest = { askDelete = null },
+        title = { Text("حذف هذه الطريقة من القائمة؟") },
+        text = { Text("${e.profile.name}\n${e.netLabel}") },
+        confirmButton = { TextButton(onClick = { TriedMethods.remove(ctx, e.sig); askDelete = null }) { Text("حذف", color = BrandError) } },
+        dismissButton = { TextButton(onClick = { askDelete = null }) { Text("تراجع") } }) }
+}
+
+@Composable
+private fun PairForm(busy: Boolean, onPair: (String, String, String) -> Unit) {
+    var ip by rememberKept("Tried.ip") { "" }
+    var user by rememberKept("Tried.user") { "root" }
+    var pass by remember { mutableStateOf("") }
+    val okIp = MyServer.validAddress(ip)
+    OutlinedTextField(ip, { ip = it.trim() }, label = { Text("عنوان الخادم (IP)") }, singleLine = true,
+        isError = ip.isNotBlank() && !okIp,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(user, { user = it.trim() }, label = { Text("اسم المستخدم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    SecretField("كلمة المرور", pass, { pass = it })
+    Hint("تُستخدم كلمة المرور مرة واحدة فقط: يثبّت التطبيق مفتاحاً خاصاً به على الخادم ثم يدخل به دون كلمة مرور. يُفضَّل الربط على شبكة Wi-Fi، لأن بعض شبكات الهاتف تحجب الدخول المباشر للخادم.")
+    Button(onClick = { onPair(ip, user, pass) }, enabled = !busy && okIp && user.isNotBlank() && pass.isNotBlank(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Icon(Icons.Filled.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+        Text("اربط خادمي")
+    }
+}
+
+@Composable
+private fun Info(k: String, v: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(k, fontSize = 13.sp, color = SigMuted, modifier = Modifier.width(96.dp))
+        Text(v, fontSize = 13.sp, style = mono(v))
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MethodRow(title: String, sub: String, line: String?, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    SigCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(sub, fontSize = 11.sp, color = SigMuted, maxLines = 1, style = mono(sub))
+                line?.let { Text(it, fontSize = 11.sp, color = SigMuted, maxLines = 2) }
+            }
+            Text("اتصال ›", color = SigLime, fontSize = 12.sp)
+        }
+    }
+}
+
+/** 185.12.34.56 ← 185.•••.•••.56 */
+fun maskIp(ip: String): String {
+    val p = ip.trim().split('.')
+    return if (p.size == 4) "${p[0]}.•••.•••.${p[3]}" else ip
+}
+
+private fun times(n: Int) = when (n) { 1 -> "مرة واحدة"; 2 -> "مرتان"; in 3..10 -> "$n مرات"; else -> "$n مرة" }
+
+/** «منذ 5 دقائق» */
+fun ago(t: Long): String {
+    val m = ((System.currentTimeMillis() - t) / 60_000).coerceAtLeast(0)
+    return when {
+        m < 1 -> "الآن"
+        m < 60 -> "منذ $m دقيقة"
+        m < 1440 -> "منذ ${m / 60} ساعة"
+        else -> "منذ ${m / 1440} يوم"
+    }
+}

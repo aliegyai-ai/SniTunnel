@@ -29,7 +29,9 @@ object BackupManager {
     /** ملفات الإعدادات اللي بتدخل في النسخة */
     private val PREFS = listOf(
         "settings", "network_memory", "address_book", "resolvers", "autogen", "data_plan",
-        "server_panel", "lab", "hunter_mem", "evolve_memory", "workshop"
+        "server_panel", "lab", "hunter_mem", "evolve_memory", "workshop",
+        // 2.74: ربط «خادمي» و«الطرق المجرَّبة»
+        "my_server", "tried_methods"
     )
     private const val META = "backup_meta"
 

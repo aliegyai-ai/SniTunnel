@@ -55,7 +55,8 @@ import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 
 @Composable
-fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings: () -> Unit = {}, onAdd: () -> Unit = onOpenServers) {
+fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings: () -> Unit = {}, onAdd: () -> Unit = onOpenServers,
+               onOpenTried: () -> Unit = {}) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val profiles by store.profiles.collectAsStateWithLifecycle()
@@ -247,16 +248,35 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                         Spacer(Modifier.height(10.dp))
                     }
                 }
-                SigCard(Modifier.fillMaxWidth().riseIn(1), onClick = onOpenServers) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(active?.name ?: "مفيش سيرفر — اضغط للإضافة", fontSize = 14.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
-                            val sub = active?.let { "${it.protocol.label} · ${it.displayAddress()}" } ?: "من الحافظة أو ملف أو QR أو من السيرفر"
-                            Text(sub,
-                                style = mono(sub), fontSize = 11.sp, color = SigMuted, maxLines = 1)
+                if (profiles.isEmpty()) {
+                    // 2.74: شاشة البداية لما التطبيق فاضي
+                    WelcomeCard(onPair = onOpenTried, onAddLink = onAdd)
+                } else {
+                    SigCard(Modifier.fillMaxWidth().riseIn(1), onClick = onOpenServers) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(active?.name ?: "لا يوجد خادم — اضغط للإضافة", fontSize = 14.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+                                val sub = active?.let { "${it.protocol.label} · ${it.displayAddress()}" } ?: "من الحافظة أو ملف أو رمز QR أو من الخادم"
+                                Text(sub,
+                                    style = mono(sub), fontSize = 11.sp, color = SigMuted, maxLines = 1)
+                            }
+                            Text("تغيير ›", color = SigLime, fontSize = 12.sp)
                         }
-                        Text("تغيير ›", color = SigLime, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SigCard(Modifier.fillMaxWidth().riseIn(2), onClick = onOpenTried) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.History, null, tint = SigLime, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text("الطرق المجرَّبة", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text("›", color = SigLime, fontSize = 14.sp)
+                        }
+                    }
+                    remember(profiles.size) { backupReminder(ctx) }?.let { r ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(r, fontSize = 12.sp, color = BrandWarn, lineHeight = 16.sp,
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenSettings() })
                     }
                 }
             }

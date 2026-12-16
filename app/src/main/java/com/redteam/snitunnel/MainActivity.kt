@@ -61,9 +61,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val TABS = listOf(
-    com.redteam.snitunnel.ui.components.NavItem("home", "Connect", com.redteam.snitunnel.ui.components.NavGlyph.RADAR),
-    com.redteam.snitunnel.ui.components.NavItem("servers", "Servers", com.redteam.snitunnel.ui.components.NavGlyph.SERVERS),
-    com.redteam.snitunnel.ui.components.NavItem("lab", "Tools", com.redteam.snitunnel.ui.components.NavGlyph.TOOLS)
+    com.redteam.snitunnel.ui.components.NavItem("home", "اتصال", com.redteam.snitunnel.ui.components.NavGlyph.RADAR),
+    com.redteam.snitunnel.ui.components.NavItem("servers", "الخوادم", com.redteam.snitunnel.ui.components.NavGlyph.SERVERS),
+    com.redteam.snitunnel.ui.components.NavItem("lab", "الأدوات", com.redteam.snitunnel.ui.components.NavGlyph.TOOLS)
 )
 
 @Composable
@@ -112,7 +112,11 @@ fun AppNav() {
             composable("home") {
                 HomeScreen(onOpenServers = { go("servers") }, onOpenLogs = { nav.navigate("logs") },
                     onOpenSettings = { nav.navigate("settings") },
-                    onAdd = { com.redteam.snitunnel.ui.screens.AddSheetRequest.pending = true; go("servers") })
+                    onAdd = { com.redteam.snitunnel.ui.screens.AddSheetRequest.pending = true; go("servers") },
+                    onOpenTried = { nav.navigate("tried") })
+            }
+            composable("tried") {
+                com.redteam.snitunnel.ui.screens.TriedMethodsScreen(onBack = { nav.popBackStack() }, onGoHome = { go("home") })
             }
             composable("servers") {
                 ServersScreen(onAdd = { nav.navigate("edit") }, onEdit = { id -> nav.navigate("edit/$id") },
