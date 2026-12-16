@@ -143,26 +143,38 @@ jobs:
         continue-on-error: true
         run: sh .github/scripts/build-nmap-android.sh "$GITHUB_WORKSPACE/app/src/main" || { rm -f app/src/main/jniLibs/arm64-v8a/libnmap.so; rm -rf app/src/main/assets/nmap; exit 1; }
 
-      # أدوات الصيّاد الجديدة (2.71): dnsx وCloudflareSpeedTest وiperf3 (على الموبايل) وRealiTLScanner (للسيرفر).
-      # من المصدر الرسمي بنسخ مثبّتة. لو أداة فشلت، التطبيق بيتبني من غيرها والصيّاد بيكمّل من غيرها.
+      # أدوات الصيّاد (2.71): iperf3 (على الموبايل) وRealiTLScanner (للسيرفر) — من المصدر الرسمي بنسخ مثبّتة.
+      # 2.78: dnsx وCloudflareSpeedTest اتشالوا (~39 ميجا) — محرك الفحص (Rust) تحت بيعمل شغلهم.
+      # لو أداة فشلت، التطبيق بيتبني من غيرها والصيّاد بيكمّل من غيرها.
       - uses: actions/cache@v4
         id: tools-cache
         continue-on-error: true
         with:
           path: |
-            app/src/main/jniLibs/arm64-v8a/libdnsx.so
-            app/src/main/jniLibs/arm64-v8a/libcfst.so
             app/src/main/jniLibs/arm64-v8a/libiperf3.so
-            app/src/main/assets/cfst
             app/src/main/assets/rts
-            app/src/main/assets/LICENSE-dnsx.md
             app/src/main/assets/LICENSE-iperf3.txt
           key: hunter-tools-android-${{ hashFiles('.github/scripts/build-hunter-tools.sh') }}
 
-      - name: Build hunter tools (dnsx, CloudflareSpeedTest, iperf3, RealiTLScanner)
+      - name: Build hunter tools (iperf3, RealiTLScanner)
         if: steps.tools-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         run: sh .github/scripts/build-hunter-tools.sh "$GITHUB_WORKSPACE/app/src/main"
+
+      # 2.78: محرك الفحص (native/snscan) — Rust من غير مكتبات خارجية، برنامج واحد ~400 كيلو بدل dnsx وCloudflareSpeedTest.
+      # ده كودنا: لو الاختبارات أو البناء فشلوا، البناء كله يفشل عشان نعرف على طول.
+      - name: Build snscan (Rust) for android (arm64)
+        run: |
+          set -e
+          rustup target add aarch64-linux-android
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
+          cargo test --manifest-path native/snscan/Cargo.toml
+          cargo build --manifest-path native/snscan/Cargo.toml --release --target aarch64-linux-android
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp native/snscan/target/aarch64-linux-android/release/snscan app/src/main/jniLibs/arm64-v8a/libsnscan.so
+          file app/src/main/jniLibs/arm64-v8a/libsnscan.so
+          ls -la app/src/main/jniLibs/arm64-v8a/libsnscan.so
 
       - uses: gradle/actions/setup-gradle@v3
         with:

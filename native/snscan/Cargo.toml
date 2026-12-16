@@ -1,0 +1,15 @@
+[package]
+name = "snscan"
+version = "0.1.0"
+edition = "2021"
+description = "SniTunnel scan engine: DNS over UDP and Cloudflare TCP latency scan (std only, no external crates)"
+license = "MIT"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

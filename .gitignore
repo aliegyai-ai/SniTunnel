@@ -16,3 +16,4 @@ app/src/main/assets/LICENSE-iperf3.txt
 # بايثون
 __pycache__/
 *.pyc
+native/snscan/target/

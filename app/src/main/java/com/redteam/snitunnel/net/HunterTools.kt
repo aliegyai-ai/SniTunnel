@@ -113,7 +113,7 @@ object HunterTools {
         if (bad(net, "udp")) out["awg"] = "UDP محجوب على الشبكة"
         if (bad(net, "cf443")) out["cf"] = "Cloudflare محجوب على الشبكة"
         dnsResult(app, netKey)?.let { d ->
-            if (d.has("udp53") && !d.optBoolean("udp53")) out["hy53"] = "dnsx: لا يوجد DNS خارج الشبكة على UDP 53"
+            if (d.has("udp53") && !d.optBoolean("udp53")) out["hy53"] = "فحص DNS: لا يوجد DNS خارج الشبكة على UDP 53"
         }
         val w = witness(app, netKey)
         w?.optJSONObject("udp")?.let { u ->
@@ -576,10 +576,10 @@ object HunterTools {
      * udp53 = في سيرفر DNS بره الشبكة رد (UDP 53 مفتوح). العناوين الحقيقية بتدخل الجولة.
      */
     suspend fun dnsCheck(app: Context, netKey: String, names: List<String>): JSONObject? = withContext(Dispatchers.IO) {
-        if (!ToolBox.has(app, "dnsx")) return@withContext null
+        if (!ToolBox.has(app, ToolBox.ENGINE)) return@withContext null
         val hosts = (names.map { it.trim().lowercase() }.filter { it.contains('.') && AddressPool.v4(it) == null && !AddressBook.isAuto(it) } +
             "www.google.com").distinct().take(8)
-        val per = ToolBox.RESOLVERS.associateWith { r -> ToolBox.dnsx(app, hosts, r) }
+        val per = ToolBox.RESOLVERS.associateWith { r -> ToolBox.dnsQuery(app, hosts, r) }
         if (per.values.all { it == null }) return@withContext null
         val answered = per.values.filterNotNull().any { it.isNotEmpty() }
         val real = HashMap<String, MutableSet<String>>()
@@ -600,7 +600,7 @@ object HunterTools {
     fun dnsLine(o: JSONObject?): String {
         if (o == null) return ""
         return buildString {
-            append("dnsx: ").append(if (o.optBoolean("udp53")) "DNS خارج الشبكة ✓" else "DNS خارج الشبكة ✗ (UDP 53 مغلق)")
+            append("فحص DNS: ").append(if (o.optBoolean("udp53")) "DNS خارج الشبكة ✓" else "DNS خارج الشبكة ✗ (UDP 53 مغلق)")
             o.optJSONArray("fake")?.takeIf { it.length() > 0 }?.let { append(" · ⚠ إجابات مزيّفة لـ ${it.length()} اسم") }
             o.optJSONArray("ips")?.takeIf { it.length() > 0 }?.let { append(" · ${it.length()} عنوان حقيقي للجولة") }
         }
@@ -624,7 +624,7 @@ object HunterTools {
         if (l.isEmpty()) {
             // 2.75.2: «مالقاش» بيتفتكر ساعة (كان بيتعاد كل جولة ويصرف 3 ميجا كل مرة)
             sp(app).edit().putLong("cfst_empty_$netKey", System.currentTimeMillis()).apply()
-            AppLog.w(TAG, "CloudflareSpeedTest: لم يردّ أي عنوان على المنفذ $port — لن يُعاد قبل ساعة على هذه الشبكة")
+            AppLog.w(TAG, "فحص Cloudflare: لم يردّ أي عنوان على المنفذ $port — لن يُعاد قبل ساعة على هذه الشبكة")
             return@withContext o.put("unsaved", true)
         }
         sp(app).edit().remove("cfst_empty_$netKey").apply()
@@ -641,9 +641,9 @@ object HunterTools {
 
     fun cfstLine(o: JSONObject?): String {
         val a = o?.optJSONArray("ips") ?: return ""
-        if (a.length() == 0) return "CloudflareSpeedTest: لم يجد عنواناً سريعاً على المنفذ ${o.optInt("port")}" +
+        if (a.length() == 0) return "فحص Cloudflare: لم يجد عنواناً سريعاً على المنفذ ${o.optInt("port")}" +
             (if (o.optBoolean("unsaved")) " (لن يُعاد قبل ساعة)" else "")
-        return "CloudflareSpeedTest: ${a.length()} عنوان على منفذ ${o.optInt("port")} (أسرعهم ${a.optJSONObject(0)?.optInt("ms")} ms)"
+        return "فحص Cloudflare: ${a.length()} عنوان على منفذ ${o.optInt("port")} (أسرعهم ${a.optJSONObject(0)?.optInt("ms")} ms)"
     }
 
     // ---------- مساعدات ----------

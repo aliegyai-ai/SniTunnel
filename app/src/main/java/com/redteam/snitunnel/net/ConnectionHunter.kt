@@ -323,23 +323,23 @@ object ConnectionHunter {
                 ToolBox.Log.track("طبيب الشبكة", "جارٍ الكشف على $netLabel", { o -> HunterTools.netLine(o).removePrefix("الشبكة: ") }) {
                     HunterTools.netCheck(app, netKey, preHosts(app, netKey, bases).firstOrNull())
                 }
-                if (ToolBox.has(app, "dnsx")) {
-                    update { it.copy(status = "dnsx يسأل خوادم DNS خارج الشبكة…", bytes = it.bytes + 10_000) }
+                if (ToolBox.has(app, ToolBox.ENGINE)) {
+                    update { it.copy(status = "فحص DNS يسأل خوادم DNS خارج الشبكة…", bytes = it.bytes + 10_000) }
                     val names = bases.filter(::isCf).flatMap { listOf(it.vServer, it.vHost, it.vSni) }
-                    ToolBox.Log.track("dnsx", "يسأل 1.1.1.1 و8.8.8.8 و9.9.9.9", { o -> HunterTools.dnsLine(o).removePrefix("dnsx: ") }) {
+                    ToolBox.Log.track(ToolBox.DNS_SCAN, "يسأل 1.1.1.1 و8.8.8.8 و9.9.9.9", { o -> HunterTools.dnsLine(o).removePrefix("فحص DNS: ") }) {
                         HunterTools.dnsCheck(app, netKey, names)
                     }
                 }
             } else {
                 ToolBox.Log.set("طبيب الشبكة", ToolBox.St.SKIP, "نتيجته محفوظة من أقل من 30 دقيقة")
-                if (ToolBox.has(app, "dnsx")) ToolBox.Log.set("dnsx", ToolBox.St.SKIP,
-                    HunterTools.dnsLine(HunterTools.dnsResult(app, netKey)).removePrefix("dnsx: ").ifBlank { "نتيجته محفوظة" })
+                if (ToolBox.has(app, ToolBox.ENGINE)) ToolBox.Log.set(ToolBox.DNS_SCAN, ToolBox.St.SKIP,
+                    HunterTools.dnsLine(HunterTools.dnsResult(app, netKey)).removePrefix("فحص DNS: ").ifBlank { "نتيجته محفوظة" })
             }
             // 2.71: Xray TLS ping — هل الاسم (SNI) بيعدّي على عنوان Cloudflare شغّال؟
             tlsStep(app, netKey, bases, netLabel)
             // 2.71: CloudflareSpeedTest — أسرع عناوين Cloudflare على الشبكة دي (مرة كل 24 ساعة)
             if (!cfBlocked(app, netKey)) cfstStep(app, netKey, bases, netLabel)
-            else if (ToolBox.has(app, "cfst")) ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "Cloudflare مغلق على هذه الشبكة — يُعاد الفحص كل 30 دقيقة")
+            else if (ToolBox.has(app, ToolBox.ENGINE)) ToolBox.Log.set(ToolBox.CF_SCAN, ToolBox.St.SKIP, "Cloudflare مغلق على هذه الشبكة — يُعاد الفحص كل 30 دقيقة")
             val later = HunterTools.later(app, netKey, serverKey).let { l ->
                 val udpLive0 = TriedMethods.load(app).any { it.netKey == netKey && it.live() && (it.profile.protocol.isHysteria || it.profile.protocol.isAwg) }
                 if (udpLive0) l - setOf("hy", "awg") else l
@@ -632,8 +632,8 @@ object ConnectionHunter {
         }.getOrDefault(emptyList())
         book.take(12).forEach { add(it, "دفتر العناوين") }
         // 2.71: أسرع عناوين CloudflareSpeedTest على الشبكة دي + العناوين الحقيقية من dnsx
-        HunterTools.cfstIps(app, netKey).take(10).forEach { add(it, "CloudflareSpeedTest") }
-        HunterTools.dnsIps(app, netKey).take(4).forEach { add(it, "dnsx") }
+        HunterTools.cfstIps(app, netKey).take(10).forEach { add(it, "فحص Cloudflare") }
+        HunterTools.dnsIps(app, netKey).take(4).forEach { add(it, "فحص DNS") }
         hm.good(netKey).take(6).forEach { sub ->
             HuntPlanner.neighbors("$sub.1", n24 = 3, n20 = 2, n16 = 1, rnd = rnd).forEach { (ip, why) -> add(ip, why) }
         }
@@ -763,22 +763,23 @@ object ConnectionHunter {
     }
 
     private suspend fun cfstStep(app: Context, netKey: String, bases: List<ServerProfile>, netLabel: String) {
-        if (!ToolBox.has(app, "cfst")) return
+        if (!ToolBox.has(app, ToolBox.ENGINE)) return
         if (HunterTools.cfstEmptyRecently(app, netKey)) {
-            ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "آخر تشغيل لم يجد عناوين — لن يُعاد قبل ساعة")
+            ToolBox.Log.set(ToolBox.CF_SCAN, ToolBox.St.SKIP, "آخر تشغيل لم يجد عناوين — لن يُعاد قبل ساعة")
             return
         }
         if (HunterTools.cfstFresh(app, netKey)) {
-            ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, HunterTools.cfstLine(HunterTools.cfstResult(app, netKey)).removePrefix("CloudflareSpeedTest: "))
+            ToolBox.Log.set(ToolBox.CF_SCAN, ToolBox.St.SKIP, HunterTools.cfstLine(HunterTools.cfstResult(app, netKey)).removePrefix("فحص Cloudflare: "))
             return
         }
         val open = ports(preCheckResult(app, netKey), "cf").filterValues { it }.keys
         val cfBases = bases.filter(::isCf)
-        if (cfBases.isEmpty()) { ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "لا يوجد طريقة عبر Cloudflare"); return }
+        if (cfBases.isEmpty()) { ToolBox.Log.set(ToolBox.CF_SCAN, ToolBox.St.SKIP, "لا يوجد طريقة عبر Cloudflare"); return }
         val port = (cfBases.map { it.vPort } + TLS_PORTS + PLAIN_PORTS).firstOrNull { open.isEmpty() || it in open } ?: cfBases.first().vPort
-        update { it.copy(status = "CloudflareSpeedTest يبحث عن أسرع عناوين Cloudflare على $netLabel (دقيقتان كحدٍّ أقصى)…",
-            bytes = it.bytes + 3_000_000) }
-        ToolBox.Log.track("CloudflareSpeedTest", "جارٍ مسح نطاقات Cloudflare على المنفذ $port", { o -> HunterTools.cfstLine(o).removePrefix("CloudflareSpeedTest: ") }) {
+        // 2.78: محرك الفحص بيقف لما يلاقي 64 عنوان كويس (عادةً بضع مئات من الاتصالات) — التقدير ~1.5 ميجا لو Cloudflare مغلق
+        update { it.copy(status = "فحص Cloudflare يبحث عن أسرع عناوين Cloudflare على $netLabel (دقيقتان كحدٍّ أقصى)…",
+            bytes = it.bytes + 1_500_000) }
+        ToolBox.Log.track(ToolBox.CF_SCAN, "جارٍ مسح نطاقات Cloudflare على المنفذ $port", { o -> HunterTools.cfstLine(o).removePrefix("فحص Cloudflare: ") }) {
             HunterTools.cfstRun(app, netKey, port)
         }
     }

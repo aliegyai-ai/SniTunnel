@@ -11,8 +11,8 @@ import java.util.concurrent.TimeUnit
 /**
  * أدوات الصيّاد الجديدة (2.71) — كل أداة برنامج منفصل جوه jniLibs (arm64 بس)، مبني من مصدره الرسمي في GitHub Actions:
  *  - Xray TLS ping: جوه libxray.so أصلاً — بيجرّب مصافحة TLS باسم معيّن على عنوان معيّن.
- *  - CloudflareSpeedTest (libcfst.so): بيمسح عناوين Cloudflare ويرتّبها بالسرعة.
- *  - dnsx (libdnsx.so): بيسأل سيرفرات DNS مختلفة ويكشف الإجابات المزيّفة.
+ *  - 2.78: محرك الفحص (libsnscan.so — Rust بتاعنا، native/snscan) بدل CloudflareSpeedTest وdnsx:
+ *      «فحص Cloudflare» بيمسح عناوين Cloudflare ويرتّبها بالسرعة، و«فحص DNS» بيسأل سيرفرات DNS مختلفة ويكشف الإجابات المزيّفة.
  *  - iperf3 (libiperf3.so): بيقيس سرعة الطريق الشغّال (من جوه النفق لحد السيرفر).
  * التطبيق مستثنى من الـ VPN، فالأدوات دي بتطلع من الشبكة الحقيقية.
  * [Log] بيسجّل كل أداة اشتغلت ولا فشلت ولا مش موجودة — والصيّاد بيعرضه للمستخدم.
@@ -20,13 +20,19 @@ import java.util.concurrent.TimeUnit
 object ToolBox {
     private const val TAG = "Tools"
 
+    /** 2.78: محرك الفحص (Rust) — برنامج واحد بدل dnsx وCloudflareSpeedTest */
+    const val ENGINE = "snscan"
+    /** أسماء الأداتين في سجل الأدوات */
+    const val CF_SCAN = "فحص Cloudflare"
+    const val DNS_SCAN = "فحص DNS"
+
     // ---------- سجل الأدوات (اللي بيظهر في الصيّاد) ----------
 
     enum class St(val mark: String) { RUNNING("⏳"), OK("✓"), FAIL("✗"), MISSING("—"), SKIP("·") }
     data class Row(val name: String, val st: St, val note: String = "", val at: Long = System.currentTimeMillis())
 
     /** الترتيب اللي بيظهر بيه */
-    val ORDER = listOf("Nmap", "Xray TLS ping", "CloudflareSpeedTest", "dnsx", "طبيب الشبكة",
+    val ORDER = listOf("Nmap", "Xray TLS ping", CF_SCAN, DNS_SCAN, "طبيب الشبكة",
         "Lynis (الخادم)", "Nuclei (الخادم)", "tcpdump (الخادم)", "RealiTLScanner (الخادم)", "iperf3")
 
     object Log {
@@ -52,7 +58,7 @@ object ToolBox {
 
         /** أول الجولة: كل أداة مش موجودة بتتعلّم «—»، والباقي «·» لحد ما تشتغل */
         fun reset(ctx: Context, serverHave: List<String>?) {
-            val local = mapOf("Nmap" to "nmap", "Xray TLS ping" to "xray", "CloudflareSpeedTest" to "cfst", "dnsx" to "dnsx", "iperf3" to "iperf3")
+            val local = mapOf("Nmap" to "nmap", "Xray TLS ping" to "xray", CF_SCAN to ENGINE, DNS_SCAN to ENGINE, "iperf3" to "iperf3")
             val server = mapOf("Lynis (الخادم)" to "lynis", "Nuclei (الخادم)" to "nuclei", "tcpdump (الخادم)" to "tcpdump",
                 "RealiTLScanner (الخادم)" to "rts")
             val m = LinkedHashMap<String, Row>()
@@ -125,46 +131,44 @@ object ToolBox {
         }
     }
 
-    // ---------- CloudflareSpeedTest ----------
+    // ---------- 2.78: محرك الفحص (Rust) ----------
 
     data class CfIp(val ip: String, val ms: Int, val loss: Double)
 
-    /** بيمسح نطاقات Cloudflare على [port] (TCP) ويرجّع الأسرع. حوالي 3 ميجا داتا ودقيقتين بالكتير */
-    fun cfScan(ctx: Context, port: Int, maxMs: Int = 800, timeoutSec: Long = 200): List<CfIp>? {
-        if (!has(ctx, "cfst")) return null
-        val dir = File(ctx.cacheDir, "cfst").apply { mkdirs() }
-        val ipFile = File(dir, "ip.txt")
-        runCatching { ctx.assets.open("cfst/ip.txt").use { i -> ipFile.outputStream().use { i.copyTo(it) } } }.getOrElse { return null }
-        val csv = File(dir, "result.csv").apply { delete() }
-        val o = run(ctx, "cfst", listOf("-f", ipFile.absolutePath, "-n", "64", "-t", "2", "-tp", port.toString(),
-            "-tl", maxMs.toString(), "-tlr", "0.5", "-dd", "-p", "0", "-o", csv.absolutePath), timeoutSec, dir) ?: return null
-        if (!csv.exists()) { AppLog.w(TAG, "CloudflareSpeedTest لم يجد شيئاً (${if (o.timedOut) "المهلة خلصت" else "كود ${o.code}"})"); return if (o.timedOut) null else emptyList() }
-        return csv.readLines().drop(1).mapNotNull { l ->
-            val c = l.split(',')
-            val ip = c.getOrNull(0)?.trim() ?: return@mapNotNull null
-            if (AddressPool.v4(ip) == null) return@mapNotNull null
-            CfIp(ip, c.getOrNull(4)?.trim()?.toDoubleOrNull()?.toInt() ?: 9999, c.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 1.0)
+    private fun jsonLines(o: Out): List<JSONObject> =
+        o.out.lineSequence().filter { it.startsWith("{") }.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }.toList()
+
+    /**
+     * «فحص Cloudflare»: عنوان عشوائي من كل /24 في نطاقات Cloudflare (متلخبطة)، فتح اتصال TCP مرتين على [port]،
+     * وبيقف لما يلاقي 64 عنوان كويس أو بعد 100 ثانية. بيرجّع الأسرع (30 بالكتير). null = المحرك مش موجود أو ماخلصش.
+     */
+    fun cfScan(ctx: Context, port: Int, maxMs: Int = 800, timeoutSec: Long = 130): List<CfIp>? {
+        if (!has(ctx, ENGINE)) return null
+        val args = mutableListOf("cf", "--port", port.toString(), "--pings", "2", "--threads", "64", "--timeout-ms", "1000",
+            "--max-ms", maxMs.toString(), "--max-loss", "0.5", "--enough", "64", "--limit", "30", "--deadline-s", "100")
+        AddressPool.CF_V4.forEach { args += listOf("--cidr", it) }
+        val o = run(ctx, ENGINE, args, timeoutSec) ?: return null
+        val lines = jsonLines(o)
+        val done = lines.firstOrNull { it.optBoolean("done") }
+        if (done == null) { AppLog.w(TAG, "فحص Cloudflare لم يكتمل (${if (o.timedOut) "انتهت المهلة" else "رمز ${o.code}"})"); return null }
+        AppLog.i(TAG, "فحص Cloudflare: فُحص ${done.optInt("tested")} من ${done.optInt("total")} عنواناً، الصالح ${done.optInt("good")} (${done.optString("stopped")})")
+        return lines.filter { it.has("ip") }.mapNotNull { j ->
+            val ip = j.optString("ip")
+            if (AddressPool.v4(ip) == null) null else CfIp(ip, j.optInt("ms", 9999), j.optDouble("loss", 1.0))
         }.sortedBy { it.ms }.take(30)
     }
 
-    // ---------- dnsx ----------
-
     val RESOLVERS = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9")
 
-    /** إجابات [resolver] لكل اسم (A بس). null = dnsx مش موجود أو وقع؛ map فاضية = محدش رد */
-    fun dnsx(ctx: Context, hosts: List<String>, resolver: String, timeoutSec: Long = 25): Map<String, List<String>>? {
-        if (!has(ctx, "dnsx") || hosts.isEmpty()) return null
-        val dir = File(ctx.cacheDir, "dnsx").apply { mkdirs() }
-        val list = File(dir, "hosts.txt").apply { writeText(hosts.joinToString("\n")) }
-        val o = run(ctx, "dnsx", listOf("-l", list.absolutePath, "-r", resolver, "-a", "-resp", "-json", "-or",
-            "-silent", "-duc", "-nc", "-retry", "2", "-t", "8"), timeoutSec, dir) ?: return null
+    /** «فحص DNS»: إجابات [resolver] لكل اسم (A بس). null = المحرك مش موجود أو وقع؛ map فاضية = محدش ردّ */
+    fun dnsQuery(ctx: Context, hosts: List<String>, resolver: String, timeoutSec: Long = 25): Map<String, List<String>>? {
+        if (!has(ctx, ENGINE) || hosts.isEmpty()) return null
+        val o = run(ctx, ENGINE, listOf("dns", "--resolver", resolver, "--timeout-ms", "2000", "--retry", "2", "--threads", "8") + hosts,
+            timeoutSec) ?: return null
         val out = HashMap<String, List<String>>()
-        o.out.lineSequence().filter { it.startsWith("{") }.forEach { l ->
-            runCatching {
-                val j = JSONObject(l)
-                val a = j.optJSONArray("a") ?: return@runCatching
-                out[j.optString("host")] = (0 until a.length()).map { a.getString(it) }
-            }
+        jsonLines(o).forEach { j ->
+            val a = j.optJSONArray("a") ?: return@forEach
+            out[j.optString("host")] = (0 until a.length()).map { a.getString(it) }
         }
         return out
     }

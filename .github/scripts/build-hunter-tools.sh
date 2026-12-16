@@ -1,7 +1,6 @@
 #!/bin/sh
-# أدوات الصيّاد الجديدة (2.71) — من المصدر الرسمي لكل أداة، بنسخ مثبّتة:
-#   dnsx (projectdiscovery, MIT)            → jniLibs/arm64-v8a/libdnsx.so   (على الموبايل)
-#   CloudflareSpeedTest (XIU2, GPL-3.0)      → jniLibs/arm64-v8a/libcfst.so   + assets/cfst/ip.txt
+# أدوات الصيّاد (2.71) — من المصدر الرسمي لكل أداة، بنسخ مثبّتة:
+#   (2.78: dnsx وCloudflareSpeedTest اتشالوا — محرك الفحص بتاعنا native/snscan بيعمل شغلهم، وبيتبني في build.yml)
 #   iperf3 (esnet, BSD)                      → jniLibs/arm64-v8a/libiperf3.so (على الموبايل؛ السيرفر بياخده من apt)
 #   RealiTLScanner (XTLS, MPL-2.0)           → assets/rts/rts-amd64.gz        (بيترفع للسيرفر لما تدوس «ثبّت»)
 # Xray TLS ping مش محتاج بناء: جوه libxray.so أصلاً.
@@ -12,30 +11,9 @@ OUT="$1"
 NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 CC_A64="$NDK_BIN/aarch64-linux-android24-clang"
 LIB="$OUT/jniLibs/arm64-v8a"
-mkdir -p "$LIB" "$OUT/assets/cfst" "$OUT/assets/rts"
+mkdir -p "$LIB" "$OUT/assets/rts"
 W=/tmp/hunter-tools; rm -rf "$W"; mkdir -p "$W"
 fail=0
-
-go_android() {  # <dir> <pkg> <out>
-  ( cd "$1" && GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$CC_A64" GOTOOLCHAIN=auto \
-      go build -trimpath -ldflags "-s -w -buildid=" -o "$3" "$2" )
-}
-
-echo "== dnsx v1.3.1"
-if git clone -q --depth 1 --branch v1.3.1 https://github.com/projectdiscovery/dnsx "$W/dnsx" &&
-   ( cd "$W/dnsx" && sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./cmd/dnsx ) &&
-   go_android "$W/dnsx" ./cmd/dnsx "$LIB/libdnsx.so"; then
-  cp "$W/dnsx/LICENSE.md" "$OUT/assets/LICENSE-dnsx.md"; ls -la "$LIB/libdnsx.so"
-else echo "::warning::dnsx ماتبناش"; rm -f "$LIB/libdnsx.so"; fail=1; fi
-
-echo "== CloudflareSpeedTest v2.3.5"
-if git clone -q --depth 1 --branch v2.3.5 https://github.com/XIU2/CloudflareSpeedTest "$W/cfst" &&
-   go_android "$W/cfst" . "$LIB/libcfst.so"; then
-  cp "$W/cfst/ip.txt" "$OUT/assets/cfst/ip.txt"
-  cp "$W/cfst/LICENSE" "$OUT/assets/cfst/LICENSE-GPL-3.0.txt"
-  echo "CloudflareSpeedTest v2.3.5 — source: https://github.com/XIU2/CloudflareSpeedTest/tree/v2.3.5 (GPL-3.0). Runs as a separate program." > "$OUT/assets/cfst/SOURCE.txt"
-  ls -la "$LIB/libcfst.so"
-else echo "::warning::CloudflareSpeedTest ماتبناش"; rm -f "$LIB/libcfst.so"; rm -rf "$OUT/assets/cfst"; fail=1; fi
 
 echo "== iperf3 3.22.1"
 if git clone -q --depth 1 --branch 3.22.1 https://github.com/esnet/iperf "$W/iperf" &&
