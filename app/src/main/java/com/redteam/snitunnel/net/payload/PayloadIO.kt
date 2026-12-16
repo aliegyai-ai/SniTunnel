@@ -24,7 +24,7 @@ object PayloadIO {
     /** بيفهم: JSON بتاعنا، أو بايلود واحد نصي، أو كذا بايلود كل واحد في سطر */
     fun import(raw: String): ImportResult {
         val text = raw.trim().removePrefix("﻿")
-        if (text.isEmpty()) return ImportResult(emptyList(), listOf("النص فاضي"))
+        if (text.isEmpty()) return ImportResult(emptyList(), listOf("النص فارغ"))
         if (text.startsWith("{")) runCatching {
             val o = JSONObject(text)
             val arr = o.optJSONArray("items") ?: JSONArray()
@@ -69,8 +69,8 @@ object PayloadIO {
     private fun notesFor(ps: List<String>): List<String> {
         val unknown = ps.flatMap { PayloadScript.unknownTokens(it) }.distinct()
         val out = ArrayList<String>()
-        if (unknown.isNotEmpty()) out += "رموز مش معروفة هتتبعت زي ما هي: ${unknown.joinToString(" ")}"
-        if (ps.any { it.contains("[delay_split]", true) }) out += "[delay_split] بيستنى ${PayloadScript.DELAY_SPLIT_MS}ms عندنا — عدّله بـ [delay=N] لو محتاج"
+        if (unknown.isNotEmpty()) out += "رموز غير معروفة ستُرسَل كما هي: ${unknown.joinToString(" ")}"
+        if (ps.any { it.contains("[delay_split]", true) }) out += "[delay_split] ينتظر ${PayloadScript.DELAY_SPLIT_MS}ms لدينا — عدّله بـ [delay=N] عند الحاجة"
         return out
     }
 
@@ -84,15 +84,15 @@ object PayloadIO {
         Regex("""\[delay=(\d+)]""").findAll(p).map { it.value }.distinct().forEach { tok ->
             val ms = tok.substringAfter('=').trimEnd(']').toLongOrNull() ?: 0
             val rep = if (ms == 0L) "[instant_split]" else if (ms >= 700) "[delay_split]" else "[split]"
-            out = out.replace(tok, rep); notes += "$tok بقى $rep"
+            out = out.replace(tok, rep); notes += "$tok صار $rep"
         }
         Regex("""\[rotate=([^\]]*)]""").findAll(out).toList().forEach { m ->
             val rep = "[rotate=" + m.groupValues[1].replace('|', ';') + "]"
             out = out.replace(m.value, rep)
         }
-        if (out.contains("[sni]")) { out = out.replace("[sni]", sni); notes += "[sni] اتكتب صريح ($sni)" }
+        if (out.contains("[sni]")) { out = out.replace("[sni]", sni); notes += "[sni] كُتب صراحةً ($sni)" }
         if (Regex("""\[rand(=\d+)?]""").containsMatchIn(out)) {
-            out = out.replace(Regex("""\[rand(=\d+)?]"""), "x7k2p9"); notes += "[rand] مالوش مقابل — اتحط نص ثابت"
+            out = out.replace(Regex("""\[rand(=\d+)?]"""), "x7k2p9"); notes += "[rand] لا مقابل له — وُضع نص ثابت"
         }
         return out to notes
     }

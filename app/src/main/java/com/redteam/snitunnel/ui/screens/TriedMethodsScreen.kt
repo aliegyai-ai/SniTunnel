@@ -110,7 +110,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
             if (hunting) {
                 Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
                 if (hunt.checkedRoutes > 0) Text("الطرق القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} ما زالت تعمل (${hunt.liveCount} من ${hunt.checked} نسخ)", fontSize = 12.sp, color = SigMuted)
-                if (hunt.cfBlocked) Text("Cloudflare مقفول على هذه الشبكة — يُعاد فحصه كل 30 دقيقة", fontSize = 12.sp, color = BrandWarn)
+                if (hunt.cfBlocked) Text("Cloudflare مغلق على هذه الشبكة — يُعاد فحصه كل 30 دقيقة", fontSize = 12.sp, color = BrandWarn)
                 Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
                     fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
                 Text("الاستهلاك: ${com.redteam.snitunnel.formatBytes(hunt.bytes)}", fontSize = 12.sp, color = SigMuted)
@@ -125,12 +125,12 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                     Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                     Text("ابحث عن طرق جديدة")
                 }
-                Hint("لا يتصل الصيّاد بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «شغّالة الآن» ويصلك إشعار. الاتصال بأي طريقة يوقف البحث.")
+                Hint("لا يتصل الصيّاد بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «تعمل الآن» ويصلك إشعار. الاتصال بأي طريقة يوقف البحث.")
             }
         }
 
         // ── شغّالة الآن ──
-        SectionLabel("شغّالة الآن", Modifier.padding(top = 6.dp))
+        SectionLabel("تعمل الآن", Modifier.padding(top = 6.dp))
         if (liveList.isEmpty()) Hint("لا توجد طريقة مؤكَّدة خلال آخر 6 ساعات. شغّل الصيّاد ليتأكد من الطرق القديمة ويبحث عن جديدة.")
         else liveList.forEach { r ->
             val lv = r.liveVariants(now)

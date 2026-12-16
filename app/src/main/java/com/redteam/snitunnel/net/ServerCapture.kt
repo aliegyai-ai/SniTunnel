@@ -130,20 +130,20 @@ object ServerCapture {
         val secs = if (pkts.size >= 2) pkts.last().t - pkts.first().t else 0.0
 
         val ins = ArrayList<String>()
-        if (pkts.isEmpty()) ins += "مفيش ولا باكت اتلقطت — جرّب الاتصال من الموبايل وقت الالتقاط."
-        if (cfSyn > 0) ins += "Cloudflare بيوصل للسيرفر ✓ ($cfSyn اتصال جديد)."
-        else if (pkts.isNotEmpty()) ins += "ولا اتصال من Cloudflare وصل في الوقت ده — لو كنت بتجرّب سيرفر Cloudflare، الحجب قبل ما يوصل Cloudflare أو Cloudflare مش واصل للسيرفر."
-        if (otherSyn > 0) ins += "فيه $otherSyn اتصال مباشر (مش من Cloudflare) — يعني فيه طرق بتوصل للسيرفر من غير Cloudflare."
-        if (dns.isNotEmpty()) ins += "طلبات DNS بتوصل (${dns.size} من ${resolvers.size} resolver) — DNSTT واصل ✓."
+        if (pkts.isEmpty()) ins += "لم تُلتقط أي حزمة — جرّب الاتصال من الجوال أثناء الالتقاط."
+        if (cfSyn > 0) ins += "Cloudflare يصل إلى الخادم ✓ ($cfSyn اتصال جديد)."
+        else if (pkts.isNotEmpty()) ins += "لم يصل أي اتصال من Cloudflare في هذا الوقت — إن كنت تجرّب خادم Cloudflare فالحجب قبل أن يصل إلى Cloudflare، أو أن Cloudflare لا يصل إلى الخادم."
+        if (otherSyn > 0) ins += "يوجد $otherSyn اتصال مباشر (ليس من Cloudflare) — أي أن هناك طرقاً تصل إلى الخادم دون Cloudflare."
+        if (dns.isNotEmpty()) ins += "طلبات DNS تصل (${dns.size} من ${resolvers.size} resolver) — DNSTT واصل ✓."
         // المحاولات اللي السيرفر ماردّش عليها خالص (لا قبول ولا RST)
         val silent = (synIn.size - synAckOut - rstOut).coerceAtLeast(0)
-        if (silent >= 3 && silent > synIn.size / 5) ins += "السيرفر ماردّش خالص على $silent من ${synIn.size} محاولة — غالباً الجدار الناري بيرمي الباكتات."
+        if (silent >= 3 && silent > synIn.size / 5) ins += "لم يردّ الخادم إطلاقاً على $silent من ${synIn.size} محاولة — غالباً الجدار الناري يُسقط الحزم."
         if (rstOut >= 3) {
             val ports = synIn.filter { s -> tcp.any { outbound(it) && it.flags!!.contains('R') && it.src.port == s.dst.port && it.dst.port == s.src.port } }
                 .map { it.dst.port }.distinct()
-            ins += "السيرفر رفض $rstOut اتصال بـ RST" + (if (ports.isNotEmpty()) " على بورت ${ports.joinToString()}" else "") + " — مفيش خدمة شغّالة على البورت ده."
+            ins += "الخادم رفض $rstOut اتصال بـ RST" + (if (ports.isNotEmpty()) " على منفذ ${ports.joinToString()}" else "") + " — لا يوجد خدمة تعمل على هذا المنفذ."
         }
-        if (rstIn >= 5) ins += "فيه $rstIn اتصال اتقفل من الطرف التاني بـ RST — ممكن قطع من الشبكة أو العميل لغى."
+        if (rstIn >= 5) ins += "يوجد $rstIn اتصال أغلقه الطرف الآخر بـ RST — قد يكون قطعاً من الشبكة أو أن العميل ألغاه."
         return Summary(pkts.size, secs, synIn.size, synAckOut, rstIn, rstOut, finIn, finOut, dns.size,
             byPort, bySrc, resolvers, cfSyn, otherSyn, ins)
     }

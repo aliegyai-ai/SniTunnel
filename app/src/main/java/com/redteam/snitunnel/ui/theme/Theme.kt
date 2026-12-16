@@ -108,7 +108,7 @@ private val SniTunnelTypography = Typography().let { b ->
     )
 }
 
-/** نص تقني: أرقام وعناوين وبورتات */
+/** نص تقني: أرقام وعناوين ومنافذ */
 val MonoStyle = TextStyle(fontFamily = MonoFont, fontWeight = FontWeight.Medium)
 
 fun hasArabic(s: CharSequence) = s.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\uFB50'..'\uFDFF' || it in '\uFE70'..'\uFEFF' }

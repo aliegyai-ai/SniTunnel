@@ -118,9 +118,9 @@ class WsSshBridge(
             try {
                 val ips = SimpleDns.resolveA(customDns.trim(), host, protector)
                 if (ips.isNotEmpty()) return ips
-                AppLog.w(TAG, "DNS المخصص ($customDns) رجّع فاضي — بنرجع للنظام الافتراضي")
+                AppLog.w(TAG, "DNS المخصص ($customDns) أعاد نتيجة فارغة — نعود إلى النظام الافتراضي")
             } catch (e: Exception) {
-                AppLog.w(TAG, "DNS المخصص ($customDns) فشل — بنرجع للنظام الافتراضي", e)
+                AppLog.w(TAG, "فشل DNS المخصص ($customDns) — نعود إلى النظام الافتراضي", e)
             }
         }
         return Dns.SYSTEM.lookup(host)
@@ -135,7 +135,7 @@ class WsSshBridge(
         .readTimeout(0, TimeUnit.SECONDS)
         .build()
 
-    /** بيبدأ السيرفر المحلي ويرجّع البورت اللي SSHJ هيتصل بيه */
+    /** بيبدأ السيرفر المحلي ويرجّع المنفذ اللي SSHJ هيتصل بيه */
     fun start(): Int {
         val ss = ServerSocket()
         ss.reuseAddress = true
@@ -201,7 +201,7 @@ class WsSshBridge(
                     ssl.soTimeout = 4000
                     ssl.startHandshake()
                     val tlsMs = (System.nanoTime() - t2) / 1_000_000
-                    AppLog.i(TAG, "تشخيص: TLS مع $host تمام (${ssl.session.protocol}) في ${tlsMs}ms")
+                    AppLog.i(TAG, "تشخيص: TLS مع $host سليم (${ssl.session.protocol}) في ${tlsMs}ms")
                     out.append(" tls=ok ${tlsMs}ms")
                     try { ssl.close() } catch (_: Exception) {}
                     return out.toString()
@@ -233,7 +233,7 @@ class WsSshBridge(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 opened.set(true)
                 everOpened = true
-                AppLog.i(TAG, "WebSocket اتفتح خلال ${ms()}ms (HTTP ${response.code}, ${response.protocol})")
+                AppLog.i(TAG, "فُتح WebSocket خلال ${ms()}ms (HTTP ${response.code}, ${response.protocol})")
                 // اقرأ من السوكيت المحلي وابعته كإطارات WS
                 pool.execute {
                     try {
@@ -243,7 +243,7 @@ class WsSshBridge(
                             val n = ins.read(buf)
                             if (n < 0) break
                             if (!webSocket.send(ByteString.of(*buf.copyOfRange(0, n)))) {
-                                AppLog.w(TAG, "رفض إرسال إطار (الـ WebSocket مقفول أو الطابور ممتلئ)")
+                                AppLog.w(TAG, "رفض إرسال إطار (الـ WebSocket مغلق أو الطابور ممتلئ)")
                                 break
                             }
                             bytesUp.addAndGet(n.toLong())
@@ -269,17 +269,17 @@ class WsSshBridge(
 
             // دفاعي: لو السيرفر بعت إطار نصي (مش المتوقع) نعامله كبايتات برضه
             override fun onMessage(webSocket: WebSocket, text: String) {
-                AppLog.w(TAG, "وصل إطار نصي (${text.length} حرف) — بنعامله كبايتات")
+                AppLog.w(TAG, "وصل إطار نصي (${text.length} حرفاً) — نعامله كبايتات")
                 onMessage(webSocket, text.encodeUtf8())
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                AppLog.w(TAG, "السيرفر بيقفل الـ WebSocket: code=$code reason=${reason.ifEmpty { "-" }}")
+                AppLog.w(TAG, "الخادم يغلق WebSocket: code=$code reason=${reason.ifEmpty { "-" }}")
                 try { webSocket.close(1000, null) } catch (_: Exception) {}
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                AppLog.i(TAG, "WebSocket اتقفل: code=$code")
+                AppLog.i(TAG, "أُغلق WebSocket: code=$code")
                 closeLatch.countDown()
             }
 
@@ -288,7 +288,7 @@ class WsSshBridge(
                 val httpInfo = response?.let { " (HTTP ${it.code} ${it.message})" } ?: ""
                 lastError = t.describe() + httpInfo
                 if (opened.get()) {
-                    AppLog.e(TAG, "WebSocket وقع بعد ما اتفتح (بعد ${ms()}ms): $lastError")
+                    AppLog.e(TAG, "انقطع WebSocket بعد فتحه (بعد ${ms()}ms): $lastError")
                 } else {
                     AppLog.e(TAG, "فشل فتح WebSocket بعد ${ms()}ms: $lastError")
                 }
@@ -304,12 +304,12 @@ class WsSshBridge(
             try {
                 Thread.sleep(8000)
                 if (!opened.get() && !failed.get() && running.get()) {
-                    AppLog.w(TAG, "WebSocket لسه ما اتفتحش بعد 8s — بشخّص الشبكة...")
+                    AppLog.w(TAG, "لم يُفتح WebSocket بعد 8s — جارٍ تشخيص الشبكة...")
                     val summary = probeHandshake()
                     val waited = 15000 - (System.nanoTime() - t0) / 1_000_000
                     if (waited > 0) Thread.sleep(waited)
                     if (!opened.get() && !failed.get() && running.get()) {
-                        lastError = "WebSocket ما اتفتحش خلال 15s (معلّق) | تشخيص: $summary"
+                        lastError = "لم يُفتح WebSocket خلال 15s (معلّق) | تشخيص: $summary"
                         AppLog.e(TAG, lastError!!)
                         failed.set(true)
                         ws.cancel()
@@ -326,7 +326,7 @@ class WsSshBridge(
             closeLatch.await(30, TimeUnit.SECONDS)
         } catch (_: InterruptedException) {
         } finally {
-            AppLog.i(TAG, "الجسر اتقفل بعد ${ms() / 1000}s — ↑${bytesUp.get()}B ↓${bytesDown.get()}B")
+            AppLog.i(TAG, "أُغلق الجسر بعد ${ms() / 1000}s — ↑${bytesUp.get()}B ↓${bytesDown.get()}B")
             try { ws.cancel() } catch (_: Exception) {}
             try { local.close() } catch (_: Exception) {}
         }

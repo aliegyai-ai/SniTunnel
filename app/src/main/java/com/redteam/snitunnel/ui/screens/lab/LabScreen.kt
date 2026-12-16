@@ -27,21 +27,21 @@ data class LabTool(val route: String, val title: String, val desc: String, val i
 
 val LAB_TOOLS = listOf(
     // تشخيص
-    LabTool("lab/doctor", "Network Doctor", "فحص الشبكة، واختبار كل الطرق في تقرير واحد", Icons.Outlined.MedicalServices, Color(0xFF4ADE80)),
-    LabTool("lab/diary", "مفكرة الشبكة", "أنهي طريقة بتشتغل في أنهي ساعة", Icons.Outlined.CalendarMonth, Color(0xFF4ADE80)),
-    LabTool("lab/speed", "Speed Test", "سرعة الشبكة وترتيب السيرفرات بتحميل حقيقي", Icons.Outlined.Speed, Color(0xFF22D3EE)),
-    LabTool("lab/report", "تقرير شامل", "كل حاجة في نص واحد، من غير IP وباسوردات", Icons.Outlined.Summarize, Color(0xFF94A3B8)),
+    LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق في تقرير واحد", Icons.Outlined.MedicalServices, Color(0xFF4ADE80)),
+    LabTool("lab/diary", "مفكرة الشبكة", "أي طريقة تعمل في أي ساعة", Icons.Outlined.CalendarMonth, Color(0xFF4ADE80)),
+    LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة وترتيب الخوادم بتحميل حقيقي", Icons.Outlined.Speed, Color(0xFF22D3EE)),
+    LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, Color(0xFF94A3B8)),
     // متابعة
     LabTool("tried", "الطرق المجرَّبة", "خادمي، والطرق التي نجحت سابقاً", Icons.Outlined.History, Color(0xFFC6F432)),
-    LabTool("lab/book", "Address Book", "العناوين حسب الشبكة، ولاقي العناوين", Icons.Outlined.MenuBook, Color(0xFF2DD4BF)),
-    LabTool("lab/panel", "Server Panel", "حالة السيرفر وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Outlined.Terminal, Color(0xFFFBBF24)),
-    LabTool("logs", "Logs", "سجل الأحداث مع فلترة بالمستوى والفئة", Icons.Outlined.ReceiptLong, Color(0xFF94A3B8)),
-    LabTool("lab/data", "Data Monitor", "أي تطبيق يستهلك باقتك أكثر", Icons.Outlined.DataUsage, Color(0xFFF472B6)),
+    LabTool("lab/book", "دفتر العناوين", "العناوين حسب الشبكة، وباحث العناوين", Icons.Outlined.MenuBook, Color(0xFF2DD4BF)),
+    LabTool("lab/panel", "لوحة الخادم", "حالة الخادم وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Outlined.Terminal, Color(0xFFFBBF24)),
+    LabTool("logs", "السجلات", "سجل الأحداث مع فلترة بالمستوى والفئة", Icons.Outlined.ReceiptLong, Color(0xFF94A3B8)),
+    LabTool("lab/data", "مراقب البيانات", "أي تطبيق يستهلك باقتك أكثر", Icons.Outlined.DataUsage, Color(0xFFF472B6)),
     // معامل
-    LabTool("lab/auto", "Auto Setup", "يعمل الطرق من بطاقة السيرفر", Icons.Outlined.AutoFixHigh, Color(0xFF34D399)),
-    LabTool("lab/payload", "Payload Workshop", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, Color(0xFFA78BFA)),
+    LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, Color(0xFF34D399)),
+    LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, Color(0xFFA78BFA)),
     LabTool("lab/awg", "AmneziaWG Test", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, Color(0xFFE879F9)),
-    LabTool("lab/resolvers", "DNS Resolvers", "سيرفرات DNS اللي توصل لـ DNSTT", Icons.Outlined.Dns, Color(0xFFF59E0B)),
+    LabTool("lab/resolvers", "DNS Resolvers", "خوادم DNS التي تصل إلى DNSTT", Icons.Outlined.Dns, Color(0xFFF59E0B)),
 )
 
 @Composable

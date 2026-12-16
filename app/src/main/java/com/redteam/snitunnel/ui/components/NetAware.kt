@@ -62,7 +62,7 @@ fun rememberNetState(notify: Boolean = true): NetState {
                 if (now.first != old.first) {
                     state.net = now
                     if (notify && now.first != "none")
-                        Toast.makeText(ctx, "اتنقلت لـ ${AddressBook.netLabel(now.first)} — الترشيحات اتحدّثت", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "انتقلتَ إلى ${AddressBook.netLabel(now.first)} — حُدّثت الترشيحات", Toast.LENGTH_SHORT).show()
                 }
             }.also { main.postDelayed(it, 1000) }
         }
@@ -110,7 +110,7 @@ fun WifiNamePrompt(state: NetState) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Wifi, null, tint = com.redteam.snitunnel.ui.theme.BrandWarn, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(if (!asked) "اسم الواي فاي مش معروف" else "شغّل الموقع (GPS) من فوق",
+            Text(if (!asked) "اسم الواي فاي غير معروف" else "فعّل الموقع (GPS) من الأعلى",
                 fontSize = 12.sp, modifier = Modifier.weight(1f).clickable { info = true }, maxLines = 1)
             TextButton(onClick = {
                 if (!asked) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -123,9 +123,9 @@ fun WifiNamePrompt(state: NetState) {
         }
     }
     if (info) AlertDialog(onDismissRequest = { info = false },
-        title = { Text("ليه اسم الواي فاي؟") },
-        text = { Text("عشان كل شبكة واي فاي يبقى ليها عناوينها وترشيحاتها لوحدها، التطبيق محتاج يعرف اسمها. " +
-            "أندرويد مابيدّيش اسم الواي فاي غير بصلاحية الموقع، ولازم الموقع (GPS) يبقى شغّال. " +
-            "التطبيق مابيستخدمش موقعك في أي حاجة تانية.") },
-        confirmButton = { TextButton(onClick = { info = false }) { Text("تمام") } })
+        title = { Text("لماذا اسم الواي فاي؟") },
+        text = { Text("لكي كل شبكة واي فاي يبقى ليها عناوينها وترشيحاتها لوحدها، التطبيق محتاج يعرف اسمها. " +
+            "لا يعطي أندرويد اسم الواي فاي إلا بصلاحية الموقع، ويجب أن يكون الموقع (GPS) مفعّلاً. " +
+            "لا يستخدم التطبيق موقعك في أي أمر آخر.") },
+        confirmButton = { TextButton(onClick = { info = false }) { Text("حسناً") } })
 }

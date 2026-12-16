@@ -5,13 +5,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * سجل فحوصات أمان السيرفر (Lynis والبورتات): الدرجة وعدد المشاكل لكل فحص (آخر 40)، عشان تشوف الدرجة بتتحسن ولا لأ.
+ * سجل فحوصات أمان السيرفر (Lynis والمنافذ): الدرجة وعدد المشاكل لكل فحص (آخر 40)، عشان تشوف الدرجة بتتحسن ولا لأ.
  * وكمان آخر ملخص نصي — بيدخل في التقرير الشامل (والإخفاء بيتعمل هناك).
  */
 object SecurityHistory {
     private const val PREF = "server_security"
 
-    /** [kind] = "lynis" أو "ports" (فحص البورتات مالوش درجة) */
+    /** [kind] = "lynis" أو "ports" (فحص المنافذ مالوش درجة) */
     data class Entry(val date: String, val score: Int?, val high: Int, val medium: Int, val low: Int, val kind: String = LYNIS)
 
     const val LYNIS = "lynis"
@@ -35,7 +35,7 @@ object SecurityHistory {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("last", r.summaryText()).apply()
     }
 
-    /** فحص البورتات: بيدخل السجل، وآخر نتيجة بتتحفظ عشان تظهر لما الشاشة تتفتح تاني (من غير IP) */
+    /** فحص المنافذ: بيدخل السجل، وآخر نتيجة بتتحفظ عشان تظهر لما الشاشة تتفتح تاني (من غير IP) */
     fun recordPorts(ctx: Context, r: PortAudit.Report) {
         add(ctx, Entry(r.date, null, r.count(LynisAudit.Severity.HIGH), r.count(LynisAudit.Severity.MEDIUM), r.count(LynisAudit.Severity.LOW), PORTS))
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("ports_last", r.toJson().toString()).apply()
@@ -65,6 +65,6 @@ object SecurityHistory {
     fun lastSummary(ctx: Context): String? =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("last", null)
 
-    /** آخر فحص بورتات كنص (للتقرير الشامل) */
+    /** آخر فحص منافذ كنص (للتقرير الشامل) */
     fun lastPortsSummary(ctx: Context): String? = lastPorts(ctx)?.summaryText()
 }

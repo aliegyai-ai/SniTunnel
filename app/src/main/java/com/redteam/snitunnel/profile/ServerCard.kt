@@ -24,7 +24,7 @@ data class ServerCard(
     val dns: Dns? = null,
     val at: Long = 0
 ) {
-    /** ssh عبر ws80 (بورت 80 والبورتات اللي Cloudflare بيعدّيها) و/أو TLS على 443 */
+    /** ssh عبر ws80 (منفذ 80 والمنافذ اللي Cloudflare بيعدّيها) و/أو TLS على 443 */
     data class Ssh(val ws: Boolean = true, val tls: Boolean = true, val path: String = "/", val udpgw: Int = 7300)
     /** بروتوكول Xray على WebSocket: secret = UUID أو باسورد أو مفتاح SS */
     data class Ws(val secret: String, val path: String, val method: String = "")

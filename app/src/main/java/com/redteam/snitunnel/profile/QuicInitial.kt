@@ -48,7 +48,7 @@ object QuicInitial {
             write(byteArrayOf(0, 0, 0, 1))      // QUIC v1
             write(dcid.size); write(dcid)
             write(scid.size); write(scid)
-            write(0)                            // مفيش token
+            write(0)                            // لا يوجد token
             write(varint2(length))
             write(byteArrayOf(0, 0))            // packet number = 0
         }.toByteArray()
@@ -76,7 +76,7 @@ object QuicInitial {
         for (i in 0 until pnLen) packet[pnOffset + i] = (packet[pnOffset + i].toInt() xor mask[1 + i].toInt()).toByte()
 
         require(packet.size <= DATAGRAM) { "اسم الموقع طويل جداً" }
-        return packet.copyOf(DATAGRAM)   // أصفار لحد 1200 بايت
+        return packet.copyOf(DATAGRAM)   // أصفار حتى 1200 بايت
     }
 
     // ───────────────────────── TLS ClientHello ─────────────────────────
@@ -104,7 +104,7 @@ object QuicInitial {
         val body = ByteArrayOutputStream().apply {
             write(hex("0303"))                       // legacy_version
             write(random(32))                        // random
-            write(0)                                 // session id فاضي (زي QUIC)
+            write(0)                                 // session id فاضي (مثل QUIC)
             write(hex("0006130213011303"))           // cipher suites
             write(hex("0100"))                       // compression: null
             write(u16(exts.size)); write(exts)
@@ -126,7 +126,7 @@ object QuicInitial {
         p(0x0b, hex("19"))
         p(0x0e, hex("08"))
         p(0x0f, scid)                // initial_source_connection_id
-        p(0x11, hex("00000001000000016b3343cf")) // version_information (v1 + نسخة GREASE زي الأصل)
+        p(0x11, hex("00000001000000016b3343cf")) // version_information (v1 + نسخة GREASE مثل الأصل)
     }.toByteArray()
 
     /** مفتاح عام حقيقي على منحنى P-256 (65 بايت 04||X||Y)، ولو مش متاح نقطة عشوائية بنفس الشكل */

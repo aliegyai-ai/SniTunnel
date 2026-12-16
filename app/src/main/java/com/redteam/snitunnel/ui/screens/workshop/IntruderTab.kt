@@ -77,8 +77,8 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        SectionCard("القالب", Icons.Filled.Edit, subtitle = "حدّد جزء من البايلود ودوس «علّم» — الورشة هتجرّب قيم مختلفة مكانه") {
-            PayloadEditor(tpl, { tpl = it }, label = "البايلود بالعلامات §")
+        SectionCard("القالب", Icons.Filled.Edit, subtitle = "حدّد جزءاً من الحمولة واضغط «علّم» — ستجرّب الورشة قيماً مختلفة مكانه") {
+            PayloadEditor(tpl, { tpl = it }, label = "الحمولة بالعلامات §")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = {
                     val s = tpl.selection
@@ -95,12 +95,12 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
             SectionCard("القيم", Icons.Filled.List, subtitle = "${parsed.positions.size} مكان") {
                 parsed.positions.forEachIndexed { i, pos ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("§${i + 1}: «${pos.original.ifEmpty { "(فاضي)" }}»", fontFamily = FontFamily.Monospace, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("§${i + 1}: «${pos.original.ifEmpty { "(فارغ)" }}»", fontFamily = FontFamily.Monospace, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         ListPicker(choice.getOrNull(i) ?: CUSTOM) { if (i < choice.size) choice[i] = it }
                         if (choice.getOrNull(i) == CUSTOM) OutlinedTextField(custom.getOrNull(i).orEmpty(), { if (i < custom.size) custom[i] = it },
                             label = { Text("قيمة في كل سطر") }, minLines = 2, maxLines = 6,
                             textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp), modifier = Modifier.fillMaxWidth())
-                        else Hint2(Intruder.LISTS.first { it.id == choice[i] }.values.joinToString(" · ") { it.ifEmpty { "(فاضي)" } })
+                        else Hint2(Intruder.LISTS.first { it.id == choice[i] }.values.joinToString(" · ") { it.ifEmpty { "(فارغ)" } })
                     }
                     if (i < parsed.positions.lastIndex) HorizontalDivider()
                 }
@@ -110,8 +110,8 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Intruder.Mode.values().forEach { m -> FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) }, enabled = !running) }
                 }
-                Hint2(if (mode == Intruder.Mode.SNIPER) "كل مكان لوحده بكل قيمه، والباقي على قيمته الأصلية — الأسرع لمعرفة أنهي تغيير بيفرق."
-                      else "كل القيم مع كل القيم — أدق بس عدد التجارب بيكبر بسرعة.")
+                Hint2(if (mode == Intruder.Mode.SNIPER) "كل موضع على حدة بكل قيمه، والباقي على قيمته الأصلية — الأسرع لمعرفة أي تغيير يؤثّر."
+                      else "كل القيم مع كل القيم — أدق لكن عدد التجارب يزداد بسرعة.")
                 val count = Intruder.count(parsed, listsNow(), mode)
                 Text("التجارب: ${minOf(count, Intruder.DEFAULT_MAX.toLong())}" + if (count > Intruder.DEFAULT_MAX) " (من $count — الحد ${Intruder.DEFAULT_MAX})" else "",
                     fontSize = 13.sp)
@@ -136,7 +136,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
         if (results.isNotEmpty()) {
             val sorted = results.sortedByDescending { Intruder.score(it.result) }
             val ok = results.count { it.result.outcome == Outcome.REACHED_SSH }
-            SectionCard("النتايج", Icons.Filled.Leaderboard, subtitle = "نجح $ok من ${results.size} · الأحسن فوق · دوس عشان تفتحها في Repeater") {
+            SectionCard("النتائج", Icons.Filled.Leaderboard, subtitle = "نجح $ok من ${results.size} · الأفضل فوق · اضغط لكي تفتحها في Repeater") {
                 sorted.take(60).forEach { row ->
                     val r = row.result
                     Column(Modifier.fillMaxWidth().clickable { onUse(row.attempt.payload, r) }.padding(vertical = 6.dp)) {

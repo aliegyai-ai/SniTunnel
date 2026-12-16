@@ -33,14 +33,14 @@ object HttpReader {
         var pending = ByteArray(0)
         val all = StringBuilder()
         var n = 0
-        var softWait = false   // الرد اللي فات مالوش جسم معروف: ممكن السيرفر مايردّش على الطلب اللي بعده
+        var softWait = false   // الرد الذي فات مالوش جسم معروف: ممكن الخادم مايردّش على الطلب الذي بعده
         var lastLine = ""
         while (true) {
             if (softWait) {
                 softWait = false
                 // ممكن السيرفر مايردّش على الطلب الجاي: نستنى أول بايتات مهلة قصيرة، ونبص هي إيه
                 val first = softPeek(ins, setTimeout!!)
-                    ?: return Result(lastLine, all.toString(), ByteArray(0), n)    // مفيش حاجة: اللي فات هو الأخير
+                    ?: return Result(lastLine, all.toString(), ByteArray(0), n)    // لا يوجد شيء: الذي فات هو الأخير
                 // مش رد HTTP (مثلاً بانر SSH): بيانات خام — نرجّعها كاملة من غير ما يضيع منها حاجة
                 if (!couldBeHttp(first)) return Result(lastLine, all.toString(), first, n)
                 pending = first
@@ -84,7 +84,7 @@ object HttpReader {
                 val r = try { ins.read(tmp) } catch (e: java.net.SocketTimeoutException) {
                     return if (buf.size() == 0) null else buf.toByteArray()
                 }
-                if (r < 0) { if (buf.size() == 0) throw IOException("السيرفر قفل الاتصال من غير ما يرد"); return buf.toByteArray() }
+                if (r < 0) { if (buf.size() == 0) throw IOException("الخادم قفل الاتصال من غير ما يرد"); return buf.toByteArray() }
                 buf.write(tmp, 0, r)
                 // كفاية نعرف هل بيبدأ بـ HTTP/ ولا لأ
                 if (buf.size() >= 5 || !couldBeHttp(buf.toByteArray())) return buf.toByteArray()
@@ -114,10 +114,10 @@ object HttpReader {
             val d = buf.toByteArray()
             val end = indexOfCrlfCrlf(d)
             if (end >= 0) return String(d, 0, end, Charsets.ISO_8859_1) to d.copyOfRange(end + 4, d.size)
-            if (d.size > MAX_HEADER) throw IOException("رد طويل من غير نهاية هيدرز")
+            if (d.size > MAX_HEADER) throw IOException("ردّ طويل بلا نهاية للترويسات")
             val r = ins.read(tmp)
-            if (r < 0) throw IOException(if (d.isEmpty()) "السيرفر قفل الاتصال من غير ما يرد"
-                else "السيرفر قفل الاتصال في نص الرد: ${String(d, Charsets.ISO_8859_1).take(80)}")
+            if (r < 0) throw IOException(if (d.isEmpty()) "الخادم قفل الاتصال من غير ما يرد"
+                else "الخادم قفل الاتصال في نص الرد: ${String(d, Charsets.ISO_8859_1).take(80)}")
             buf.write(tmp, 0, r)
         }
     }
@@ -131,7 +131,7 @@ object HttpReader {
         return when {
             chunked -> skipChunked(ins, rest)
             cl != null -> skipExactly(ins, rest, cl.coerceAtMost(MAX_SKIP_BODY.toLong()).toInt())
-            else -> rest   // مفيش طول معروف: نفترض مفيش جسم (زي 200 Connection established)
+            else -> rest   // لا يوجد طول معروف: نفترض لا يوجد جسم (مثل 200 Connection established)
         }
     }
 
@@ -141,7 +141,7 @@ object HttpReader {
         val tmp = ByteArray(8192)
         while (need > 0) {
             val r = ins.read(tmp, 0, minOf(tmp.size, need))
-            if (r < 0) throw IOException("السيرفر قفل الاتصال في نص جسم الرد")
+            if (r < 0) throw IOException("الخادم قفل الاتصال في نص جسم الرد")
             need -= r
         }
         return ByteArray(0)
@@ -187,7 +187,7 @@ object HttpReader {
         fun skip(n: Long) {
             var left = n
             while (left > 0) {
-                if (pos >= buf.size && !fill()) throw IOException("السيرفر قفل في نص الـ chunk")
+                if (pos >= buf.size && !fill()) throw IOException("الخادم قفل في نص الـ chunk")
                 val take = minOf(left, (buf.size - pos).toLong()).toInt()
                 pos += take; left -= take
             }

@@ -64,13 +64,13 @@ fun DiaryScreen(onBack: () -> Unit) {
         val best = rows.firstOrNull { it.second[hour].total > 0 && it.second[hour].rate >= 0.5 }
         SigCard(Modifier.fillMaxWidth(), border = if (best != null) SigLime else SigLine) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("الساعة دي · %02d:00".format(hour), fontSize = 12.sp, color = SigMuted)
+                Text("هذه الساعة · %02d:00".format(hour), fontSize = 12.sp, color = SigMuted)
                 if (best != null) {
                     val c = best.second[hour]
                     Text(best.first.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("نجحت ${c.ok} من ${c.total} مرات في الساعة دي على ${AddressBook.netLabel(net)}", fontSize = 12.sp, color = SigLime)
-                } else Text(if (rows.isEmpty()) "لسه مفيش بيانات على الشبكة دي — كل اتصال بيتسجّل هنا لوحده."
-                    else "مفيش طريقة نجحت في الساعة دي قبل كده.", fontSize = 13.sp)
+                    Text("نجحت ${c.ok} من ${c.total} مرات في هذه الساعة على ${AddressBook.netLabel(net)}", fontSize = 12.sp, color = SigLime)
+                } else Text(if (rows.isEmpty()) "لا توجد بيانات على هذه الشبكة بعد — يُسجَّل كل اتصال هنا تلقائياً."
+                    else "لا يوجد طريقة نجحت في هذه الساعة من قبل.", fontSize = 13.sp)
             }
         }
 
@@ -117,16 +117,16 @@ fun DiaryScreen(onBack: () -> Unit) {
             }
             picked?.let { Text(it, fontSize = 12.sp, color = SigLime) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Legend(SigLime, "نجح"); Legend(BrandWarn, "متذبذب"); Legend(BrandError, "فشل"); Legend(SigSurface2, "مفيش بيانات")
+                Legend(SigLime, "نجح"); Legend(BrandWarn, "متذبذب"); Legend(BrandError, "فشل"); Legend(SigSurface2, "لا يوجد بيانات")
             }
-            Hint("دوس على أي مربع تعرف تفاصيله. المربع اللي عليه إطار هو الساعة دي. كل ما المحاولات تزيد اللون بيغمق.")
+            Hint("اضغط أي مربع لمعرفة تفاصيله. المربع ذو الإطار هو الساعة الحالية. كلما زادت المحاولات اشتدّ اللون.")
             TextButton(onClick = { confirmClear = true }) { Text("امسح مفكرة ${AddressBook.netLabel(net)}", color = BrandError, fontSize = 12.sp) }
         }
     }
 
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
         title = { Text("تمسح المفكرة؟") },
-        text = { Text("هتتمسح بيانات الساعات لـ ${AddressBook.netLabel(net)} بس. ترتيب السيرفرات مش هيتأثر.") },
+        text = { Text("ستُحذف بيانات الساعات لـ ${AddressBook.netLabel(net)} فقط. ترتيب الخوادم لن يتأثر.") },
         confirmButton = { TextButton(onClick = { NetDiary.clear(ctx, net); confirmClear = false; tick++ }) { Text("امسح", color = BrandError) } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("إلغاء") } })
 }

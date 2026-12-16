@@ -99,7 +99,7 @@ fun ServersScreen(
                 ?: com.redteam.snitunnel.profile.ServerCredentials(name = card.name, domain = card.domain)
             repo.upsert(base.withCard(card))
             creds = repo.loadAll()
-            scope.launch { snackbar.showSnackbar("Server card saved | اتحفظت بطاقة السيرفر: ${card.features().joinToString(" · ")} — شغّل Auto Setup من المختبر") }
+            scope.launch { snackbar.showSnackbar("Server card saved | حُفظت بطاقة الخادم: ${card.features().joinToString(" · ")} — شغّل Auto Setup من المختبر") }
             return
         }
         // ملف AmneziaWG (.conf) — من awg-setup.sh أو تطبيق AmneziaWG
@@ -122,7 +122,7 @@ fun ServersScreen(
         val bad = results.mapNotNull { it.error }
         scope.launch {
             val msg = buildString {
-                if (ok.isNotEmpty()) append("Imported ${ok.size} server(s) | تم استيراد ${ok.size} سيرفر")
+                if (ok.isNotEmpty()) append("Imported ${ok.size} server(s) | تم استيراد ${ok.size} خادم")
                 if (bad.isNotEmpty()) {
                     if (isNotEmpty()) append("\n")
                     append(bad.first())
@@ -172,10 +172,10 @@ fun ServersScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Filled.Delete, null) },
-            title = { Text("Delete Server?") },
+            title = { Text("حذف الخادم؟") },
             text = { Text("سيُحذف «${d.name}» نهائياً.") },
-            confirmButton = { TextButton(onClick = { store.delete(d.id); pendingDelete = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { store.delete(d.id); pendingDelete = null }) { Text("حذف") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("إلغاء") } }
         )
     }
 
@@ -192,9 +192,9 @@ fun ServersScreen(
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
                     TextButton(enabled = profiles.isNotEmpty() && testingIds.isEmpty(), onClick = { test(profiles) }) {
-                        Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("Test All")
+                        Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("اختبار الكل")
                     }
-                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "الإعدادات") }
                 }
             )
         },
@@ -210,8 +210,8 @@ fun ServersScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.Dns, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
-                    Text("No servers", style = MaterialTheme.typography.titleMedium)
-                    Hint("اضغط Add لإضافة أول سيرفر — من الحافظة أو ملف أو QR أو من السيرفر نفسه.")
+                    Text("لا توجد خوادم", style = MaterialTheme.typography.titleMedium)
+                    Hint("اضغط Add لإضافة أول خادم — من الحافظة أو ملف أو QR أو من الخادم نفسه.")
                 }
             }
             return@Scaffold
@@ -232,7 +232,7 @@ fun ServersScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(com.redteam.snitunnel.ui.screens.backupAgeText(ctx), fontSize = 13.sp)
-                            Text("اعمل نسخة من Settings ← Backup عشان سيرفراتك ماتضيعش.", fontSize = 11.sp,
+                            Text("أنشئ نسخة احتياطية من الإعدادات ← النسخ الاحتياطي لكي لا تضيع خوادمك.", fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -253,11 +253,11 @@ fun ServersScreen(
                             Text(listOf(g.domain, "${g.profiles.size} طرق").filter { it.isNotBlank() }.joinToString(" · "),
                                 style = mono("ع"), fontSize = 11.sp, color = SigMuted)
                         }
-                        Text("ملف السيرفر ›", fontSize = 12.sp, color = SigLime)
+                        Text("ملف الخادم ›", fontSize = 12.sp, color = SigLime)
                     }
                 }
                 if (g.profiles.isEmpty()) item(key = "e_${g.key}") {
-                    Hint("لا توجد طرق اتصال لهذا السيرفر بعد — افتح ملفه وشغّل Auto Setup.")
+                    Hint("لا توجد طرق اتصال لهذا الخادم بعد — افتح ملفه وشغّل Auto Setup.")
                 }
                 itemsIndexed(g.profiles, key = { _, it -> it.id }) { i, p ->
                     Box(Modifier.riseIn(i + 1)) {
@@ -283,31 +283,31 @@ fun ServersScreen(
         ModalBottomSheet(onDismissRequest = { addSheet = false }, containerColor = SigSurface2,
             shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("إضافة سيرفر", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("من أي مكان — والتطبيق بيتعرّف على النوع لوحده", fontSize = 12.sp, color = SigMuted)
+                Text("إضافة خادم", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("من أي مكان — ويتعرّف التطبيق على النوع تلقائياً", fontSize = 12.sp, color = SigMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AddTile("من خادمي", Icons.Filled.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("tried") }
-                    AddTile("Clipboard", Icons.Filled.ContentPaste, Modifier.weight(1f).riseIn(1)) {
+                    AddTile("الحافظة", Icons.Filled.ContentPaste, Modifier.weight(1f).riseIn(1)) {
                         addSheet = false
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                         if (text.isBlank()) scope.launch { snackbar.showSnackbar("Clipboard is empty | الحافظة فارغة") }
                         else importText(text)
                     }
-                    AddTile("File", Icons.Filled.FileOpen, Modifier.weight(1f).riseIn(2)) {
+                    AddTile("ملف", Icons.Filled.FileOpen, Modifier.weight(1f).riseIn(2)) {
                         addSheet = false; confLauncher.launch(arrayOf("*/*"))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AddTile("Scan QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f).riseIn(3)) {
+                    AddTile("مسح رمز QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f).riseIn(3)) {
                         addSheet = false
                         scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                            .setPrompt("Scan a server QR code").setBeepEnabled(false).setOrientationLocked(false))
+                            .setPrompt("مسح رمز QR للخادم").setBeepEnabled(false).setOrientationLocked(false))
                     }
                     AddTile("QR image", Icons.Filled.Image, Modifier.weight(1f).riseIn(4)) {
                         addSheet = false; imageLauncher.launch("image/*")
                     }
-                    AddTile("Manual", Icons.Filled.Edit, Modifier.weight(1f).riseIn(5)) { addSheet = false; onAdd() }
+                    AddTile("يدوي", Icons.Filled.Edit, Modifier.weight(1f).riseIn(5)) { addSheet = false; onAdd() }
                 }
                 Hint("File يقبل: روابط الخوادم، ملف AmneziaWG (.conf)، بطاقة الخادم، أو نسخة احتياطية كاملة. «من خادمي» يربط خادمك مرة واحدة ويجلب كل الطرق منه.")
             }
@@ -375,14 +375,14 @@ private fun ServerCard(
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = BrandError)
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = SigMuted) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "القائمة", tint = SigMuted) }
                 DropdownMenu(menu, { menu = false }) {
-                    MenuItem("Edit", Icons.Filled.Edit) { menu = false; onEdit() }
+                    MenuItem("تعديل", Icons.Filled.Edit) { menu = false; onEdit() }
                     MenuItem("Share / QR", Icons.Filled.QrCode2) { menu = false; onShare() }
-                    MenuItem("Duplicate", Icons.Filled.ContentCopy) { menu = false; onDuplicate() }
-                    MenuItem("Test", Icons.Filled.NetworkCheck) { menu = false; onTest() }
+                    MenuItem("تكرار", Icons.Filled.ContentCopy) { menu = false; onDuplicate() }
+                    MenuItem("اختبار", Icons.Filled.NetworkCheck) { menu = false; onTest() }
                     HorizontalDivider()
-                    MenuItem("Delete", Icons.Filled.Delete, MaterialTheme.colorScheme.error) { menu = false; onDelete() }
+                    MenuItem("حذف", Icons.Filled.Delete, MaterialTheme.colorScheme.error) { menu = false; onDelete() }
                 }
             }
         }
@@ -423,12 +423,12 @@ private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
                     Text("Link too long for a QR code — use Copy | الرابط أطول من سعة QR، استخدم النسخ.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(if (standard) "Standard link" else "SNI Tunnel full config", fontSize = 12.sp,
+                Text(if (standard) "رابط قياسي" else "SNI Tunnel full config", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.primary)
-                Text("This link contains the server credentials. Share it only with people you trust. | يحتوي الرابط على بيانات الدخول للسيرفر، شاركه مع من تثق به فقط.",
+                Text("This link contains the server credentials. Share it only with people you trust. | يحتوي الرابط على بيانات الدخول للخادم، شاركه مع من تثق به فقط.",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (standard) {
-                    TextButton(onClick = { full = true }) { Text("Use full SNI Tunnel config instead") }
+                    TextButton(onClick = { full = true }) { Text("استخدام إعداد SNI Tunnel الكامل بدلاً من ذلك") }
                 }
             }
         },
@@ -438,13 +438,13 @@ private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
                     (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                         .setPrimaryClip(ClipData.newPlainText("SNI Tunnel link", link))
                     android.widget.Toast.makeText(ctx, "Copied | تم النسخ", android.widget.Toast.LENGTH_SHORT).show()
-                }) { Text("Copy") }
+                }) { Text("نسخ") }
                 TextButton(onClick = {
                     val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
-                    ctx.startActivity(Intent.createChooser(i, "Share server").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }) { Text("Share") }
+                    ctx.startActivity(Intent.createChooser(i, "مشاركة الخادم").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("مشاركة") }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } }
     )
 }

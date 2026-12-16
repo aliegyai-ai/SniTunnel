@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 /**
  * المولّد الذكي: بيبني إعدادات الاتصال من الصفر من بطاقة السيرفر —
- * كل بروتوكول بيقدّمه السيرفر × عناوين الدفتر × البورتات اللي Cloudflare بيعدّيها × بايلودات بتتطوّر.
+ * كل بروتوكول بيقدّمه السيرفر × عناوين الدفتر × المنافذ اللي Cloudflare بيعدّيها × بايلودات بتتطوّر.
  */
 object CardGen {
     private const val TAG = "CardGen"
@@ -44,7 +44,7 @@ object CardGen {
 
     data class Flags(val cf443: Boolean, val cf80: Boolean, val direct: Boolean, val dns: Boolean)
 
-    /** قوالب Xray (من غير عنوان/بورت لسه) */
+    /** قوالب Xray (من غير عنوان/منفذ لسه) */
     fun xrayTemplates(cred: ServerCredentials, card: ServerCard, f: Flags): List<ServerProfile> {
         val d = card.domain
         val base = ServerProfile(name = "gen", credId = cred.id, serverIp = card.ip, vHost = d, vSni = d,
@@ -88,8 +88,8 @@ object CardGen {
     data class PayloadHit(val payload: String, val ms: Long)
 
     /**
-     * يطوّر البايلود على عنوان وبورت معيّنين بالمطوّر الجيني (أجيال + تزاوج + تعديلات + إعادة اختبار الأحسن).
-     * بيبدأ من أحسن بايلودات اتحفظت للشبكة دي قبل كده (لو memory متبعتة)، وبيحفظ الأحسن في الآخر.
+     * يطوّر البايلود على عنوان ومنفذ معيّنين بالمطوّر الجيني (أجيال + تزاوج + تعديلات + إعادة اختبار الأحسن).
+     * بيبدأ من أحسن بايلودات اتحفظت للشبكة دي من قبل (لو memory متبعتة)، وبيحفظ الأحسن في الآخر.
      * النجاح = سيرفر SSH ردّ فعلاً (بانر SSH)، مش بس إن الاتصال اتفتح.
      */
     suspend fun evolvePayloads(domain: String, address: String, port: Int, tls: Boolean,
@@ -109,7 +109,7 @@ object CardGen {
         }
         if (memory != null && netKey.isNotBlank()) memory.save(netKey, tls, res)
         val hits = res.filter { it.okRate > 0 }.map { PayloadHit(it.payload, it.avgMs) }
-        AppLog.i(TAG, "بايلود على $address:$port tls=$tls — جرّبت ${res.size}، نجح ${hits.size}" +
+        AppLog.i(TAG, "حمولة على $address:$port tls=$tls — جرّبت ${res.size}، نجح ${hits.size}" +
             if (remembered.isNotEmpty()) " (بدأت من ${remembered.size} محفوظين للشبكة)" else "")
         return hits
     }

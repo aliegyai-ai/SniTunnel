@@ -124,7 +124,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val headline = when {
         connected -> "متصل"
         hunting -> "الصيّاد يبحث…"
-        busy -> "بيتصل…"
+        busy -> "جارٍ الاتصال…"
         status == VpnStatus.ERROR -> "الاتصال فشل"
         else -> "اضغط للاتصال"
     }
@@ -132,7 +132,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         connected -> active?.protocol?.label.orEmpty()
         hunting -> hunt.status
         busy || status == VpnStatus.ERROR -> message
-        else -> "لو الطريق مقفول، الصيّاد هيلاقي غيره لوحده"
+        else -> "إن كان الطريق مغلقاً فسيجد الصيّاد غيره تلقائياً"
     }
 
     Column(
@@ -145,8 +145,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Text("SNI Tunnel", style = MaterialTheme.typography.headlineSmall)
                 Text("v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}", style = MonoStyle, fontSize = 12.sp, color = SigMuted)
             }
-            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "Add server") }
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, "Settings") }
+            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "إضافة خادم") }
+            IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, "الإعدادات") }
         }
 
         // ---- الشبكة الحالية ----
@@ -205,17 +205,17 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         when {
             hunting -> SigCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميجا",
+                    Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميغابايت",
                         fontSize = 11.sp, color = SigMuted)
                     // 2.75: الفحص السريع للقديم + الجديد اللي لقاه
                     if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
                         val line = buildString {
                             if (hunt.checkedRoutes > 0) append("القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} طرق تعمل (${hunt.liveCount} نسخ)")
                             if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة ✨: ${hunt.found.size}") }
-                            if (hunt.cfBlocked) { if (isNotEmpty()) append("\n"); append("Cloudflare مقفول على هذه الشبكة") }
+                            if (hunt.cfBlocked) { if (isNotEmpty()) append("\n"); append("Cloudflare مغلق على هذه الشبكة") }
                         }
                         Text(line, fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
-                        Text("شغّالة الآن ›", fontSize = 12.sp, color = SigLime, modifier = Modifier.clickable { onOpenTried() })
+                        Text("تعمل الآن ›", fontSize = 12.sp, color = SigLime, modifier = Modifier.clickable { onOpenTried() })
                     }
                     // 2.72: المرحلة 4 (النجاح الحقيقي) لو شغّالة
                     hunt.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
@@ -293,8 +293,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         }
         if (!hunting && hunt.winner != null && hunt.serverKey.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text("✓ الصيّاد لقى: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1)
-            if (hunt.status.isNotBlank() && !hunt.status.startsWith("✅ لقى")) Text(hunt.status, fontSize = 11.sp, color = SigMuted, maxLines = 2)
+            Text("✓ وجد الصيّاد: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1)
+            if (hunt.status.isNotBlank() && !hunt.status.startsWith("✅ وجد")) Text(hunt.status, fontSize = 11.sp, color = SigMuted, maxLines = 2)
             if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 8)
             HunterToolsPanel(running = false)
         }
@@ -318,7 +318,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(barColor))
                 }
                 dp.runOutAt?.let {
-                    Text(if (it < dp.periodEnd) "تنفد حوالي ${fmt.format(java.util.Date(it))}" else "تكفي لحد التجديد",
+                    Text(if (it < dp.periodEnd) "تنفد حوالي ${fmt.format(java.util.Date(it))}" else "تكفي حتى التجديد",
                         fontSize = 11.sp, color = if (dp.warn) BrandWarn else SigMuted)
                 }
                 if (dp.warn) Text("فعّل Lite Mode من الإعدادات لتقليل الاستهلاك.", fontSize = 11.sp, color = BrandWarn)
@@ -328,7 +328,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         // ---- الجلسة دي: 3 خانات (بتختفي لو لسه مفيش حاجة) ----
         if (stats.rxBytes > 0 || stats.txBytes > 0 || stats.reconnects > 0) {
             Spacer(Modifier.height(16.dp))
-            SectionLabel("الجلسة دي", Modifier.fillMaxWidth())
+            SectionLabel("هذه الجلسة", Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatBox(formatBytes(stats.rxBytes), "↓ تنزيل", Modifier.weight(1f), small = true)
@@ -367,7 +367,7 @@ private fun WhyFailed(udpMethod: Boolean) {
             if (running) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
                 Spacer(Modifier.width(8.dp)); Text("بفحص… (حوالي 10 ثواني)")
-            } else Text("اعرف السبب: السيرفر محجوب ولا الطريقة؟")
+            } else Text("اعرف السبب: الخادم محجوب ولا الطريقة؟")
         }
     } else {
         val col = when (verdict.cause) {
@@ -381,7 +381,7 @@ private fun WhyFailed(udpMethod: Boolean) {
                 Text(verdict.advice, fontSize = 12.sp, lineHeight = 18.sp)
                 Spacer(Modifier.height(2.dp))
                 verdict.lines.forEach { Text(it, fontSize = 11.sp, color = SigMuted) }
-                TextButton(onClick = { v = null }, contentPadding = PaddingValues(0.dp)) { Text("افحص تاني", fontSize = 12.sp) }
+                TextButton(onClick = { v = null }, contentPadding = PaddingValues(0.dp)) { Text("أعد الفحص", fontSize = 12.sp) }
             }
         }
     }
@@ -399,8 +399,8 @@ private fun HunterToolsPanel(running: Boolean) {
     var open by remember { mutableStateOf(running) }
     val cur = rows.values.filter { it.st == com.redteam.snitunnel.net.ToolBox.St.RUNNING }.maxByOrNull { it.at }
     if (running) Text(
-        if (cur != null) "🔧 الأداة الشغّالة: ${cur.name}" + (if (cur.note.isNotBlank()) " — ${cur.note}" else "")
-        else "🔧 الأداة الشغّالة: — (بيجرّب الطرق نفسها)",
+        if (cur != null) "🔧 الأداة العاملة: ${cur.name}" + (if (cur.note.isNotBlank()) " — ${cur.note}" else "")
+        else "🔧 الأداة العاملة: — (يجرّب الطرق نفسها)",
         fontSize = 12.sp, color = SigLime, maxLines = 2)
     val ok = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.OK }
     val bad = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.FAIL }

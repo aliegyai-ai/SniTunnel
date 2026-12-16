@@ -76,25 +76,25 @@ internal fun CaptureCard(sh: ServerShell) {
         if (uri != null) scope.launch {
             val r = run(ServerCapture.downloadCmd(), 90)
             val b64 = r.getOrNull()?.out.orEmpty()
-            if (b64.isBlank()) { Toast.makeText(ctx, "تعذّر تنزيل الملف — " + why("تنزيل الملف", r, 90, "الملف فاضي أو اتمسح"), Toast.LENGTH_LONG).show(); return@launch }
+            if (b64.isBlank()) { Toast.makeText(ctx, "تعذّر تنزيل الملف — " + why("تنزيل الملف", r, 90, "الملف فارغ أو محذوف"), Toast.LENGTH_LONG).show(); return@launch }
             val bytes = withContext(Dispatchers.Default) { ServerCapture.decodeBase64(b64) }
             runCatching { withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } } }
-                .onSuccess { Toast.makeText(ctx, "اتحفظ (${bytes.size / 1024}KB) — افتحه في Wireshark", Toast.LENGTH_LONG).show() }
+                .onSuccess { Toast.makeText(ctx, "حُفظ (${bytes.size / 1024}KB) — افتحه في Wireshark", Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(ctx, "تعذّر الحفظ: ${it.message}", Toast.LENGTH_SHORT).show() }
         }
     }
 
-    SectionCard("التقاط الحركة", Icons.Filled.NetworkCheck, subtitle = "زي Wireshark — مين وصل للسيرفر ومين اتقفل", collapsible = true, initiallyExpanded = false) {
-        Hint("بيلتقط رؤوس باكتات فتح وقفل الاتصال وطلبات DNS بس (من غير محتوى). شغّله، وبعدين جرّب من الموبايل " +
-            "(اتصل أو Auto Setup)، وارجع اعرض النتيجة. ينفع تقفل اللوحة — الالتقاط شغّال على السيرفر.")
+    SectionCard("التقاط الحركة", Icons.Filled.NetworkCheck, subtitle = "مثل Wireshark — من وصل إلى الخادم ومن أُغلق", collapsible = true, initiallyExpanded = false) {
+        Hint("يلتقط ترويسات حزم فتح الاتصال وإغلاقه وطلبات DNS فقط (بلا محتوى). شغّله ثم جرّب من الجوال " +
+            "(اتصل أو Auto Setup)، وارجع اعرض النتيجة. ينفع تقفل اللوحة — الالتقاط يعمل على الخادم.")
         error?.let { Hint(it, error = true) }
         when (state) {
             CapState.CHECKING, CapState.STARTING, CapState.ANALYZING, CapState.INSTALLING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp))
-                Text(when (state) { CapState.INSTALLING -> "بيثبّت tcpdump…"; CapState.STARTING -> "بيبدأ…"; CapState.ANALYZING -> "بيحلّل…"; else -> "بيتأكد…" }, fontSize = 13.sp)
+                Text(when (state) { CapState.INSTALLING -> "جارٍ تثبيت tcpdump…"; CapState.STARTING -> "جارٍ البدء…"; CapState.ANALYZING -> "جارٍ التحليل…"; else -> "جارٍ التأكد…" }, fontSize = 13.sp)
             }
             CapState.MISSING -> {
-                Hint("tcpdump مش متثبّت على السيرفر.", error = true)
+                Hint("tcpdump غير مثبّت على الخادم.", error = true)
                 Button(onClick = { confirmInstall = true }) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("تثبيت tcpdump") }
             }
             CapState.IDLE, CapState.READY -> {
@@ -107,7 +107,7 @@ internal fun CaptureCard(sh: ServerShell) {
                     scope.launch {
                         val r = run(ServerCapture.startCmd(seconds)); val out = r.getOrNull()?.out.orEmpty()
                         if (out.contains("STARTED")) { startedAt = System.currentTimeMillis(); state = CapState.RUNNING }
-                        else { error = "تعذّر البدء — " + why("بدء الالتقاط", r, fallback = out.take(200).ifBlank { "مفيش رد من السيرفر" }); state = CapState.IDLE }
+                        else { error = "تعذّر البدء — " + why("بدء الالتقاط", r, fallback = out.take(200).ifBlank { "لا يوجد رد من الخادم" }); state = CapState.IDLE }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.FiberManualRecord, null); Spacer(Modifier.width(6.dp)); Text("ابدأ الالتقاط") }
                 if (state == CapState.READY) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,7 +115,7 @@ internal fun CaptureCard(sh: ServerShell) {
                         state = CapState.ANALYZING
                         scope.launch {
                             val rr = run(ServerCapture.readCmd(), 45); val out = rr.getOrNull()?.out
-                            if (out == null) { error = "تعذّرت قراءة الالتقاط — " + why("قراءة الالتقاط", rr, 45, "مفيش رد"); state = CapState.READY; return@launch }
+                            if (out == null) { error = "تعذّرت قراءة الالتقاط — " + why("قراءة الالتقاط", rr, 45, "لا يوجد رد"); state = CapState.READY; return@launch }
                             summary = withContext(Dispatchers.Default) { ServerCapture.summarize(out.lines()) }
                             state = CapState.READY
                         }
@@ -128,12 +128,12 @@ internal fun CaptureCard(sh: ServerShell) {
             }
             CapState.RUNNING -> {
                 val elapsed = if (startedAt > 0) ((tick - startedAt) / 1000).toInt() else 0
-                Text(if (startedAt > 0) "بيلتقط… ${elapsed}ث من $seconds" else "فيه التقاط شغّال على السيرفر", fontWeight = FontWeight.Medium, color = BrandWarn)
+                Text(if (startedAt > 0) "جارٍ الالتقاط… ${elapsed}ث من $seconds" else "فيه التقاط يعمل على الخادم", fontWeight = FontWeight.Medium, color = BrandWarn)
                 if (startedAt > 0) LinearProgressIndicator(progress = { (elapsed.toFloat() / seconds).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Text("الحجم لحد دلوقتي: ${size / 1024}KB", fontSize = 12.sp)
-                Hint("دلوقتي روح جرّب من الموبايل: اتصل بالسيرفر، أو شغّل Auto Setup أو Doctor، وارجع هنا.")
+                Text("الحجم حتى الآن: ${size / 1024}KB", fontSize = 12.sp)
+                Hint("الآن روح جرّب من الجوال: اتصل بالخادم، أو شغّل Auto Setup أو Doctor، وارجع هنا.")
                 OutlinedButton(onClick = { scope.launch { run(ServerCapture.stopCmd()); val (_, sz) = poll(); size = sz; state = if (sz > 24) CapState.READY else CapState.IDLE } }) {
-                    Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف دلوقتي")
+                    Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف الآن")
                 }
             }
         }
@@ -142,14 +142,14 @@ internal fun CaptureCard(sh: ServerShell) {
 
     if (confirmInstall) AlertDialog(
         onDismissRequest = { confirmInstall = false },
-        title = { Text("تثبيت tcpdump على السيرفر؟") },
-        text = { Text("هيتنفّذ على السيرفر: apt-get install tcpdump (أداة التقاط مشهورة، حجمها صغير).") },
+        title = { Text("تثبيت tcpdump على الخادم؟") },
+        text = { Text("سيُنفَّذ على الخادم: apt-get install tcpdump (أداة التقاط مشهورة، حجمها صغير).") },
         confirmButton = { TextButton(onClick = {
             confirmInstall = false; state = CapState.INSTALLING
             scope.launch {
                 val r = run(ServerCapture.installCmd(), 180); val out = r.getOrNull()?.out.orEmpty()
                 state = if (out.contains("OK")) CapState.IDLE else {
-                    error = "تثبيت tcpdump فشل — " + why("تثبيت tcpdump", r, 180, com.redteam.snitunnel.net.ServerFail.tail(out).ifBlank { "مفيش رد من السيرفر" }); CapState.MISSING }
+                    error = "تثبيت tcpdump فشل — " + why("تثبيت tcpdump", r, 180, com.redteam.snitunnel.net.ServerFail.tail(out).ifBlank { "لا يوجد رد من الخادم" }); CapState.MISSING }
             }
         }) { Text("ثبّت") } },
         dismissButton = { TextButton(onClick = { confirmInstall = false }) { Text("إلغاء") } }
@@ -159,7 +159,7 @@ internal fun CaptureCard(sh: ServerShell) {
 @Composable
 private fun SummaryView(s: ServerCapture.Summary) {
     HorizontalDivider()
-    Text("النتيجة: ${s.packets} باكت في ${"%.0f".format(s.seconds)}ث", fontWeight = FontWeight.SemiBold)
+    Text("النتيجة: ${s.packets} حزمة في ${"%.0f".format(s.seconds)}ث", fontWeight = FontWeight.SemiBold)
     s.insights.forEach { t ->
         Row(verticalAlignment = Alignment.Top) {
             Icon(if (t.contains("✓")) Icons.Filled.CheckCircle else Icons.Filled.Info, null,
@@ -168,20 +168,20 @@ private fun SummaryView(s: ServerCapture.Summary) {
         }
     }
     Spacer(Modifier.height(4.dp))
-    Stat2("اتصالات جديدة جت للسيرفر", "${s.synIn} (Cloudflare ${s.cfSyn} · مباشر ${s.otherSyn})")
-    Stat2("السيرفر قبل", "${s.synAckOut}")
-    Stat2("قفل بـ RST", "من السيرفر ${s.rstOut} · من الطرف التاني ${s.rstIn}")
-    Stat2("قفل عادي (FIN)", "من السيرفر ${s.finOut} · من الطرف التاني ${s.finIn}")
+    Stat2("اتصالات جديدة جت للخادم", "${s.synIn} (Cloudflare ${s.cfSyn} · مباشر ${s.otherSyn})")
+    Stat2("الخادم قبل", "${s.synAckOut}")
+    Stat2("قفل بـ RST", "من الخادم ${s.rstOut} · من الطرف الآخر ${s.rstIn}")
+    Stat2("قفل عادي (FIN)", "من الخادم ${s.finOut} · من الطرف الآخر ${s.finIn}")
     Stat2("طلبات DNS (DNSTT)", "${s.dnsIn}")
-    if (s.synByPort.isNotEmpty()) Stat2("حسب البورت", s.synByPort.joinToString(" · ") { "${it.first}: ${it.second}" })
+    if (s.synByPort.isNotEmpty()) Stat2("حسب المنفذ", s.synByPort.joinToString(" · ") { "${it.first}: ${it.second}" })
     if (s.topSources.isNotEmpty()) {
-        Text("أكتر عناوين اتصلت", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text("أكثر العناوين اتصالاً", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         s.topSources.forEach { (ip, n, cf) ->
             Text("$ip · $n${if (cf) " · Cloudflare" else ""}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
         }
     }
     if (s.topResolvers.isNotEmpty()) {
-        Text("Resolvers اللي وصّلت DNS", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text("Resolvers التي أوصلت DNS", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         s.topResolvers.forEach { (ip, n) -> Text("$ip · $n", fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
     }
 }

@@ -161,7 +161,7 @@ class PayloadSshBridge(
                 connectedAddr = "${a.hostAddress}:$p"
                 return raw
             } catch (e: Exception) {
-                AppLog.w(TAG, "TCP مع ${a.hostAddress}:$p فشل — بجرّب اللي بعده", e)
+                AppLog.w(TAG, "فشل TCP مع ${a.hostAddress}:$p — جارٍ تجربة الذي يليه", e)
                 last = e
                 try { raw.close() } catch (_: Exception) {}
             }
@@ -200,13 +200,13 @@ class PayloadSshBridge(
             val ssl = f.createSocket(sock, tHost, tPort, true) as javax.net.ssl.SSLSocket
             when (tlsVersion) {
                 "TLSv1.2", "TLSv1.3" -> try { ssl.enabledProtocols = arrayOf(tlsVersion) } catch (e: Exception) {
-                    AppLog.w(TAG, "نسخة TLS $tlsVersion مش مدعومة — بنستخدم الافتراضي", e)
+                    AppLog.w(TAG, "نسخة TLS $tlsVersion غير مدعومة — سنستخدم الافتراضية", e)
                 }
             }
             ssl.soTimeout = HANDSHAKE_TIMEOUT_MS
             ssl.startHandshake()
             tlsMs = ms()
-            AppLog.i(TAG, "TLS تمام (${ssl.session.protocol}) في ${tlsMs}ms")
+            AppLog.i(TAG, "TLS سليم (${ssl.session.protocol}) في ${tlsMs}ms")
             sock = ssl
         }
 
@@ -234,12 +234,12 @@ class PayloadSshBridge(
                 setTimeout = { ms -> val old = sock.soTimeout; sock.soTimeout = ms; old }) { line, _, _ ->
                 lastStatus = line
                 if (respMs < 0) respMs = ms()
-                AppLog.i(TAG, "رد السيرفر بعد ${ms()}ms: $line")
+                AppLog.i(TAG, "رد الخادم بعد ${ms()}ms: $line")
             }
             return r.rest
         } catch (e: com.redteam.snitunnel.net.payload.HttpReader.Rejected) {
             val shown = e.line.ifEmpty { "(رد فارغ)" }
-            throw IOException("Server rejected the request | رفض السيرفر الطلب: " + shown)
+            throw IOException("Server rejected the request | رفض الخادم الطلب: " + shown)
         }
     }
 
@@ -271,7 +271,7 @@ class PayloadSshBridge(
 
         pool.execute { pipe(local.getInputStream(), remote.getOutputStream(), bytesUp, local, remote, "↑") }
         pipe(remote.getInputStream(), local.getOutputStream(), bytesDown, local, remote, "↓")
-        AppLog.i(TAG, "الجسر اتقفل — ↑${bytesUp.get()}B ↓${bytesDown.get()}B")
+        AppLog.i(TAG, "أُغلق الجسر — ↑${bytesUp.get()}B ↓${bytesDown.get()}B")
     }
 
     private fun pipe(ins: InputStream, out: OutputStream, counter: AtomicLong, a: Socket, b: Socket, dir: String) {

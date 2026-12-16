@@ -8,7 +8,7 @@ import org.json.JSONObject
 /**
  * 2.72: سبب فشل أي أداة سيرفر بكلام مفهوم بدل «فشل» أو «جرّب تاني».
  *
- * - [connect]: أسباب فشل الدخول (باسوورد، البورت محجوب، السيرفر رافض، الاسم مش بيتحل…).
+ * - [connect]: أسباب فشل الدخول (باسوورد، المنفذ محجوب، السيرفر رافض، الاسم مش بيتحل…).
  * - [exec]: أسباب فشل أمر على السيرفر من ناتجه وكود الخروج (apt مشغول، مساحة خلصت، مفيش نت على السيرفر…).
  * - [record]: بيكتب السبب في السجل (Logs) وبيحفظ آخر 20 خطأ عشان يظهروا في «تقرير شامل».
  */
@@ -25,22 +25,22 @@ object ServerFail {
         return when {
             e is net.schmizz.sshj.userauth.UserAuthException || "exhausted available authentication" in l ->
                 if (user == "root")
-                    (if (triedKey) "السيرفر رفض الدخول. لو لسه ماضفتش مفتاح اللوحة للسيرفر، اضغط \"نسخ أمر التجهيز\" والصقه في Termux مرة واحدة."
-                     else "السيرفر مش بيسمح لـ root يدخل بالباسورد (PermitRootLogin without-password). استخدم الدخول بالمفتاح.")
-                else "اسم المستخدم أو الباسورد غلط."
+                    (if (triedKey) "رفض الخادم الدخول. إن لم تضف مفتاح اللوحة إلى الخادم بعد، اضغط «نسخ أمر التجهيز» والصقه في Termux مرة واحدة."
+                     else "الخادم لا يسمح لـ root بالدخول بكلمة المرور (PermitRootLogin without-password). استخدم الدخول بالمفتاح.")
+                else "اسم المستخدم أو كلمة المرور غلط."
             "mismatch" in l -> m
             e is java.net.UnknownHostException || "unable to resolve" in l || "no address associated" in l ->
-                "اسم السيرفر مش بيتحل — الدومين مكتوب غلط، أو DNS الشبكة دي حاجبه."
+                "تعذّر حلّ اسم الخادم — النطاق مكتوب خطأً، أو أن DNS هذه الشبكة يحجبه."
             "connection refused" in l || e is java.net.ConnectException && "refused" in l ->
-                "السيرفر رفض الاتصال على بورت SSH — خدمة SSH واقفة أو الفايروول قافل البورت."
+                "الخادم رفض الاتصال على منفذ SSH — خدمة SSH متوقفة أو الفايروول مغلق المنفذ."
             "connection reset" in l || "broken pipe" in l || "eof" in l && "ssh" in l ->
-                "الاتصال اتقطع في السكة (Connection reset) — الشبكة دي غالباً بتقطع SSH. جرّب من جوه النفق أو على واي فاي."
+                "انقطع الاتصال في الطريق (Connection reset) — غالباً تقطع هذه الشبكة SSH. جرّب من داخل النفق أو على واي فاي."
             "network is unreachable" in l || "no route to host" in l ->
-                "مفيش طريق للسيرفر من الشبكة دي (No route) — النت واقع أو الـ IP محجوب."
+                "لا يوجد طريق للخادم من هذه الشبكة (No route) — الإنترنت متوقف أو الـ IP محجوب."
             e is java.net.SocketTimeoutException || "timed out" in l || "timeout" in l ->
-                "السيرفر ماردّش في المهلة — البورت محجوب على الشبكة دي أو السيرفر واقع."
+                "لم يردّ الخادم في المهلة — المنفذ محجوب على هذه الشبكة أو الخادم متوقف."
             e is javax.net.ssl.SSLException || "handshake" in l ->
-                "مصافحة TLS للجسر اتقطعت — الشبكة بتقفل الاسم (SNI) ده. جرّب طريقة SSH تانية."
+                "انقطعت مصافحة TLS للجسر — الشبكة تحجب اسم SNI هذا. جرّب طريقة SSH أخرى."
             else -> of(e)
         }
     }
@@ -51,9 +51,9 @@ object ServerFail {
         val l = m.lowercase()
         return when {
             "not connected" in l || "socket closed" in l || "session" in l && "closed" in l || "broken pipe" in l ->
-                "الجلسة مع السيرفر اتقفلت في النص — افتح لوحة السيرفر واتصل تاني."
-            e is java.net.SocketTimeoutException || "timed out" in l -> "السيرفر ماردّش في المهلة."
-            e is java.io.FileNotFoundException -> "ملف مش موجود: ${m.take(120)}"
+                "أُغلقت الجلسة مع الخادم في المنتصف — افتح لوحة الخادم واتصل مجدداً."
+            e is java.net.SocketTimeoutException || "timed out" in l -> "لم يردّ الخادم في المهلة."
+            e is java.io.FileNotFoundException -> "ملف غير موجود: ${m.take(120)}"
             else -> (e.javaClass.simpleName + (if (m.isNotBlank()) ": " + m.take(160) else "")).trim()
         }
     }
@@ -63,9 +63,9 @@ object ServerFail {
      * بيرجّع null لو الأمر نجح (كود 0).
      */
     fun exec(r: ServerShell.Exec?, e: Throwable? = null, timeoutSec: Long = 25): String? {
-        if (r == null) return e?.let { of(it) } ?: "الأمر ماتنفّذش."
+        if (r == null) return e?.let { of(it) } ?: "لم يُنفَّذ الأمر."
         if (r.code == 0) return null
-        if (r.code == null) return "الأمر ماخلصش في المهلة ($timeoutSec ثانية) — السيرفر بطيء أو الأمر واقف."
+        if (r.code == null) return "لم ينتهِ الأمر في المهلة ($timeoutSec ثانية) — الخادم بطيء أو الأمر متوقف."
         return hint(r.out, r.code) ?: ("خرج بكود ${r.code}" + tail(r.out).let { if (it.isBlank()) "" else ": $it" })
     }
 
@@ -75,23 +75,23 @@ object ServerFail {
         val notFound = Regex("""(?:^|\s)([\w./-]+): (?:command )?not found""").find(out)?.groupValues?.getOrNull(1)
         return when {
             "could not get lock" in o || "unable to acquire the dpkg frontend lock" in o || "dpkg was interrupted" in o ->
-                "apt مشغول بعملية تانية (غالباً تحديث تلقائي) — استنى دقيقة وجرّب تاني."
+                "apt مشغول بعملية أخرى (غالباً تحديث تلقائي) — انتظر دقيقة وأعد المحاولة."
             "temporary failure resolving" in o || "could not resolve host" in o ->
-                "السيرفر مش قادر يحل أسماء المواقع (DNS) — النت على السيرفر نفسه فيه مشكلة."
+                "الخادم لا يستطيع حلّ أسماء المواقع (DNS) — في اتصال الخادم نفسه مشكلة."
             "unable to locate package" in o || "has no installation candidate" in o ->
-                "الباكدج مش موجودة في مصادر apt — محتاج apt-get update الأول."
-            "no space left on device" in o -> "مساحة السيرفر خلصت — امسح ملفات قديمة (journal أو /tmp)."
+                "الحزمة غير موجودة في مصادر apt — يلزم apt-get update أولاً."
+            "no space left on device" in o -> "مساحة الخادم خلصت — امسح ملفات قديمة (journal أو /tmp)."
             "a password is required" in o || ("sudo:" in o && "password" in o) ->
-                "المستخدم مش root ومحتاج sudo من غير باسورد — ادخل بحساب root."
-            code == 127 || notFound != null -> "أمر مش موجود على السيرفر" + (notFound?.let { ": $it" } ?: "") + "."
-            code == 126 || "permission denied" in o -> "مفيش صلاحية لتشغيل الأمر (Permission denied)."
-            code == 137 || Regex("""\bkilled\b""").containsMatchIn(o) -> "العملية اتقتلت — غالباً رام السيرفر خلصت."
+                "المستخدم ليس root ويحتاج sudo بلا كلمة مرور — ادخل بحساب root."
+            code == 127 || notFound != null -> "الأمر غير موجود على الخادم" + (notFound?.let { ": $it" } ?: "") + "."
+            code == 126 || "permission denied" in o -> "لا يوجد صلاحية لتشغيل الأمر (Permission denied)."
+            code == 137 || Regex("""\bkilled\b""").containsMatchIn(o) -> "أُنهيت العملية — غالباً نفدت ذاكرة الخادم."
             "curl: (28)" in o || "curl: (7)" in o || "failed to connect" in o || "connection timed out" in o ->
-                "السيرفر مش قادر يوصل للموقع اللي بينزّل منه (GitHub مثلاً)."
-            "curl: (22)" in o || "404 not found" in o -> "الملف مش موجود على الرابط (404)."
+                "لا يستطيع الخادم الوصول إلى الموقع الذي ينزّل منه (GitHub مثلاً)."
+            "curl: (22)" in o || "404 not found" in o -> "الملف غير موجود على الرابط (404)."
             ("sha256" in o || "checksum" in o) && ("fail" in o || "mismatch" in o) ->
-                "بصمة الملف اللي اتنزّل مش مطابقة — التثبيت اتلغى للأمان."
-            "job for" in o && "failed" in o -> "الخدمة مش راضية تشتغل — افتح سجلّها من لوحة السيرفر."
+                "بصمة الملف المنزَّل غير مطابقة — أُلغي التثبيت للأمان."
+            "job for" in o && "failed" in o -> "الخدمة لا تعمل — افتح سجلّها من لوحة الخادم."
             else -> null
         }
     }

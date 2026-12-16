@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * 2.74 «خادمي»: الخادم الخاص بعلي هو أساس التطبيق.
  *
- * - الربط مرة واحدة: عنوان IP + اسم المستخدم + كلمة المرور → دخول SSH مباشر (بورت 22) →
+ * - الربط مرة واحدة: عنوان IP + اسم المستخدم + كلمة المرور → دخول SSH مباشر (منفذ 22) →
  *   التطبيق بيضيف مفتاحه (نفس مفتاح اللوحة Ed25519) على الخادم، فمش هيحتاج كلمة المرور تاني.
  * - «اجلب الطرق من الخادم»: بيقرا بطاقة الخادم (make-card.sh) وإعداد Hysteria2 وإعداد AmneziaWG،
  *   ويعمل منهم الطرق كلها باسم يبدأ بـ [PREFIX]. لو اتمسحت أو باظت، الجلب بيرجّعها.
@@ -102,7 +102,7 @@ object MyServer {
     }
 
     /**
-     * بيفتح جلسة SSH للخادم: الأول مباشرة على بورت 22، ولو فشل (والخادم مربوط قبل كده)
+     * بيفتح جلسة SSH للخادم: الأول مباشرة على منفذ 22، ولو فشل (والخادم مربوط من قبل)
      * بيجرّب طرق SSH المحفوظة اللي بتعدّي من Cloudflare (زي لوحة الخادم).
      */
     private class Opened(val sh: ServerShell?, val why: String, val authRefused: Boolean)
@@ -111,7 +111,7 @@ object MyServer {
         val key = PanelKey.getOrCreate(ctx)
         val host = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("host_key", "").orEmpty()
         val tries = mutableListOf<Pair<String, ServerProfile>>()
-        tries += "مباشرة (بورت 22)" to ServerProfile(name = "direct", protocol = ProtocolType.SSH_DIRECT,
+        tries += "مباشرة (منفذ 22)" to ServerProfile(name = "direct", protocol = ProtocolType.SSH_DIRECT,
             plHost = ip.trim(), plPort = 22, hostKeyFingerprint = host)
         if (allowRoutes) {
             val book = AddressBook
@@ -317,7 +317,7 @@ object MyServer {
 
         save(ctx, st.copy(paired = true, ip = cred.serverIp, domain = cred.domain, fetchedAt = System.currentTimeMillis(),
             methods = built.size, note = ""))
-        AppLog.i(TAG, "اتجلبت ${built.size} طريقة من الخادم" + if (warnings.isNotEmpty()) " — ملاحظات: ${warnings.joinToString(" | ")}" else "")
+        AppLog.i(TAG, "جُلبت ${built.size} طريقة من الخادم" + if (warnings.isNotEmpty()) " — ملاحظات: ${warnings.joinToString(" | ")}" else "")
         return if (built.isEmpty()) Result(false, "لم يُعثر على أي طريقة على الخادم.", emptyList(), warnings)
         else Result(true, "تم جلب ${built.size} طريقة.", built.map { it.name.removePrefix(PREFIX) }, warnings)
     }

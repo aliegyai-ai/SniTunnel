@@ -20,8 +20,8 @@ fun AwgLabScreen(onBack: () -> Unit) {
     val p = awg.firstOrNull { it.id == selId }
 
     LabScaffold("AmneziaWG Test", onBack) {
-        SectionCard("Server", Icons.Filled.VpnLock) {
-            if (awg.isEmpty()) Hint("لا يوجد سيرفر AmneziaWG بعد — أضفه من شاشة السيرفرات (استيراد ملف .conf أو «From Server»).", error = true)
+        SectionCard("الخادم", Icons.Filled.VpnLock) {
+            if (awg.isEmpty()) Hint("لا يوجد خادم AmneziaWG بعد — أضفه من شاشة الخوادم (استيراد ملف .conf أو «From Server»).", error = true)
             else ComboField("AmneziaWG server", selId ?: "", awg.map { Opt(it.id, it.name, it.awgEndpoint) },
                 { selId = it }, allowCustom = false)
         }

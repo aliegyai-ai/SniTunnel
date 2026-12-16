@@ -110,13 +110,13 @@ object AwgConf {
         val ep = p.awgEndpoint.trim()
         val port = ep.substringAfterLast(':', "").toIntOrNull()
         return when {
-            ep.isBlank() -> "أدخل عنوان السيرفر بالصيغة IP:Port (مثل 1.2.3.4:51443)"
+            ep.isBlank() -> "أدخل عنوان الخادم بالصيغة IP:Port (مثل 1.2.3.4:51443)"
             !ep.contains(':') || port == null || port !in 1..65535 -> "صيغة Endpoint غير صحيحة — المطلوب IP:Port"
             p.awgPrivateKey.isBlank() -> "أدخل Private Key (من ملف awg-client.conf)"
             !validKey(p.awgPrivateKey) -> "Private Key غير صحيح — يجب أن يكون مفتاحاً بصيغة base64 (44 حرفاً)"
-            p.awgPublicKey.isBlank() -> "أدخل Public Key الخاص بالسيرفر"
+            p.awgPublicKey.isBlank() -> "أدخل Public Key الخاص بالخادم"
             !validKey(p.awgPublicKey) -> "Public Key غير صحيح — يجب أن يكون مفتاحاً بصيغة base64 (44 حرفاً)"
-            p.awgPsk.isNotBlank() && !validKey(p.awgPsk) -> "Preshared Key غير صحيح — اتركه فارغاً أو انسخه كاملاً"
+            p.awgPsk.isNotBlank() && !validKey(p.awgPsk) -> "مفتاح Preshared غير صحيح — اتركه فارغاً أو انسخه كاملاً"
             p.awgMtu !in 576..1500 -> "قيمة MTU يجب أن تكون بين 576 و1500"
             listOf(p.awgJc, p.awgJmin, p.awgJmax, p.awgS1, p.awgS2, p.awgS3, p.awgS4)
                 .any { it.isNotBlank() && it.trim().toIntOrNull() == null } -> "قيم Jc وJmin وJmax وS1–S4 يجب أن تكون أرقاماً"

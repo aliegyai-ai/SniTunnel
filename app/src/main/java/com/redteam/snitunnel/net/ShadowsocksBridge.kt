@@ -15,7 +15,7 @@ private const val TAG = "SS"
  * ومتحطّين في jniLibs باسم libsslocal.so / libv2rayplugin.so (نفس حيلة
  * libhev-socks5-tunnel.so) عشان أندرويد يدّيهم صلاحية تنفيذ تلقائي.
  *
- * sslocal بيفتح SOCKS5 محلي على نفس بورت التطبيق المعتاد (socksPort)، فبعد
+ * sslocal بيفتح SOCKS5 محلي على نفس منفذ التطبيق المعتاد (socksPort)، فبعد
  * ما يشتغل، TUN (hev-socks5-tunnel) هيشتغل عادي زي أي وضع تاني من غير أي
  * تغيير في باقي الكود.
  */
@@ -33,15 +33,15 @@ class ShadowsocksBridge(
     @Volatile var lastError: String? = null
         private set
 
-    /** بيشغّل sslocal، وبيستنى لحد ما البورت المحلي يبقى جاهز يستقبل اتصالات (أو يرمي استثناء). */
+    /** بيشغّل sslocal، وبيستنى لحد ما المنفذ المحلي يبقى جاهز يستقبل اتصالات (أو يرمي استثناء). */
     fun start(readyTimeoutMs: Int = 8000) {
         val sslocal = File(nativeLibDir, "libsslocal.so")
         val plugin = File(nativeLibDir, "libv2rayplugin.so")
         require(sslocal.exists()) { "libsslocal.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         require(plugin.exists()) { "libv2rayplugin.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         require(certRaw.isNotBlank()) {
-            "لازم تجيب شهادة TLS السيرفر الأول (زر \"جيب شهادة TLS تلقائي\") — " +
-            "v2ray-plugin الرسمي معندوش خيار لتجاهل التحقق من الشهادة"
+            "يجب جلب شهادة TLS للخادم أولاً (زر «جلب شهادة TLS تلقائياً») — " +
+            "لا يوفّر v2ray-plugin الرسمي خياراً لتجاهل التحقق من الشهادة"
         }
 
         // ملحوظة: "skip-cert-verify" مش خيار حقيقي في v2ray-plugin الرسمي (ده كان سبب
@@ -58,7 +58,7 @@ class ShadowsocksBridge(
             // جديد لكل اتصال فرعي — ده اللي بيبطّئ النت جدًا من غيره (كل صورة/سكريبت = اتصال جديد كامل)
             "--plugin-opts", "tls;host=$sni;certRaw=$certRaw;mux=8"
         )
-        // لو نسخة قديمة لسه ماسكة البورت، الجديدة هتقفل فوراً — نستنى لحد 3 ثواني يفضى
+        // لو نسخة قديمة لسه ماسكة المنفذ، الجديدة هتقفل فوراً — نستنى لحد 3 ثواني يفضى
         fun portFree() = try {
             java.net.ServerSocket().use { it.reuseAddress = true; it.bind(java.net.InetSocketAddress("127.0.0.1", localPort)) }; true
         } catch (_: Exception) { false }
@@ -87,7 +87,7 @@ class ShadowsocksBridge(
             }
         }.apply { isDaemon = true; start() }
 
-        // نستنى البورت المحلي يفتح فعلاً
+        // نستنى المنفذ المحلي يفتح فعلاً
         val deadline = System.currentTimeMillis() + readyTimeoutMs
         var ready = false
         while (System.currentTimeMillis() < deadline) {
@@ -105,14 +105,14 @@ class ShadowsocksBridge(
         }
         if (!ready) {
             stop()
-            throw java.io.IOException("sslocal ماستجابتش خلال ${readyTimeoutMs}ms — ${lastError ?: "بدون رسالة"}")
+            throw java.io.IOException("لم يستجب sslocal خلال ${readyTimeoutMs}ms — ${lastError ?: "بدون رسالة"}")
         }
         AppLog.i(TAG, "sslocal جاهز على 127.0.0.1:$localPort")
     }
 
     fun isAlive(): Boolean = process?.isAlive == true
 
-    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) قبل ما نرجع — زي GooseRelay */
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب المنفذ) قبل ما نرجع — زي GooseRelay */
     fun stop() {
         val p = process ?: return
         process = null

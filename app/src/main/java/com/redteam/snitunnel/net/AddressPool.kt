@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * قايمة عناوين (دومين أو IP، ومعاه بورت اختياري host:port): بنحل كل واحد لكل الـ IPs بتاعته،
+ * قايمة عناوين (دومين أو IP، ومعاه منفذ اختياري host:port): بنحل كل واحد لكل الـ IPs بتاعته،
  * ونجرّبهم كلهم في نفس الوقت، وأول واحد يفتح اتصال TCP هو الأسرع — بيرجع "ip:port".
  */
 object AddressPool {
@@ -180,7 +180,7 @@ object AddressPool {
             } catch (_: Exception) { AppLog.w(TAG, "تعذّر حلّ $h") }
         }
         if (targets.isEmpty()) return null
-        AppLog.i(TAG, "بجرّب ${targets.size} عنوان بالتوازي")
+        AppLog.i(TAG, "جارٍ تجربة ${targets.size} عنواناً بالتوازي")
         val winner = AtomicReference<String?>(null)
         val latch = CountDownLatch(1)
         val threads = targets.map { (ip, p) ->

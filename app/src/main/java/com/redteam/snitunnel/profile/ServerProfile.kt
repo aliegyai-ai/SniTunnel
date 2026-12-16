@@ -57,7 +57,7 @@ enum class ProtocolType(
  */
 data class ServerProfile(
     val id: String = UUID.randomUUID().toString(),
-    val name: String = "سيرفر جديد",
+    val name: String = "خادم جديد",
     val protocol: ProtocolType = ProtocolType.SSH_PAYLOAD,
 
     // SSH (مباشر وWebSocket)
@@ -107,7 +107,7 @@ data class ServerProfile(
     val hySni: String = "www.youtube.com",
     val hyPin: String = "",
     val hyObfs: String = "",
-    /** تنقّل البورتات (مدى UDP على السيرفر) — بيطلع في آخر hy2-setup.sh */
+    /** تنقّل المنافذ (مدى UDP على السيرفر) — بيطلع في آخر hy2-setup.sh */
     val hyHop: String = "",
 
     // AmneziaWG — نفس خانات ملف .conf بتاع تطبيق AmneziaWG
@@ -234,7 +234,7 @@ data class ServerProfile(
 
         private fun fromJsonRaw(o: JSONObject): ServerProfile = ServerProfile(
             id = o.optString("id", UUID.randomUUID().toString()),
-            name = o.optString("name", "سيرفر"),
+            name = o.optString("name", "خادم"),
             protocol = ProtocolType.from(o.optString("protocol", ProtocolType.SSH_WS.name)).let {
                 if (it == ProtocolType.SSH_PAYLOAD && o.optBoolean("plTls", false)) ProtocolType.SSH_TLS_PAYLOAD else it
             },

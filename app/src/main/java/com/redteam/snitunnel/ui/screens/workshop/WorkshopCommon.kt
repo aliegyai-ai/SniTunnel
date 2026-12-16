@@ -74,31 +74,31 @@ internal fun Outcome.icon(): ImageVector = when (this) {
 internal fun explain(r: EngineResult): String {
     val lastOk = r.phases.lastOrNull { it.ok }?.name
     return when (r.outcome) {
-        Outcome.REACHED_SSH -> "الطريق كامل شغّال لحد سيرفر SSH. تقدر تطبّق البايلود ده على السيرفر."
-        Outcome.HTTP_OK -> "الطلب عدّى ورجع ${r.code ?: ""}، بس مفيش SSH ورا. غالباً الـ Host أو المسار بيودّي لمكان غير سيرفرك."
+        Outcome.REACHED_SSH -> "الطريق كامل يعمل حتى خادم SSH. تقدر تطبّق هذا الحمولة على الخادم."
+        Outcome.HTTP_OK -> "الطلب عدّى ورجع ${r.code ?: ""}، لكن لا يوجد SSH خلفه. غالباً يقود Host أو المسار إلى مكان غير خادمك."
         Outcome.REJECTED -> when (r.code) {
-            400 -> "400: الطلب مكتوب غلط — اتأكد إن آخره [crlf][crlf] وإن السطر الأول سليم."
-            403 -> "403: Cloudflare أو السيرفر رفض — غالباً الـ Host مش مطابق للـ SNI، أو الدومين مش متضاف."
-            404 -> "404: المسار مش موجود — جرّب / أو /ws."
-            405 -> "405: الطريقة (GET/POST…) مش مسموحة هنا."
-            421 -> "421: Host والـ SNI مختلفين — Cloudflare بيرفض ده."
-            426 -> "426: السيرفر عايز Upgrade: websocket."
-            else -> "الرد ${r.code ?: r.status}: الطلب وصل بس اترفض. قارن الهيدرز بتجربة ناجحة."
+            400 -> "400: الطلب مكتوب خطأً — تأكد أن آخره [crlf][crlf] وأن السطر الأول سليم."
+            403 -> "403: رفض Cloudflare أو الخادم — غالباً Host لا يطابق SNI، أو النطاق غير مضاف."
+            404 -> "404: المسار غير موجود — جرّب / أو /ws."
+            405 -> "405: الطريقة (GET/POST…) غير مسموحة هنا."
+            421 -> "421: Host وSNI مختلفان — Cloudflare يرفض ذلك."
+            426 -> "426: الخادم يريد Upgrade: websocket."
+            else -> "الردّ ${r.code ?: r.status}: وصل الطلب لكنه رُفض. قارن الترويسات بتجربة ناجحة."
         }
-        Outcome.CF_ERROR -> "Cloudflare اشتغل، بس مش واصل لسيرفرك (${r.code}). اتأكد إن nginx/ws80 شغّالين على السيرفر (لوحة السيرفر)."
-        Outcome.CARRIER_PAGE -> "اللي رد هو المشغّل مش السيرفر (صفحة تحويل/باقة). العنوان ده بيتخطف — جرّب عنوان أو بورت تاني."
+        Outcome.CF_ERROR -> "Cloudflare يعمل لكنه لا يصل إلى خادمك (${r.code}). تأكد أن nginx/ws80 يعملان على الخادم (لوحة الخادم)."
+        Outcome.CARRIER_PAGE -> "الذي ردّ هو المشغّل لا الخادم (صفحة تحويل/باقة). هذا العنوان يُخطف — جرّب عنواناً أو منفذاً آخر."
         Outcome.RESET -> when (lastOk) {
-            "TLS" -> "اتقطع بعد مصافحة TLS ومع إرسال البايلود — غالباً فلتر بيقرا محتوى الطلب. جرّب تقسيم ([split]/[delay=N]) أو تغيير الهيدرز."
-            "TCP" -> "اتقطع أول ما بدأ TLS — غالباً فلتر على الـ SNI. جرّب SNI تاني أو Fragment."
-            else -> "الاتصال اتقفل فجأة (RST) — في الغالب الشبكة هي اللي قطعته."
+            "TLS" -> "انقطع بعد مصافحة TLS وعند إرسال الحمولة — غالباً مرشّح يقرأ محتوى الطلب. جرّب التقسيم ([split]/[delay=N]) أو تغيير الترويسات."
+            "TCP" -> "انقطع فور بدء TLS — غالباً مرشّح على SNI. جرّب SNI آخر أو Fragment."
+            else -> "أُغلق الاتصال فجأة (RST) — في الغالب الشبكة هي التي قطعته."
         }
         Outcome.TIMEOUT -> when (lastOk) {
-            null, "DNS" -> "مفيش رد على الاتصال نفسه — العنوان أو البورت محجوب."
-            else -> "الطلب اتبعت ومحدش رد — غالباً الشبكة بتبلعه. جرّب بورت أو تقسيم تاني."
+            null, "DNS" -> "لا يوجد رد على الاتصال نفسه — العنوان أو المنفذ محجوب."
+            else -> "أُرسل الطلب ولم يردّ أحد — غالباً تبتلعه الشبكة. جرّب منفذاً أو تقسيماً آخر."
         }
         Outcome.TLS_FAIL -> "مصافحة TLS فشلت — جرّب SNI تاني، أو TLS 1.2."
-        Outcome.TCP_FAIL -> "مفيش اتصال للعنوان والبورت دول من الشبكة دي."
-        Outcome.DNS_FAIL -> "الاسم ماتحلّش — اكتب IP أو اسم تاني."
+        Outcome.TCP_FAIL -> "لا يوجد اتصال بهذا العنوان والمنفذ من هذه الشبكة."
+        Outcome.DNS_FAIL -> "تعذّر حلّ الاسم — اكتب عنوان IP أو اسماً آخر."
         Outcome.ERROR -> r.error ?: "خطأ غير معروف."
     }
 }
@@ -122,7 +122,7 @@ internal class PayloadHighlight(private val token: Color, private val header: Co
 }
 
 @Composable
-internal fun PayloadEditor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, label: String = "Payload", minLines: Int = 4) {
+internal fun PayloadEditor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, label: String = "الحمولة", minLines: Int = 4) {
     val cs = MaterialTheme.colorScheme
     val hl = remember(cs.primary, cs.tertiary) { PayloadHighlight(cs.primary, cs.tertiary, INFO) }
     OutlinedTextField(
@@ -154,7 +154,7 @@ internal fun IssueList(issues: List<PayloadLab.Issue>) {
     if (issues.isEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.CheckCircle, null, tint = GOOD, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp)); Text("مفيش أخطاء ظاهرة.", fontSize = 12.sp)
+            Spacer(Modifier.width(6.dp)); Text("لا يوجد أخطاء ظاهرة.", fontSize = 12.sp)
         }
     } else issues.forEach { i ->
         Row(verticalAlignment = Alignment.Top) {
@@ -171,7 +171,7 @@ internal fun IssueList(issues: List<PayloadLab.Issue>) {
 @Composable
 internal fun MonoBox(text: String, maxLines: Int = 40) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)) {
-        Text(text.ifBlank { "(فاضي)" }, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = maxLines, lineHeight = 15.sp)
+        Text(text.ifBlank { "(فارغ)" }, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = maxLines, lineHeight = 15.sp)
     }
 }
 
@@ -234,11 +234,11 @@ internal fun ResultView(r: EngineResult, onPin: (() -> Unit)? = null) {
             }
         }
         if (showRaw) {
-            r.headers?.let { Text("الهيدرز", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(it) }
+            r.headers?.let { Text("الترويسات", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(it) }
             r.sshBanner?.let { Text("بانر SSH", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(it, 2) }
             r.body?.takeIf { it.isNotBlank() }?.let { Text("أول جزء من الجسم", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(it, 15) }
             if (r.headers == null && r.sshBanner == null && r.body.isNullOrBlank())
-                Hint2("مفيش رد HTTP — الاتصال وقف قبل ما السيرفر يرد.")
+                Hint2("لا يوجد رد HTTP — الاتصال وقف قبل ما الخادم يرد.")
         }
     }
 }
@@ -265,11 +265,11 @@ internal fun CompareView(a: Pair<String, EngineResult>, b: Pair<String, EngineRe
         val ha = headerSet(ra.headers); val hb = headerSet(rb.headers)
         val onlyA = ha - hb; val onlyB = hb - ha
         if (onlyA.isNotEmpty() || onlyB.isNotEmpty()) {
-            Text("هيدرز الرد المختلفة", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text("ترويسات الردّ المختلفة", fontSize = 12.sp, fontWeight = FontWeight.Medium)
             MonoBox((onlyA.map { "- $it" } + onlyB.map { "+ $it" }).joinToString("\n"), 20)
         }
         val diff = payloadDiff(pa, pb)
-        if (diff.isNotBlank()) { Text("الفرق في البايلود", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(diff, 20) }
+        if (diff.isNotBlank()) { Text("الفرق في الحمولة", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(diff, 20) }
     }
 }
 

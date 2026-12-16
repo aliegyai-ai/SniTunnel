@@ -16,12 +16,12 @@ fun LogsScreen(onBack: (() -> Unit)? = null, onOpenDiagnostics: () -> Unit = {})
     Scaffold(
         topBar = {
             TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                title = { Text("Logs") },
+                title = { Text("السجلات") },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.Filled.ArrowBack, null) } } },
                 actions = {
                     TextButton(onClick = onOpenDiagnostics) {
                         Icon(androidx.compose.material.icons.Icons.Filled.Analytics, null)
-                        Spacer(Modifier.width(6.dp)); Text("Diagnostics")
+                        Spacer(Modifier.width(6.dp)); Text("التشخيص")
                     }
                 }
             )

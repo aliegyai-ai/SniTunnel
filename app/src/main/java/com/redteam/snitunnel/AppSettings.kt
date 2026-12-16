@@ -84,7 +84,7 @@ class AppSettings(context: Context) {
         com.redteam.snitunnel.net.AddressBook.add(appCtx, list, "scan")
         list.forEach {
             if (real) com.redteam.snitunnel.net.AddressBook.record(appCtx, it, true, why = "نجح في Scanner")
-            else com.redteam.snitunnel.net.AddressBook.recordCf(appCtx, it, "مصافحة TLS بس — لسه ماتأكدش إنه بيوصل لسيرفرك")
+            else com.redteam.snitunnel.net.AddressBook.recordCf(appCtx, it, "مصافحة TLS فقط — لم يُتأكَّد بعد أنه يصل إلى خادمك")
         }
     }
 

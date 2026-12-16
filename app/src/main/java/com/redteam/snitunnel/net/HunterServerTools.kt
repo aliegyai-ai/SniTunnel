@@ -117,16 +117,16 @@ object HunterServerTools {
     fun removeCmd() = "rm -rf $DIR $HDIR; DEBIAN_FRONTEND=noninteractive apt-get remove -y nmap iperf3 >/dev/null 2>&1; echo OK"
 
     fun explain(out: String): String = when {
-        out.contains("OK") -> "اتثبّت ✓"
-        out.contains("NOAPT") -> "السيرفر مش Debian/Ubuntu (مفيش apt-get)."
-        out.contains("NOASSET") -> "RealiTLScanner مش موجود في النسخة دي من التطبيق."
-        out.contains("UPFAIL") -> "رفع RealiTLScanner للسيرفر ماكملش — جرّب تاني."
-        out.contains("NOARCH") -> "معالج السيرفر مش مدعوم (محتاج x86_64 أو aarch64)."
-        out.contains("NOSPACE") -> "مفيش مساحة كفاية على السيرفر (محتاج 1 جيجا فاضية في /opt)."
+        out.contains("OK") -> "تم التثبيت ✓"
+        out.contains("NOAPT") -> "الخادم ليس Debian/Ubuntu (لا يوجد apt-get)."
+        out.contains("NOASSET") -> "RealiTLScanner غير موجود في هذه النسخة من التطبيق."
+        out.contains("UPFAIL") -> "لم يكتمل رفع RealiTLScanner إلى الخادم — أعد المحاولة."
+        out.contains("NOARCH") -> "معالج الخادم غير مدعوم (يتطلب x86_64 أو aarch64)."
+        out.contains("NOSPACE") -> "لا توجد مساحة كافية على الخادم (يتطلب 1 جيجابايت فارغة في /opt)."
         out.contains("APTFAIL") -> "تثبيت Nmap/tcpdump من apt فشل" + (ServerFail.hint(out)?.let { " — $it" } ?: ": ${ServerFail.tail(out)}")
-        out.contains("NODL") -> "تنزيل Nuclei من GitHub فشل — " + (ServerFail.hint(out) ?: "السيرفر مش واصل لـ github.com؟")
-        out.contains("BADSUM") -> "ملف Nuclei اللي نزل بصمته مش مطابقة — اتمسح ومااتثبّتش (للأمان)."
-        out.isBlank() -> "مفيش رد من السيرفر — الجلسة اتقفلت أو الأمر ماخلصش في المهلة."
-        else -> "التثبيت ماكملش — " + (ServerFail.hint(out) ?: ServerFail.tail(out))
+        out.contains("NODL") -> "تنزيل Nuclei من GitHub فشل — " + (ServerFail.hint(out) ?: "الخادم لا يصل إلى github.com؟")
+        out.contains("BADSUM") -> "بصمة ملف Nuclei المنزَّل غير مطابقة — حُذف ولم يُثبَّت (للأمان)."
+        out.isBlank() -> "لا يوجد ردّ من الخادم — أُغلقت الجلسة أو لم ينتهِ الأمر في المهلة."
+        else -> "لم يكتمل التثبيت — " + (ServerFail.hint(out) ?: ServerFail.tail(out))
     }
 }

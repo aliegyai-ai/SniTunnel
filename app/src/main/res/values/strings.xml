@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="shortcut_toggle">Connect / Disconnect</string>
+    <string name="shortcut_toggle">اتصال / قطع الاتصال</string>
     <string name="tile_label">SNI Tunnel</string>
 </resources>

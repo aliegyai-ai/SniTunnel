@@ -13,7 +13,7 @@ import java.net.Socket
 /**
  * GooseRelay: بيشغّل goose-client (مبني جوه التطبيق كـ libgooseclient.so) كعملية فرعية.
  * goose-client بيفتح SOCKS5 على socksPort، وكل الترافيك بيتبعت HTTPS لـ Google
- * (SNI www.google.com) → Apps Script بتاعك → goose-server على السيرفر (بورت 9443).
+ * (SNI www.google.com) → Apps Script بتاعك → goose-server على السيرفر (منفذ 9443).
  * يعني الموبايل مابيكلّمش غير Google — حتى لو Cloudflare وIP السيرفر محجوبين.
  *
  * التطبيق مستثنى من الـ VPN، والعملية الفرعية بنفس الـ UID، فمش محتاجين protect.
@@ -43,14 +43,14 @@ class GooseBridge(
         fun explain(raw: String): String {
             val r = raw.lowercase()
             val ar = when {
-                "returned http 404" in r -> "الـ Deployment ID غلط أو مش منشور. في Apps Script: Deploy → New deployment، وانسخ الـ ID الجديد."
-                "is not public" in r -> "الـ Deployment مش عام. Deploy → Manage deployments → تعديل → Who has access = Anyone."
-                "outdated" in r || "protocol mismatch" in r && "apps script" in r -> "Code.gs قديم. الصق goose-Code.gs تاني واعمل New deployment."
-                "aes key mismatch" in r -> "الـ tunnel_key مش مطابق للسيرفر. انسخه تاني من آخر goose-setup.sh."
-                "vps unreachable" in r || "vps may be unreachable" in r -> "Apps Script مش واصل للسيرفر على 9443. اتأكد إن goose-server شغّال (systemctl status goose-relay) وإن IP السيرفر في Code.gs صح."
-                "cannot reach apps script" in r -> "مش قادر أوصل لـ Google من الشبكة دي. جرّب Google IP تاني في Advanced (أي 216.239.x.120)."
-                "server protocol mismatch" in r || "outdated goose-server" in r -> "نسخة goose-server قديمة. شغّل goose-setup.sh تاني على السيرفر."
-                "quota" in r -> "الـ Deployment خلّص حصته اليومية من Google. ضيف Deployment تاني من حساب Google تاني."
+                "returned http 404" in r -> "معرّف Deployment خاطئ أو غير منشور. في Apps Script: Deploy ← New deployment، ثم انسخ المعرّف الجديد."
+                "is not public" in r -> "الـ Deployment غير عام. Deploy ← Manage deployments ← تعديل ← Who has access = Anyone."
+                "outdated" in r || "protocol mismatch" in r && "apps script" in r -> "Code.gs قديم. الصق goose-Code.gs مجدداً ثم أنشئ New deployment."
+                "aes key mismatch" in r -> "مفتاح tunnel_key غير مطابق للخادم. انسخه مجدداً من آخر مخرجات goose-setup.sh."
+                "vps unreachable" in r || "vps may be unreachable" in r -> "Apps Script لا يصل إلى الخادم على 9443. تأكد أن goose-server يعمل (systemctl status goose-relay) وأن عنوان IP الخادم في Code.gs صحيح."
+                "cannot reach apps script" in r -> "تعذّر الوصول إلى Google من هذه الشبكة. جرّب عنوان Google IP آخر في Advanced (أي 216.239.x.120)."
+                "server protocol mismatch" in r || "outdated goose-server" in r -> "نسخة goose-server قديمة. أعد تشغيل goose-setup.sh على الخادم."
+                "quota" in r -> "استنفد Deployment حصته اليومية من Google. أضف Deployment آخر من حساب Google آخر."
                 else -> null
             }
             return ar ?: raw
@@ -60,11 +60,11 @@ class GooseBridge(
         fun validate(scriptIds: String, tunnelKey: String): String? {
             val ids = parseIds(scriptIds)
             return when {
-                ids.isEmpty() -> "حط Deployment ID بتاع Apps Script (بيبدأ بـ AKfycb)"
+                ids.isEmpty() -> "أدخل معرّف Deployment الخاص بـ Apps Script (يبدأ بـ AKfycb)"
                 ids.any { !it.startsWith("AKfycb") } ->
-                    "الـ Deployment ID لازم يبدأ بـ AKfycb — غالباً نسخت Script ID بدل Deployment ID (Deploy → Manage deployments)"
+                    "يجب أن يبدأ معرّف Deployment بـ AKfycb — غالباً نسختَ Script ID بدلاً منه (Deploy ← Manage deployments)"
                 !tunnelKey.trim().matches(Regex("[0-9a-fA-F]{64}")) ->
-                    "الـ tunnel_key لازم يكون 64 حرف hex — انسخه من آخر سطور goose-setup.sh على السيرفر"
+                    "يجب أن يكون tunnel_key بطول 64 حرف hex — انسخه من آخر سطور goose-setup.sh على الخادم"
                 else -> null
             }
         }
@@ -86,7 +86,7 @@ class GooseBridge(
     }
     private fun tailText(): String = synchronized(tail) { tail.joinToString(" | ") }
 
-    /** البورت فاضي؟ (النسخة القديمة سابته) */
+    /** المنفذ فاضي؟ (النسخة القديمة سابته) */
     private fun portFree(): Boolean = try {
         java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", socksPort)) }; true
     } catch (_: Exception) { false }
@@ -117,21 +117,21 @@ class GooseBridge(
     /** بيشيل "10:08:54  CLIENT  INFO    " من أول السطر */
     private fun body(line: String) = line.replace(Regex("^\\d{2}:\\d{2}:\\d{2}\\s+\\S+\\s+\\S+\\s+"), "").trim()
 
-    /** بيشغّل العميل ويستنى بورت SOCKS يفتح */
+    /** بيشغّل العميل ويستنى منفذ SOCKS يفتح */
     /** المهلة 28 ثانية: goose-client بيعمل فحص مسبق (لحد 20 ثانية) قبل ما يفتح SOCKS */
     fun start(readyTimeoutMs: Int = 28000) {
         val bin = File(nativeLibDir, "libgooseclient.so")
-        require(bin.exists()) { "libgooseclient.so missing | مكوّن GooseRelay مش موجود في النسخة دي أو المعالج ده. حدّث التطبيق." }
+        require(bin.exists()) { "libgooseclient.so missing | مكوّن GooseRelay غير موجود في هذه النسخة أو لهذا المعالج. حدّث التطبيق." }
         validate(scriptIds, tunnelKey)?.let { throw IllegalArgumentException(it) }
 
         val dir = File(workDir.ifBlank { nativeLibDir }, "goose").apply { mkdirs() }
         val cfgFile = File(dir, "client_config_$socksPort.json")
         cfgFile.writeText(configJson())
 
-        // لو نسخة قديمة لسه ماسكة البورت، الجديدة هتقفل فوراً — نستنى لحد 3 ثواني يفضى
+        // لو نسخة قديمة لسه ماسكة المنفذ، الجديدة هتقفل فوراً — نستنى لحد 3 ثواني يفضى
         val freeBy = System.currentTimeMillis() + 3000
         while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
-        if (!portFree()) throw IOException("بورت $socksPort لسه مشغول بنسخة قديمة من goose-client")
+        if (!portFree()) throw IOException("المنفذ $socksPort ما زال مشغولاً بنسخة قديمة من goose-client")
         synchronized(tail) { tail.clear() }
 
         AppLog.i(TAG, "تشغيل goose-client → Google $googleHost (${parseIds(scriptIds).size} deployment) على 127.0.0.1:$socksPort")
@@ -191,7 +191,7 @@ class GooseBridge(
         while (System.currentTimeMillis() < deadline) {
             try {
                 Socket().use { it.connect(InetSocketAddress("127.0.0.1", socksPort), 300) }
-                // نتأكد إن النسخة الجديدة هي اللي فاتحة البورت وفضلت عايشة ثانية
+                // نتأكد إن النسخة الجديدة هي اللي فاتحة المنفذ وفضلت عايشة ثانية
                 Thread.sleep(1000)
                 if (!proc.isAlive) break
                 AppLog.i(TAG, "goose-client جاهز على 127.0.0.1:$socksPort" + (preflight?.let { " — تحذير: $it" } ?: ""))
@@ -204,10 +204,10 @@ class GooseBridge(
         Thread.sleep(300)
         val why = lastError ?: tailText().ifBlank { "بدون رسالة" }
         stop()
-        throw IOException(if (!proc.isAlive) "goose-client وقف فجأة — $why" else "goose-client ماستجابش — $why")
+        throw IOException(if (!proc.isAlive) "goose-client وقف فجأة — $why" else "لم يستجب goose-client — $why")
     }
 
-    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) قبل ما نرجع */
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب المنفذ) قبل ما نرجع */
     fun stop() {
         val p = process ?: return
         process = null

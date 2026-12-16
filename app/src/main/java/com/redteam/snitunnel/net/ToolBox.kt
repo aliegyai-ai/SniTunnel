@@ -27,7 +27,7 @@ object ToolBox {
 
     /** الترتيب اللي بيظهر بيه */
     val ORDER = listOf("Nmap", "Xray TLS ping", "CloudflareSpeedTest", "dnsx", "طبيب الشبكة",
-        "Lynis (السيرفر)", "Nuclei (السيرفر)", "tcpdump (السيرفر)", "RealiTLScanner (السيرفر)", "iperf3")
+        "Lynis (الخادم)", "Nuclei (الخادم)", "tcpdump (الخادم)", "RealiTLScanner (الخادم)", "iperf3")
 
     object Log {
         private val _rows = MutableStateFlow<Map<String, Row>>(emptyMap())
@@ -44,26 +44,26 @@ object ToolBox {
         inline fun <T> track(name: String, running: String = "", okNote: (T) -> String = { "" }, block: () -> T?): T? {
             set(name, St.RUNNING, running)
             val r = try { block() } catch (e: kotlinx.coroutines.CancellationException) {
-                set(name, St.SKIP, "اتوقفت"); throw e
+                set(name, St.SKIP, "توقّفت"); throw e
             } catch (e: Exception) { null }
-            if (r == null) set(name, St.FAIL, "ماجابش نتيجة") else set(name, St.OK, okNote(r))
+            if (r == null) set(name, St.FAIL, "لم تصل نتيجة") else set(name, St.OK, okNote(r))
             return r
         }
 
         /** أول الجولة: كل أداة مش موجودة بتتعلّم «—»، والباقي «·» لحد ما تشتغل */
         fun reset(ctx: Context, serverHave: List<String>?) {
             val local = mapOf("Nmap" to "nmap", "Xray TLS ping" to "xray", "CloudflareSpeedTest" to "cfst", "dnsx" to "dnsx", "iperf3" to "iperf3")
-            val server = mapOf("Lynis (السيرفر)" to "lynis", "Nuclei (السيرفر)" to "nuclei", "tcpdump (السيرفر)" to "tcpdump",
-                "RealiTLScanner (السيرفر)" to "rts")
+            val server = mapOf("Lynis (الخادم)" to "lynis", "Nuclei (الخادم)" to "nuclei", "tcpdump (الخادم)" to "tcpdump",
+                "RealiTLScanner (الخادم)" to "rts")
             val m = LinkedHashMap<String, Row>()
             for (n in ORDER) {
                 val lib = local[n]; val srv = server[n]
                 m[n] = when {
-                    lib != null && !has(ctx, lib) -> Row(n, St.MISSING, "مش موجودة في النسخة دي")
+                    lib != null && !has(ctx, lib) -> Row(n, St.MISSING, "غير موجودة في هذه النسخة")
                     srv != null && serverHave != null && srv !in serverHave ->
-                        Row(n, St.MISSING, if (srv == "lynis") "مافيش تقرير — شغّله من «أمان السيرفر»" else "مش متثبّتة على السيرفر — من كارت «أدوات الصيّاد على السيرفر»")
-                    n == "iperf3" && serverHave != null && "iperf3" !in serverHave -> Row(n, St.MISSING, "مش متثبّت على السيرفر")
-                    else -> Row(n, St.SKIP, "لسه ماجاش دورها")
+                        Row(n, St.MISSING, if (srv == "lynis") "لا يوجد تقرير — شغّله من «أمان الخادم»" else "غير مثبّتة على الخادم — من بطاقة «أدوات الصيّاد على الخادم»")
+                    n == "iperf3" && serverHave != null && "iperf3" !in serverHave -> Row(n, St.MISSING, "غير مثبّت على الخادم")
+                    else -> Row(n, St.SKIP, "لم يحن دورها بعد")
                 }
             }
             synchronized(this) { _rows.value = m }
@@ -92,7 +92,7 @@ object ToolBox {
             pb.environment()["HOME"] = home.absolutePath
             pb.environment()["TMPDIR"] = ctx.cacheDir.absolutePath
             val p = pb.start()
-            runCatching { p.outputStream.close() }   // مفيش إدخال (CloudflareSpeedTest مثلاً بيستنى Enter لو لقى terminal)
+            runCatching { p.outputStream.close() }   // لا يوجد إدخال (CloudflareSpeedTest مثلاً بيستنى Enter لو لقى terminal)
             val sb = StringBuilder()
             val t = Thread { runCatching { p.inputStream.bufferedReader().forEachLine { l -> if (sb.length < 400_000) sb.appendLine(l) } } }
                 .apply { isDaemon = true; start() }
@@ -101,13 +101,13 @@ object ToolBox {
             t.join(2000)
             Out(if (done) p.exitValue() else -1, sb.toString(), !done)
         } catch (e: Exception) {
-            AppLog.w(TAG, "$lib ماشتغلش", e); null
+            AppLog.w(TAG, "لم يعمل $lib", e); null
         }
     }
 
     // ---------- Xray TLS ping ----------
 
-    /** OK: المصافحة نجحت · CERT: السيرفر رد بشهادة لاسم تاني (يعني الاسم عدّى الشبكة) · BLOCKED: اتقطعت · NOPORT: البورت مابيردّش */
+    /** OK: المصافحة نجحت · CERT: السيرفر رد بشهادة لاسم تاني (يعني الاسم عدّى الشبكة) · BLOCKED: اتقطعت · NOPORT: المنفذ مابيردّش */
     enum class Tls { OK, CERT, BLOCKED, NOPORT }
     val Tls.passed get() = this == Tls.OK || this == Tls.CERT
 
@@ -121,7 +121,7 @@ object ToolBox {
             Regex("Handshake failure:.*(x509|certificate)", RegexOption.IGNORE_CASE).containsMatchIn(withSni) -> Tls.CERT
             withSni.contains("Handshake failure") -> Tls.BLOCKED
             !s.contains("Using IP") -> if (o.timedOut) Tls.NOPORT else null   // مااشتغلش أصلاً
-            else -> Tls.BLOCKED   // علّق في المصافحة لحد المهلة
+            else -> Tls.BLOCKED   // علّق في المصافحة حتى المهلة
         }
     }
 
@@ -138,7 +138,7 @@ object ToolBox {
         val csv = File(dir, "result.csv").apply { delete() }
         val o = run(ctx, "cfst", listOf("-f", ipFile.absolutePath, "-n", "64", "-t", "2", "-tp", port.toString(),
             "-tl", maxMs.toString(), "-tlr", "0.5", "-dd", "-p", "0", "-o", csv.absolutePath), timeoutSec, dir) ?: return null
-        if (!csv.exists()) { AppLog.w(TAG, "CloudflareSpeedTest مالقاش حاجة (${if (o.timedOut) "المهلة خلصت" else "كود ${o.code}"})"); return if (o.timedOut) null else emptyList() }
+        if (!csv.exists()) { AppLog.w(TAG, "CloudflareSpeedTest لم يجد شيئاً (${if (o.timedOut) "المهلة خلصت" else "كود ${o.code}"})"); return if (o.timedOut) null else emptyList() }
         return csv.readLines().drop(1).mapNotNull { l ->
             val c = l.split(',')
             val ip = c.getOrNull(0)?.trim() ?: return@mapNotNull null
@@ -179,7 +179,7 @@ object ToolBox {
 
     // ---------- iperf3 ----------
 
-    /** بيقيس سرعة التنزيل (Mbps) لحد 127.0.0.1:[port] (بورت محلي محوّل لـ iperf3 على السيرفر). [bytes] حد الداتا */
+    /** بيقيس سرعة التنزيل (Mbps) لحد 127.0.0.1:[port] (منفذ محلي محوّل لـ iperf3 على السيرفر). [bytes] حد الداتا */
     fun iperf(ctx: Context, port: Int, bytes: String = "3M", timeoutSec: Long = 40): Double? {
         val o = run(ctx, "iperf3", listOf("-c", "127.0.0.1", "-p", port.toString(), "-R", "-n", bytes, "-J", "--connect-timeout", "8000"), timeoutSec) ?: return null
         return runCatching {

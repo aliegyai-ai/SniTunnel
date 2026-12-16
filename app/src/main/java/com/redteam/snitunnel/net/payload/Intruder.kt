@@ -38,7 +38,7 @@ object Intruder {
     fun parse(text: String): Pair<Template?, String?> {
         val parts = text.split(MARK)
         if (parts.size == 1) return null to "علّم مكان واحد على الأقل بين § و §"
-        if (parts.size % 2 == 0) return null to "فيه علامة § مش متقفلة — كل مكان محتاج علامتين"
+        if (parts.size % 2 == 0) return null to "توجد علامة § غير مغلقة — كل موضع يحتاج علامتين"
         val pieces = ArrayList<String>(); val pos = ArrayList<Position>()
         parts.forEachIndexed { i, p -> if (i % 2 == 0) pieces += p else pos += Position(pos.size, p) }
         return Template(pieces, pos) to null
@@ -71,7 +71,7 @@ object Intruder {
             Mode.SNIPER -> for (i in t.positions.indices) {
                 for (v in lists.getOrNull(i).orEmpty()) {
                     val vals = defaults.toMutableList(); vals[i] = v
-                    add(vals, "§${i + 1}=${v.ifEmpty { "(فاضي)" }}")
+                    add(vals, "§${i + 1}=${v.ifEmpty { "(فارغ)" }}")
                 }
             }
             Mode.CLUSTER -> {
@@ -79,7 +79,7 @@ object Intruder {
                 val idx = IntArray(ls.size)
                 while (out.size < max) {
                     val vals = ls.indices.map { ls[it][idx[it]] }
-                    add(vals, vals.mapIndexed { i, v -> "§${i + 1}=${v.ifEmpty { "(فاضي)" }}" }.joinToString(" "))
+                    add(vals, vals.mapIndexed { i, v -> "§${i + 1}=${v.ifEmpty { "(فارغ)" }}" }.joinToString(" "))
                     var k = ls.size - 1
                     while (k >= 0) { idx[k]++; if (idx[k] < ls[k].size) break; idx[k] = 0; k-- }
                     if (k < 0) break
@@ -148,7 +148,7 @@ object Intruder {
             listOf("[ua]", "curl/8.7.1", "okhttp/4.12.0", "Dalvik/2.1.0 (Linux; U; Android 14)", "Mozilla/5.0")),
         WordList("split", "التقسيم والانتظار", "[split] و [delay=N] …",
             listOf("[split]", "[instant_split]", "[delay=100]", "[delay=300]", "[delay=800]", "[delay_split]")),
-        WordList("extra", "هيدر إضافي", "سطر زيادة (أو ولا حاجة)",
+        WordList("extra", "ترويسة إضافي", "سطر زيادة (أو ولا شيء)",
             listOf("", "Cache-Control: no-cache[crlf]", "Pragma: no-cache[crlf]", "Accept: */*[crlf]",
                 "Sec-WebSocket-Version: 13[crlf]", "Sec-WebSocket-Key: [rand=22]==[crlf]", "X-Forwarded-For: 1.1.1.1[crlf]"))
     )

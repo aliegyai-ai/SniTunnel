@@ -28,12 +28,12 @@ import java.net.Socket
  *     + Nmap بيشوف شهادة Cloudflare (لو في حد بيفك TLS في النص). الطرق اللي هتقع بتتأخر (مابتتشالش).
  *  2) عناوين احتياطي: بعد النجاح، Nmap بيفحص جيران العنوان الناجح بسرعة، والتأكيد بـ AddressProbe، والكويس بيدخل الدفتر.
  *  3) أسماء أوسع لـ Hysteria2 (SNI) وAmneziaWG (I1) مع ذاكرة لكل شبكة (+2 نجاح، −1 فشل).
- *  4) السيرفر شاهد: من جوه النفق بيشغّل tcpdump على السيرفر، والموبايل بيخبط على بورتاته مباشرة —
- *     فبنعرف لكل بورت: وصل؟ ولا اتقفل في السكة؟ الـ IP بتاعك مابيتحفظش في أي حتة.
- *  5) صحة السيرفر: الخدمات شغالة؟ البورتات فاتحة؟ + آخر تقرير Lynis، وNmap وNuclei على السيرفر (لو متثبّتين).
+ *  4) السيرفر شاهد: من جوه النفق بيشغّل tcpdump على السيرفر، والموبايل بيخبط على منافذه مباشرة —
+ *     فبنعرف لكل منفذ: وصل؟ ولا اتقفل في السكة؟ الـ IP بتاعك مابيتحفظش في أي حتة.
+ *  5) صحة السيرفر: الخدمات شغالة؟ المنافذ فاتحة؟ + آخر تقرير Lynis، وNmap وNuclei على السيرفر (لو متثبّتين).
  *
  * كل ده من غير ما يثبّت حاجة على السيرفر — التثبيت بيحصل بس من شاشة أمان السيرفر بعد ما توافق.
- * لا IP السيرفر ولا IP الموبايل بيتحفظ: النتايج كلها بورتات وحالات بس.
+ * لا IP السيرفر ولا IP الموبايل بيتحفظ: النتايج كلها منافذ وحالات بس.
  */
 object HunterTools {
     private const val TAG = "HunterTools"
@@ -58,10 +58,10 @@ object HunterTools {
     fun netFresh(app: Context, netKey: String) =
         netResult(app, netKey)?.let { System.currentTimeMillis() - it.optLong("at") < NET_TTL } == true
 
-    /** [cfHost]: عنوان Cloudflare اتأكدنا إنه بيرد (من فحص البورتات) — لفحص الشهادة بـ Nmap */
+    /** [cfHost]: عنوان Cloudflare اتأكدنا إنه بيرد (من فحص المنافذ) — لفحص الشهادة بـ Nmap */
     suspend fun netCheck(app: Context, netKey: String, cfHost: String?): JSONObject = withContext(Dispatchers.IO) {
         val m = runCatching { NetworkDoctor.forHunter(app) }.getOrElse {
-            AppLog.w(TAG, "طبيب الشبكة ماكملش", it); emptyMap()
+            AppLog.w(TAG, "لم يكتمل طبيب الشبكة", it); emptyMap()
         }
         val o = JSONObject().put("at", System.currentTimeMillis())
         m.forEach { (k, v) -> o.put(k, v.name) }
@@ -71,14 +71,14 @@ object HunterTools {
             if (issuer != null) {
                 val known = KNOWN_CA.any { issuer.lowercase().contains(it) }
                 o.put("mitm", !known)
-                if (!known) AppLog.w(TAG, "شهادة غريبة على Cloudflare: $issuer — غالباً في حد بيفك TLS على الشبكة دي")
+                if (!known) AppLog.w(TAG, "شهادة غريبة على Cloudflare: $issuer — غالباً هناك من يفكّ TLS على هذه الشبكة")
             }
             o.put("nmap", true)
         }
         // 2.72 (#5): لو كل الفحوص فشلت (ولا واحد نجح) غالباً النت نفسه واقع — النتيجة مابتتحفظش عشان مانحكمش على الشبكة غلط
         val states = m.values.map { it.name }
         if (states.isNotEmpty() && states.none { it == "OK" || it == "WARN" }) {
-            AppLog.w(TAG, "طبيب الشبكة: كل الفحوص فشلت — غالباً النت واقع، فالنتيجة مااتحفظتش وهيتعاد الجولة الجاية")
+            AppLog.w(TAG, "طبيب الشبكة: فشلت جميع الفحوص — غالباً الإنترنت متوقف، لذلك لم تُحفظ النتيجة وسيُعاد في الجولة القادمة")
             return@withContext o.put("unsaved", true)
         }
         sp(app).edit().putString("net_$netKey", o.toString()).apply()
@@ -113,27 +113,27 @@ object HunterTools {
         if (bad(net, "udp")) out["awg"] = "UDP محجوب على الشبكة"
         if (bad(net, "cf443")) out["cf"] = "Cloudflare محجوب على الشبكة"
         dnsResult(app, netKey)?.let { d ->
-            if (d.has("udp53") && !d.optBoolean("udp53")) out["hy53"] = "dnsx: مفيش DNS بره الشبكة على UDP 53"
+            if (d.has("udp53") && !d.optBoolean("udp53")) out["hy53"] = "dnsx: لا يوجد DNS خارج الشبكة على UDP 53"
         }
         val w = witness(app, netKey)
         w?.optJSONObject("udp")?.let { u ->
-            if (u.optString("443") == "BLOCKED") out["hy"] = "UDP 443 بيتقفل في السكة (السيرفر ماشافهوش)"
-            if (u.optString("51443") == "BLOCKED") out["awg"] = "UDP 51443 بيتقفل في السكة"
-            if (u.optString("53") == "BLOCKED") out["hy53"] = "UDP 53 بيتقفل في السكة"
+            if (u.optString("443") == "BLOCKED") out["hy"] = "UDP 443 يُغلق في الطريق (لم يصل إلى الخادم)"
+            if (u.optString("51443") == "BLOCKED") out["awg"] = "UDP 51443 يُغلق في الطريق"
+            if (u.optString("53") == "BLOCKED") out["hy53"] = "UDP 53 يُغلق في الطريق"
         }
         val h = health(app, serverKey)
         if (h != null && System.currentTimeMillis() - h.optLong("at") < HEALTH_MAX_AGE) {
             val units = h.optJSONObject("units") ?: JSONObject()
             fun down(u: String) = units.optString(u).let { it.isNotEmpty() && it != "active" }
             fun up(u: String) = units.optString(u) == "active"
-            if (down("hysteria-server")) out["hy"] = "Hysteria2 واقف على السيرفر"
-            if (down("awg-quick@awg0")) out["awg"] = "AmneziaWG واقف على السيرفر"
-            if (h.optString("ipfwd") == "0") out["awg"] = "تمرير IP مقفول على السيرفر (AWG محتاجه)"
-            if (down("goose-relay")) out["goose"] = "GooseRelay واقف على السيرفر"
+            if (down("hysteria-server")) out["hy"] = "Hysteria2 متوقف على الخادم"
+            if (down("awg-quick@awg0")) out["awg"] = "AmneziaWG متوقف على الخادم"
+            if (h.optString("ipfwd") == "0") out["awg"] = "تمرير IP مغلق على الخادم (AWG محتاجه)"
+            if (down("goose-relay")) out["goose"] = "GooseRelay متوقف على الخادم"
             val xrays = listOf("xray", "xray-xhttp", "xray-reality", "ws-bridge", "ws80").filter { units.has(it) }
             val webs = listOf("nginx", "caddy").filter { units.has(it) }
             if ((xrays.isNotEmpty() && xrays.none(::up)) || (webs.isNotEmpty() && webs.none(::up)))
-                out["cf"] = "خدمة Cloudflare على السيرفر واقفة"
+                out["cf"] = "خدمة Cloudflare على الخادم متوقفة"
         }
         return out
     }
@@ -196,45 +196,45 @@ object HunterTools {
         // 2) احتياطي
         var backups = 0
         if (full && host != null && AddressPool.v4(host) != null) {
-            onLine("بيدوّر على عناوين احتياطي جنب $host…")
+            onLine("جارٍ البحث عن عناوين احتياطية بجوار $host…")
             val r = runCatching { SimilarFinder.find(app, host, prefilter = nmapPrefilter(app)) }.getOrNull()
             if (r != null) {
                 backups = r.server.size
                 onBytes(r.tried * 40_000L)
-                AppLog.i(TAG, "احتياطي: ${r.server.size} عنوان شغّال من ${r.tried}")
+                AppLog.i(TAG, "احتياطي: ${r.server.size} عنوان يعمل من ${r.tried}")
             }
         }
         // 4 و5) السيرفر + iperf3
         var hLine = ""; var wLine = ""; var mbps: Double? = null
         val sh = openThroughTunnel(app, group, serverIp)
         if (sh == null) {
-            // 2.72: السبب الحقيقي (باسوورد ناقص، بورت 22 مش واصل من جوه النفق، …) من آخر محاولة
-            val why = lastOpenWhy ?: "لوحة السيرفر محتاجة تسجيل دخول مرة"
-            hLine = "السيرفر: ماقدرتش أدخل عليه من النفق — $why"
-            ServerFail.record(app, "الصيّاد", "الدخول للسيرفر من النفق", why)
-            listOf("Lynis (السيرفر)", "tcpdump (السيرفر)", "iperf3").forEach {
-                ToolBox.Log.set(it, ToolBox.St.FAIL, "مادخلتش على السيرفر من النفق: $why")
+            // 2.72: السبب الحقيقي (باسوورد ناقص، منفذ 22 مش واصل من جوه النفق، …) من آخر محاولة
+            val why = lastOpenWhy ?: "لوحة الخادم محتاجة تسجيل دخول مرة"
+            hLine = "الخادم: تعذّر الدخول إليه عبر النفق — $why"
+            ServerFail.record(app, "الصيّاد", "الدخول للخادم من النفق", why)
+            listOf("Lynis (الخادم)", "tcpdump (الخادم)", "iperf3").forEach {
+                ToolBox.Log.set(it, ToolBox.St.FAIL, "تعذّر الدخول إلى الخادم عبر النفق: $why")
             }
         } else try {
-            onLine("بيكشف على السيرفر من جوه النفق…")
+            onLine("جارٍ الكشف على الخادم من داخل النفق…")
             val h = if (full || health(app, group.key) == null) runCatching { readHealth(sh) }
-                .onFailure { ServerFail.record(app, "الصيّاد", "صحة السيرفر", ServerFail.of(it)) }.getOrNull() else health(app, group.key)
+                .onFailure { ServerFail.record(app, "الصيّاد", "صحة الخادم", ServerFail.of(it)) }.getOrNull() else health(app, group.key)
             if (h != null) {
                 if (full) sp(app).edit().putString("health_${group.key}", h.toString()).apply()
                 hLine = healthLine(h)
                 val have = arr(h, "have")
-                ToolBox.Log.set("Lynis (السيرفر)", if ("lynis" in have) ToolBox.St.OK else ToolBox.St.MISSING,
-                    if ("lynis" in have) "التقرير اتقرا (${arr(h, "lynis").size} ملاحظة تخص الأنفاق)" else "مافيش تقرير — شغّله من «أمان السيرفر»")
-                if ("nuclei" !in have) ToolBox.Log.set("Nuclei (السيرفر)", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
-                if ("rts" !in have) ToolBox.Log.set("RealiTLScanner (السيرفر)", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
-                else ToolBox.Log.set("RealiTLScanner (السيرفر)", ToolBox.St.OK, "متثبّت — زرار «دوّر على أسماء Reality» في كارت الأدوات")
+                ToolBox.Log.set("Lynis (الخادم)", if ("lynis" in have) ToolBox.St.OK else ToolBox.St.MISSING,
+                    if ("lynis" in have) "قُرئ التقرير (${arr(h, "lynis").size} ملاحظة تخص الأنفاق)" else "لا يوجد تقرير — شغّله من «أمان الخادم»")
+                if ("nuclei" !in have) ToolBox.Log.set("Nuclei (الخادم)", ToolBox.St.MISSING, "غير مثبّت على الخادم")
+                if ("rts" !in have) ToolBox.Log.set("RealiTLScanner (الخادم)", ToolBox.St.MISSING, "غير مثبّت على الخادم")
+                else ToolBox.Log.set("RealiTLScanner (الخادم)", ToolBox.St.OK, "متثبّت — زر «دوّر على أسماء Reality» في بطاقة الأدوات")
                 if (full) runCatching { refreshTools(sh, h) }
                 // iperf3: سرعة الطريق الناجح
-                if ("iperf3" !in have) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
-                else if (!ToolBox.has(app, "iperf3")) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "مش موجود في النسخة دي")
+                if ("iperf3" !in have) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "غير مثبّت على الخادم")
+                else if (!ToolBox.has(app, "iperf3")) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "غير موجود في هذه النسخة")
                 else {
-                    onLine("iperf3 بيقيس سرعة الطريق…")
-                    mbps = ToolBox.Log.track("iperf3", "بيقيس السرعة (3 ميجا)", { "%.1f ميجابت/ث".format(it) }) {
+                    onLine("iperf3 يقيس سرعة الطريق…")
+                    mbps = ToolBox.Log.track("iperf3", "جارٍ قياس السرعة (3 ميغابايت)", { "%.1f ميجابت/ث".format(it) }) {
                         runCatching { iperfRun(app, sh) }.onFailure { ServerFail.record(app, "الصيّاد", "iperf3", ServerFail.of(it)) }.getOrNull()
                     }
                     onBytes(3_200_000)
@@ -242,24 +242,24 @@ object HunterTools {
             }
             onBytes(20_000)
             if (full && AddressPool.v4(serverIp) != null) {
-                onLine("السيرفر شاهد: بيجرّب بورتاته مباشرة…")
-                ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.RUNNING, "السيرفر شاهد")
+                onLine("الخادم يشاهد: يجرّب منافذه مباشرة…")
+                ToolBox.Log.set("tcpdump (الخادم)", ToolBox.St.RUNNING, "الخادم شاهد")
                 val w = runCatching { witnessRun(sh, serverIp) }
-                    .onFailure { ServerFail.record(app, "الصيّاد", "السيرفر شاهد", ServerFail.of(it)) }.getOrNull()
+                    .onFailure { ServerFail.record(app, "الصيّاد", "الخادم شاهد", ServerFail.of(it)) }.getOrNull()
                 if (w != null) {
                     sp(app).edit().putString("wit_$netKey", w.toString()).apply()
                     wLine = witnessLine(w)
-                    if (w.optString("missing") == "tcpdump") ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.MISSING, "مش متثبّت على السيرفر")
-                    else ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.OK, wLine.removePrefix("السيرفر شاف: "))
-                } else ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.FAIL, "ماجابش نتيجة")
+                    if (w.optString("missing") == "tcpdump") ToolBox.Log.set("tcpdump (الخادم)", ToolBox.St.MISSING, "غير مثبّت على الخادم")
+                    else ToolBox.Log.set("tcpdump (الخادم)", ToolBox.St.OK, wLine.removePrefix("الخادم شاهد: "))
+                } else ToolBox.Log.set("tcpdump (الخادم)", ToolBox.St.FAIL, "لم تصل نتيجة")
                 onBytes(15_000)
-            } else if (!full) ToolBox.Log.set("tcpdump (السيرفر)", ToolBox.St.SKIP, "اشتغل من أقل من 6 ساعات")
+            } else if (!full) ToolBox.Log.set("tcpdump (الخادم)", ToolBox.St.SKIP, "اشتغل من أقل من 6 ساعات")
         } finally { runCatching { sh.close() } }
         AppLog.i(TAG, "بعد النجاح: احتياطي $backups · $hLine · $wLine" + (mbps?.let { " · iperf3 %.1f Mbps".format(it) } ?: ""))
         After(backups, hLine, wLine, mbps)
     }
 
-    /** iperf3 على السيرفر (127.0.0.1 بس، مرة واحدة، 25 ثانية) + بورت محوّل من جوه SSH + iperf3 على الموبايل */
+    /** iperf3 على السيرفر (127.0.0.1 بس، مرة واحدة، 25 ثانية) + منفذ محوّل من جوه SSH + iperf3 على الموبايل */
     private suspend fun iperfRun(app: Context, sh: ServerShell): Double? {
         val port = 45200 + java.util.Random().nextInt(700)
         sh.execRoot("nohup timeout 25 iperf3 -s -1 -B 127.0.0.1 -p $port >/dev/null 2>&1 &", 10)
@@ -273,7 +273,7 @@ object HunterTools {
         val h = health(app, group.key)
         if (h != null && System.currentTimeMillis() - h.optLong("at") < 60 * 60_000L) return@withContext
         val cm = app.getSystemService(ConnectivityManager::class.java)
-        if (cm == null || cm.isActiveNetworkMetered) return@withContext   // على الداتا: آخر نتيجة محفوظة بس
+        if (cm == null || cm.isActiveNetworkMetered) return@withContext   // على البيانات: آخر نتيجة محفوظة بس
         val ssh = sshProfile(group) ?: return@withContext
         val (user, pass) = AwgFetch.savedLogin(app, ssh.id)
         val key = PanelKey.get(app)
@@ -289,10 +289,10 @@ object HunterTools {
                 sh.connect()
                 if (!sh.restricted) readHealth(sh)?.let {
                     sp(app).edit().putString("health_${group.key}", it.toString()).apply()
-                    AppLog.i(TAG, "كشف السيرفر قبل الجولة: ${healthLine(it)}")
+                    AppLog.i(TAG, "كشف الخادم قبل الجولة: ${healthLine(it)}")
                 }
             } catch (e: Exception) {
-                ServerFail.record(app, "الصيّاد", "كشف السيرفر قبل الجولة (هنكمّل بآخر نتيجة)", ServerShell.explain(e, user, key != null))
+                ServerFail.record(app, "الصيّاد", "كشف الخادم قبل الجولة (سنكمل بآخر نتيجة)", ServerShell.explain(e, user, key != null))
                 Unit
             } finally { runCatching { sh.close() } }
         }
@@ -307,10 +307,10 @@ object HunterTools {
 
     private fun openThroughTunnel(app: Context, group: ServerGroup, serverIp: String): ServerShell? {
         lastOpenWhy = null
-        val ssh = sshProfile(group) ?: run { lastOpenWhy = "مفيش طريقة SSH في السيرفر ده (محتاجها عشان الدخول)"; return null }
+        val ssh = sshProfile(group) ?: run { lastOpenWhy = "لا يوجد طريقة SSH في هذا الخادم (محتاجها لكي الدخول)"; return null }
         val (user, pass) = AwgFetch.savedLogin(app, ssh.id)
         val key = PanelKey.get(app)
-        if (pass.isBlank() && key == null) { lastOpenWhy = "مفيش باسوورد محفوظ — افتح لوحة السيرفر وسجّل دخول مرة"; return null }
+        if (pass.isBlank() && key == null) { lastOpenWhy = "لا يوجد كلمة مرور محفوظ — افتح لوحة الخادم وسجّل دخول مرة"; return null }
         val targets = buildList {
             if (AddressPool.v4(serverIp) != null) add(serverIp to 22)
             if (ssh.hostKeyFingerprint.isNotBlank()) add("127.0.0.1" to 22)
@@ -319,12 +319,12 @@ object HunterTools {
             val sh = ServerShell(ssh, user, pass, key, viaSocks = t)
             try {
                 sh.connect()
-                if (sh.restricted) { sh.close(); lastOpenWhy = "الحساب ($user) مالوش صلاحية أوامر — استخدم root"; return null }
+                if (sh.restricted) { sh.close(); lastOpenWhy = "الحساب ($user) لا يملك صلاحية تنفيذ الأوامر — استخدم root"; return null }
                 return sh
             } catch (e: Exception) {
                 runCatching { sh.close() }
                 lastOpenWhy = ServerShell.explain(e, user, key != null)
-                AppLog.i(TAG, "الدخول على السيرفر من النفق (${t.first}:${t.second}) ماشتغلش: $lastOpenWhy")
+                AppLog.i(TAG, "لم ينجح الدخول إلى الخادم عبر النفق (${t.first}:${t.second}): $lastOpenWhy")
             }
         }
         return null
@@ -404,10 +404,10 @@ object HunterTools {
         val units = h.optJSONObject("units") ?: JSONObject()
         val down = units.keys().asSequence().filter { units.optString(it) != "active" }.toList()
         return buildString {
-            append("السيرفر: ")
-            append(if (down.isEmpty()) "كل الخدمات شغّالة (${units.length()})" else "واقف: ${down.joinToString(" ")}")
-            if (h.optString("tcpfwd") == "no") append(" · ⚠ تمرير SSH مقفول")
-            if (h.optString("ipfwd") == "0") append(" · ⚠ تمرير IP مقفول")
+            append("الخادم: ")
+            append(if (down.isEmpty()) "كل الخدمات تعمل (${units.length()})" else "متوقف: ${down.joinToString(" ")}")
+            if (h.optString("tcpfwd") == "no") append(" · ⚠ تمرير SSH مغلق")
+            if (h.optString("ipfwd") == "0") append(" · ⚠ تمرير IP مغلق")
             val nuc = arr(h, "nuclei"); if (nuc.isNotEmpty()) append(" · Nuclei: ${nuc.joinToString(" ")}")
             val ly = arr(h, "lynis"); if (ly.isNotEmpty()) append(" · Lynis: ${ly.size} ملاحظة تخص الأنفاق")
         }
@@ -422,8 +422,8 @@ object HunterTools {
         if ("nmap" !in have && "nuclei" !in have) return
         val age = h.optLong("nmapAge", -1)
         if (age in 0 until 6 * 3600) {
-            if ("nuclei" in have) ToolBox.Log.set("Nuclei (السيرفر)", ToolBox.St.OK,
-                arr(h, "nuclei").let { if (it.isEmpty()) "آخر فحص نضيف" else "لقى: ${it.joinToString(" ")}" })
+            if ("nuclei" in have) ToolBox.Log.set("Nuclei (الخادم)", ToolBox.St.OK,
+                arr(h, "nuclei").let { if (it.isEmpty()) "آخر فحص نضيف" else "وجد: ${it.joinToString(" ")}" })
             return
         }
         val cmd = buildString {
@@ -432,8 +432,8 @@ object HunterTools {
             if ("nuclei" in have) append("[ -d $HDIR/tpl ] && HOME=$HDIR timeout 300 nice -n 15 $TOOLS_DIR/nuclei -duc -silent -nc -jsonl -t $HDIR/tpl -u \$IP:443 -o $HDIR/nuclei.tmp >/dev/null 2>&1; [ -f $HDIR/nuclei.tmp ] && mv $HDIR/nuclei.tmp $HDIR/nuclei.jsonl; ")
         }
         sh.execRoot("nohup sh -c ${q(cmd)} >/dev/null 2>&1 &", 10)
-        if ("nuclei" in have) ToolBox.Log.set("Nuclei (السيرفر)", ToolBox.St.OK, "اشتغل في الخلفية على السيرفر — نتيجته في الجولة الجاية")
-        AppLog.i(TAG, "Nmap/Nuclei اشتغلوا في الخلفية على السيرفر")
+        if ("nuclei" in have) ToolBox.Log.set("Nuclei (الخادم)", ToolBox.St.OK, "عمل في الخلفية على الخادم — نتيجته في الجولة الجاية")
+        AppLog.i(TAG, "Nmap/Nuclei اشتغلوا في الخلفية على الخادم")
     }
 
     // ---------- 4) السيرفر شاهد ----------
@@ -442,9 +442,9 @@ object HunterTools {
     private val UDP_PORTS = listOf(443, 51443, 53)
 
     /**
-     * tcpdump على السيرفر (لو موجود) وفي نفس الوقت الموبايل بيخبط على البورتات من الشبكة الحقيقية.
-     * بورتين عشوائيين «علامة» عشان نعرف IP الموبايل العام من بين الزحمة (مابيتحفظش).
-     * الحالة لكل بورت: OK (وصل ورجع رد) · NO_REPLY (وصل والرد اتقفل) · BLOCKED (ماوصلش) · ARRIVED (UDP وصل) · UNKNOWN.
+     * tcpdump على السيرفر (لو موجود) وفي نفس الوقت الموبايل بيخبط على المنافذ من الشبكة الحقيقية.
+     * منفذين عشوائيين «علامة» عشان نعرف IP الموبايل العام من بين الزحمة (مابيتحفظش).
+     * الحالة لكل منفذ: OK (وصل ورجع رد) · NO_REPLY (وصل والرد اتقفل) · BLOCKED (ماوصلش) · ARRIVED (UDP وصل) · UNKNOWN.
      */
     private suspend fun witnessRun(sh: ServerShell, serverIp: String): JSONObject? = coroutineScope {
         val rnd = java.util.Random()
@@ -521,11 +521,11 @@ object HunterTools {
 
     fun witnessLine(w: JSONObject?): String {
         if (w == null) return ""
-        if (w.optString("missing") == "tcpdump") return "السيرفر شاهد: محتاج tcpdump على السيرفر (من شاشة أمان السيرفر)"
+        if (w.optString("missing") == "tcpdump") return "الخادم شاهد: محتاج tcpdump على الخادم (من شاشة أمان الخادم)"
         fun sym(s: String) = when (s) { "OK", "ARRIVED" -> "✓"; "NO_REPLY" -> "↩✗"; "BLOCKED" -> "✗"; else -> "?" }
         val t = w.optJSONObject("tcp"); val u = w.optJSONObject("udp")
         return buildString {
-            append("السيرفر شاف: ")
+            append("الخادم شاهد: ")
             t?.keys()?.asSequence()?.sortedBy { it.toInt() }?.forEach { append("TCP$it${sym(t.optString(it))} ") }
             u?.keys()?.asSequence()?.sortedBy { it.toInt() }?.forEach { append("UDP$it${sym(u.optString(it))} ") }
         }.trim()
@@ -538,13 +538,13 @@ object HunterTools {
     fun tlsResult(app: Context, netKey: String): JSONObject? =
         sp(app).getString("tlsping_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-    /** الأسماء اللي Xray TLS ping قال إنها بتتقطع على الشبكة دي (والبورت مفتوح) */
+    /** الأسماء اللي Xray TLS ping قال إنها بتتقطع على الشبكة دي (والمنفذ مفتوح) */
     fun tlsBlocked(app: Context, netKey: String): Boolean =
         tlsResult(app, netKey)?.optJSONObject("res")?.let { r -> r.keys().asSequence().any { r.optString(it) == "BLOCKED" } } == true
 
     /**
      * Xray TLS ping: مصافحة TLS حقيقية بكل اسم (SNI) على عنوان Cloudflare اتأكدنا إنه بيرد.
-     * لو الاسم بيتقطع والبورت مفتوح = فلتر أسماء → حيل TLS بتتقدّم في الجولة.
+     * لو الاسم بيتقطع والمنفذ مفتوح = فلتر أسماء → حيل TLS بتتقدّم في الجولة.
      */
     suspend fun tlsCheck(app: Context, netKey: String, cfHost: String, snis: List<String>, port: Int): JSONObject? = withContext(Dispatchers.IO) {
         if (!ToolBox.has(app, "xray") || snis.isEmpty()) return@withContext null
@@ -553,9 +553,9 @@ object HunterTools {
         snis.distinct().take(4).forEach { n -> ToolBox.tlsPing(app, ip, n, port)?.let { res.put(n, it.name) } }
         if (res.length() == 0) return@withContext null
         val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("res", res)
-        // 2.72 (#5): كل الأسماء «البورت مارِدّش» = العنوان أو النت واقع، مش فلتر أسماء — مابنحفظش
+        // 2.72 (#5): كل الأسماء «المنفذ مارِدّش» = العنوان أو النت واقع، مش فلتر أسماء — مابنحفظش
         if (res.keys().asSequence().all { res.optString(it) == "NOPORT" }) {
-            AppLog.w(TAG, "TLS ping: البورت $port مارِدّش لأي اسم — النتيجة مااتحفظتش")
+            AppLog.w(TAG, "TLS ping: لم يردّ المنفذ $port على أي اسم — لم تُحفظ النتيجة")
             return@withContext o.put("unsaved", true)
         }
         sp(app).edit().putString("tlsping_$netKey", o.toString()).apply()
@@ -564,7 +564,7 @@ object HunterTools {
 
     fun tlsLine(o: JSONObject?): String {
         val r = o?.optJSONObject("res") ?: return ""
-        fun sym(v: String) = when (v) { "OK", "CERT" -> "✓"; "BLOCKED" -> "✗ (اتقطع)"; "NOPORT" -> "✗ (البورت)"; else -> "?" }
+        fun sym(v: String) = when (v) { "OK", "CERT" -> "✓"; "BLOCKED" -> "✗ (انقطع)"; "NOPORT" -> "✗ (المنفذ)"; else -> "?" }
         return "TLS ping: " + r.keys().asSequence().joinToString(" · ") { "$it ${sym(r.optString(it))}" }
     }
 
@@ -572,7 +572,7 @@ object HunterTools {
         sp(app).getString("dnsx_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     /**
-     * dnsx: بيسأل 1.1.1.1 و8.8.8.8 و9.9.9.9 عن أسماء الطرق + google.com، ويقارن بـ DNS الشبكة نفسها.
+     * dnsx: يسأل 1.1.1.1 و8.8.8.8 و9.9.9.9 عن أسماء الطرق + google.com، ويقارن بـ DNS الشبكة نفسها.
      * udp53 = في سيرفر DNS بره الشبكة رد (UDP 53 مفتوح). العناوين الحقيقية بتدخل الجولة.
      */
     suspend fun dnsCheck(app: Context, netKey: String, names: List<String>): JSONObject? = withContext(Dispatchers.IO) {
@@ -600,7 +600,7 @@ object HunterTools {
     fun dnsLine(o: JSONObject?): String {
         if (o == null) return ""
         return buildString {
-            append("dnsx: ").append(if (o.optBoolean("udp53")) "DNS بره الشبكة ✓" else "DNS بره الشبكة ✗ (UDP 53 مقفول)")
+            append("dnsx: ").append(if (o.optBoolean("udp53")) "DNS خارج الشبكة ✓" else "DNS خارج الشبكة ✗ (UDP 53 مغلق)")
             o.optJSONArray("fake")?.takeIf { it.length() > 0 }?.let { append(" · ⚠ إجابات مزيّفة لـ ${it.length()} اسم") }
             o.optJSONArray("ips")?.takeIf { it.length() > 0 }?.let { append(" · ${it.length()} عنوان حقيقي للجولة") }
         }
@@ -620,7 +620,7 @@ object HunterTools {
         val l = ToolBox.cfScan(app, port) ?: return@withContext null
         val a = JSONArray(); l.forEach { a.put(JSONObject().put("ip", it.ip).put("ms", it.ms)) }
         val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("ips", a)
-        // 2.72 (#5): ولا عنوان ردّ = غالباً النت واقع أو البورت مقفول كله — مابنحفظش (وإلا كان هيتخطّى 24 ساعة على الفاضي)
+        // 2.72 (#5): ولا عنوان ردّ = غالباً النت واقع أو المنفذ مقفول كله — مابنحفظش (وإلا كان هيتخطّى 24 ساعة على الفاضي)
         if (l.isEmpty()) {
             // 2.75.2: «مالقاش» بيتفتكر ساعة (كان بيتعاد كل جولة ويصرف 3 ميجا كل مرة)
             sp(app).edit().putLong("cfst_empty_$netKey", System.currentTimeMillis()).apply()
@@ -641,9 +641,9 @@ object HunterTools {
 
     fun cfstLine(o: JSONObject?): String {
         val a = o?.optJSONArray("ips") ?: return ""
-        if (a.length() == 0) return "CloudflareSpeedTest: مالقاش عنوان سريع على بورت ${o.optInt("port")}" +
+        if (a.length() == 0) return "CloudflareSpeedTest: لم يجد عنواناً سريعاً على المنفذ ${o.optInt("port")}" +
             (if (o.optBoolean("unsaved")) " (لن يُعاد قبل ساعة)" else "")
-        return "CloudflareSpeedTest: ${a.length()} عنوان على بورت ${o.optInt("port")} (أسرعهم ${a.optJSONObject(0)?.optInt("ms")} ms)"
+        return "CloudflareSpeedTest: ${a.length()} عنوان على منفذ ${o.optInt("port")} (أسرعهم ${a.optJSONObject(0)?.optInt("ms")} ms)"
     }
 
     // ---------- مساعدات ----------

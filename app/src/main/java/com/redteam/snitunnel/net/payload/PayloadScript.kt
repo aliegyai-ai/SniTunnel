@@ -40,8 +40,8 @@ object PayloadScript {
     /** الرموز المعروفة (للأزرار والمدقق) — الاسم ← الشرح */
     val KNOWN: LinkedHashMap<String, String> = linkedMapOf(
         "[crlf]" to "سطر جديد (\\r\\n)",
-        "[host]" to "اسم السيرفر",
-        "[port]" to "البورت",
+        "[host]" to "اسم الخادم",
+        "[port]" to "المنفذ",
         "[host_port]" to "host:port",
         "[sni]" to "الـ SNI",
         "[ua]" to "User-Agent متصفح",
@@ -50,7 +50,7 @@ object PayloadScript {
         "[delay=500]" to "تقسيم بانتظار تحدده",
         "[instant_split]" to "تقسيم من غير انتظار",
         "[delay_split]" to "تقسيم (1000ms)",
-        "[rotate=a|b]" to "قيمة بتتبدل كل اتصال",
+        "[rotate=a|b]" to "قيمة تتبدّل مع كل اتصال",
         "[rand=8]" to "حروف عشوائية",
         "[netData]" to "CONNECT [host_port] [protocol]",
         "[real_raw]" to "CONNECT … ومعاه سطرين فاضيين",
@@ -60,8 +60,8 @@ object PayloadScript {
         "[lfcr]" to "\\n\\r",
         "[crlf*2]" to "سطرين جداد",
         "[ssh]" to "host:port",
-        "[raw]" to "زي [netData]",
-        "[realData]" to "زي [netData]"
+        "[raw]" to "مثل [netData]",
+        "[realData]" to "مثل [netData]"
     )
 
     private val SIMPLE_NAMES = setOf(
@@ -134,7 +134,7 @@ object PayloadScript {
                 "delay_split", "split_delay" -> boundary(DELAY_SPLIT_MS)
                 "instant_split", "split_instant" -> boundary(0)
                 "rand" -> randText(8, random)
-                else -> m.value   // رمز مش معروف: بيتبعت زي ما هو (والمدقق بينبّه)
+                else -> m.value   // رمز مش معروف: بيتبعت مثل ما هو (والمدقق بينبّه)
             }
         }
         val text = transform(expanded)

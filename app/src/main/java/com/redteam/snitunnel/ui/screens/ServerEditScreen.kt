@@ -36,8 +36,8 @@ private enum class Family(val title: String, val group: String, val note: String
     TROJAN("Trojan", "Xray", "بديل لـ VLESS بنفس الطريقة"),
     AUTO("Auto", "Xray", "يقيس كل البروتوكولات ويستخدم الأسرع، وينتقل تلقائياً عند التعطل"),
     SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare"),
-    GOOSE("GooseRelay", "Google", "عبر Google Apps Script — بيشتغل حتى لو Cloudflare وIP السيرفر محجوبين"),
-    HYSTERIA("Hysteria2", "QUIC", "زي يوتيوب: QUIC على UDP 443 — سريع، وبيعدّي لما TCP للسيرفر يتحجب"),
+    GOOSE("GooseRelay", "Google", "عبر Google Apps Script — يعمل حتى لو كان Cloudflare وعنوان IP الخادم محجوبَين"),
+    HYSTERIA("Hysteria2", "QUIC", "مثل يوتيوب: QUIC على UDP 443 — سريع، ويمرّ حين يُحجب TCP إلى الخادم"),
     AMNEZIAWG("AmneziaWG", "WireGuard", "WireGuard مموّه على UDP — حزم عشوائية وحزمة QUIC مزيفة قبل الاتصال");
 }
 
@@ -121,13 +121,13 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
     Scaffold(
         topBar = {
             TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                title = { Text(if (profileId == null) "New Server" else "Edit Server") },
+                title = { Text(if (profileId == null) "خادم جديد" else "تعديل الخادم") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
                 actions = {
                     TextButton(onClick = {
                         val name = p.name.trim().ifBlank { autoName(p) }
                         store.upsert(p.copy(name = name)); onBack()
-                    }) { Text("Save") }
+                    }) { Text("حفظ") }
                 }
             )
         }
@@ -140,36 +140,36 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             if (profileId == null) QuickSetup(p) { p = it }
 
             // ───────── General ─────────
-            SectionCard("General", Icons.Filled.Tune) {
+            SectionCard("عام", Icons.Filled.Tune) {
                 ProtocolPicker(family) { f -> p = p.copy(protocol = f.toType(p.protocol)).fixPaths() }
                 if (family == Family.SSH) {
                     val m = p.protocol.sshMode!!
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) {
-                            ComboField("Proxy", if (m.first) "http" else "none",
-                                listOf(Opt("none", "None"), Opt("http", "HTTP")),
+                            ComboField("الوكيل", if (m.first) "http" else "none",
+                                listOf(Opt("none", "بلا"), Opt("http", "HTTP")),
                                 { p = p.copy(protocol = sshType(it == "http", m.second, m.third)) }, allowCustom = false)
                         }
                         Box(Modifier.weight(1f)) {
-                            ComboField("Payload", if (m.second) "on" else "off",
+                            ComboField("الحمولة", if (m.second) "on" else "off",
                                 listOf(Opt("off", "Off"), Opt("on", "On")),
                                 { p = p.copy(protocol = sshType(m.first, it == "on", m.third)) }, allowCustom = false)
                         }
                     }
-                    ComboField("Security", if (m.third) "tls" else "none",
-                        listOf(Opt("none", "None"), Opt("tls", "TLS")),
+                    ComboField("الأمان", if (m.third) "tls" else "none",
+                        listOf(Opt("none", "بلا"), Opt("tls", "TLS")),
                         { p = p.copy(protocol = sshType(m.first, m.second, it == "tls")) }, allowCustom = false,
                         hint = "Mode: ${p.protocol.label}")
                 }
-                OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Remarks") },
+                OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("ملاحظات") },
                     placeholder = { Text(autoName(p)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                 run {
                     ComboField(
-                        "Server Profile", p.credId,
+                        "ملف الخادم", p.credId,
                         listOf(Opt("", "None", "إدخال البيانات يدوياً في قسم Advanced")) +
                             creds.map { Opt(it.id, it.name, it.domain) } +
-                            Opt(MANAGE, "Manage Server Profiles…", "إضافة أو تعديل بيانات السيرفرات"),
+                            Opt(MANAGE, "إدارة ملفات الخوادم…", "إضافة أو تعديل بيانات الخوادم"),
                         { id ->
                             when (id) {
                                 MANAGE -> onManageProfiles()
@@ -178,7 +178,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                             }
                         },
                         allowCustom = false,
-                        hint = "بيانات السيرفر (الحسابات والمفاتيح) تُملأ تلقائياً من الملف المختار."
+                        hint = "بيانات الخادم (الحسابات والمفاتيح) تُملأ تلقائياً من الملف المختار."
                     )
                 }
             }
@@ -198,7 +198,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             }
 
             // ───────── Diagnostics ─────────
-            SectionCard("Diagnostics", Icons.Filled.NetworkCheck,
+            SectionCard("التشخيص", Icons.Filled.NetworkCheck,
                 subtitle = "فحص العناوين واختبار الاتصال قبل الحفظ") {
                 // Reality بيتصل بـ IP السيرفر مباشرة، فمفيش عناوين Cloudflare نفحصها
                 val reality = p.vSecurity.equals("reality", true)
@@ -243,7 +243,7 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
-            value = selected.title, onValueChange = {}, readOnly = true, label = { Text("Protocol") },
+            value = selected.title, onValueChange = {}, readOnly = true, label = { Text("البروتوكول") },
             supportingText = { Text(selected.note, fontSize = 11.sp) },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
             modifier = Modifier.fillMaxWidth()
@@ -285,7 +285,7 @@ private fun addressOpts(working: List<String>, current: String): List<Opt> {
         val e = all.firstOrNull { it.host == h }
         Opt(h, h, e?.let { book.summary(it, netKey) } ?: "")
     }
-    return (listOf(Opt(book.AUTO, "✨ تلقائي", "أحسن عنوان للشبكة الحالية وقت الاتصال، وينقل لو وقع")) + top +
+    return (listOf(Opt(book.AUTO, "✨ تلقائي", "أفضل عنوان للشبكة الحالية وقت الاتصال، وينقل لو انقطع")) + top +
         listOf(Opt("www.payfort.com", "www.payfort.com", "Cloudflare"), Opt("www.speedtest.net", "www.speedtest.net", "Cloudflare")) +
         listOf(Opt(com.redteam.snitunnel.ui.screens.lab.AddressBookUi.MANAGE, "📒 إدارة العناوين…", "حذف وإضافة وتثبيت وفحص")))
         .distinctBy { it.value }
@@ -305,7 +305,7 @@ private fun portOpts(): List<Opt> =
     com.redteam.snitunnel.net.PayloadLab.CF_TLS_PORTS.map { Opt("$it", "$it", if (it == 443) "HTTPS / TLS" else "HTTPS (Cloudflare)") } +
     com.redteam.snitunnel.net.PayloadLab.CF_HTTP_PORTS.map { Opt("$it", "$it", if (it == 80) "HTTP" else "HTTP (Cloudflare)") }
 
-private fun domainOpts(domains: List<String>): List<Opt> = domains.map { Opt(it, it, "Server Profile domain") }
+private fun domainOpts(domains: List<String>): List<Opt> = domains.map { Opt(it, it, "نطاق ملف الخادم") }
 
 private fun payloadOpts(lib: Map<String, String>, withNone: Boolean): List<Opt> =
     (if (withNone) listOf(Opt("", "None", "بدون Payload — الوضع الافتراضي")) else emptyList()) +
@@ -319,9 +319,9 @@ private fun SshSections(
     p: ServerProfile, domains: List<String>, working: List<String>, lib: Map<String, String>,
     onChange: (ServerProfile) -> Unit, onLibChanged: () -> Unit, onOpenLab: () -> Unit = {}
 ) {
-    SectionCard("Connection", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Filled.Lan) {
         ComboField("SSH Host", p.plHost, domainOpts(domains), { onChange(p.copy(plHost = it.trim())) },
-            hint = "النطاق الخاص بالسيرفر")
+            hint = "النطاق الخاص بالخادم")
         NumberComboField("SSH Port", p.plPort, portOpts() + Opt("22", "22", "SSH"), { onChange(p.copy(plPort = it)) })
         if (p.protocol.usesProxy) {
             ComboField("HTTP Proxy", p.plProxy,
@@ -332,9 +332,9 @@ private fun SshSections(
                 hint = "عنوان Cloudflare يمر عبره الاتصال (host:port)")
         }
         if (p.protocol.usesPayload) {
-            PayloadCombo("Payload", p.plPayload, lib, false, { onChange(p.copy(plPayload = it)) }, onLibChanged)
+            PayloadCombo("الحمولة", p.plPayload, lib, false, { onChange(p.copy(plPayload = it)) }, onLibChanged)
             OutlinedButton(onClick = onOpenLab, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("Payload Lab")
+                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("مختبر الحمولات")
             }
         }
         if (p.protocol.usesTls) {
@@ -342,19 +342,19 @@ private fun SshSections(
                 hint = "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
         }
     }
-    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         UdpgwFields(p, onChange)
         if (p.protocol.usesTls) {
             ComboField("TLS Version", p.plTlsVersion,
-                listOf(Opt("DEFAULT", "Default"), Opt("TLSv1.2", "TLS 1.2"), Opt("TLSv1.3", "TLS 1.3")),
+                listOf(Opt("DEFAULT", "الافتراضي"), Opt("TLSv1.2", "TLS 1.2"), Opt("TLSv1.3", "TLS 1.3")),
                 { onChange(p.copy(plTlsVersion = it)) }, allowCustom = false)
         }
         if (p.protocol.usesProxy) {
-            SwitchRow("Proxy Authentication", p.plProxyAuth) { onChange(p.copy(plProxyAuth = it)) }
+            SwitchRow("مصادقة الوكيل", p.plProxyAuth) { onChange(p.copy(plProxyAuth = it)) }
             if (p.plProxyAuth) {
-                OutlinedTextField(p.plProxyUser, { onChange(p.copy(plProxyUser = it)) }, label = { Text("Proxy Username") },
+                OutlinedTextField(p.plProxyUser, { onChange(p.copy(plProxyUser = it)) }, label = { Text("اسم مستخدم الوكيل") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
-                SecretField("Proxy Password", p.plProxyPass, { onChange(p.copy(plProxyPass = it)) })
+                SecretField("كلمة مرور الوكيل", p.plProxyPass, { onChange(p.copy(plProxyPass = it)) })
             }
             FallbackField(p, working, onChange)
         }
@@ -368,7 +368,7 @@ private fun UdpgwFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         listOf(Opt("7300", "7300", "badvpn-udpgw — مكالمات وألعاب"), Opt("0", "Off", "الطريقة القديمة لنقل UDP")),
         { onChange(p.copy(plUdpgwPort = it)) }, min = 0)
     if (p.plUdpgwPort > 0) {
-        SwitchRow("UDPGW Transparent DNS", p.plUdpgwDns, "تمرير استعلامات DNS عبر UDPGW على السيرفر") {
+        SwitchRow("DNS شفاف عبر UDPGW", p.plUdpgwDns, "تمرير استعلامات DNS عبر UDPGW على الخادم") {
             onChange(p.copy(plUdpgwDns = it))
         }
     }
@@ -382,7 +382,7 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
         singleLine = true, modifier = Modifier.fillMaxWidth())
     SecretField("SSH Password", p.password, { onChange(p.copy(password = it)) })
     OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it.trim())) },
-        label = { Text("Host Key (SHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        label = { Text("بصمة الخادم (SHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         supportingText = { Text("يمكن جلبه تلقائياً من شاشة Server Profiles", fontSize = 11.sp) })
 }
 
@@ -390,7 +390,7 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
 
 @Composable
 private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onChange: (ServerProfile) -> Unit) {
-    SectionCard("Connection", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Filled.Lan) {
         val resolverOpts = listOf(
             Opt("UDP|auto", "Auto", "DNS الشبكة، ثم البدائل تلقائياً"),
             Opt("DoH|https://dns.google/dns-query", "Google DoH"),
@@ -409,13 +409,13 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
         }, hint = "إذا فشل الخادم المختار، يجرّب التطبيق البدائل تلقائياً.")
         val ns = (creds.map { it.dnsttNameserver } + creds.map { "t.${it.domain}" } + p.dnsttNameserver)
             .filter { it.isNotBlank() && it != "t." }.distinct()
-        ComboField("Nameserver", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
+        ComboField("خادم الأسماء", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
         Hint("DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى. " +
-            "\"Auto\" بيبدأ بأحسن resolvers لقاها باحث الـ resolvers على الشبكة دي.")
+            "«Auto» يبدأ بأفضل resolvers وجدها باحث الـ resolvers على هذه الشبكة.")
     }
-    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         UdpgwFields(p, onChange)
-        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) }, label = { Text("Public Key") },
+        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) }, label = { Text("المفتاح العام") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         SshCredentialFields(p, onChange)
     }
@@ -425,24 +425,24 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
 
 @Composable
 private fun GooseSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    SectionCard("Connection", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Filled.Lan) {
         OutlinedTextField(p.gooseScriptIds, { onChange(p.copy(gooseScriptIds = it)) },
             label = { Text("Deployment ID") },
             placeholder = { Text("AKfycb…") },
-            supportingText = { Text("من Apps Script: Deploy → Manage deployments. لو عندك أكتر من واحد حط كل واحد في سطر") },
+            supportingText = { Text("من Apps Script: Deploy → Manage deployments. لو عندك أكثر من واحد أدخل كل واحد في سطر") },
             modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp))
         OutlinedTextField(p.gooseKey, { onChange(p.copy(gooseKey = it.trim())) },
             label = { Text("tunnel_key") },
-            supportingText = { Text("64 حرف — بيطلع في آخر goose-setup.sh على السيرفر") },
+            supportingText = { Text("64 حرفاً — يظهر في آخر مخرجات goose-setup.sh على الخادم") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         com.redteam.snitunnel.net.GooseBridge.validate(p.gooseScriptIds, p.gooseKey)?.let { Hint(it, error = true) }
-        Hint("الموبايل مابيكلّمش غير Google، فبيشتغل لما Cloudflare وIP السيرفر يتقفلوا. " +
-            "أبطأ من Cloudflare، وكل Deployment ليه حد يومي من Google.")
+        Hint("لا يتصل الجوال إلا بـ Google، لذا يعمل حين يُغلق Cloudflare وعنوان IP الخادم. " +
+            "أبطأ من Cloudflare، ولكل Deployment حدّ يومي من Google.")
     }
-    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.gooseGoogleHost, { onChange(p.copy(gooseGoogleHost = it.trim())) },
-            label = { Text("Google IP") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("الافتراضي 216.239.38.120 — غيّره لو اتقفل") })
+            label = { Text("عنوان Google") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("الافتراضي 216.239.38.120 — غيّره إن أُغلق") })
         OutlinedTextField(p.gooseSni, { onChange(p.copy(gooseSni = it)) },
             label = { Text("SNI") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("أسماء Google مفصولة بفاصلة") })
@@ -453,34 +453,34 @@ private fun GooseSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
 
 @Composable
 private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    SectionCard("Connection", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Filled.Lan) {
         OutlinedTextField(p.hyServer, { onChange(p.copy(hyServer = it.trim())) },
-            label = { Text("Server IP") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("IP السيرفر (بيتملا من Server Profile)") })
+            label = { Text("عنوان IP الخادم") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("عنوان IP الخادم (يُملأ من ملف الخادم)") })
         com.redteam.snitunnel.ui.components.NumField("Port (UDP)", p.hyPort, 1..65535, { onChange(p.copy(hyPort = it)) },
-            errorText = "اكتب بورت من 1 لـ 65535")
+            errorText = "اكتب منفذ من 1 لـ 65535")
         OutlinedTextField(p.hyPassword, { onChange(p.copy(hyPassword = it.trim())) },
-            label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("بيطلع في آخر hy2-setup.sh على السيرفر") })
+            label = { Text("كلمة المرور") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("يظهر في آخر مخرجات hy2-setup.sh على الخادم") })
         OutlinedTextField(p.hySni, { onChange(p.copy(hySni = it.trim())) },
             label = { Text("SNI") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("الاسم اللي الشبكة بتشوفه — الافتراضي www.youtube.com") })
+            supportingText = { Text("الاسم الذي تراه الشبكة — الافتراضي www.youtube.com") })
         OutlinedTextField(p.hyPin, { onChange(p.copy(hyPin = it.trim())) },
             label = { Text("بصمة الشهادة (pinSHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("من آخر hy2-setup.sh — بتمنع أي حد يعمل نفسه سيرفرك") })
+            supportingText = { Text("من آخر مخرجات hy2-setup.sh — تمنع أي طرف من انتحال خادمك") })
         OutlinedTextField(p.hyHop, { onChange(p.copy(hyHop = it.trim())) },
-            label = { Text("تنقّل البورتات (Port Hopping)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text("تنقّل المنافذ (Port Hopping)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("20000-40000") },
-            supportingText = { Text("لو اتملا: البورت بيتغيّر كل 20-60 ثانية — لو بورت اتحجب الاتصال يكمّل. HOP=… من hy2-setup.sh") })
+            supportingText = { Text("إن مُلئ: يتغيّر المنفذ كل 20-60 ثانية — فإن حُجب منفذ يستمر الاتصال. HOP=… من hy2-setup.sh") })
         com.redteam.snitunnel.net.HysteriaBridge.validate(p.hyServer, p.hyPassword, p.hyPin, p.hyHop)?.let { Hint(it, error = true) }
-        if (p.hyPin.isBlank()) Hint("من غير بصمة الاتصال هيشتغل بس مش متحقق منه — حطها من hy2-setup.sh.", error = true)
-        Hint("بيتصل بسيرفرك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، وبيشتغل لما TCP للسيرفر يتحجب — " +
-            "بس لو الشبكة قفلت UDP كمان مش هيعدّي، وساعتها GooseRelay أو DNSTT.")
+        if (p.hyPin.isBlank()) Hint("بدون البصمة سيعمل الاتصال لكنه غير متحقَّق منه — أدخلها من hy2-setup.sh.", error = true)
+        Hint("يتصل بخادمك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، ويعمل حين يُحجب TCP إلى الخادم — " +
+            "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم GooseRelay أو DNSTT.")
     }
-    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.hyObfs, { onChange(p.copy(hyObfs = it.trim())) },
-            label = { Text("Obfs (salamander)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("اختياري — لازم يطابق السيرفر. لما يتفعّل الـ SNI مابيبانش") })
+            label = { Text("التعمية (salamander)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text("اختياري — يجب أن يطابق الخادم. عند تفعيله لا يظهر SNI") })
     }
 }
 
@@ -499,25 +499,25 @@ private fun XraySections(
     val flexible = p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS
     val net = if (flexible) p.vNetwork.ifBlank { "ws" } else "ws"
     val usesPath = net == "ws" || net == "httpupgrade" || net == "xhttp"
-    SectionCard("Connection", Icons.Filled.Lan) {
-        ComboField("Address", p.vServer, addressOpts(working, p.vServer), { v -> pickAddress(v.trim()) { a -> onChange(p.copy(vServer = a)) } },
+    SectionCard("الاتصال", Icons.Filled.Lan) {
+        ComboField("العنوان", p.vServer, addressOpts(working, p.vServer), { v -> pickAddress(v.trim()) { a -> onChange(p.copy(vServer = a)) } },
             hint = "عنوان الخادم أو عنوان Cloudflare. استخدم Scan Addresses لمعرفة العناوين التي تعمل على شبكتك.")
         if (flexible) {
-            ComboField("Network", net, listOf(
+            ComboField("الشبكة", net, listOf(
                 Opt("ws", "WebSocket"), Opt("tcp", "TCP"), Opt("grpc", "gRPC"),
                 Opt("httpupgrade", "HTTPUpgrade"), Opt("xhttp", "XHTTP")
             ), { onChange(p.copy(vNetwork = it)) }, allowCustom = false)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) {
-                NumberComboField("Port", p.vPort, portOpts(), { onChange(p.copy(vPort = it)) })
+                NumberComboField("المنفذ", p.vPort, portOpts(), { onChange(p.copy(vPort = it)) })
             }
             Box(Modifier.weight(1f)) {
                 val secOpts = buildList {
-                    add(Opt("none", "None")); add(Opt("tls", "TLS"))
+                    add(Opt("none", "بلا")); add(Opt("tls", "TLS"))
                     if (p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN) add(Opt("reality", "Reality"))
                 }
-                ComboField("Security", sec, secOpts, { newSec ->
+                ComboField("الأمان", sec, secOpts, { newSec ->
                     val port = when {
                         newSec != "none" && p.vPort == 80 -> 443
                         newSec == "none" && p.vPort == 443 -> 80
@@ -529,10 +529,10 @@ private fun XraySections(
         }
         if (com.redteam.snitunnel.net.AddressPool.isCloudflare(p.vServer) && (reality || net == "tcp")) {
             Hint("هذا العنوان تابع لـ Cloudflare، و${if (reality) "Reality" else "TCP"} لا يمر عبر Cloudflare. " +
-                "استخدم IP السيرفر مباشرة، أو اختر WebSocket / XHTTP / gRPC.", error = true)
+                "استخدم IP الخادم مباشرة، أو اختر WebSocket / XHTTP / gRPC.", error = true)
         }
         if (!reality && (usesPath || net == "grpc")) {
-            ComboField(if (net == "grpc") "Authority (optional)" else "Host", p.vHost, domainOpts(domains),
+            ComboField(if (net == "grpc") "Authority (optional)" else "المضيف", p.vHost, domainOpts(domains),
                 { onChange(p.copy(vHost = it.trim())) })
         }
         if (tls || reality) {
@@ -546,11 +546,11 @@ private fun XraySections(
             ComboField("SpiderX", p.vSpx, emptyList(), { onChange(p.copy(vSpx = it.trim())) })
         }
     }
-    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         val paths = listOf(Opt("/vless", "/vless"), Opt("/trojan", "/trojan"), Opt("/ss", "/ss"), Opt("/", "/"))
         if (flexible) {
-            if (usesPath) ComboField("Path", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
-            if (net == "grpc") ComboField("Service Name", p.vServiceName, emptyList(), { onChange(p.copy(vServiceName = it.trim())) })
+            if (usesPath) ComboField("المسار", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
+            if (net == "grpc") ComboField("اسم الخدمة", p.vServiceName, emptyList(), { onChange(p.copy(vServiceName = it.trim())) })
             if (net == "xhttp") ComboField("XHTTP Mode", p.vXhttpMode, listOf(
                 Opt("auto", "Auto"), Opt("packet-up", "packet-up"), Opt("stream-up", "stream-up"), Opt("stream-one", "stream-one")
             ), { onChange(p.copy(vXhttpMode = it)) }, allowCustom = false)
@@ -560,12 +560,12 @@ private fun XraySections(
                     hint = "Vision يتطلب Reality أو TLS مع TCP، ويُعطّل Mux تلقائياً.")
             }
             if (p.protocol == ProtocolType.VMESS) {
-                ComboField("Cipher", p.vCipher, listOf(Opt("auto", "Auto"), Opt("aes-128-gcm", "aes-128-gcm"),
-                    Opt("chacha20-poly1305", "chacha20-poly1305"), Opt("none", "None")),
+                ComboField("التشفير", p.vCipher, listOf(Opt("auto", "Auto"), Opt("aes-128-gcm", "aes-128-gcm"),
+                    Opt("chacha20-poly1305", "chacha20-poly1305"), Opt("none", "بلا")),
                     { onChange(p.copy(vCipher = it)) }, allowCustom = false)
             }
             if (tls || reality) {
-                ComboField("Fingerprint", p.vFp, listOf("chrome", "firefox", "safari", "ios", "android", "edge", "random").map { Opt(it, it) },
+                ComboField("البصمة", p.vFp, listOf("chrome", "firefox", "safari", "ios", "android", "edge", "random").map { Opt(it, it) },
                     { onChange(p.copy(vFp = it)) }, allowCustom = false)
             }
             if (tls) ComboField("ALPN", p.vAlpn, listOf(Opt("", "Auto"), Opt("h2", "h2"), Opt("http/1.1", "http/1.1"),
@@ -574,7 +574,7 @@ private fun XraySections(
         when (p.protocol) {
             ProtocolType.VLESS, ProtocolType.TROJAN, ProtocolType.VMESS -> {}
             ProtocolType.SHADOWSOCKS ->
-                ComboField("Path", p.vSsPath, paths, { onChange(p.copy(vSsPath = it.trim())) })
+                ComboField("المسار", p.vSsPath, paths, { onChange(p.copy(vSsPath = it.trim())) })
             else -> {
                 ComboField("Path (VLESS)", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
                 ComboField("Path (Trojan)", p.vTrojanPath, paths, { onChange(p.copy(vTrojanPath = it.trim())) })
@@ -584,8 +584,8 @@ private fun XraySections(
         if (p.protocol != ProtocolType.SHADOWSOCKS) {
             SwitchRow("Mux", p.vMux, "تجميع الاتصالات في خطوط قليلة لتسريع فتح الصفحات") { onChange(p.copy(vMux = it)) }
             if (p.vSecurity.equals("tls", true))
-                SwitchRow("Fragment", p.vFragment, "يقسّم أول رسالة TLS لحتت صغيرة عشان فلتر الشبكة مايقراش اسم الموقع — جرّبه لو TLS بيتقطع") { onChange(p.copy(vFragment = it)) }
-                SwitchRow("Mixed-case SNI", p.vSniMixed, "يكتب اسم الموقع بحروف كبيرة وصغيرة (yT3.GgPhT.cOm) — بعض الفلاتر بتقارن الاسم حرفياً فمابتتعرفش عليه") { onChange(p.copy(vSniMixed = it)) }
+                SwitchRow("Fragment", p.vFragment, "يقسّم أول رسالة TLS إلى أجزاء صغيرة لكي لا يقرأ مرشّح الشبكة اسم الموقع — جرّبه إن كان TLS ينقطع") { onChange(p.copy(vFragment = it)) }
+                SwitchRow("SNI بحروف مختلطة", p.vSniMixed, "يكتب اسم الموقع بحروف كبيرة وصغيرة (yT3.GgPhT.cOm) — بعض المرشّحات تقارن الاسم حرفياً فلا تتعرّف عليه") { onChange(p.copy(vSniMixed = it)) }
         }
         FallbackField(p, working, onChange)
         HorizontalDivider()
@@ -598,14 +598,14 @@ private fun XraySections(
             SecretField("Password (Trojan)", p.vPassword, { onChange(p.copy(vPassword = it.trim())) })
         if (p.protocol == ProtocolType.SHADOWSOCKS || auto)
             SecretField("Key (Shadowsocks 2022)", p.ssPassword, { onChange(p.copy(ssPassword = it.trim())) },
-                hint = "على السيرفر: cat /etc/ss-ws-key.txt")
+                hint = "على الخادم: cat /etc/ss-ws-key.txt")
     }
     if (p.protocol == ProtocolType.SMART) {
-        SectionCard("Fallback", Icons.Filled.SwapHoriz, subtitle = "عند فشل كل بروتوكولات Xray") {
+        SectionCard("بديل", Icons.Filled.SwapHoriz, subtitle = "عند فشل كل بروتوكولات Xray") {
             ComboField("SSH Fallback", p.smartSshId,
                 listOf(Opt("", "None", "بدون بديل")) + sshServers.map { Opt(it.id, it.name, it.protocol.label) },
                 { onChange(p.copy(smartSshId = it)) }, allowCustom = false,
-                hint = "يُستخدم سيرفر SSH المختار تلقائياً إذا تعذّر الاتصال عبر Xray.")
+                hint = "يُستخدم خادم SSH المختار تلقائياً إذا تعذّر الاتصال عبر Xray.")
         }
     }
 }
@@ -626,23 +626,23 @@ private fun PayloadCombo(
         var dialog by remember { mutableStateOf(false) }
         var name by remember { mutableStateOf("") }
         TextButton(onClick = { dialog = true }) {
-            Icon(Icons.Filled.BookmarkAdd, null); Spacer(Modifier.width(6.dp)); Text("Save to Library")
+            Icon(Icons.Filled.BookmarkAdd, null); Spacer(Modifier.width(6.dp)); Text("حفظ في المكتبة")
         }
         if (dialog) {
             AlertDialog(
                 onDismissRequest = { dialog = false },
-                title = { Text("Save Payload") },
+                title = { Text("حفظ الحمولة") },
                 text = {
-                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true,
+                    OutlinedTextField(name, { name = it }, label = { Text("الاسم") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
                 },
                 confirmButton = {
                     TextButton(enabled = name.isNotBlank(), onClick = {
                         val s = AppSettings(ctx); s.savedPayloads = s.savedPayloads + (name.trim() to value)
                         onLibChanged(); dialog = false
-                    }) { Text("Save") }
+                    }) { Text("حفظ") }
                 },
-                dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = { dialog = false }) { Text("إلغاء") } }
             )
         }
     }
@@ -653,7 +653,7 @@ private fun FallbackField(p: ServerProfile, working: List<String>, onChange: (Se
     val list = AddressPool.parse(p.backupAddresses)
     HorizontalDivider()
     Text("Fallback Addresses (${list.size})", style = MaterialTheme.typography.titleSmall)
-    Hint("تُجرَّب مع العنوان الأساسي في نفس الوقت، ويُستخدم أسرع عنوان يصل فعلاً إلى السيرفر.")
+    Hint("تُجرَّب مع العنوان الأساسي في نفس الوقت، ويُستخدم أسرع عنوان يصل فعلاً إلى الخادم.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(enabled = working.isNotEmpty(), onClick = {
             onChange(p.copy(backupAddresses = (list + working).distinct().joinToString("\n")))
@@ -687,7 +687,7 @@ internal fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
     results?.let { list ->
         val ok = list.filter { it.second.ok }
         if (ok.isEmpty()) Hint("لم ينجح أي منفذ عبر ${p.vServer}.", error = true)
-        else Hint("المنافذ الناجحة عبر ${p.vServer} — اضغط لاستخدام منفذ. المنافذ غير المفتوحة على السيرفر تفشل حتى لو دعمها Cloudflare.")
+        else Hint("المنافذ الناجحة عبر ${p.vServer} — اضغط لاستخدام منفذ. المنافذ غير المفتوحة على الخادم تفشل حتى لو دعمها Cloudflare.")
         list.forEach { (port, r) ->
             Row(
                 Modifier.fillMaxWidth().clickable(enabled = r.ok) { onPick(port) }.padding(vertical = 6.dp),
@@ -720,19 +720,19 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
     val scan = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { res ->
         res.contents?.let { fromText(it) }
     }
-    SectionCard("Quick Setup", Icons.Filled.AutoAwesome, subtitle = "ابدأ من رابط أو اختر نوع الاتصال") {
+    SectionCard("إعداد سريع", Icons.Filled.AutoAwesome, subtitle = "ابدأ من رابط أو اختر نوع الاتصال") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 fromText(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty())
-            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text("Paste link") }
+            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text("لصق رابط") }
             OutlinedButton(onClick = {
                 scan.launch(com.journeyapps.barcodescanner.ScanOptions().setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
                     .setBeepEnabled(false).setOrientationLocked(false))
-            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("Scan QR") }
+            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("مسح رمز QR") }
         }
         msg?.let { Hint(it) }
-        Text("Connection type", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("نوع الاتصال", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val presets = listOf(
             Triple("Cloudflare · VLESS", "الأسرع عبر Cloudflare (WebSocket + TLS على 443)") {
                 p.copy(protocol = ProtocolType.VLESS, vNetwork = "ws", vSecurity = "tls", vPort = 443,
@@ -745,7 +745,7 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
             Triple("Cloudflare · SSH Payload", "SSH عبر TLS مع Payload (مثل NPV)") {
                 p.copy(protocol = ProtocolType.SSH_TLS_PAYLOAD, plPort = 443)
             },
-            Triple("Direct · Reality", "اتصال مباشر بـ IP السيرفر — يتطلب أن يكون الـ IP غير محجوب") {
+            Triple("Direct · Reality", "اتصال مباشر بـ IP الخادم — يتطلب أن يكون الـ IP غير محجوب") {
                 p.copy(protocol = ProtocolType.VLESS, vNetwork = "tcp", vSecurity = "reality", vPort = 443,
                     vSni = "www.microsoft.com", vFlow = "xtls-rprx-vision", vMux = false)
             },
@@ -836,15 +836,15 @@ private fun TestButton(p: ServerProfile) {
     }) {
         if (running) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            Spacer(Modifier.width(8.dp)); Text("Testing…")
+            Spacer(Modifier.width(8.dp)); Text("جارٍ الاختبار…")
         } else {
-            Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Test Server")
+            Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("اختبار الخادم")
         }
     }
     result?.let { r ->
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (r.ok) "Online · ${r.totalMs} ms" else "Failed",
+                Text(if (r.ok) "Online · ${r.totalMs} ms" else "فشل",
                     style = MaterialTheme.typography.titleSmall,
                     color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
                 r.steps.forEach { st ->

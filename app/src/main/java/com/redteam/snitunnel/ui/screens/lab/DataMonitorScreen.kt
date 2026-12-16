@@ -78,10 +78,10 @@ private fun query(ctx: Context, mobile: Boolean, start: Long): List<AppUsage> {
         val pkgs = pm.getPackagesForUid(uid)?.toList().orEmpty()
         val pkg = pkgs.firstOrNull()
         val label = when {
-            uid == NetworkStats.Bucket.UID_REMOVED -> "Removed apps"
+            uid == NetworkStats.Bucket.UID_REMOVED -> "التطبيقات المحذوفة"
             uid == NetworkStats.Bucket.UID_TETHERING -> "Hotspot / tethering"
             uid == Process.myUid() -> "SNI Tunnel (tunnel traffic)"
-            uid == 1000 -> "Android system"
+            uid == 1000 -> "نظام أندرويد"
             pkg != null -> runCatching { pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString() }.getOrDefault(pkg)
             else -> "UID $uid"
         }
@@ -108,24 +108,24 @@ fun DataMonitorScreen(onBack: () -> Unit) {
         catch (e: Exception) { error = e.message ?: e.javaClass.simpleName; list = emptyList() }
     }
 
-    LabScaffold("Data Monitor", onBack) {
+    LabScaffold("مراقب البيانات", onBack) {
         if (!granted) {
-            SectionCard("Permission needed", Icons.Filled.Lock) {
+            SectionCard("صلاحية مطلوبة", Icons.Filled.Lock) {
                 Text("لمعرفة استهلاك كل تطبيق يحتاج SNI Tunnel إذن «الوصول إلى بيانات الاستخدام». " +
                     "افتح الإعدادات وفعّل SNI Tunnel ثم ارجع.", fontSize = 13.sp)
                 Button(onClick = {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }
                         .onFailure { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Open usage access settings") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات الوصول إلى الاستخدام") }
             }
             return@LabScaffold
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = mobile, onClick = { mobile = true }, label = { Text("Mobile data") })
+            FilterChip(selected = mobile, onClick = { mobile = true }, label = { Text("بيانات الجوال") })
             FilterChip(selected = !mobile, onClick = { mobile = false }, label = { Text("Wi-Fi") })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("today" to "Today", "week" to "7 days", "plan" to (if (DataPlan.status(ctx) != null) "Plan period" else "This month")).forEach { (k, l) ->
+            listOf("today" to "اليوم", "week" to "7 days", "plan" to (if (DataPlan.status(ctx) != null) "فترة الباقة" else "هذا الشهر")).forEach { (k, l) ->
                 FilterChip(selected = period == k, onClick = { period = k }, label = { Text(l) })
             }
         }

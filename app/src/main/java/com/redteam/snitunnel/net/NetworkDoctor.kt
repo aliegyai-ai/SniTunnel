@@ -96,20 +96,20 @@ object NetworkDoctor {
             inet = a.await(); cfR = b.await(); dirR = c.await(); quicR = d.await()
         }
         val lines = listOf(
-            (if (inet) "✓" else "✗") + " النت العام",
+            (if (inet) "✓" else "✗") + " الإنترنت العام",
             (if (cfR.first != State.FAIL) "✓" else "✗") + " Cloudflare (TLS 443)",
-            when (dirR.first) { State.OK -> "✓ IP السيرفر واصل"; State.WARN -> "◐ IP السيرفر واصل على بعض البورتات"; State.SKIP -> "– IP السيرفر مش متسجّل"; else -> "✗ IP السيرفر مش واصل" }
-        ) + if (udpMethod) listOf(if (quicR.first == State.OK) "✓ UDP/QUIC بيعدّي" else "✗ UDP/QUIC مقيّد") else emptyList()
+            when (dirR.first) { State.OK -> "✓ IP الخادم واصل"; State.WARN -> "◐ IP الخادم واصل على بعض المنافذ"; State.SKIP -> "– عنوان IP الخادم غير مسجّل"; else -> "✗ عنوان IP الخادم غير واصل" }
+        ) + if (udpMethod) listOf(if (quicR.first == State.OK) "✓ UDP/QUIC يمرّ" else "✗ UDP/QUIC مقيّد") else emptyList()
         val v = when {
-            !inet && cfR.first == State.FAIL -> Verdict(Cause.NO_INTERNET, "النت نفسه مش شغّال",
-                "المشكلة مش في التطبيق ولا السيرفر: جرّب تفتح أي موقع، أو اقلب بين الواي فاي والداتا.", lines)
-            dirR.first == State.FAIL && cfR.first != State.FAIL -> Verdict(Cause.SERVER_IP_BLOCKED, "IP السيرفر محجوب على الشبكة دي",
-                "أي طريقة بتكلّم السيرفر مباشرة (Hysteria2 وAmneziaWG وSSH) مش هتشتغل هنا. استخدم طرق VLESS اللي بتعدّي من Cloudflare، أو غيّر IP السيرفر.", lines)
-            dirR.first == State.OK || dirR.first == State.WARN -> Verdict(Cause.METHOD_BLOCKED, "السيرفر واصل — الطريقة هي اللي مقفولة",
-                if (udpMethod && quicR.first != State.OK) "الشبكة مقيّدة UDP، فـ Hysteria2 وAmneziaWG غالباً هيتقفلوا. جرّب طريقة TCP (VLESS أو Trojan) أو دوس «ابحث عن طريق يشتغل»."
-                else "دوس «ابحث عن طريق يشتغل» والصيّاد هيجرّب طرق وعناوين وبورتات تانية.", lines)
-            else -> Verdict(Cause.UNKNOWN, "مش واضح السبب",
-                "شغّل Network Doctor من Tools للفحص الكامل، أو ابعت «تقرير شامل».", lines)
+            !inet && cfR.first == State.FAIL -> Verdict(Cause.NO_INTERNET, "الإنترنت نفسه لا يعمل",
+                "المشكلة ليست في التطبيق ولا الخادم: جرّب فتح أي موقع، أو بدّل بين الواي فاي وبيانات الجوال.", lines)
+            dirR.first == State.FAIL && cfR.first != State.FAIL -> Verdict(Cause.SERVER_IP_BLOCKED, "IP الخادم محجوب على هذه الشبكة",
+                "أي طريقة تتصل بالخادم مباشرة (Hysteria2 وAmneziaWG وSSH) لن تعمل هنا. استخدم طرق VLESS التي تمرّ عبر Cloudflare، أو غيّر عنوان IP الخادم.", lines)
+            dirR.first == State.OK || dirR.first == State.WARN -> Verdict(Cause.METHOD_BLOCKED, "الخادم واصل — الطريقة هي المغلقة",
+                if (udpMethod && quicR.first != State.OK) "الشبكة تقيّد UDP، لذا غالباً ستُغلق Hysteria2 وAmneziaWG. جرّب طريقة TCP (VLESS أو Trojan) أو اضغط «ابحث عن طريق يعمل»."
+                else "اضغط «ابحث عن طريق يعمل» وسيجرّب الصيّاد طرقاً وعناوين ومنافذ أخرى.", lines)
+            else -> Verdict(Cause.UNKNOWN, "السبب غير واضح",
+                "شغّل Network Doctor من الأدوات للفحص الكامل، أو أرسل «تقريراً شاملاً».", lines)
         }
         AppLog.i(TAG, "سبب الفشل: ${v.cause} · ${lines.joinToString(" · ")}")
         v
@@ -238,24 +238,24 @@ object NetworkDoctor {
      * - لو الشبكة فيها IPv6 والنفق مابيغطيهوش، طلبات IPv6 ممكن تخرج برّه
      */
     private fun dnsLeakCheck(ctx: Context, env: Env): Pair<State, String> {
-        if (!env.vpnOn) return State.SKIP to "اتصل الأول، وبعدين اعمل الفحص ده عشان يتأكد إن DNS ماشي جوه النفق."
+        if (!env.vpnOn) return State.SKIP to "اتصل أولاً، ثم نفّذ هذا الفحص لكي يتأكد أن DNS يمرّ داخل النفق."
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         @Suppress("DEPRECATION")
         val vpn = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
-            ?: return State.SKIP to "مش لاقي شبكة الـ VPN."
-        val lp = cm.getLinkProperties(vpn) ?: return State.SKIP to "مش قادر أقرا إعدادات الـ VPN."
+            ?: return State.SKIP to "لم أجد شبكة VPN."
+        val lp = cm.getLinkProperties(vpn) ?: return State.SKIP to "تعذّرت قراءة إعدادات VPN."
         val dns = lp.dnsServers.map { it.hostAddress.orEmpty() }
-        if (dns.isEmpty()) return State.FAIL to "الـ VPN مش محدّد DNS — طلبات أسماء المواقع بتطلع برّه النفق على DNS الشبكة."
+        if (dns.isEmpty()) return State.FAIL to "لم يحدّد VPN خادم DNS — تخرج طلبات أسماء المواقع خارج النفق عبر DNS الشبكة."
         val under = env.net?.let { cm.getLinkProperties(it) }
         val netHasV6 = under?.linkAddresses?.any { it.address is java.net.Inet6Address && !it.address.isLinkLocalAddress } == true
         val vpnHasV6 = lp.routes.any { it.destination.address is java.net.Inet6Address && it.destination.prefixLength == 0 } ||
             lp.linkAddresses.any { it.address is java.net.Inet6Address }
         val notes = mutableListOf<String>()
         if (android.os.Build.VERSION.SDK_INT >= 28 && under?.isPrivateDnsActive == true)
-            notes += "Private DNS شغّال (${under.privateDnsServerName ?: "تلقائي"}) — طلباته بتعدّي جوه النفق برضه."
+            notes += "Private DNS يعمل (${under.privateDnsServerName ?: "تلقائي"}) — وطلباته تمرّ داخل النفق أيضاً."
         return when {
-            netHasV6 && !vpnHasV6 -> State.WARN to "DNS جوه النفق (${dns.joinToString()}), بس الشبكة فيها IPv6 والنفق مابيغطيهوش — طلبات IPv6 ممكن تخرج برّه. " + notes.joinToString(" ")
-            else -> State.OK to "مفيش تسريب: كل طلبات DNS ماشية جوه النفق (${dns.joinToString()}). " + notes.joinToString(" ")
+            netHasV6 && !vpnHasV6 -> State.WARN to "DNS داخل النفق (${dns.joinToString()})، لكن الشبكة تدعم IPv6 والنفق لا يغطيه — فقد تخرج طلبات IPv6 خارجه. " + notes.joinToString(" ")
+            else -> State.OK to "لا يوجد تسريب: جميع طلبات DNS تمرّ داخل النفق (${dns.joinToString()}). " + notes.joinToString(" ")
         }
     }
 
@@ -286,8 +286,8 @@ object NetworkDoctor {
         val (first, n) = anyAddr(env) { a -> tls(env, a, sniFor(env, a)).close() }
         if (first != null) env.cfWorking = first
         return when {
-            first == null -> State.FAIL to "TLS لـ Cloudflare مابيوصلش من ولا عنوان من ${env.cfAddrs.size} (عناوين IP وأسماء مواقع من سيرفراتك والدفتر)."
-            n < env.cfAddrs.size -> State.WARN to "TLS بيوصل عبر $n من ${env.cfAddrs.size} عناوين (مثلاً $first) — في عناوين محجوبة بس Cloudflare شغّال."
+            first == null -> State.FAIL to "TLS إلى Cloudflare لا يصل من أي عنوان من ${env.cfAddrs.size} (عناوين IP وأسماء مواقع من خوادمك والدفتر)."
+            n < env.cfAddrs.size -> State.WARN to "TLS يصل عبر $n من ${env.cfAddrs.size} عناوين (مثلاً $first) — بعض العناوين محجوبة لكن Cloudflare يعمل."
             else -> State.OK to "TLS إلى Cloudflare يعمل على كل العناوين (${env.cfAddrs.size})."
         }
     }
@@ -301,8 +301,8 @@ object NetworkDoctor {
             }
         }
         return when {
-            first == null -> State.FAIL to "HTTP على 80 مابيوصلش من ولا عنوان (${env.cfAddrs.size})."
-            n < env.cfAddrs.size -> State.WARN to "HTTP على 80 بيوصل عبر $n من ${env.cfAddrs.size} عناوين (مثلاً $first)."
+            first == null -> State.FAIL to "HTTP على 80 لا يصل من أي عنوان (${env.cfAddrs.size})."
+            n < env.cfAddrs.size -> State.WARN to "HTTP على 80 يصل عبر $n من ${env.cfAddrs.size} عناوين (مثلاً $first)."
             else -> State.OK to "HTTP على 80 يعمل على كل العناوين."
         }
     }
@@ -319,21 +319,21 @@ object NetworkDoctor {
         return when {
             !control -> State.SKIP to "TLS إلى Cloudflare لا يعمل أصلاً على هذه الشبكة."
             mine.isSuccess -> State.OK to "لا يوجد حجب بالـ SNI على ${env.domain}."
-            mine.exceptionOrNull()?.message == "cert" -> State.WARN to "${env.domain} لا يقدّم شهادته عبر Cloudflare — تحقق من إعداد الدومين."
-            else -> State.FAIL to "الاتصال بـ SNI = ${env.domain} يُقطع بينما SNI آخر يعمل — الدومين محجوب بالـ SNI."
+            mine.exceptionOrNull()?.message == "cert" -> State.WARN to "${env.domain} لا يقدّم شهادته عبر Cloudflare — تحقق من إعداد النطاق."
+            else -> State.FAIL to "الاتصال بـ SNI = ${env.domain} يُقطع بينما SNI آخر يعمل — النطاق محجوب بالـ SNI."
         }
     }
 
     private fun directCheck(env: Env): Pair<State, String> {
-        val ip = env.serverIp ?: return State.SKIP to "لم يُعثر على IP مباشر للسيرفر. أضفه في Server Profile (Server IP)."
+        val ip = env.serverIp ?: return State.SKIP to "لم يُعثر على IP مباشر للخادم. أضفه في Server Profile (Server IP)."
         val ok = mutableListOf<Int>(); val bad = mutableListOf<Int>()
         for (port in listOf(443, 22, 80)) {
             if (runCatching { env.tcp(InetAddress.getByName(ip), port, 5000).close() }.isSuccess) ok += port else bad += port
         }
         return when {
-            ok.isEmpty() -> State.FAIL to "IP السيرفر $ip محجوب على هذه الشبكة (443/22/80 لا تستجيب). Reality وWireGuard وSSH المباشر لن تعمل."
-            bad.isEmpty() -> State.OK to "IP السيرفر $ip متاح مباشرة (443، 22، 80)."
-            else -> State.WARN to "IP السيرفر $ip: يعمل على ${ok.joinToString()} — لا يستجيب على ${bad.joinToString()}."
+            ok.isEmpty() -> State.FAIL to "IP الخادم $ip محجوب على هذه الشبكة (443/22/80 لا تستجيب). Reality وWireGuard وSSH المباشر لن تعمل."
+            bad.isEmpty() -> State.OK to "IP الخادم $ip متاح مباشرة (443، 22، 80)."
+            else -> State.WARN to "IP الخادم $ip: يعمل على ${ok.joinToString()} — لا يستجيب على ${bad.joinToString()}."
         }
     }
 
@@ -449,9 +449,9 @@ object NetworkDoctor {
         val ok = res.filterValues { it != null }
         val line = res.entries.joinToString(" · ") { (ip, ms) -> if (ms != null) "$ip ✓ ${ms}ms" else "$ip ✗" }
         return when {
-            ok.isEmpty() -> State.FAIL to "الـ ping مابيعدّيش لأي حاجة ($line)."
-            env.serverIp != null && res[env.serverIp] != null -> State.OK to "الـ ping بيوصل للسيرفر نفسه — نفق ICMP ممكن يبقى حل أخير لو كل حاجة اتقفلت. ($line)"
-            else -> State.WARN to "الـ ping بيعدّي لبعض العناوين بس ($line)."
+            ok.isEmpty() -> State.FAIL to "ping لا يمرّ إلى أي وجهة ($line)."
+            env.serverIp != null && res[env.serverIp] != null -> State.OK to "ping يصل إلى الخادم نفسه — قد يكون نفق ICMP حلاً أخيراً إذا أُغلق كل شيء. ($line)"
+            else -> State.WARN to "ping يمرّ إلى بعض العناوين فقط ($line)."
         }
     }
 
@@ -461,8 +461,8 @@ object NetworkDoctor {
         val cf = st("cf443") == State.OK || st("cf443") == State.WARN
         val cf80 = st("cf80") == State.OK || st("cf80") == State.WARN
         when (st("direct")) {
-            State.FAIL -> v += "IP السيرفر المباشر محجوب: استخدم بروتوكولات Cloudflare فقط (XHTTP، WebSocket، SSH-TLS-Payload). Reality وWireGuard لن يعملا هنا."
-            State.OK -> v += "IP السيرفر متاح مباشرة: يمكنك تجربة Reality (أسرع وأصعب في الحجب)."
+            State.FAIL -> v += "IP الخادم المباشر محجوب: استخدم بروتوكولات Cloudflare فقط (XHTTP، WebSocket، SSH-TLS-Payload). Reality وWireGuard لن يعملا هنا."
+            State.OK -> v += "IP الخادم متاح مباشرة: يمكنك تجربة Reality (أسرع وأصعب في الحجب)."
             else -> {}
         }
         if (cf && cf80) v += "Cloudflare متاح على 443 و80 — كل أوضاع CDN ممكنة."
@@ -473,10 +473,10 @@ object NetworkDoctor {
         if (st("dns") == State.FAIL) v += "DNS الشبكة متلاعَب به — اضبط VPN DNS في الإعدادات على 1.1.1.1."
         if (st("udp") == State.FAIL) v += "UDP محجوب — في DNSTT اختر وضع DoH أو DoT."
         if (st("ipv6") == State.WARN) v += "IPv6 لا يعمل جيداً — فعّل Block IPv6 لتجنّب التأخير."
-        if (st("dnsleak") == State.FAIL) v += "DNS بيتسرّب برّه النفق — فعّل DNS مخصص في الإعدادات أو بلّغني."
+        if (st("dnsleak") == State.FAIL) v += "DNS يتسرّب خارج النفق — فعّل DNS مخصصاً في الإعدادات أو أبلغني."
         if (st("dnsleak") == State.WARN) v += "IPv6 ممكن يسرّب DNS — فعّل Block IPv6 من الإعدادات."
         if (st("icmp") == State.OK && st("direct") == State.FAIL)
-            v += "الـ ping بيوصل لسيرفرك رغم إن TCP عليه محجوب — نفق ICMP ممكن يشتغل كحل أخير."
+            v += "ping يصل إلى خادمك رغم حجب TCP عليه — قد يعمل نفق ICMP كحل أخير."
         return v
     }
 

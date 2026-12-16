@@ -92,20 +92,20 @@ object FullReport {
             appendLine(VpnStateHolder.stats.value.summary(System.currentTimeMillis()))
             active?.let { appendLine("الطريقة المختارة: ${it.name} · ${it.protocol.label} · ${it.displayAddress()}") }
             appendLine()
-            appendLine("--- الطرق على الشبكة دي ---")
+            appendLine("--- الطرق على هذه الشبكة ---")
             val st = NetworkMemory.stats(ctx, netKey)
             // النتيجة بالكلام (مش ✓1 ✗1 ~0) عشان العربي والأرقام مايتلخبطوش في السطر،
             // وعلامة LRM قبل الـ ms عشان الرقم مايتشدّش للكلام العربي اللي قبله (problems.md #19)
             profiles.forEach { p ->
                 val s = st[p.id]
                 appendLine("• ${p.name} [${p.protocol.label}] ${p.displayAddress()} → " +
-                    (if (s == null || !s.tried) "ماتجرّبتش" else "نجح ${s.ok} · فشل ${s.fail} · انقطع ${s.drops} · \u200E${s.avgConnectMs}ms"))
+                    (if (s == null || !s.tried) "لم تُجرَّب" else "نجح ${s.ok} · فشل ${s.fail} · انقطع ${s.drops} · \u200E${s.avgConnectMs}ms"))
             }
             val hunt = ConnectionHunter.state.value
             if (hunt.serverKey.isNotBlank()) {
                 appendLine()
                 appendLine("--- الصيّاد ---")
-                appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(hunt.bytes / 1048576.0)} ميجا" +
+                appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(hunt.bytes / 1048576.0)} ميغابايت" +
                     (hunt.winner?.let { " · الفايز: $it" } ?: "") + (hunt.error?.let { " · خطأ: $it" } ?: ""))
                 hunt.recent.forEach { a -> appendLine("  ${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}") }
                 if (hunt.preCheck.isNotBlank()) appendLine(hunt.preCheck)
@@ -129,24 +129,24 @@ object FullReport {
             }
             com.redteam.snitunnel.net.SecurityHistory.lastSummary(ctx)?.let {
                 appendLine()
-                appendLine("--- أمان السيرفر (آخر فحص Lynis) ---")
+                appendLine("--- أمان الخادم (آخر فحص Lynis) ---")
                 appendLine(it.trim())
             }
             com.redteam.snitunnel.net.SecurityHistory.lastPortsSummary(ctx)?.let {
                 appendLine()
-                appendLine("--- أمان السيرفر (آخر فحص بورتات من الموبايل) ---")
+                appendLine("--- أمان الخادم (آخر فحص منافذ من الجوال) ---")
                 appendLine(it.trim())
             }
             // 2.72: عمر التركيبات على الشبكة دي والاحتياطي
             com.redteam.snitunnel.net.ComboLife.reportLines(ctx, netKey).takeIf { it.isNotEmpty() }?.let { l ->
                 appendLine()
-                appendLine("--- التركيبات على الشبكة دي (عمرها والاحتياطي) ---")
+                appendLine("--- التركيبات على هذه الشبكة (عمرها والاحتياطي) ---")
                 l.forEach { appendLine(it) }
             }
             // 2.72: آخر أخطاء أدوات السيرفر بأسبابها
             com.redteam.snitunnel.net.ServerFail.recent(ctx).takeIf { it.isNotEmpty() }?.let { l ->
                 appendLine()
-                appendLine("--- آخر أخطاء أدوات السيرفر ---")
+                appendLine("--- آخر أخطاء أدوات الخادم ---")
                 l.take(10).forEach { e -> appendLine("${fmt.format(Date(e.at))} · ${e.tool} · ${e.step}: ${e.reason}") }
             }
             if (withLogs) {

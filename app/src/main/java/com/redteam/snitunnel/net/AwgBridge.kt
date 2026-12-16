@@ -36,9 +36,9 @@ class AwgBridge(
             val r = raw.lowercase()
             return when {
                 "no handshake" in r ->
-                    "السيرفر لم يرد على المصافحة — إمّا أن UDP محجوب على هذه الشبكة، أو أن الخدمة متوقفة على السيرفر " +
-                        "(systemctl status awg-quick@awg0)، أو أن قيم التمويه (Jc/S/H) لا تطابق السيرفر"
-                "مش قادر أحل اسم" in r -> "تعذّر تحويل اسم السيرفر إلى IP — استخدم IP مباشرة في Endpoint"
+                    "الخادم لم يرد على المصافحة — إمّا أن UDP محجوب على هذه الشبكة، أو أن الخدمة متوقفة على الخادم " +
+                        "(systemctl status awg-quick@awg0)، أو أن قيم التمويه (Jc/S/H) لا تطابق الخادم"
+                "تعذّر حلّ اسم" in r -> "تعذّر تحويل اسم الخادم إلى IP — استخدم IP مباشرة في Endpoint"
                 "privatekey" in r || "publickey" in r || "presharedkey" in r -> "أحد المفاتيح غير صحيح — انسخه مرة أخرى من ملف awg-client.conf"
                 "rejected" in r || "رفض الإعداد" in r -> "المحرّك رفض الإعداد: $raw"
                 "address already in use" in r -> "المنفذ $raw مشغول بنسخة قديمة — أعد المحاولة"
@@ -182,7 +182,7 @@ class AwgBridge(
         throw IOException("AmneziaWG فشل — $why")
     }
 
-    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) */
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب المنفذ) */
     fun stop() {
         val p = process ?: return
         process = null

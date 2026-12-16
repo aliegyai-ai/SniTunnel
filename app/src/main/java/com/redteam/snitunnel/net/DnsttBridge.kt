@@ -12,8 +12,8 @@ import java.net.Socket
 
 /**
  * SSH-DNSTT: بيشغّل dnstt-client (مبني جوه التطبيق كـ libdnsttclient.so) كعملية فرعية.
- * dnstt-client بيفتح بورت TCP محلي، وكل اللي يدخله بيتبعت متخبّي جوه استعلامات DNS
- * للـ resolver (UDP أو DoH أو DoT) → السيرفر بتاعنا (dnstt-server على بورت 53) → SSH.
+ * dnstt-client بيفتح منفذ TCP محلي، وكل اللي يدخله بيتبعت متخبّي جوه استعلامات DNS
+ * للـ resolver (UDP أو DoH أو DoT) → السيرفر بتاعنا (dnstt-server على منفذ 53) → SSH.
  *
  * التطبيق نفسه مستثنى من الـ VPN، والعملية الفرعية بنفس الـ UID، فمش محتاجين protect.
  */
@@ -64,13 +64,13 @@ class DnsttBridge(
 
     fun diag(): String = "mode=$mode resolver=$resolver ns=$nameserver alive=${isAlive()} err=${lastError ?: "-"}"
 
-    /** بيشغّل العميل ويستنى البورت المحلي يفتح — بيرجّع رقم البورت */
+    /** بيشغّل العميل ويستنى المنفذ المحلي يفتح — بيرجّع رقم المنفذ */
     fun start(readyTimeoutMs: Int = 8000): Int {
         val bin = File(nativeLibDir, "libdnsttclient.so")
         require(bin.exists()) { "libdnsttclient.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         require(nameserver.isNotBlank()) { "Nameserver is empty | حقل Nameserver فارغ (مثال: t.example.com)" }
         val key = pubkey.trim()
-        require(key.matches(Regex("[0-9a-fA-F]{64}"))) { "الـ Public Key لازم يكون 64 حرف/رقم hex" }
+        require(key.matches(Regex("[0-9a-fA-F]{64}"))) { "يجب أن يكون المفتاح العام 64 حرفاً/رقماً بنظام hex" }
 
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val modeFlag = when (mode.uppercase()) {
@@ -117,10 +117,10 @@ class DnsttBridge(
         }
         val why = lastError ?: "بدون رسالة"
         stop()
-        throw IOException(if (!proc.isAlive) "dnstt-client وقف فجأة — $why" else "dnstt-client ماستجابش — $why")
+        throw IOException(if (!proc.isAlive) "dnstt-client وقف فجأة — $why" else "لم يستجب dnstt-client — $why")
     }
 
-    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) قبل ما نرجع — زي GooseRelay */
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب المنفذ) قبل ما نرجع — زي GooseRelay */
     fun stop() {
         val p = process ?: return
         process = null

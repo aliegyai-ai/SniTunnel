@@ -57,18 +57,18 @@ fun HunterScreen(onBack: () -> Unit) {
     var applyIp by com.redteam.snitunnel.ui.components.rememberKept<String?>("PerfHunter.applyIp") { null }
     val running = job != null
 
-    LabScaffold("Cloudflare Hunter", onBack) {
+    LabScaffold("صيّاد Cloudflare", onBack) {
         com.redteam.snitunnel.ui.components.WifiNamePrompt(netState)
         Text("الشبكة: ${netState.label}", style = MaterialTheme.typography.titleSmall)
-        Text("بيدوّر على الشبكة الحالية بس، وبيبني على اللي نجح هنا قبل كده (جيرانه ونطاقه) بدل العشوائي. " +
-            "بيفلتر بسرعة، وبعدين بيتأكد إن أحسن العناوين بتوصل لسيرفرك فعلاً، وبيختبر ثباتها 3 مرات.",
+        Text("يبحث على الشبكة الحالية فقط، ويبني على ما نجح هنا من قبل (جيرانه ونطاقه) بدل العشوائي. " +
+            "يرشّح بسرعة، ثم يتأكد أن أفضل العناوين تصل إلى خادمك فعلاً، ويختبر ثباتها 3 مرات.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CloudflareHunter.Mode.values().forEach { m ->
                 FilterChip(mode == m, { if (!running) mode = m }, { Text(m.title) })
             }
         }
-        Text(mode.desc + if (mode == CloudflareHunter.Mode.QUICK && !hasHistory) " — الشبكة دي جديدة، فهيبدأ بعينة متوازنة" else "",
+        Text(mode.desc + if (mode == CloudflareHunter.Mode.QUICK && !hasHistory) " — هذه الشبكة جديدة، لذا سيبدأ بعيّنة متوازنة" else "",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
             if (running) { job?.cancel(); return@Button }
@@ -78,7 +78,7 @@ fun HunterScreen(onBack: () -> Unit) {
                     report = r
                     hits = r.hits
                 } catch (_: kotlinx.coroutines.CancellationException) {
-                    Toast.makeText(ctx, "اتوقف — اللي اتأكّد اتسجّل في الدفتر", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "توقّف — سُجّل في الدفتر ما تأكّد منه", Toast.LENGTH_SHORT).show()
                     hits = CloudflareHunter.saved(ctx)
                 } finally { job = null }
             }
@@ -92,7 +92,7 @@ fun HunterScreen(onBack: () -> Unit) {
 
         report?.let { r ->
             SectionCard("ملخّص الشبكة", Icons.Filled.Insights,
-                subtitle = "اتجرّب ${r.tried} عنوان على ${r.net}" + if (r.newNetwork) " · شبكة جديدة" else "") {
+                subtitle = "جُرِّب ${r.tried} عنوان على ${r.net}" + if (r.newNetwork) " · شبكة جديدة" else "") {
                 r.ranges.take(8).forEach { st ->
                     Text(st.line, fontSize = 12.sp, color = when {
                         st.server > 0 -> BrandSuccess
@@ -103,7 +103,7 @@ fun HunterScreen(onBack: () -> Unit) {
             }
         }
         if (hits.isNotEmpty()) {
-            SectionCard("أحسن العناوين", Icons.Filled.EmojiEvents, subtitle = "اضغط على عنوان لاستخدامه في سيرفر") {
+            SectionCard("أفضل العناوين", Icons.Filled.EmojiEvents, subtitle = "اضغط على عنوان لاستخدامه في خادم") {
                 hits.take(20).forEachIndexed { i, h ->
                     val color = when (h.verdict) {
                         com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER -> BrandSuccess
@@ -116,10 +116,10 @@ fun HunterScreen(onBack: () -> Unit) {
                             Text(h.ip, fontWeight = if (i < 3) FontWeight.SemiBold else FontWeight.Normal, color = color)
                             Text(listOfNotNull(
                                 when (h.verdict) {
-                                    com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER -> if (h.stable > 0) "سيرفرك رد ${h.stable}/3" else "سيرفرك رد"
-                                    com.redteam.snitunnel.net.AddressProbe.Verdict.CF_ONLY -> "Cloudflare بس: ${h.reason}"
+                                    com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER -> if (h.stable > 0) "خادمك رد ${h.stable}/3" else "خادمك رد"
+                                    com.redteam.snitunnel.net.AddressProbe.Verdict.CF_ONLY -> "Cloudflare فقط: ${h.reason}"
                                     com.redteam.snitunnel.net.AddressProbe.Verdict.DEAD -> "مقطوع: ${h.reason}"
-                                    null -> "مصافحة بس"
+                                    null -> "مصافحة فقط"
                                 },
                                 h.colo.takeIf { it.isNotBlank() }, h.why.takeIf { it.isNotBlank() }
                             ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -131,9 +131,9 @@ fun HunterScreen(onBack: () -> Unit) {
                     }
                     HorizontalDivider()
                 }
-                Hint("السرعة هنا سرعة Cloudflare من العنوان ده (مؤشر) — مش سرعة سيرفرك نفسه.")
+                Hint("السرعة هنا هي سرعة Cloudflare من هذا العنوان (مؤشر) — وليست سرعة خادمك نفسه.")
             }
-        } else if (!running) Hint("مفيش عناوين شغّالة متسجّلة على ${netState.label} لسه — ابدأ الصيد.")
+        } else if (!running) Hint("لا توجد عناوين عاملة مسجّلة على ${netState.label} بعد — ابدأ الصيد.")
         Spacer(Modifier.height(16.dp))
     }
 
@@ -144,7 +144,7 @@ fun HunterScreen(onBack: () -> Unit) {
             title = { Text("Use $ip") },
             text = {
                 Column {
-                    if (servers.isEmpty()) Text("لا توجد سيرفرات VLESS/Trojan أو SSH-Proxy.")
+                    if (servers.isEmpty()) Text("لا توجد خوادم VLESS/Trojan أو SSH-Proxy.")
                     servers.forEach { s ->
                         Text(s.name, Modifier.fillMaxWidth().clickable {
                             store.upsert(if (s.protocol.isXray) s.copy(vServer = ip)
@@ -155,7 +155,7 @@ fun HunterScreen(onBack: () -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { applyIp = null }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { applyIp = null }) { Text("إغلاق") } }
         )
     }
 }
@@ -173,11 +173,11 @@ fun SpeedScreen(onBack: () -> Unit) {
     var stage by com.redteam.snitunnel.ui.components.rememberKept("Speed.stage") { "" }
     val fmt = remember { SimpleDateFormat("d MMM HH:mm", Locale.US) }
 
-    LabScaffold("Speed Test", onBack, actions = {
-        if (history.isNotEmpty()) IconButton(onClick = { SpeedLab.clear(ctx); history = emptyList() }) { Icon(Icons.Filled.DeleteSweep, "Clear") }
+    LabScaffold("اختبار السرعة", onBack, actions = {
+        if (history.isNotEmpty()) IconButton(onClick = { SpeedLab.clear(ctx); history = emptyList() }) { Icon(Icons.Filled.DeleteSweep, "مسح") }
     }) {
         Text("يقيس الشبكة مباشرة وعبر النفق: زمن الاستجابة، والتذبذب (Jitter)، والطلبات الفاشلة، وسرعة التحميل. " +
-            "إن لم تكن متصلاً يختبر النفق بالسيرفر النشط مؤقتاً.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            "إن لم تكن متصلاً يختبر النفق بالخادم النشط مؤقتاً.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
             running = true
             scope.launch {
@@ -186,7 +186,7 @@ fun SpeedScreen(onBack: () -> Unit) {
             }
         }) {
             if (running) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("$stage…") }
-            else { Icon(Icons.Filled.Speed, null); Spacer(Modifier.width(6.dp)); Text("Run speed test") }
+            else { Icon(Icons.Filled.Speed, null); Spacer(Modifier.width(6.dp)); Text("تشغيل اختبار السرعة") }
         }
         history.firstOrNull()?.let { r ->
             Card(shape = RoundedCornerShape(6.dp)) {
@@ -194,7 +194,7 @@ fun SpeedScreen(onBack: () -> Unit) {
                     Text("${r.net} · ${fmt.format(Date(r.at))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
-                            Text("Direct", fontWeight = FontWeight.SemiBold)
+                            Text("مباشر", fontWeight = FontWeight.SemiBold)
                             Text(mbps(r.directMbps), style = MaterialTheme.typography.titleLarge)
                             Text("Ping ${r.directPing ?: "—"} ms · Jitter ${r.directJitter ?: "—"} ms", fontSize = 11.sp)
                             if (r.directFails > 0) Text("${r.directFails}/8 requests failed", fontSize = 11.sp, color = BrandWarn)
@@ -214,7 +214,7 @@ fun SpeedScreen(onBack: () -> Unit) {
             }
         }
         if (history.size > 1) {
-            SectionCard("History", Icons.Filled.ShowChart, subtitle = "رمادي = مباشر · بنفسجي = عبر النفق") {
+            SectionCard("السجل التاريخي", Icons.Filled.ShowChart, subtitle = "رمادي = مباشر · بنفسجي = عبر النفق") {
                 val items = history.take(12).reversed()
                 val maxV = (items.flatMap { listOfNotNull(it.directMbps, it.tunnelMbps) }.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
                 val grey = MaterialTheme.colorScheme.outline
@@ -255,10 +255,10 @@ fun TournamentScreen(onBack: () -> Unit) {
     var ranking by com.redteam.snitunnel.ui.components.rememberKept<List<Tournament.Entry>?>("Tournament.ranking") { null }
     val running = current != null || (results.isNotEmpty() && ranking == null)
 
-    LabScaffold("Tournament", onBack) {
-        Text("يختبر السيرفرات المختارة واحداً تلو الآخر بتحميل حقيقي، ثم يرتّبها. النتائج تُضاف إلى ذاكرة الشبكة الحالية.",
+    LabScaffold("البطولة", onBack) {
+        Text("يختبر الخوادم المختارة واحداً تلو الآخر بتحميل حقيقي، ثم يرتّبها. النتائج تُضاف إلى ذاكرة الشبكة الحالية.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SectionCard("Servers", Icons.Filled.Dns, subtitle = "${selected.size} selected · ~${selected.size * 20}s") {
+        SectionCard("الخوادم", Icons.Filled.Dns, subtitle = "${selected.size} selected · ~${selected.size * 20}s") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 all.forEach { p ->
                     FilterChip(selected = p.id in selected, enabled = !running, onClick = {
@@ -277,7 +277,7 @@ fun TournamentScreen(onBack: () -> Unit) {
         }) {
             if (running) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp))
                 Text("Testing ${all.firstOrNull { it.id == current }?.name ?: ""}…", maxLines = 1) }
-            else { Icon(Icons.Filled.EmojiEvents, null); Spacer(Modifier.width(6.dp)); Text("Start tournament") }
+            else { Icon(Icons.Filled.EmojiEvents, null); Spacer(Modifier.width(6.dp)); Text("بدء البطولة") }
         }
 
         val rows: List<Pair<ServerProfile, TestResult?>> = ranking?.map { it.profile to it.result }
@@ -298,7 +298,7 @@ fun TournamentScreen(onBack: () -> Unit) {
                             Text(mbps(r.mbps), color = BrandSuccess, fontSize = 13.sp)
                             Text("${r.latencyMs} ms", fontSize = 11.sp)
                         }
-                        else -> Text("Failed", color = BrandError, fontSize = 12.sp)
+                        else -> Text("فشل", color = BrandError, fontSize = 12.sp)
                     }
                 }
             }

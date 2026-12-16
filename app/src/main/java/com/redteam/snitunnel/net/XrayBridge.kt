@@ -138,7 +138,7 @@ class XrayBridge(
         throw last ?: java.io.IOException("no relay target")
     }
 
-    // 2.71: لو الوسيط فشل 3 مرات ورا بعض (العنوان وقع بعد ما الاتصال اشتغل)، بيدوّر على عنوان تاني شغّال ويتنقل له
+    // 2.71: لو الوسيط فشل 3 مرات متتالية (العنوان وقع بعد ما الاتصال اشتغل)، بيدوّر على عنوان تاني شغّال ويتنقل له
     private val failStreak = java.util.concurrent.atomic.AtomicInteger(0)
     private val repicking = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -155,19 +155,19 @@ class XrayBridge(
                 val ips = entries.flatMap { h ->
                     runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
                 }.distinct().filter { it !in dead }
-                AppLog.w(TAG, "الوسيط فشل ${failStreak.get()} مرات ورا بعض على ${dead.joinToString()} — بيدوّر على عنوان تاني (${ips.size} متاح)")
+                AppLog.w(TAG, "فشل الوسيط ${failStreak.get()} مرات متتالية على ${dead.joinToString()} — جارٍ البحث عن عنوان آخر (${ips.size} متاح)")
                 if (ips.isEmpty()) return@Thread
                 val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
                 val pick = (AddressPool.fastest(ips, port, 6000, probe) ?: AddressPool.fastest(ips, port))?.substringBeforeLast(':')
-                if (pick == null) { AppLog.w(TAG, "مفيش عنوان تاني بيرد دلوقتي — هيفضل على القديم"); return@Thread }
+                if (pick == null) { AppLog.w(TAG, "لا يوجد عنوان آخر يردّ الآن — سيبقى على القديم"); return@Thread }
                 val t = InetSocketAddress(InetAddress.getByName(pick), port)
                 relayTargets = listOf(t) + relayTargets.filter { it != t }
                 relayTarget = t
                 badUntil.clear(); rr.set(0); failStreak.set(0)
                 connectedIp = pick
-                AppLog.i(TAG, "✅ الوسيط اتنقل لعنوان شغّال: $pick:$port")
+                AppLog.i(TAG, "✅ نُقل الوسيط إلى عنوان يعمل: $pick:$port")
             } catch (e: Exception) {
-                AppLog.w(TAG, "تغيير العنوان ماكملش: ${e.message}")
+                AppLog.w(TAG, "لم يكتمل تغيير العنوان: ${e.message}")
             } finally { repicking.set(false) }
         }, "xray-relay-repick").apply { isDaemon = true }.start()
     }
@@ -202,7 +202,7 @@ class XrayBridge(
     fun diag(): String =
         "addr=$address:$port ip=${connectedIp ?: "-"} relay=$relayPort host=$wsHost path=$wsPath net=${stream.network} sec=${stream.security} alive=${isAlive()} err=${lastError ?: "-"}"
 
-    /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على البورت */
+    /** بيجرّب كل IPs العنوان (IPv4 الأول) ويرجّع أول واحد بيتصل على المنفذ */
     private fun pickReachableIp(): String {
         // Reality بيتصل بـ IP السيرفر مباشرة — العناوين الاحتياطية (غالباً Cloudflare) مالهاش معنى هنا
         val entries = (if (stream.security == "reality") listOf(address) else listOf(address) + extraAddresses)
@@ -217,8 +217,8 @@ class XrayBridge(
             AppLog.i(TAG, "عنوان متحقَّق منه (${stream.network}): $it")
             return it.substringBeforeLast(':')
         }
-        AppLog.w(TAG, "لم يصل أي عنوان إلى السيرفر بفحص ${stream.network} — تجربة أسرع اتصال TCP")
-        if (tls) throw IOException("No address reaches the server over TLS on port $port | لا يوجد عنوان يصل إلى السيرفر عبر TLS على المنفذ $port. جرّب المنفذ 80 أو Scan Addresses.")
+        AppLog.w(TAG, "لم يصل أي عنوان إلى الخادم بفحص ${stream.network} — تجربة أسرع اتصال TCP")
+        if (tls) throw IOException("No address reaches the server over TLS on port $port | لا يوجد عنوان يصل إلى الخادم عبر TLS على المنفذ $port. جرّب المنفذ 80 أو Scan Addresses.")
         return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
             ?: throw IOException("No reachable address on port $port | لا يوجد عنوان يمكن الوصول إليه على المنفذ $port. استخدم Scan Addresses على هذه الشبكة.")
     }
@@ -278,7 +278,7 @@ class XrayBridge(
         return ob
     }
 
-    /** يطلّع الـ config كنص بعد ما تتحدد بورت الوسيط (للتست) */
+    /** يطلّع الـ config كنص بعد ما تتحدد منفذ الوسيط (للتست) */
     internal fun configForTest(relay: Int): String { relayPort = relay; return buildConfig() }
 
     private fun buildConfig(): String {

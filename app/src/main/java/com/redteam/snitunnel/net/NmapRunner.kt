@@ -69,14 +69,14 @@ object NmapRunner {
             val out = p.inputStream.bufferedReader().readText()
             if (!p.waitFor(timeoutSec + 15, TimeUnit.SECONDS)) { p.destroyForcibly(); return null }
             err.join(1000)
-            parse(out).also { AppLog.i(TAG, "Nmap: ${targets.size} هدف · ${it.sumOf { h -> h.ports.count { p -> p.open } }} بورت مفتوح") }
+            parse(out).also { AppLog.i(TAG, "Nmap: ${targets.size} هدف · ${it.sumOf { h -> h.ports.count { p -> p.open } }} منفذ مفتوح") }
         } catch (e: Exception) {
-            AppLog.w(TAG, "Nmap ماشتغلش — هنرجع للفحص الداخلي", e)
+            AppLog.w(TAG, "لم يعمل Nmap — سنعود إلى الفحص الداخلي", e)
             null
         }
     }
 
-    /** أنهي بورتات مفتوحة على كل عنوان (TCP connect) */
+    /** أنهي منافذ مفتوحة على كل عنوان (TCP connect) */
     fun openPorts(ctx: Context, hosts: List<String>, ports: List<Int>, timeoutSec: Long = 40): Map<String, Map<Int, Boolean>>? {
         val r = run(ctx, listOf("-sT", "-T4", "--max-retries", "1", "-p", ports.joinToString(",")), hosts, timeoutSec) ?: return null
         return r.associate { h -> h.addr to ports.associateWith { p -> h.ports.any { it.port == p && it.open } } }

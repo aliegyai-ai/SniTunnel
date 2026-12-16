@@ -24,7 +24,7 @@ class ToggleActivity : Activity() {
 
     private fun go() {
         if (!VpnControl.connect(this)) {
-            Toast.makeText(this, "Add a server first | أضف سيرفرًا أولاً", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Add a server first | أضف خادمًا أولاً", Toast.LENGTH_SHORT).show()
             startActivity(Intent(this, MainActivity::class.java))
         }
         finish()

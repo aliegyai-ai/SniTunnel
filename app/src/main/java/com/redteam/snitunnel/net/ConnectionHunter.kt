@@ -31,33 +31,33 @@ import java.util.Random
 /**
  * الصيّاد: «دوّر لحد ما يشتغل» لسيرفر واحد.
  *
- * بيجرّب تركيبات (طريقة × عنوان × بورت) بترتيب ذكي، وكل تركيبة بتعدّي على 3 مراحل من الأرخص للأغلى:
- *   1) فتح البورت (TCP)   2) المصافحة (TLS/WebSocket/XHTTP)   3) اتصال كامل + صفحة HTTPS حقيقية من جوه النفق
+ * بيجرّب تركيبات (طريقة × عنوان × منفذ) بترتيب ذكي، وكل تركيبة بتعدّي على 3 مراحل من الأرخص للأغلى:
+ *   1) فتح المنفذ (TCP)   2) المصافحة (TLS/WebSocket/XHTTP)   3) اتصال كامل + صفحة HTTPS حقيقية من جوه النفق
  * بيقف بس لما المرحلة 3 تنجح، أو لما المستخدم يوقفه، أو لما يوصل لحد الاستهلاك ويسأل.
  * التركيبة الناجحة بتتحفظ لكل شبكة لوحدها، وبتتحط في طريقة «Hunter · الشبكة» وتبقى النشطة.
  *
  * 2.53: طرق Xray اللي بتعدّي عبر Cloudflare (VLESS / Trojan / VMess — WebSocket وXHTTP وغيرهم).
  * 2.54: + Hysteria2 (أسماء SNI) وAmneziaWG (أسماء I1) وDNSTT وGooseRelay (آخر حل) — دول بيروحوا للمرحلة 3 على طول.
  * 2.57: DNSTT اتشال من الصيّاد (اتقفل على السيرفر)، وHysteria2 بيتجرّب كمان على UDP 53.
- * 2.56: حيل TLS — لو البورت مفتوح والمصافحة اتقطعت (غالباً فلتر على الـ SNI)، بيعيد نفس التركيبة بـ
+ * 2.56: حيل TLS — لو المنفذ مفتوح والمصافحة اتقطعت (غالباً فلتر على الـ SNI)، بيعيد نفس التركيبة بـ
  *       Fragment، وFragment + حروف SNI مختلطة، وبصمة TLS عشوائية (مرحلة 3 على طول لأن الفحص العادي مابيطبّقش الحيل).
- * 2.69: فحص البورتات أول خطوة — قبل الجولة الأولى على كل شبكة (وكل 30 دقيقة) بيفحص بورتات Cloudflare الـ 13
- *       على عنوان Cloudflare واحد (والتاني للي مارِدّش بس)، وبورتات السيرفر المباشرة (22 و443 و9443).
- *       بورتات Cloudflare المقفولة بتتشال من الجولة، والنتيجة بتتحفظ لكل شبكة. UDP مالوش فحص (Hysteria2 وAWG زي ما هم).
+ * 2.69: فحص المنافذ أول خطوة — قبل الجولة الأولى على كل شبكة (وكل 30 دقيقة) بيفحص منافذ Cloudflare الـ 13
+ *       على عنوان Cloudflare واحد (والتاني للي مارِدّش بس)، ومنافذ السيرفر المباشرة (22 و443 و9443).
+ *       منافذ Cloudflare المقفولة بتتشال من الجولة، والنتيجة بتتحفظ لكل شبكة. UDP مالوش فحص (Hysteria2 وAWG زي ما هم).
  * 2.70: أدوات الصيّاد (HunterTools): طبيب الشبكة + Nmap قبل الجولة، صحة السيرفر، أسماء أوسع بذاكرة لكل شبكة،
  *       وبعد النجاح: عناوين احتياطي والسيرفر شاهد. الطرق اللي هتقع بتتأخر في الترتيب (مابتتشالش).
  * 2.72: (1) **النجاح الحقيقي** — المرحلة 4: أي تركيبة بتعدّي المرحلة 3 بتتأكد 90 ثانية (5 مواقع مختلفة + تنزيل 200 كيلو كل مرة)
  *       قبل ما تتحسب. اللي تفشل في التأكيد بترتاح ساعتين. (2) **العمر**: التركيبات المحفوظة بتتجرّب بالأطول عمراً، والمرتاحة آخر حاجة.
  *       (3) التركيبات التانية اللي عدّت المرحلة 3 في نفس الدفعة بتتحفظ «احتياطي» للخدمة. (4) **UDP كل 3 جولات** لو مقفول.
- *       (5) **الفحص الميت مايتحفظش**: لو ولا عنوان Cloudflare ردّ في الجولة، الفشل مابيتسجّلش على العناوين والبورتات (غالباً النت واقع).
+ *       (5) **الفحص الميت مايتحفظش**: لو ولا عنوان Cloudflare ردّ في الجولة، الفشل مابيتسجّلش على العناوين والمنافذ (غالباً النت واقع).
  * 2.73: **مابيقفش أبداً لحد ما يلاقي** (قرار علي): الجولة اللي بعدها بتبدأ بعد 3 ثواني بس، وحد الـ 50 ميجا بقى إشعار
- *       كل 50 ميجا بدل ما يقف ويسأل. الطريقة الوحيدة للوقوف: المستخدم يدوس. ولو فحص البورتات طلع كله مقفول، بيجرّب
- *       عنوانين كمان من اللي نجحوا قبل كده قبل ما يحكم.
+ *       كل 50 ميجا بدل ما يقف ويسأل. الطريقة الوحيدة للوقوف: المستخدم يدوس. ولو فحص المنافذ طلع كله مقفول، بيجرّب
+ *       عنوانين كمان من اللي نجحوا من قبل قبل ما يحكم.
  * 2.75: **فحص سريع للقديم + بحث عن الجديد بس** (قرار علي «ب»):
- *       (1) أول ما يبدأ على شبكة: كل طريقة اشتغلت قبل كده (الطرق المجرَّبة + نجاحات الصيّاد) بتتجرّب مرة سريعة
+ *       (1) أول ما يبدأ على شبكة: كل طريقة اشتغلت من قبل (الطرق المجرَّبة + نجاحات الصيّاد) بتتجرّب مرة سريعة
  *           (المرحلة 3 بس). الشغّالة بتتعلّم «شغّالة الآن»، والواقفة «توقفت على هذه الشبكة». ده **مش نجاح** للصيّاد.
  *       (2) بعدها بيدوّر على تركيبات **مالهاش سجل** بس (أي بصمة معروفة بيتخطّاها)، والطرق الأساس من مفاتيح «خادمي».
- *       (3) كل جديد بيعدّي التأكيد (90 ثانية) بيتحفظ «جديدة ✨» في الطرق المجرَّبة + إشعار، و**الصيّاد بيكمّل** من غير
+ *       (3) كل جديد بيعدّي التأكيد (90 ثانية) بيتحفظ «جديدة ✨» في الطرق المجرَّبة + إشعار، و**يواصل الصيّاد البحث** من غير
  *           ما يتصل ولا يقف. الوقوف من المستخدم بس.
  */
 object ConnectionHunter {
@@ -78,7 +78,7 @@ object ConnectionHunter {
         val winner: String? = null,
         val budgetHit: Boolean = false,
         val error: String? = null,
-        /** نتيجة فحص البورتات قبل الجولة (سطر للعرض) */
+        /** نتيجة فحص المنافذ قبل الجولة (سطر للعرض) */
         val preCheck: String = "",
         /** 2.70: سطر أدوات الصيّاد (الشبكة والسيرفر واللي اتأخر) */
         val tools: String = "",
@@ -129,9 +129,9 @@ object ConnectionHunter {
     const val VERIFY_SEC = 90
     /** 2.72: لو UDP مقفول على الشبكة، Hysteria2 وAWG بيتجرّبوا في الجولات 1 و4 و7… بس */
     private const val UDP_EVERY = 3
-    /** فحص البورتات بيتعاد كل 30 دقيقة على نفس الشبكة */
+    /** فحص المنافذ بيتعاد كل 30 دقيقة على نفس الشبكة */
     private const val PRE_TTL = 30 * 60_000L
-    /** بورتات السيرفر المباشرة (TCP) اللي بنشوفها واصلة ولا لأ: SSH وSSH-TLS وGooseRelay */
+    /** منافذ السيرفر المباشرة (TCP) اللي بنشوفها واصلة ولا لأ: SSH وSSH-TLS وGooseRelay */
     private val DIRECT_PORTS = listOf(22, 443, 9443)
 
     /**
@@ -202,7 +202,7 @@ object ConnectionHunter {
 
     fun stop() {
         job?.cancel(); job = null
-        _state.value = _state.value.copy(running = false, status = "اتوقف")
+        _state.value = _state.value.copy(running = false, status = "توقّف")
     }
 
     /** [budgetBytes]: كل قد إيه يطلع إشعار الاستهلاك (2.73: الصيّاد مابيقفش عنده) */
@@ -212,12 +212,12 @@ object ConnectionHunter {
         ServerTester.appContext = app
         ServerTester.nativeLibDir = app.applicationInfo.nativeLibraryDir
         val carried = if (_state.value.serverKey == serverKey && _state.value.budgetHit) _state.value.bytes else 0L
-        _state.value = State(running = true, serverKey = serverKey, bytes = carried, status = "بيجهّز…")
+        _state.value = State(running = true, serverKey = serverKey, bytes = carried, status = "جارٍ التجهيز…")
         job = scope.launch {
             try { hunt(app, serverKey, carried + budgetBytes) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
-                AppLog.e("Hunter", "الصيّاد وقع", e)
+                AppLog.e("Hunter", "الصيّاد انقطع", e)
                 _state.value = _state.value.copy(running = false, error = e.message ?: e.toString())
             }
         }
@@ -231,7 +231,7 @@ object ConnectionHunter {
         // التجارب لازم تطلع من الشبكة مباشرة مش من جوه VPN شغال/واقع — نقفله الأول
         val vs = com.redteam.snitunnel.VpnStateHolder.status.value
         if (vs == com.redteam.snitunnel.VpnStatus.CONNECTED || vs == com.redteam.snitunnel.VpnStatus.CONNECTING) {
-            update { it.copy(status = "بيقفل الاتصال الحالي قبل البحث…") }
+            update { it.copy(status = "جارٍ إغلاق الاتصال الحالي قبل البحث…") }
             runCatching {
                 app.startService(Intent(app, com.redteam.snitunnel.vpn.SshVpnService::class.java)
                     .apply { action = com.redteam.snitunnel.vpn.SshVpnService.ACTION_DISCONNECT })
@@ -241,7 +241,7 @@ object ConnectionHunter {
         val store = ProfileStore.get(app)
         val group = ServerGroups.group(store.profiles.value, CredentialsRepository(app).loadAll())
             .firstOrNull { it.key == serverKey }
-        // 2.75: لو الخادم مربوط («خادمي»)، الطرق الأساس = مفاتيح الخادم بس (مش الطرق المحفوظة ولا اللي نجح قبل كده)
+        // 2.75: لو الخادم مربوط («خادمي»)، الطرق الأساس = مفاتيح الخادم بس (مش الطرق المحفوظة ولا اللي نجح من قبل)
         val keyBases = if (MyServer.credId(app) == serverKey) MyServer.methods(app).filter(::eligible) else emptyList()
         val bases = keyBases.ifEmpty { group?.profiles.orEmpty().filter(::eligible) }
         if (keyBases.isNotEmpty()) AppLog.i("Hunter", "الطرق الأساس من مفاتيح «خادمي»: ${keyBases.size}")
@@ -254,7 +254,7 @@ object ConnectionHunter {
         val serverIp = (listOfNotNull(group.cred?.serverIp) + bases.map { it.serverIp } + bases.map { it.hyServer } + bases.map { it.awgEndpoint })
             .map { it.trim().substringBefore(':') }.firstOrNull { AddressPool.v4(it) != null }.orEmpty()
         // 5) صحة السيرفر قبل الجولة (على الواي فاي بس — على الداتا بنستخدم آخر نتيجة)
-        update { it.copy(status = "بيكشف على السيرفر…") }
+        update { it.copy(status = "جارٍ الكشف على الخادم…") }
         runCatching { HunterTools.healthBeforeHunt(app, group) }
         // 2.71: لوحة الأدوات — كل أداة: شغّالة/نجحت/فشلت/مش موجودة
         ToolBox.Log.reset(app, HunterTools.health(app, serverKey)?.optJSONArray("have")?.let { a -> (0 until a.length()).map { a.optString(it) } })
@@ -271,31 +271,31 @@ object ConnectionHunter {
             val (netKey, netLabel) = NetworkMemory.current(app)
             if (netKey != lastNet) { triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false }
             round++
-            // 2.75 (1): أول جولة على الشبكة — فحص سريع للطرق اللي اشتغلت قبل كده (مش نجاح للصيّاد)
+            // 2.75 (1): أول جولة على الشبكة — فحص سريع للطرق اللي اشتغلت من قبل (مش نجاح للصيّاد)
             if (round == 1) quickCheck(app, netKey, netLabel)
             // 2.75.1: «معروف» بالطريق (النوع + المدخل) مش بالتمويه — اسم SNI أو عنوان Cloudflare تاني مش طريقة جديدة
             val known = HashSet(TriedMethods.knownRoutes(app)).apply {
                 winners(app, netKey).forEach { o -> o.optJSONObject("profile")?.let { j -> runCatching { add(ComboLife.routeSig(ServerProfile.fromJson(j))) } } }
             }
-            // الخطوة الأولى: فحص البورتات على الشبكة دي (رخيص — أقل من 10 كيلو)
+            // الخطوة الأولى: فحص المنافذ على الشبكة دي (رخيص — أقل من 10 كيلو)
             val pre = preCheckResult(app, netKey)
             if (pre == null || System.currentTimeMillis() - pre.optLong("at") > PRE_TTL) {
-                update { it.copy(net = netLabel, round = round, status = "بيفحص البورتات على $netLabel…") }
+                update { it.copy(net = netLabel, round = round, status = "جارٍ فحص المنافذ على $netLabel…") }
                 preCheck(app, netKey, bases, serverIp)
             } else {
                 update { it.copy(preCheck = preCheckLine(pre)) }
-                if (NmapRunner.available(app)) ToolBox.Log.set("Nmap", ToolBox.St.SKIP, "نتيجة فحص البورتات محفوظة من أقل من 30 دقيقة")
+                if (NmapRunner.available(app)) ToolBox.Log.set("Nmap", ToolBox.St.SKIP, "نتيجة فحص المنافذ محفوظة من أقل من 30 دقيقة")
             }
             // 1) طبيب الشبكة: إيه المحجوب هنا (كل 30 دقيقة لكل شبكة) + 2.71: dnsx
             if (!HunterTools.netFresh(app, netKey)) {
-                update { it.copy(status = "طبيب الشبكة بيكشف على $netLabel…", bytes = it.bytes + 40_000) }
-                ToolBox.Log.track("طبيب الشبكة", "بيكشف على $netLabel", { o -> HunterTools.netLine(o).removePrefix("الشبكة: ") }) {
+                update { it.copy(status = "طبيب الشبكة يكشف على $netLabel…", bytes = it.bytes + 40_000) }
+                ToolBox.Log.track("طبيب الشبكة", "جارٍ الكشف على $netLabel", { o -> HunterTools.netLine(o).removePrefix("الشبكة: ") }) {
                     HunterTools.netCheck(app, netKey, preHosts(app, netKey, bases).firstOrNull())
                 }
                 if (ToolBox.has(app, "dnsx")) {
-                    update { it.copy(status = "dnsx بيسأل سيرفرات DNS بره الشبكة…", bytes = it.bytes + 10_000) }
+                    update { it.copy(status = "dnsx يسأل خوادم DNS خارج الشبكة…", bytes = it.bytes + 10_000) }
                     val names = bases.filter(::isCf).flatMap { listOf(it.vServer, it.vHost, it.vSni) }
-                    ToolBox.Log.track("dnsx", "بيسأل 1.1.1.1 و8.8.8.8 و9.9.9.9", { o -> HunterTools.dnsLine(o).removePrefix("dnsx: ") }) {
+                    ToolBox.Log.track("dnsx", "يسأل 1.1.1.1 و8.8.8.8 و9.9.9.9", { o -> HunterTools.dnsLine(o).removePrefix("dnsx: ") }) {
                         HunterTools.dnsCheck(app, netKey, names)
                     }
                 }
@@ -308,12 +308,12 @@ object ConnectionHunter {
             tlsStep(app, netKey, bases, netLabel)
             // 2.71: CloudflareSpeedTest — أسرع عناوين Cloudflare على الشبكة دي (مرة كل 24 ساعة)
             if (!cfBlocked(app, netKey)) cfstStep(app, netKey, bases, netLabel)
-            else if (ToolBox.has(app, "cfst")) ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "Cloudflare مقفول على هذه الشبكة — يُعاد الفحص كل 30 دقيقة")
+            else if (ToolBox.has(app, "cfst")) ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "Cloudflare مغلق على هذه الشبكة — يُعاد الفحص كل 30 دقيقة")
             val later = HunterTools.later(app, netKey, serverKey).let { l ->
                 val udpLive0 = TriedMethods.load(app).any { it.netKey == netKey && it.live() && (it.profile.protocol.isHysteria || it.profile.protocol.isAwg) }
                 if (udpLive0) l - setOf("hy", "awg") else l
             }
-            if (later.isNotEmpty()) AppLog.i("Hunter", "اتأخرت في الترتيب: " + later.entries.joinToString(" · ") { "${it.key}: ${it.value}" })
+            if (later.isNotEmpty()) AppLog.i("Hunter", "تأخّرت في الترتيب: " + later.entries.joinToString(" · ") { "${it.key}: ${it.value}" })
             update { it.copy(tools = toolsLine(app, netKey, serverKey, later)) }
             val closed = closedCfPorts(preCheckResult(app, netKey))
             // 2.72 (#4): UDP مقفول (طبيب الشبكة قال، أو جولة كاملة فشلت كل تجارب UDP فيها) ← Hysteria2 وAWG كل 3 جولات بس
@@ -325,14 +325,14 @@ object ConnectionHunter {
             val udpNow = !udpBlocked || round % UDP_EVERY == 1
             val udpNote = if (hasUdp && udpBlocked && !udpNow) {
                 var n = round + 1; while (n % UDP_EVERY != 1) n++
-                "UDP مقفول هنا — Hysteria2 وAmneziaWG هيتجرّبوا في الجولة $n"
+                "UDP مغلق هنا — ستُجرَّب Hysteria2 وAmneziaWG في الجولة $n"
             } else ""
             if (udpNote.isNotEmpty()) AppLog.i("Hunter", udpNote)
             update { it.copy(net = netLabel, round = round, status = "الجولة $round على $netLabel", udpNote = udpNote) }
 
             val cfOff = cfBlocked(app, netKey)
             update { it.copy(cfBlocked = cfOff) }
-            if (cfOff) AppLog.i("Hunter", "Cloudflare مقفول على $netLabel (تأكد بعناوين أخرى) — لن يُجرَّب حتى فحص المنافذ التالي")
+            if (cfOff) AppLog.i("Hunter", "Cloudflare مغلق على $netLabel (تأكد بعناوين أخرى) — لن يُجرَّب حتى فحص المنافذ التالي")
             var cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
             if (cands.isEmpty() || (!cfOff && bases.any(::isCf) && cands.none { it.cf })) {
                 triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
@@ -340,7 +340,7 @@ object ConnectionHunter {
             pendingNeg.clear(); roundAlive.set(0)
             var udpTried = 0; var udpOk = 0
             var foundNow = 0
-            val blocked = ArrayList<Cand>()   // البورت مفتوح والمصافحة اتقطعت
+            val blocked = ArrayList<Cand>()   // المنفذ مفتوح والمصافحة اتقطعت
             suspend fun runList(list: List<Cand>): Boolean {
                 for (batch0 in list.chunked(PARALLEL)) {
                     if (!currentCoroutineContext().isActive) return true
@@ -351,7 +351,7 @@ object ConnectionHunter {
                     if (_state.value.bytes >= nextNotify) {
                         val mb = _state.value.bytes / (1024 * 1024)
                         notifyUsage(app, mb, netLabel)
-                        AppLog.w("Hunter", "الصيّاد استهلك $mb ميجا ولسه بيدوّر (إشعار — مابيقفش)")
+                        AppLog.w("Hunter", "استهلك الصيّاد $mb ميغابايت وما زال يبحث (إشعار — لا يتوقف)")
                         while (nextNotify <= _state.value.bytes) nextNotify += BUDGET_BYTES
                     }
                     // تنويعات Cloudflare والحيل مابتتعادش في نفس الشبكة لحد ما تخلص؛ UDP وDNS وGoose بيتجرّبوا كل جولة
@@ -367,7 +367,7 @@ object ConnectionHunter {
                         if (!currentCoroutineContext().isActive) return true
                         if (ComboLife.routeSig(c.profile) in known) continue
                         if (verifyCand(app, c, netKey)) {
-                            // 2.75 (3): جديدة ✨ — بتتحفظ والصيّاد بيكمّل (مابيتصلش ولا بيقف)
+                            // 2.75 (3): جديدة ✨ — بتتحفظ ويواصل الصيّاد البحث (مابيتصلش ولا بيقف)
                             known += ComboLife.routeSig(c.profile)
                             foundNow++
                             newFound(app, serverKey, c, netKey, netLabel)
@@ -383,20 +383,20 @@ object ConnectionHunter {
             if (blocked.isNotEmpty()) {
                 val tricks = blocked.take(6).flatMap(::trickVariants).filter { key(it) !in triedThisNet && ComboLife.routeSig(it.profile) !in known }
                 if (tricks.isNotEmpty()) {
-                    update { it.copy(status = "المصافحة بتتقطع — بيجرّب حيل TLS (${tricks.size})") }
-                    AppLog.i("Hunter", "${blocked.size} تركيبة اتقطعت عند المصافحة — تجربة Fragment/SNI مختلط/بصمة عشوائية")
+                    update { it.copy(status = "تنقطع المصافحة — جارٍ تجربة حيل TLS (${tricks.size})") }
+                    AppLog.i("Hunter", "${blocked.size} تركيبة انقطعت عند المصافحة — تجربة Fragment وSNI المختلط والبصمة العشوائية")
                     if (runList(tricks)) return
                 }
             }
             commitNeg(app, netKey, round)
             if (udpTried > 0 && udpOk == 0 && foundNow == 0 && !udpDead) {
                 udpDead = true
-                AppLog.i("Hunter", "الجولة $round: كل تجارب UDP ($udpTried) فشلت — Hysteria2 وAWG هيتجرّبوا كل $UDP_EVERY جولات")
+                AppLog.i("Hunter", "الجولة $round: فشلت جميع تجارب UDP ($udpTried) — ستُجرَّب Hysteria2 وAWG كل $UDP_EVERY جولات")
             }
             val total = _state.value.found.size
             update { it.copy(status = if (total > 0) "انتهت الجولة $round — وُجدت $total طرق جديدة حتى الآن، والبحث مستمر"
                 else "انتهت الجولة $round دون طرق جديدة — تبدأ الجولة ${round + 1} الآن") }
-            AppLog.i("Hunter", "الجولة $round خلصت (${cands.size} تركيبة) — اللي بعدها على طول")
+            AppLog.i("Hunter", "انتهت الجولة $round (${cands.size} تركيبة) — والتالية فوراً")
             delay(ROUND_GAP_MS)
         }
     }
@@ -414,10 +414,10 @@ object ConnectionHunter {
         update { it.copy(tried = it.tried + 1) }
         if (c.cf) {
             update { it.copy(bytes = it.bytes + COST_TCP) }
-            // 1) البورت
+            // 1) المنفذ
             if (AddressPool.check(c.host, c.port, 1500) == null) {
-                pendingNeg += c.host to c.port   // 2.72: بيتسجّل آخر الجولة لو الشبكة نفسها شغّالة
-                push(Attempt(c.label, 1, false, "البورت لم يرد")); return Outcome.PORT
+                pendingNeg += c.host to c.port   // 2.72: بيتسجّل آخر الجولة لو الشبكة نفسها تعمل
+                push(Attempt(c.label, 1, false, "المنفذ لم يرد")); return Outcome.PORT
             }
             roundAlive.incrementAndGet()
             update { it.copy(passed1 = it.passed1 + 1, bytes = it.bytes + COST_PROBE) }
@@ -460,7 +460,7 @@ object ConnectionHunter {
             if (AddressPool.v4(t) != null && HuntPlanner.key24(t) in dead) return
             hosts.putIfAbsent(t, why)
         }
-        // 2.75: مابيبدأش من عناوين اللي نجح قبل كده — دي بيتأكد منها الفحص السريع
+        // 2.75: مابيبدأش من عناوين اللي نجح من قبل — دي بيتأكد منها الفحص السريع
         bases.filter(::isCf).forEach { add(it.vServer, "عنوان الطريقة") }
         val book = runCatching {
             AddressBook.ranked(app, netKey).filter { AddressBook.health(it, netKey).rank >= AddressBook.Health.OTHER_NET.rank }.map { it.host }
@@ -480,9 +480,9 @@ object ConnectionHunter {
             if (cfOff) break
             val tls = b.vSecurity.equals("tls", true)
             val ports = (listOf(b.vPort) + (if (tls) TLS_PORTS else PLAIN_PORTS)).distinct()
-                .filter { it !in closedPorts }   // فحص البورتات قال إنه مقفول على الشبكة دي
+                .filter { it !in closedPorts }   // فحص المنافذ قال إنه مغلق على هذه الشبكة
                 .sortedByDescending { goodPorts[it] ?: 0 }
-                .filter { (goodPorts[it] ?: 0) > -3 || rnd.nextInt(5) == 0 }   // البورتات المقفولة هنا: عينة صغيرة بس
+                .filter { (goodPorts[it] ?: 0) > -3 || rnd.nextInt(5) == 0 }   // المنافذ المغلقة هنا: عينة صغيرة بس
             for ((h, why) in hosts) for (p in ports)
                 cf += Cand(b, b.copy(vServer = h, vPort = p, backupAddresses = ""), "${b.protocol.label} · $h:$p", why, true, h, p)
         }
@@ -494,9 +494,9 @@ object ConnectionHunter {
                 HunterTools.pickNames(app, netKey, "hy", listOf(b.hySni) + HY_SNIS.take(2), HY_SNIS + HunterTools.EXTRA_NAMES).forEach { n ->
                     udp += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", "اسم QUIC", false, nameKind = "hy", name = n)
                 }
-                // UDP 53 بيتحوّل لـ Hysteria2 على السيرفر (dnstt-to-hy2.sh) — بورت ثابت من غير تنقّل
+                // UDP 53 بيتحوّل لـ Hysteria2 على السيرفر (dnstt-to-hy2.sh) — منفذ ثابت من غير تنقّل
                 if (b.hyPort != 53) listOf(b.hySni.ifBlank { HY_SNIS.first() }).forEach { n ->
-                    udp += Cand(b, b.copy(hyPort = 53, hyHop = ""), "Hysteria2 · UDP 53 · SNI $n", "بورت 53", false)
+                    udp += Cand(b, b.copy(hyPort = 53, hyHop = ""), "Hysteria2 · UDP 53 · SNI $n", "منفذ 53", false)
                 }
             }
             b.protocol.isAwg -> {
@@ -507,7 +507,7 @@ object ConnectionHunter {
                 }
                 udp += Cand(b, b, "AmneziaWG · ${b.awgI1Mode}", "إعداد الطريقة", false)
             }
-            // DNSTT اتقفل على السيرفر وبورته راح لـ Hysteria2 (2026-12-14) — الصيّاد مابيجرّبهوش
+            // DNSTT اتقفل على السيرفر ومنفذه راح لـ Hysteria2 (2026-12-14) — الصيّاد مابيجرّبهوش
             b.protocol.isGoose -> last += Cand(b, b, "GooseRelay", "آخر حل: عبر جوجل", false)
             // 2.75.2: TCP مباشر للخادم — مرحلة 3 على طول
             isDirectTcp(b) -> direct += Cand(b, b, ComboLife.routeLabel(b), "مباشر إلى الخادم", false)
@@ -533,7 +533,7 @@ object ConnectionHunter {
         // 2.72 (#2): التركيبات المرتاحة (فصلت مرتين، أو فشلت في التأكيد) بتتجرّب في الآخر خالص
         val now = System.currentTimeMillis()
         val (fresh2, resting) = ordered.distinctBy { key(it) }.partition { !ComboLife.stat(app, netKey, it.profile).resting(now) }
-        if (resting.isNotEmpty()) AppLog.i("Hunter", "${resting.size} تركيبة مرتاحة — هتتجرّب في الآخر")
+        if (resting.isNotEmpty()) AppLog.i("Hunter", "${resting.size} تركيبة موقوفة مؤقتاً — ستُجرَّب في النهاية")
         return fresh2 + resting
     }
 
@@ -544,7 +544,7 @@ object ConnectionHunter {
         val neg = generateSequence { pendingNeg.poll() }.toList()
         if (neg.isEmpty()) return
         if (roundAlive.get() == 0) {
-            AppLog.w("Hunter", "الجولة $round: ولا عنوان Cloudflare ردّ (${neg.size} محاولة) — غالباً النت نفسه واقع، فالفشل مااتسجّلش على العناوين والبورتات")
+            AppLog.w("Hunter", "الجولة $round: لم يردّ أي عنوان Cloudflare (${neg.size} محاولة) — غالباً الإنترنت نفسه متوقف، لذلك لم يُسجَّل الفشل على العناوين والمنافذ")
             return
         }
         neg.forEach { (h, p) -> portStat(app, netKey, p, false) }
@@ -556,8 +556,8 @@ object ConnectionHunter {
      * اللي تفشل بترتاح ساعتين (ComboLife) وبتتسجّل بالسبب.
      */
     private suspend fun verifyCand(app: Context, c: Cand, netKey: String): Boolean {
-        update { it.copy(status = "✓ ${c.label} عدّت المراحل التلاتة — بيتأكد إنها شغّالة بجد (دقيقة ونص)…",
-            verify = Verify(c.label, 0, VERIFY_SEC, 0, 0, 0, "بيفتح النفق…")) }
+        update { it.copy(status = "✓ ${c.label} اجتازت المراحل الثلاث — جارٍ التأكد من عملها فعلاً (دقيقة ونصف)…",
+            verify = Verify(c.label, 0, VERIFY_SEC, 0, 0, 0, "جارٍ فتح النفق…")) }
         AppLog.i("Hunter", "المرحلة 4 (التأكيد): ${c.label}")
         var last = 0L
         val r = ServerTester.verify(c.profile, VERIFY_SEC) { pr ->
@@ -568,7 +568,7 @@ object ConnectionHunter {
         if (r.bytes > last) update { it.copy(bytes = it.bytes + (r.bytes - last)) }
         update { it.copy(verify = null) }
         push(Attempt(c.label, 4, r.ok, r.reason))
-        if (r.ok) AppLog.i("Hunter", "✅ التأكيد نجح: ${c.label} — ${r.reason}" + (if (r.exitIpOk == true) " · الطلبات طالعة من السيرفر" else ""))
+        if (r.ok) AppLog.i("Hunter", "✅ التأكيد نجح: ${c.label} — ${r.reason}" + (if (r.exitIpOk == true) " · الطلبات خارجة من الخادم" else ""))
         else {
             AppLog.w("Hunter", "✗ نجاح مزيّف: ${c.label} — ${r.reason}")
             ComboLife.rest(app, netKey, c.profile, "التأكيد فشل: ${r.reason}", ComboLife.FAKE_REST_MS)
@@ -586,13 +586,13 @@ object ConnectionHunter {
         }
         val tlsBases = bases.filter { isCf(it) && it.vSecurity.equals("tls", true) }
         val snis = tlsBases.map { it.vSni.ifBlank { it.vHost } }.filter { it.isNotBlank() }.distinct()
-        if (snis.isEmpty()) { ToolBox.Log.set("Xray TLS ping", ToolBox.St.SKIP, "مفيش طريقة TLS عبر Cloudflare"); return }
+        if (snis.isEmpty()) { ToolBox.Log.set("Xray TLS ping", ToolBox.St.SKIP, "لا يوجد طريقة TLS عبر Cloudflare"); return }
         val pre = preCheckResult(app, netKey)
         val open = ports(pre, "cf").filterValues { it }.keys
         val port = (tlsBases.map { it.vPort } + TLS_PORTS).firstOrNull { it in open } ?: 443
         val host = preHosts(app, netKey, bases).firstOrNull() ?: return
-        update { it.copy(status = "Xray TLS ping بيجرّب الاسم على $netLabel…", bytes = it.bytes + 8_000L * snis.size) }
-        ToolBox.Log.track("Xray TLS ping", "بيجرّب ${snis.size} اسم على بورت $port", { o -> HunterTools.tlsLine(o).removePrefix("TLS ping: ") }) {
+        update { it.copy(status = "Xray TLS ping يجرّب الاسم على $netLabel…", bytes = it.bytes + 8_000L * snis.size) }
+        ToolBox.Log.track("Xray TLS ping", "جارٍ تجربة ${snis.size} اسماً على المنفذ $port", { o -> HunterTools.tlsLine(o).removePrefix("TLS ping: ") }) {
             HunterTools.tlsCheck(app, netKey, host, snis, port)
         }
     }
@@ -609,16 +609,16 @@ object ConnectionHunter {
         }
         val open = ports(preCheckResult(app, netKey), "cf").filterValues { it }.keys
         val cfBases = bases.filter(::isCf)
-        if (cfBases.isEmpty()) { ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "مفيش طريقة عبر Cloudflare"); return }
+        if (cfBases.isEmpty()) { ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "لا يوجد طريقة عبر Cloudflare"); return }
         val port = (cfBases.map { it.vPort } + TLS_PORTS + PLAIN_PORTS).firstOrNull { open.isEmpty() || it in open } ?: cfBases.first().vPort
-        update { it.copy(status = "CloudflareSpeedTest بيدوّر على أسرع عناوين Cloudflare على $netLabel (دقيقتين بالكتير)…",
+        update { it.copy(status = "CloudflareSpeedTest يبحث عن أسرع عناوين Cloudflare على $netLabel (دقيقتان كحدٍّ أقصى)…",
             bytes = it.bytes + 3_000_000) }
-        ToolBox.Log.track("CloudflareSpeedTest", "بيمسح نطاقات Cloudflare على بورت $port", { o -> HunterTools.cfstLine(o).removePrefix("CloudflareSpeedTest: ") }) {
+        ToolBox.Log.track("CloudflareSpeedTest", "جارٍ مسح نطاقات Cloudflare على المنفذ $port", { o -> HunterTools.cfstLine(o).removePrefix("CloudflareSpeedTest: ") }) {
             HunterTools.cfstRun(app, netKey, port)
         }
     }
 
-    // ---------- فحص البورتات (أول خطوة) ----------
+    // ---------- فحص المنافذ (أول خطوة) ----------
 
     /** عناوين Cloudflare للفحص: اللي نجح هنا ← دفتر العناوين ← عينة عشوائية */
     private fun preHosts(app: Context, netKey: String, bases: List<ServerProfile>): List<String> {
@@ -631,17 +631,17 @@ object ConnectionHunter {
     }
 
     /**
-     * بورتات Cloudflare الـ 13 على أول عنوان، واللي مارِدّش بيتجرّب على عنوان تاني (عشان عنوان واقع مايقفلش بورت غلط)،
-     * وبورتات السيرفر المباشرة لو الـ IP معروف. النتيجة بتتحفظ لكل شبكة (الـ IP نفسه مابيتحفظش).
+     * منافذ Cloudflare الـ 13 على أول عنوان، واللي مارِدّش بيتجرّب على عنوان تاني (عشان عنوان واقع مايقفلش منفذ غلط)،
+     * ومنافذ السيرفر المباشرة لو الـ IP معروف. النتيجة بتتحفظ لكل شبكة (الـ IP نفسه مابيتحفظش).
      */
     private suspend fun preCheck(app: Context, netKey: String, bases: List<ServerProfile>, serverIp: String) {
         val hosts = preHosts(app, netKey, bases)
         val cfPorts = (TLS_PORTS + PLAIN_PORTS).distinct()
         suspend fun probe(host: String, ports: List<Int>): Map<Int, Boolean> = coroutineScope {
-            // 2.70: Nmap لو موجود (فحص واحد لكل البورتات)، ولو فشل بنرجع للفحص الداخلي
+            // 2.70: Nmap لو موجود (فحص واحد لكل المنافذ)، ولو فشل بنرجع للفحص الداخلي
             if (NmapRunner.available(app)) {
                 update { it.copy(bytes = it.bytes + COST_TCP * ports.size) }
-                ToolBox.Log.track("Nmap", "بيفحص ${ports.size} بورت", { m -> "مفتوح: ${m.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}" }) {
+                ToolBox.Log.track("Nmap", "جارٍ فحص ${ports.size} منفذاً", { m -> "مفتوح: ${m.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}" }) {
                     NmapRunner.openPorts(app, listOf(host), ports, timeoutSec = 25)?.let { m -> m[host] ?: m.values.firstOrNull() }
                 }?.let { return@coroutineScope it }
             }
@@ -654,10 +654,10 @@ object ConnectionHunter {
         hosts.firstOrNull()?.let { cf += probe(it, cfPorts) }
         val retry = cfPorts.filter { cf[it] != true }
         if (retry.isNotEmpty()) hosts.getOrNull(1)?.let { h -> probe(h, retry).forEach { (p, ok) -> if (ok) cf[p] = true } }
-        // 2.73: كله مقفول؟ غالباً العنوانين نفسهم واقعين — نجرّب عنوانين كمان نجحوا قبل كده (والبورتات الأساسية الأول)
+        // 2.73: كله مقفول؟ غالباً العنوانين نفسهم واقعين — نجرّب عنوانين كمان نجحوا من قبل (والمنافذ الأساسية الأول)
         if (cf.values.none { it }) {
             val more = moreHosts(app, netKey, hosts)
-            if (more.isNotEmpty()) AppLog.i("Hunter", "فحص البورتات: كله مقفول على أول عنوانين — بجرّب ${more.size} عنوان كمان")
+            if (more.isNotEmpty()) AppLog.i("Hunter", "فحص المنافذ: الجميع مغلق على أول عنوانين — جارٍ تجربة ${more.size} عنواناً آخر")
             for (h in more) {
                 probe(h, listOf(443, 80, 8443, 8080)).forEach { (p, ok) -> if (ok) cf[p] = true }
                 if (cf.values.any { it }) {
@@ -677,8 +677,8 @@ object ConnectionHunter {
             res.filter { it.second }.forEach { cf[it.first] = true }
             val okAny = res.any { it.second }
             cfBlockedNow = !okAny
-            AppLog.i("Hunter", if (okAny) "تأكيد Cloudflare: عنوان آخر ردّ — Cloudflare غير مقفول بالكامل"
-                else "تأكيد Cloudflare: ${verify.size} عناوين أخرى لم تردّ على 443 ولا 80 — Cloudflare مقفول على هذه الشبكة")
+            AppLog.i("Hunter", if (okAny) "تأكيد Cloudflare: عنوان آخر ردّ — Cloudflare غير مغلق بالكامل"
+                else "تأكيد Cloudflare: ${verify.size} عناوين أخرى لم تردّ على 443 ولا 80 — Cloudflare مغلق على هذه الشبكة")
         }
         val direct = if (AddressPool.v4(serverIp) != null) probe(serverIp, DIRECT_PORTS) else emptyMap()
         val o = JSONObject().put("at", System.currentTimeMillis()).put("cfBlocked", cfBlockedNow)
@@ -690,15 +690,15 @@ object ConnectionHunter {
             TriedMethods.load(app).none { it.netKey == netKey && it.live() } &&
             AddressPool.check("8.8.8.8", 443, 3000) == null
         if (allDead) {
-            val line = preCheckLine(o) + " — كله مقفول (غالباً النت واقع)، النتيجة مااتحفظتش"
+            val line = preCheckLine(o) + " — الجميع مغلق (غالباً الإنترنت متوقف)، لم تُحفظ النتيجة"
             update { it.copy(preCheck = line) }
-            AppLog.w("Hunter", "فحص البورتات: $line")
+            AppLog.w("Hunter", "فحص المنافذ: $line")
             return
         }
         sp(app).edit().putString("pre_$netKey", o.toString()).apply()
         val line = preCheckLine(o)
         update { it.copy(preCheck = line) }
-        AppLog.i("Hunter", "فحص البورتات: $line")
+        AppLog.i("Hunter", "فحص المنافذ: $line")
     }
 
     /** 2.73: عناوين تانية للفحص: اللي نجحت في الدفتر على أي شبكة ← CloudflareSpeedTest ← عناوين Cloudflare ثابتة */
@@ -729,7 +729,7 @@ object ConnectionHunter {
         m.keys().asSequence().associate { it.toInt() to m.getBoolean(it) }
     }.getOrDefault(emptyMap())
 
-    /** بورتات Cloudflare المقفولة — لو كله مقفول (غالباً النت نفسه واقع أو Cloudflare كله محجوب) مابنشيلش حاجة */
+    /** منافذ Cloudflare المقفولة — لو كله مقفول (غالباً النت نفسه واقع أو Cloudflare كله محجوب) مابنشيلش حاجة */
     internal fun closedCfPorts(o: JSONObject?): Set<Int> {
         val cf = ports(o, "cf")
         if (cf.isEmpty() || cf.values.none { it }) return emptySet()
@@ -739,10 +739,10 @@ object ConnectionHunter {
     private fun preCheckLine(o: JSONObject): String {
         val cf = ports(o, "cf"); val d = ports(o, "direct")
         return buildString {
-            append("بورتات Cloudflare: مفتوحة ${cf.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}")
-            cf.filterValues { !it }.keys.sorted().takeIf { it.isNotEmpty() }?.let { append(" · مقفولة ${it.joinToString(" ")}") }
+            append("منافذ Cloudflare: مفتوحة ${cf.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}")
+            cf.filterValues { !it }.keys.sorted().takeIf { it.isNotEmpty() }?.let { append(" · مغلقة ${it.joinToString(" ")}") }
             if (d.isNotEmpty()) append(" | الخادم مباشرة: " + d.toSortedMap().entries.joinToString(" ") { "${it.key}${if (it.value) "✓" else "✗"}" })
-            if (o.optBoolean("cfBlocked")) append(" — Cloudflare مقفول (تأكّد بعناوين أخرى)")
+            if (o.optBoolean("cfBlocked")) append(" — Cloudflare مغلق (تأكّد بعناوين أخرى)")
         }
     }
 
@@ -758,7 +758,7 @@ object ConnectionHunter {
         HunterTools.cfstLine(HunterTools.cfstResult(app, netKey)),
         HunterTools.healthLine(HunterTools.health(app, serverKey)),
         HunterTools.witnessLine(HunterTools.witness(app, netKey)),
-        if (later.isEmpty()) "" else "اتأخر: " + later.entries.joinToString("، ") { "${LATER_LABEL[it.key] ?: it.key} (${it.value})" }
+        if (later.isEmpty()) "" else "تأخّر: " + later.entries.joinToString("، ") { "${LATER_LABEL[it.key] ?: it.key} (${it.value})" }
     ).filter { it.isNotBlank() }.joinToString("\n")
 
     /**
@@ -770,13 +770,13 @@ object ConnectionHunter {
         scope.launch {
             fun connected() = com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTED
             val ok = kotlinx.coroutines.withTimeoutOrNull(40_000) { while (!connected()) delay(1000); true } == true
-            if (!ok) { AppLog.i("Hunter", "الـ VPN ماوصلش خلال 40 ثانية — أدوات ما بعد النجاح اتأجلت"); return@launch }
-            if (!isRunning()) update { it.copy(status = "✅ ${it.winner ?: "شغّال"} · بيتأكد إن الاتصال ثابت (دقيقتين) قبل أدوات السيرفر…") }
+            if (!ok) { AppLog.i("Hunter", "لم يتصل VPN خلال 40 ثانية — أُجِّلت أدوات ما بعد النجاح"); return@launch }
+            if (!isRunning()) update { it.copy(status = "✅ ${it.winner ?: "يعمل"} · جارٍ التأكد من ثبات الاتصال (دقيقتان) قبل أدوات الخادم…") }
             for (i in 0 until STABLE_SEC) {
                 delay(1000)
                 if (!connected() || isRunning()) {
-                    AppLog.i("Hunter", "الاتصال ماثبتش دقيقتين (وقع بعد ${i}s) — أدوات ما بعد النجاح اتلغت")
-                    if (!isRunning()) update { it.copy(status = "⚠ الاتصال وقع بعد ${i} ثانية من النجاح — أدوات السيرفر ماشتغلتش") }
+                    AppLog.i("Hunter", "لم يثبت الاتصال دقيقتين (انقطع بعد ${i}s) — أُلغيت أدوات ما بعد النجاح")
+                    if (!isRunning()) update { it.copy(status = "⚠ انقطع الاتصال بعد ${i} ثانية من النجاح — لم تعمل أدوات الخادم") }
                     return@launch
                 }
             }
@@ -785,17 +785,17 @@ object ConnectionHunter {
                 HunterTools.afterWin(app, group, netKey, host, serverIp,
                     onBytes = { b -> if (!isRunning()) update { it.copy(bytes = it.bytes + b) } },
                     onLine = { l -> if (!isRunning()) update { it.copy(status = l) } })
-            }.onFailure { AppLog.w("Hunter", "أدوات ما بعد النجاح وقعت", it) }.getOrNull() ?: return@launch
+            }.onFailure { AppLog.w("Hunter", "أدوات ما بعد النجاح انقطعت", it) }.getOrNull() ?: return@launch
             r.mbps?.let { saveMbps(app, netKey, key(c), it) }
             if (!isRunning()) update { s -> s.copy(
-                status = "✅ ${s.winner ?: "شغّال"}" + (if (r.backups > 0) " · ${r.backups} عنوان احتياطي في الدفتر" else "") +
+                status = "✅ ${s.winner ?: "يعمل"}" + (if (r.backups > 0) " · ${r.backups} عنوان احتياطي في الدفتر" else "") +
                     (r.mbps?.let { " · السرعة %.1f ميجابت/ث".format(it) } ?: ""),
                 tools = toolsLine(app, netKey, group.key, HunterTools.later(app, netKey, group.key))) }
         }
     }
 
     /**
-     * 2.75 (1): فحص سريع للطرق اللي اشتغلت قبل كده — المرحلة 3 بس (حوالي 60 كيلو للطريقة)، 10 بالكتير، 3 مع بعض.
+     * 2.75 (1): فحص سريع للطرق اللي اشتغلت من قبل — المرحلة 3 بس (حوالي 60 كيلو للطريقة)، 10 بالكتير، 3 مع بعض.
      * النتيجة بتروح «الطرق المجرَّبة» (شغّالة الآن / توقفت على هذه الشبكة). مش نجاح للصيّاد.
      */
     private suspend fun quickCheck(app: Context, netKey: String, netLabel: String) {
@@ -825,7 +825,7 @@ object ConnectionHunter {
         update { it.copy(status = "${routesLive.size} من ${routesAll.size} طرق قديمة ما زالت تعمل — يبحث الآن عن طرق جديدة") }
     }
 
-    /** 2.75 (3): طريقة جديدة عدّت التأكيد — بتتحفظ + إشعار، والصيّاد بيكمّل */
+    /** 2.75 (3): طريقة جديدة عدّت التأكيد — بتتحفظ + إشعار، ويواصل الصيّاد البحث */
     private fun newFound(app: Context, serverKey: String, c: Cand, netKey: String, netLabel: String) {
         val credId = if (serverKey == ServerGroups.OTHER) c.base.credId else serverKey
         val p = c.profile.copy(credId = credId, backupAddresses = "")
@@ -838,7 +838,7 @@ object ConnectionHunter {
             val arr = JSONArray(); (listOf(e) + old.filterNot { it.optString("key") == key(c) }).take(8).forEach { arr.put(it) }
             sp(app).edit().putString("win_$netKey", arr.toString()).apply()
         }
-        AppLog.i("Hunter", "✨ طريقة جديدة على $netLabel: ${c.label} (${c.why}) — الصيّاد بيكمّل")
+        AppLog.i("Hunter", "✨ طريقة جديدة على $netLabel: ${c.label} (${c.why}) — يواصل الصيّاد البحث")
         val rl = ComboLife.routeLabel(c.profile)
         update { it.copy(found = it.found + rl, winner = rl, status = "✨ وُجدت طريقة جديدة: $rl — البحث مستمر عن طرق مختلفة") }
         runCatching {
@@ -848,7 +848,7 @@ object ConnectionHunter {
             val tap = android.app.PendingIntent.getActivity(app, 8, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
             val n = _state.value.found.size
-            val text = "$rl على $netLabel. محفوظة في «الطرق المجرَّبة» ← شغّالة الآن. الصيّاد مستمر في البحث عن طرق مختلفة."
+            val text = "$rl على $netLabel. محفوظة في «الطرق المجرَّبة» ← تعمل الآن. الصيّاد مستمر في البحث عن طرق مختلفة."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
             nm.notify(4712, b.setContentTitle("الصيّاد وجد طريقة جديدة ($n)").setContentText(text)
@@ -884,10 +884,10 @@ object ConnectionHunter {
                 nm.createNotificationChannel(android.app.NotificationChannel("hunter", "Hunter", android.app.NotificationManager.IMPORTANCE_LOW))
             val tap = android.app.PendingIntent.getActivity(app, 7, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-            val text = "الصيّاد استهلك $mb ميجا على $netLabel ولسه بيدوّر — اضغط على الزرار في التطبيق لو عايز توقّفه."
+            val text = "استهلك الصيّاد $mb ميغابايت على $netLabel وما زال يبحث — اضغط الزر في التطبيق إن أردت إيقافه."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
-            nm.notify(4711, b.setContentTitle("الصيّاد: $mb ميجا").setContentText(text)
+            nm.notify(4711, b.setContentTitle("الصيّاد: $mb ميغابايت").setContentText(text)
                 .setStyle(android.app.Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.stat_sys_download).setContentIntent(tap).setAutoCancel(true).build())
         }
@@ -912,7 +912,7 @@ object ConnectionHunter {
         (0 until a.length()).map { a.getJSONObject(it) }
     }.getOrDefault(emptyList())
 
-    /** نقاط البورت على الشبكة: +1 لكل نجاح، −1 لكل فشل (بين −5 و+5) */
+    /** نقاط المنفذ على الشبكة: +1 لكل نجاح، −1 لكل فشل (بين −5 و+5) */
     private fun portRank(app: Context, netKey: String): Map<Int, Int> = runCatching {
         val o = JSONObject(sp(app).getString("ports_$netKey", "{}") ?: "{}")
         o.keys().asSequence().associate { it.toInt() to o.getInt(it) }
@@ -936,7 +936,7 @@ object ConnectionHunter {
         val keys = mine.map { it.optString("key") }.toSet()
         val arr = JSONArray(); (mine + old.filterNot { it.optString("key") in keys }).take(8).forEach { arr.put(it) }
         sp(app).edit().putString("win_$netKey", arr.toString()).apply()
-        if (spares.isNotEmpty()) AppLog.i("Hunter", "اتحفظ ${spares.size} احتياطي: " + spares.joinToString(" · ") { it.label })
+        if (spares.isNotEmpty()) AppLog.i("Hunter", "حُفظ ${spares.size} من الاحتياطي: " + spares.joinToString(" · ") { it.label })
 
         // 2) طريقة «Hunter · الشبكة» واحدة لكل سيرفر وشبكة — بتتحدّث كل مرة بدل ما تتكرر
         val store = ProfileStore.get(app)
@@ -953,10 +953,10 @@ object ConnectionHunter {
         store.upsert(p)
         store.setActive(p.id)
         sp(app).edit().putString(idKey, p.id).apply()
-        AppLog.i("Hunter", "✅ لقى تركيبة شغالة على $netLabel: ${c.label} (${c.why})")
-        update { it.copy(running = false, winner = c.label, status = "✅ لقى تركيبة شغالة: ${c.label}") }
+        AppLog.i("Hunter", "✅ وجد تركيبة تعمل على $netLabel: ${c.label} (${c.why})")
+        update { it.copy(running = false, winner = c.label, status = "✅ وجد تركيبة تعمل: ${c.label}") }
 
-        // 3) يوصّل على طول لو إذن الـ VPN متاخد قبل كده
+        // 3) يوصّل على طول لو إذن الـ VPN متاخد من قبل
         if (VpnService.prepare(app) == null) {
             val i = Intent(app, com.redteam.snitunnel.vpn.SshVpnService::class.java).apply {
                 action = com.redteam.snitunnel.vpn.SshVpnService.ACTION_CONNECT

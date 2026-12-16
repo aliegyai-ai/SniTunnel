@@ -27,7 +27,7 @@ data class ServerCredentials(
     /** Hysteria2: الباسوورد وبصمة الشهادة — من آخر سطور hy2-setup.sh */
     val hyPassword: String = "",
     val hyPin: String = "",
-    /** مدى تنقّل البورتات (HOP=… من hy2-setup.sh) */
+    /** مدى تنقّل المنافذ (HOP=… من hy2-setup.sh) */
     val hyHop: String = "",
     /** بطاقة السيرفر (JSON) — من make-card.sh */
     val card: String = ""

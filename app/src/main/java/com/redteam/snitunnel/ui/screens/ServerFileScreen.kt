@@ -82,18 +82,18 @@ fun ServerFileScreen(
 
     Scaffold(topBar = {
         TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            title = { Text(group?.name ?: "Server", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = { Text(group?.name ?: "الخادم", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             actions = {
                 val list = group?.profiles.orEmpty()
                 TextButton(enabled = list.isNotEmpty() && testing.isEmpty(), onClick = { test(list) }) {
-                    Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("Test")
+                    Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("اختبار")
                 }
             }
         )
     }) { pad ->
         if (group == null) {
-            Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { Hint("هذا السيرفر لم يعد موجوداً.") }
+            Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { Hint("هذا الخادم لم يعد موجوداً.") }
             return@Scaffold
         }
         Column(
@@ -107,7 +107,7 @@ fun ServerFileScreen(
             if (c != null) {
                 SigCard(Modifier.fillMaxWidth().riseIn(1)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        InfoLine("Domain", c.domain.ifBlank { "—" })
+                        InfoLine("النطاق", c.domain.ifBlank { "—" })
                         InfoLine("IP", c.serverIp.ifBlank { "—" })
                         InfoLine("SSH user", c.sshUser.ifBlank { "—" })
                         val card = remember(c) { ServerCard.of(c) }
@@ -117,21 +117,21 @@ fun ServerFileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 feats.forEach { ProtoTag(it, active = true) }
                             }
-                        } else Text("مفيش بطاقة سيرفر — اجلبها من لوحة السيرفر", fontSize = 12.sp, color = SigMuted,
+                        } else Text("لا يوجد بطاقة خادم — اجلبها من لوحة الخادم", fontSize = 12.sp, color = SigMuted,
                             modifier = Modifier.padding(vertical = 12.dp))
                         TextButton(onClick = { onOpen("credentials") }) {
-                            Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("تعديل بيانات السيرفر")
+                            Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("تعديل بيانات الخادم")
                         }
                     }
                 }
             } else {
-                Hint("طرق اتصال لا ترتبط بسيرفر محفوظ. أضف بيانات السيرفر من Settings ← Server Profiles لتنتقل إلى ملفه.")
+                Hint("طرق اتصال لا ترتبط بخادم محفوظ. أضف بيانات الخادم من Settings ← Server Profiles لتنتقل إلى ملفه.")
             }
 
             // ---- طرق الاتصال ----
             SectionLabel("طرق الاتصال · ${group.profiles.size}", Modifier.padding(top = 6.dp))
             if (group.profiles.isEmpty()) {
-                Hint("لا توجد طرق اتصال بعد. شغّل Auto Setup لإنشائها من بطاقة السيرفر، أو أضف طريقة يدوياً.")
+                Hint("لا توجد طرق اتصال بعد. شغّل Auto Setup لإنشائها من بطاقة الخادم، أو أضف طريقة يدوياً.")
             }
             group.profiles.forEachIndexed { i, p ->
                 Box(Modifier.riseIn(i + 2)) {
@@ -141,10 +141,10 @@ fun ServerFileScreen(
             }
 
             // ---- السيرفر نفسه ----
-            SectionLabel("السيرفر نفسه", Modifier.padding(top = 6.dp))
+            SectionLabel("الخادم نفسه", Modifier.padding(top = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (c != null) FileTile(Icons.Filled.Terminal, "لوحة السيرفر", "الخدمات والسجلات وجلب البطاقة", Modifier.weight(1f)) { onOpen("lab/panel") }
-                FileTile(Icons.Filled.AutoFixHigh, "Auto Setup", "يعمل الطرق من البطاقة", Modifier.weight(1f)) { onOpen("lab/auto") }
+                if (c != null) FileTile(Icons.Filled.Terminal, "لوحة الخادم", "الخدمات والسجلات وجلب البطاقة", Modifier.weight(1f)) { onOpen("lab/panel") }
+                FileTile(Icons.Filled.AutoFixHigh, "الإعداد التلقائي", "يعمل الطرق من البطاقة", Modifier.weight(1f)) { onOpen("lab/auto") }
             }
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("إضافة طريقة يدوياً")
@@ -195,7 +195,7 @@ private fun MethodRow(
                 result?.ok == true -> Text("${result.totalMs} ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SigLime)
                 result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandError)
             }
-            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Edit", tint = SigMuted) }
+            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "تعديل", tint = SigMuted) }
         }
     }
 }
@@ -223,7 +223,7 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
                     Text(when {
                         eligible == 0 -> "محتاج طريقة واحدة على الأقل — شغّل Auto Setup"
                         mine && st.status.isNotBlank() -> st.status
-                        else -> "جاهز · بيجرّب $eligible طرق بعناوين وبورتات وحيل مختلفة"
+                        else -> "جاهز · يجرّب $eligible طرق بعناوين ومنافذ وحيل مختلفة"
                     }, fontSize = 12.sp, color = if (won) SigLime else SigMuted, maxLines = 2)
                 }
             }
@@ -231,7 +231,7 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatBox(if (mine && st.round > 0) "${st.round}" else "—", "جولة", Modifier.weight(1f), small = true)
                 StatBox(if (mine) "${st.tried}" else "0", "تجربة", Modifier.weight(1f), small = true)
-                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميجا (إشعار كل 50)", Modifier.weight(1f), small = true)
+                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميغابايت (إشعار كل 50)", Modifier.weight(1f), small = true)
             }
             val frac by androidx.compose.animation.core.animateFloatAsState(
                 // 2.73: الشريط = المسافة للإشعار الجاي (الصيّاد مابيقفش عند 50 ميجا)
@@ -267,15 +267,15 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
                     Text("إيقاف", fontWeight = FontWeight.Bold)
                 }
                 mine && st.budgetHit -> Button(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("كمّل (+50 ميجا)", fontWeight = FontWeight.Bold)
+                    Text("كمّل (+50 ميغابايت)", fontWeight = FontWeight.Bold)
                 }
                 won -> OutlinedButton(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    border = BorderStroke(1.dp, SigLime)) { Text("دوّر تاني", fontWeight = FontWeight.Bold) }
+                    border = BorderStroke(1.dp, SigLime)) { Text("ابحث مجدداً", fontWeight = FontWeight.Bold) }
                 else -> Button(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("ابدأ الصيد", fontWeight = FontWeight.Bold)
                 }
             }
-            if (won) Text("اتحفظت كطريقة «⚡ Hunter» وبقت النشطة.", fontSize = 11.sp, color = SigMuted)
+            if (won) Text("حُفظت كطريقة «⚡ Hunter» وأصبحت النشطة.", fontSize = 11.sp, color = SigMuted)
         }
     }
 }

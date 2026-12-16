@@ -33,15 +33,15 @@ fun ResolverScreen(onBack: () -> Unit) {
 
     LabScaffold("DNS Resolvers", onBack) {
         Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Hint("بيدوّر على resolvers على الشبكة دي تقدر توصّل لسيرفر DNSTT بتاعك. DNSTT بيبدأ بأسرعهم تلقائياً " +
+        Hint("يبحث عن resolvers على هذه الشبكة تستطيع الوصول إلى خادم DNSTT الخاص بك. ويبدأ DNSTT بأسرعها تلقائياً " +
             "(لما Resolver = Auto). مفيد جداً لما Google DNS يبقى بطيء أو محجوب.")
         SectionCard("الإعداد", Icons.Filled.Dns) {
-            OutlinedTextField(domain, { domain = it.trim() }, Modifier.fillMaxWidth(), label = { Text("دومين النفق") },
+            OutlinedTextField(domain, { domain = it.trim() }, Modifier.fillMaxWidth(), label = { Text("نطاق النفق") },
                 placeholder = { Text("t.snitunnel.site") }, singleLine = true)
             OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth().heightIn(min = 90.dp),
                 label = { Text("resolvers إضافية (اختياري)") },
                 placeholder = { Text("IP في كل سطر — مثلاً DNS مزوّد الخدمة") },
-                supportingText = { Text("بيتفحصوا مع DNS الشبكة و${ResolverScanner.PUBLIC.size} resolver عام") })
+                supportingText = { Text("تُفحص مع DNS الشبكة و${ResolverScanner.PUBLIC.size} resolver عاماً") })
             Button(enabled = progress == null && domain.contains('.'), modifier = Modifier.fillMaxWidth(), onClick = {
                 ResolverScanner.setCustom(ctx, custom)
                 progress = "…"
@@ -50,14 +50,14 @@ fun ResolverScreen(onBack: () -> Unit) {
                     progress = null
                 }
             }) {
-                if (progress != null) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("بيفحص $progress") }
+                if (progress != null) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ فحص $progress") }
                 else { Icon(Icons.Filled.Search, null); Spacer(Modifier.width(6.dp)); Text("افحص") }
             }
         }
         if (results.isNotEmpty()) {
             val ok = results.count { it.usable }
-            SectionCard("النتيجة", Icons.Filled.Checklist, subtitle = "شغّال $ok من ${results.size} · الأسرع فوق") {
-                if (ok == 0) Hint("ولا resolver وصّل لسيرفر DNSTT. اتأكد إن DNSTT شغّال على السيرفر، وإن سجلّات NS مظبوطة.", error = true)
+            SectionCard("النتيجة", Icons.Filled.Checklist, subtitle = "يعمل $ok من ${results.size} · الأسرع فوق") {
+                if (ok == 0) Hint("لم يصل أي resolver إلى خادم DNSTT. تأكد أن DNSTT يعمل على الخادم وأن سجلّات NS مضبوطة.", error = true)
                 results.forEach { r ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (r.usable) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null,
@@ -67,9 +67,9 @@ fun ResolverScreen(onBack: () -> Unit) {
                         Text(r.ip, fontFamily = FontFamily.Monospace, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Text(when (r.verdict) {
                             Verdict.OK -> "${r.ms}ms"
-                            Verdict.SHORT_ONLY -> "بيرفض الأسماء الطويلة"
-                            Verdict.SERVFAIL -> "مابيوصلش للسيرفر"
-                            Verdict.TIMEOUT -> "مفيش رد"
+                            Verdict.SHORT_ONLY -> "يرفض الأسماء الطويلة"
+                            Verdict.SERVFAIL -> "لا يصل إلى الخادم"
+                            Verdict.TIMEOUT -> "لا يوجد رد"
                             Verdict.ERROR -> "خطأ"
                         }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

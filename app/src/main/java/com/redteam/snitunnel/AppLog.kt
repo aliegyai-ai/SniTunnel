@@ -164,26 +164,26 @@ fun Throwable.hint(): String? {
     }
     val s = sb.toString().lowercase()
     return when {
-        "host key" in s || "hostkey" in s -> "بصمة السيرفر (Host Key) مش مطابقة"
-        "dns=fail" in s -> "تعذّر حل اسم الدومين (DNS) — مفيش نت أو DNS محجوب"
-        "tcp=fail" in s -> "مش قادر يوصل لـ Cloudflare على بورت 443 (الشبكة بتحجب أو مفيش نت)"
-        "tls=fail" in s -> "فشلت مصافحة TLS مع Cloudflare (الشبكة بتتدخل في الاتصال)"
-        "tls=ok" in s && "ما اتفتحش" in s ->
-            "TCP وTLS تمام بس الـ WebSocket معلّق — مشكلة عند Cloudflare أو السيرفر"
+        "host key" in s || "hostkey" in s -> "بصمة الخادم (Host Key) غير مطابقة"
+        "dns=fail" in s -> "تعذّر حل اسم النطاق (DNS) — لا يوجد نت أو DNS محجوب"
+        "tcp=fail" in s -> "تعذّر الوصول إلى Cloudflare على المنفذ 443 (الشبكة تحجبه أو لا يوجد إنترنت)"
+        "tls=fail" in s -> "فشلت مصافحة TLS مع Cloudflare (الشبكة تتدخّل في الاتصال)"
+        "tls=ok" in s && "لم يُفتح" in s ->
+            "TCP وTLS سليمان لكن WebSocket معلّق — المشكلة عند Cloudflare أو الخادم"
         "userauth" in s || "auth fail" in s || "exhausted available authentication" in s ->
-            "اسم المستخدم أو الباسورد غلط"
+            "اسم المستخدم أو كلمة المرور غلط"
         "http 525" in s || "http 526" in s || "was '525" in s || "was '526" in s ->
-            "Cloudflare مش قادر يتحقق من شهادة السيرفر (525/526)"
+            "تعذّر على Cloudflare التحقق من شهادة الخادم (525/526)"
         "http 522" in s || "http 521" in s || "http 523" in s || "was '522" in s || "was '521" in s ->
-            "Cloudflare مش قادر يوصل للسيرفر (521/522) — الخدمة واقفة أو البورت مقفول"
+            "تعذّر على Cloudflare الوصول إلى الخادم (521/522) — الخدمة متوقفة أو المنفذ مغلق"
         "http 502" in s || "http 503" in s || "http 504" in s || "was '502" in s || "was '504" in s ->
-            "السيرفر الخلفي (websocat/Caddy) مش بيرد"
-        "http 404" in s || "was '404" in s -> "مسار الـ WebSocket غلط (لازم /tun)"
-        "http 400" in s || "was '400" in s -> "السيرفر رفض طلب الـ WebSocket (400)"
-        "unknownhost" in s || "unable to resolve" in s -> "تعذّر حل اسم الدومين (DNS)"
-        "econnrefused" in s || "connection refused" in s -> "السيرفر رفض الاتصال (الخدمة واقفة أو البورت مقفول)"
-        "enetunreach" in s || "network is unreachable" in s || "no route to host" in s -> "مفيش اتصال بالشبكة"
-        "connection reset" in s || "econnreset" in s || "broken pipe" in s -> "الاتصال اتقطع من الطرف التاني (reset)"
+            "الخادم الخلفي (websocat/Caddy) لا يردّ"
+        "http 404" in s || "was '404" in s -> "مسار WebSocket خاطئ (يجب أن يكون /tun)"
+        "http 400" in s || "was '400" in s -> "الخادم رفض طلب الـ WebSocket (400)"
+        "unknownhost" in s || "unable to resolve" in s -> "تعذّر حل اسم النطاق (DNS)"
+        "econnrefused" in s || "connection refused" in s -> "الخادم رفض الاتصال (الخدمة متوقفة أو المنفذ مغلق)"
+        "enetunreach" in s || "network is unreachable" in s || "no route to host" in s -> "لا يوجد اتصال بالشبكة"
+        "connection reset" in s || "econnreset" in s || "broken pipe" in s -> "انقطع الاتصال من الطرف الآخر (reset)"
         "sslhandshake" in s || ("ssl" in s && "handshake" in s) -> "فشلت مصافحة TLS"
         "sockettimeout" in s || "timed out" in s || "timeout" in s -> "انتهت المهلة (الشبكة بطيئة أو الاتصال محجوب)"
         else -> null

@@ -49,7 +49,7 @@ class Evolver(private val cfg: Config = Config(), private val rnd: Random = Rand
         eval: suspend (String) -> Trial
     ): List<Scored> = coroutineScope {
         val sem = Semaphore(cfg.concurrency.coerceIn(1, 6))
-        val pool = LinkedHashMap<String, Scored>()   // كل اللي اتجرّب
+        val pool = LinkedHashMap<String, Scored>()   // كل الذي اتجرّب
         var tried = 0
 
         suspend fun test(list: List<String>) {
@@ -70,7 +70,7 @@ class Evolver(private val cfg: Config = Config(), private val rnd: Random = Rand
         for (g in 1..cfg.generations) {
             val ranked = ranked(pool)
             val parents = ranked.filter { it.score > 0 }.take(cfg.population)
-            if (parents.isEmpty()) break   // ولا حاجة نجحت ولا حتى قربت — مفيش حاجة نطوّرها
+            if (parents.isEmpty()) break   // ولا شيء نجحت ولا حتى قربت — لا يوجد شيء نطوّرها
             if (cfg.requireSuccess && parents.none { it.okRate > 0 }) break
             // الأحسن بيتعاد اختباره (ثبات)
             val elites = parents.take(cfg.elites)
@@ -148,7 +148,7 @@ class Evolver(private val cfg: Config = Config(), private val rnd: Random = Rand
         /** شروط البايلود المقبول: آخر طلب فيه Host، والرموز معروفة */
         fun isValid(p: String): Boolean {
             if (PayloadScript.unknownTokens(p).isNotEmpty()) return false
-            val bs = parse(p) ?: return p.isNotBlank()   // شكل غير قياسي: نقبله زي ما هو (بذرة)
+            val bs = parse(p) ?: return p.isNotBlank()   // شكل غير قياسي: نقبله مثل ما هو (بذرة)
             return bs.last().headers.any { it.first.equals("host", true) }
         }
 
@@ -170,14 +170,14 @@ class Evolver(private val cfg: Config = Config(), private val rnd: Random = Rand
         val b = bs[bi]
         val essential: (String) -> Boolean = { n -> n.equals("host", true) || (bi == li && n.equals("upgrade", true)) }
         when (rnd.nextInt(9)) {
-            0 -> { // حالة حروف اسم هيدر
+            0 -> { // حالة حروف اسم ترويسة
                 if (b.headers.isNotEmpty()) {
                     val hi = rnd.nextInt(b.headers.size); val (n, v) = b.headers[hi]
                     val nn = listOf(n.lowercase(), n.uppercase(), n.replaceFirstChar { it.uppercase() }).random(rnd)
                     bs[bi] = b.copy(headers = b.headers.toMutableList().also { it[hi] = nn to v })
                 }
             }
-            1 -> { // إضافة هيدر
+            1 -> { // إضافة ترويسة
                 val cand = HEADER_POOL.filter { (n, _) -> b.headers.none { it.first.equals(n, true) } }
                 if (cand.isNotEmpty()) {
                     val h = cand.random(rnd)
@@ -185,7 +185,7 @@ class Evolver(private val cfg: Config = Config(), private val rnd: Random = Rand
                     bs[bi] = b.copy(headers = b.headers.toMutableList().also { it.add(at, h) })
                 }
             }
-            2 -> { // حذف هيدر مش أساسي
+            2 -> { // حذف ترويسة مش أساسي
                 val idx = b.headers.indices.filter { !essential(b.headers[it].first) }
                 if (idx.isNotEmpty()) bs[bi] = b.copy(headers = b.headers.toMutableList().also { it.removeAt(idx.random(rnd)) })
             }

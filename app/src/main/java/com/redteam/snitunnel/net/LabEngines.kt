@@ -65,9 +65,9 @@ object CloudflareHunter {
     } catch (_: Exception) { null }
 
     enum class Mode(val title: String, val desc: String) {
-        QUICK("سريع", "يوسّع من العناوين اللي نجحت على الشبكة دي (~30 ثانية)"),
-        NORMAL("عادي", "اللي نجح + خريطة متوازنة من كل نطاقات Cloudflare"),
-        DEEP("عميق", "كل النطاقات بعينة كبيرة — بياخد وقت")
+        QUICK("سريع", "يوسّع من العناوين التي نجحت على هذه الشبكة (~30 ثانية)"),
+        NORMAL("عادي", "ما نجح + خريطة متوازنة من كل نطاقات Cloudflare"),
+        DEEP("عميق", "كل النطاقات بعيّنة كبيرة — يستغرق وقتاً")
     }
 
     /**
@@ -84,10 +84,10 @@ object CloudflareHunter {
     /** ملخّص نطاق: كام اتجرّب، كام رد، كام وصل لسيرفرك */
     data class RangeStat(val label: String, val tried: Int, val answered: Int, val server: Int) {
         val line: String get() = when {
-            tried >= 4 && answered == 0 -> "$label: مقفول غالباً ($tried اتجرّبوا، ولا واحد رد)"
-            server > 0 -> "$label: شغّال ✓ ($server وصلوا لسيرفرك من $tried)"
-            answered > 0 -> "$label: Cloudflare بيرد ($answered من $tried) بس ولا واحد اتأكّد"
-            else -> "$label: $tried اتجرّبوا من غير رد"
+            tried >= 4 && answered == 0 -> "$label: مغلق غالباً (جُرِّب $tried ولم يردّ أي منها)"
+            server > 0 -> "$label: يعمل ✓ ($server وصلوا لخادمك من $tried)"
+            answered > 0 -> "$label: Cloudflare يردّ ($answered من $tried) لكن لم يتأكد أي منها"
+            else -> "$label: جُرِّب $tried دون ردّ"
         }
     }
     data class Report(val hits: List<Hit>, val ranges: List<RangeStat>, val mode: Mode,
@@ -123,7 +123,7 @@ object CloudflareHunter {
             Mode.NORMAL -> 60 to 220
             Mode.DEEP -> 90 to 650
         }
-        seeds.forEach { cand.putIfAbsent(it, "نجح هنا قبل كده") }
+        seeds.forEach { cand.putIfAbsent(it, "نجح هنا من قبل") }
         seeds.forEach { s -> addAll(HuntPlanner.neighbors(s, n24 = 4, n20 = 3, n16 = 1, avoid = avoid, rnd = rnd), nearCap) }
         val randomCount = when {
             mode == Mode.QUICK && !newNetwork -> 0
@@ -140,7 +140,7 @@ object CloudflareHunter {
         val first = coroutineScope {
             ips.map { ip -> async { sem.withPermit {
                 val ms = probe(ip, sni, 4000)
-                onProgress(Progress(done.incrementAndGet(), ips.size, "فلتر سريع"))
+                onProgress(Progress(done.incrementAndGet(), ips.size, "مرشّح سريع"))
                 ip to ms
             } } }.awaitAll()
         }
@@ -195,7 +195,7 @@ object CloudflareHunter {
             hits += Hit(ip, r.ms ?: ms, null, r.verdict, cand[ip].orEmpty(), r.colo, if (r.ok) 1 else 0, r.reason)
         }
         answered.filter { a -> top.none { it.first == a.first } }.take(10).forEach { (ip, ms) ->
-            hits += Hit(ip, ms, null, null, cand[ip].orEmpty(), "", 0, "عدّى المصافحة بس — لسه ماتفحصش فحص حقيقي")
+            hits += Hit(ip, ms, null, null, cand[ip].orEmpty(), "", 0, "اجتاز المصافحة فقط — لم يُفحص فحصاً حقيقياً بعد")
         }
         save(ctx, netKey, hits)
 

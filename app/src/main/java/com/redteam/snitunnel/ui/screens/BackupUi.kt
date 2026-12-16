@@ -82,16 +82,16 @@ fun BackupSection() {
         }.getOrNull())
     }
 
-    SectionCard("Backup", Icons.Filled.Backup, subtitle = age) {
-        Hint("ملف واحد فيه كل السيرفرات وطرق الاتصال والإعدادات وذاكرة الشبكات. احتفظ به خارج الهاتف.")
-        Button(onClick = { dialog = BackupDialog.Export(toFile = true) }, modifier = Modifier.fillMaxWidth()) { Text("Export all to file") }
-        OutlinedButton(onClick = { dialog = BackupDialog.Export(toFile = false) }, modifier = Modifier.fillMaxWidth()) { Text("Copy all to clipboard") }
+    SectionCard("النسخ الاحتياطي", Icons.Filled.Backup, subtitle = age) {
+        Hint("ملف واحد فيه كل الخوادم وطرق الاتصال والإعدادات وذاكرة الشبكات. احتفظ به خارج الهاتف.")
+        Button(onClick = { dialog = BackupDialog.Export(toFile = true) }, modifier = Modifier.fillMaxWidth()) { Text("تصدير الكل إلى ملف") }
+        OutlinedButton(onClick = { dialog = BackupDialog.Export(toFile = false) }, modifier = Modifier.fillMaxWidth()) { Text("نسخ الكل إلى الحافظة") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("Import file") }
+            OutlinedButton(onClick = { openLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("استيراد ملف") }
             OutlinedButton(onClick = {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 startImport(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString())
-            }, modifier = Modifier.weight(1f)) { Text("Import clipboard") }
+            }, modifier = Modifier.weight(1f)) { Text("استيراد من الحافظة") }
         }
         Hint("الاستيراد يدمج ولا يحذف: الموجود يتحدّث والجديد يُضاف.")
         result?.let { Text(it, fontSize = 12.sp) }
@@ -102,12 +102,12 @@ fun BackupSection() {
             var pw by remember(d) { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = { dialog = null },
-                title = { Text(if (d.toFile) "Export backup" else "Copy backup") },
+                title = { Text(if (d.toFile) "تصدير النسخة الاحتياطية" else "نسخ النسخة الاحتياطية") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(pw, { pw = it }, label = { Text("Password (optional)") }, singleLine = true,
+                        OutlinedTextField(pw, { pw = it }, label = { Text("كلمة المرور (اختياري)") }, singleLine = true,
                             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                        if (pw.isEmpty()) Text("بدون كلمة مرور ستكون بيانات الدخول للسيرفرات مقروءة لأي شخص يحصل على الملف.",
+                        if (pw.isEmpty()) Text("بدون كلمة مرور ستكون بيانات الدخول للخوادم مقروءة لأي شخص يحصل على الملف.",
                             fontSize = 12.sp, color = BrandWarn)
                         else Text("احفظ كلمة المرور — بدونها لا يمكن فتح النسخة.", fontSize = 12.sp)
                     }
@@ -126,25 +126,25 @@ fun BackupSection() {
                                 toast("تم نسخ النسخة الاحتياطية — الصقها في مكان آمن.")
                             }
                         }
-                    }) { Text("Export") }
+                    }) { Text("تصدير") }
                 },
-                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text("إلغاء") } }
             )
         }
         is BackupDialog.ImportPw -> {
             var pw by remember(d) { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = { dialog = null },
-                title = { Text("Encrypted backup") },
+                title = { Text("نسخة احتياطية مشفّرة") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(pw, { pw = it }, label = { Text("Password") }, singleLine = true,
+                        OutlinedTextField(pw, { pw = it }, label = { Text("كلمة المرور") }, singleLine = true,
                             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                         d.error?.let { Hint(it, error = true) }
                     }
                 },
-                confirmButton = { TextButton(enabled = pw.isNotEmpty(), onClick = { doImport(d.text, pw) }) { Text("Import") } },
-                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } }
+                confirmButton = { TextButton(enabled = pw.isNotEmpty(), onClick = { doImport(d.text, pw) }) { Text("استيراد") } },
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text("إلغاء") } }
             )
         }
         null -> {}

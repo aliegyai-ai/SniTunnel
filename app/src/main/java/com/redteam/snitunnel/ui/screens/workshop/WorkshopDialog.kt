@@ -89,9 +89,9 @@ fun WorkshopDialog(
             topBar = {
                 Column {
                     TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        title = { Text("ورشة البايلود") },
-                        navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close") } },
-                        actions = { TextButton(onClick = { onApply(p.copy(plPayload = editor.text)); onDismiss() }) { Text("Apply") } }
+                        title = { Text("ورشة الحمولة") },
+                        navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "إغلاق") } },
+                        actions = { TextButton(onClick = { onApply(p.copy(plPayload = editor.text)); onDismiss() }) { Text("تطبيق") } }
                     )
                     ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
                         tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
@@ -150,12 +150,12 @@ private fun RepeaterTab(
         SectionCard("الهدف", Icons.Filled.Lan, subtitle = cfg.targetText(), collapsible = true, initiallyExpanded = false) {
             ComboField("SSH Host", p.plHost, emptyList(), { setP(p.copy(plHost = it.trim())) }, hint = "قيمة [host]")
             if (cfg.useProxy) ComboField("HTTP Proxy", p.plProxy, working.map { Opt("$it:80", "$it:80") }, { setP(p.copy(plProxy = it.trim())) })
-            else NumberComboField("Port", p.plPort,
+            else NumberComboField("المنفذ", p.plPort,
                 (if (cfg.useTls) PayloadLab.CF_TLS_PORTS else PayloadLab.CF_HTTP_PORTS).map { Opt("$it", "$it") }, { setP(p.copy(plPort = it)) })
             if (cfg.useTls) ComboField("SNI", p.plSni, emptyList(), { setP(p.copy(plSni = it.trim())) })
         }
 
-        SectionCard("البايلود", Icons.Filled.Code) {
+        SectionCard("الحمولة", Icons.Filled.Code) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 chips.forEach { (name, body) ->
                     FilterChip(selected = body == editor.text, onClick = { setEditor(TextFieldValue(body, TextRange(body.length))) },
@@ -167,7 +167,7 @@ private fun RepeaterTab(
             TokenBar { t -> setEditor(editor.insert(t)) }
             IssueList(issues)
             Row {
-                TextButton(onClick = { showPreview = !showPreview }) { Text(if (showPreview) "إخفاء المعاينة" else "معاينة اللي هيتبعت") }
+                TextButton(onClick = { showPreview = !showPreview }) { Text(if (showPreview) "إخفاء المعاينة" else "معاينة ما سيُرسَل") }
                 TextButton(onClick = { saveDialog = true }, enabled = editor.text.isNotBlank()) {
                     Icon(Icons.Filled.BookmarkAdd, null); Spacer(Modifier.width(4.dp)); Text("حفظ")
                 }
@@ -204,7 +204,7 @@ private fun RepeaterTab(
         pinned?.let { pin ->
             val cur = result
             SectionCard("مقارنة", Icons.Filled.CompareArrows,
-                subtitle = if (cur == null || cur === pin.second) "عدّل وابعت تاني عشان تقارن بالمثبّتة" else null) {
+                subtitle = if (cur == null || cur === pin.second) "عدّل وأعد الإرسال لكي تقارن بالمثبّتة" else null) {
                 if (cur != null && cur !== pin.second) CompareView(pin, resultPayload to cur)
                 else { Hint2("المثبّتة: ${pin.second.verdict} · ${pin.second.totalMs}ms") }
                 TextButton(onClick = onUnpin) { Text("شيل التثبيت") }
@@ -230,12 +230,12 @@ private fun RepeaterTab(
 @Composable
 private fun HistoryTab(history: List<WorkshopHistory.Entry>, onUse: (WorkshopHistory.Entry) -> Unit, onClear: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (history.isEmpty()) { Hint2("مفيش تجارب لسه. كل إرسال من Repeater أو Intruder بيتسجّل هنا."); return@Column }
+        if (history.isEmpty()) { Hint2("لا توجد تجارب بعد. يُسجَّل هنا كل إرسال من Repeater أو Intruder."); return@Column }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("آخر ${history.size} تجربة", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(onClick = onClear) { Text("مسح") }
         }
-        Hint2("دوس على أي تجربة عشان ترجّع البايلود بتاعها في Repeater.")
+        Hint2("اضغط أي تجربة لتستعيد حمولتها في Repeater.")
         history.forEach { e ->
             Card(Modifier.fillMaxWidth().clickable { onUse(e) }) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -256,5 +256,5 @@ private fun HistoryTab(history: List<WorkshopHistory.Entry>, onUse: (WorkshopHis
 
 internal fun ago(t: Long): String {
     val s = (System.currentTimeMillis() - t) / 1000
-    return when { s < 60 -> "دلوقتي"; s < 3600 -> "من ${s / 60} دقيقة"; s < 86400 -> "من ${s / 3600} ساعة"; else -> "من ${s / 86400} يوم" }
+    return when { s < 60 -> "الآن"; s < 3600 -> "من ${s / 60} دقيقة"; s < 86400 -> "من ${s / 3600} ساعة"; else -> "من ${s / 86400} يوم" }
 }

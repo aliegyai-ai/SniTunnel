@@ -53,7 +53,7 @@ object AddressBookUi {
 
 @Composable
 fun AddressBookScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
-    LabScaffold("Address Book", onBack) { AddressBookContent(pick = null, onFinder = { onOpen("lab/finder") }) }
+    LabScaffold("دفتر العناوين", onBack) { AddressBookContent(pick = null, onFinder = { onOpen("lab/finder") }) }
 }
 
 /** الدفتر بملء الشاشة — بيتفتح من خانة Address؛ الضغط على عنوان بيختاره */
@@ -89,15 +89,15 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
     var testing by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.testing") { setOf<String>() }
     var bulk by com.redteam.snitunnel.ui.components.rememberKept<String?>("AddressBook.bulk") { null }  // نص التقدم في "افحص الكل"
     var bulkJob by com.redteam.snitunnel.ui.components.rememberKept<Job?>("AddressBook.bulkJob") { null }
-    var similar by com.redteam.snitunnel.ui.components.rememberKept<String?>("AddressBook.similar") { null } // العنوان اللي بندوّر على شبيهه
-    var ipDownNote by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.ipDownNote") { false }      // IP السيرفر كان مش واصل في آخر فحص
+    var similar by com.redteam.snitunnel.ui.components.rememberKept<String?>("AddressBook.similar") { null } // العنوان الذي بندوّر على شبيهه
+    var ipDownNote by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.ipDownNote") { false }      // IP الخادم كان مش واصل في آخر فحص
     var showAdd by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.showAdd") { false }
     val snack = remember { SnackbarHostState() }
     // نحدّث الألوان كل دقيقة (الأخضر بيقدم بعد 6 ساعات)
     var tick by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.tick") { 0 }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); tick++ } }
 
-    var tab by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.tab") { 0 }                // 0 شغّالة · 1 محتاجة فحص · 2 مقطوعة
+    var tab by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.tab") { 0 }                // 0 تعمل · 1 محتاجة فحص · 2 مقطوعة
     var query by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.query") { "" }
     var limit by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.limit") { 60 }
     var expanded by com.redteam.snitunnel.ui.components.rememberKept("AddressBook.expanded") { setOf<String>() }
@@ -136,16 +136,16 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             val r = o.addr; val mb = o.mbps
             testing = testing - h
             val addr = when (r.verdict) {
-                AddressProbe.Verdict.SERVER -> "كعنوان: سيرفرك رد ✓ ${r.ms}ms${mb?.let { " · %.1f ميجا".format(it) } ?: ""}"
-                AddressProbe.Verdict.CF_ONLY -> "كعنوان: " + (if (r.colo.isNotBlank()) "Cloudflare بيرد بس" else "الموقع رد بس مش هيوصّلك لسيرفرك") + " — ${r.reason}"
+                AddressProbe.Verdict.SERVER -> "كعنوان: خادمك رد ✓ ${r.ms}ms${mb?.let { " · %.1f ميغابايت".format(it) } ?: ""}"
+                AddressProbe.Verdict.CF_ONLY -> "كعنوان: " + (if (r.colo.isNotBlank()) "Cloudflare يردّ فقط" else "ردّ الموقع لكنه لن يوصلك إلى خادمك") + " — ${r.reason}"
                 AddressProbe.Verdict.DEAD -> "كعنوان: ${r.reason}"
             }
             val sni = o.sni?.let { sr -> when (sr.state) {
-                "ok" -> "\nكـ SNI: ✓ عدّى ووصل لسيرفرك"
-                "ipdown" -> "\nكـ SNI: ماتجرّبش — ${sr.reason}"
+                "ok" -> "\nكـ SNI: ✓ عدّى ووصل لخادمك"
+                "ipdown" -> "\nكـ SNI: لم يُجرَّب — ${sr.reason}"
                 else -> "\nكـ SNI: ✗ ${sr.reason}"
             } } ?: if (AddressPool.v4(h) == null && AddressBook.serverIp(ctx).isBlank())
-                "\nكـ SNI: ماتجرّبش — حط IP السيرفر في ملف السيرفر (My Server)" else ""
+                "\nكـ SNI: لم يُجرَّب — أدخل عنوان IP الخادم في ملف الخادم (My Server)" else ""
             val msg = "$h\n$addr$sni"
             Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
         }
@@ -157,10 +157,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             val o = SimilarFinder.find(ctx, h) { d, t -> similar = "$h ($d/$t)" }
             similar = null
             Toast.makeText(ctx, when {
-                o.tried == 0 -> "مالقيتش مرشحين جداد لـ $h"
-                o.server.isNotEmpty() -> "لقيت ${o.server.size} شبيه شغّال من ${o.tried}" + (if (o.cf.isNotEmpty()) " · و${o.cf.size} Cloudflare بس" else "")
-                o.cf.isNotEmpty() -> "ولا شبيه وصل لسيرفرك · ${o.cf.size} Cloudflare بس (اتضاف منهم أصفر)"
-                else -> "جرّبت ${o.tried} شبيه وولا واحد رد على الشبكة دي"
+                o.tried == 0 -> "لم أجد مرشّحين جدداً لـ $h"
+                o.server.isNotEmpty() -> "وجدتُ ${o.server.size} شبيهاً يعمل من ${o.tried}" + (if (o.cf.isNotEmpty()) " · و${o.cf.size} Cloudflare فقط" else "")
+                o.cf.isNotEmpty() -> "لم يصل أي شبيه إلى خادمك · ${o.cf.size} Cloudflare فقط (أُضيف منها الأصفر)"
+                else -> "جرّبت ${o.tried} شبيه وولا واحد رد على هذه الشبكة"
             }, Toast.LENGTH_LONG).show()
         }
     }
@@ -173,17 +173,17 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 val r = AddressBook.testAll(ctx, targets) { d, t -> bulk = "$d/$t" }
                 ipDownNote = r.ipDown
                 val sniLine = when {
-                    r.ipDown -> if (r.viaHysteria) "\nكـ SNI: ماتجرّبش — سيرفرك مش بيرد على Hysteria2 (UDP) دلوقتي"
-                        else "\nكـ SNI: ماتجرّبش — IP سيرفرك مش واصل على الشبكة دي دلوقتي"
-                    r.noServerIp -> "\nكـ SNI: ماتجرّبش — حط IP السيرفر في ملف السيرفر"
-                    r.sniOk + r.sniBad > 0 -> "\nكـ SNI" + (if (r.viaHysteria) " على Hysteria2" else "") + ": ✓ ${r.sniOk} شغّال · ✗ ${r.sniBad} محجوب"
+                    r.ipDown -> if (r.viaHysteria) "\nكـ SNI: لم يُجرَّب — خادمك لا يردّ على Hysteria2 (UDP) الآن"
+                        else "\nكـ SNI: لم يُجرَّب — عنوان IP خادمك غير واصل على هذه الشبكة الآن"
+                    r.noServerIp -> "\nكـ SNI: لم يُجرَّب — أدخل عنوان IP الخادم في ملف الخادم"
+                    r.sniOk + r.sniBad > 0 -> "\nكـ SNI" + (if (r.viaHysteria) " على Hysteria2" else "") + ": ✓ ${r.sniOk} يعمل · ✗ ${r.sniBad} محجوب"
                     else -> ""
                 }
                 Toast.makeText(ctx, (if (r.server + r.cf + r.sniOk > 0)
-                    "كعنوان: 🟢 ${r.server} سيرفرك رد · 🟡 ${r.cf} Cloudflare بس · 🔴 ${r.dead} مابيوصّلش"
-                    else "ولا عنوان رد — غالباً النت واقع، فماسجّلتش فشل") + sniLine, Toast.LENGTH_LONG).show()
+                    "كعنوان: 🟢 ${r.server} ردّ خادمك · 🟡 ${r.cf} Cloudflare فقط · 🔴 ${r.dead} لا يصل"
+                    else "لم يردّ أي عنوان — غالباً الإنترنت متوقف، لذلك لم أسجّل فشلاً") + sniLine, Toast.LENGTH_LONG).show()
             } catch (_: kotlinx.coroutines.CancellationException) {
-                Toast.makeText(ctx, "اتوقف — اللي اتفحص اتسجّل", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "توقّف — سُجّل ما فُحص", Toast.LENGTH_SHORT).show()
             } finally { bulk = null; bulkJob = null }
         }
     }
@@ -203,10 +203,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     DropdownMenu(bookMenu, { bookMenu = false }) {
                         DropdownMenuItem(text = { Text("تحديد عناوين") }, leadingIcon = { Icon(Icons.Filled.Checklist, null) },
                             onClick = { bookMenu = false; selecting = true; selected = emptySet() })
-                        DropdownMenuItem(text = { Text("امسح كل اللي في «${listOf("شغّالة هنا", "محتاجة فحص", "مقطوعة")[tab]}» (${list.size})") },
+                        DropdownMenuItem(text = { Text("احذف كل ما في «${listOf("تعمل هنا", "محتاجة فحص", "مقطوعة")[tab]}» (${list.size})") },
                             leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) }, enabled = list.isNotEmpty(),
                             onClick = { bookMenu = false; withPinned = false
-                                askDelete = list.map { it.host } to "تمسح كل عناوين «${listOf("شغّالة هنا", "محتاجة فحص", "مقطوعة")[tab]}»؟" })
+                                askDelete = list.map { it.host } to "تمسح كل عناوين «${listOf("تعمل هنا", "محتاجة فحص", "مقطوعة")[tab]}»؟" })
                         DropdownMenuItem(text = { Text("امسح الدفتر كله (${items.size})", color = BrandError) },
                             leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = BrandError) }, enabled = items.isNotEmpty(),
                             onClick = { bookMenu = false; withPinned = false
@@ -227,15 +227,15 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     // التبويب الحالي (والمثبّت) بس — أسرع وأوفر في الباقة
                     testAllNow((pinned + list).map { it.host })
                 }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
-                    Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("افحص دول")
+                    Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("افحص هذه")
                 }
             }
             if (onFinder != null) OutlinedButton(onClick = onFinder, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                 Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text("لاقي عناوين جديدة")
+                Text("ابحث عن عناوين جديدة")
             }
             similar?.let { Text("بدوّر على شبيه $it…", style = mono("ع"), fontSize = 11.sp, color = SigLime) }
-            if (ipDownNote) Text("سيرفرك ماكانش واصل وقت الفحص، فالأسماء ماتجرّبتش كـ SNI.", fontSize = 12.sp, color = BrandWarn)
+            if (ipDownNote) Text("لم يكن خادمك واصلاً وقت الفحص، فلم تُجرَّب الأسماء كأسماء SNI.", fontSize = 12.sp, color = BrandWarn)
         }
     }
 
@@ -246,7 +246,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = SigMuted) },
             trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, null) } }) else null,
             textStyle = MonoStyle.copy(fontSize = 13.sp))
-        val label = when (filter) { "ip" -> "IP"; "domain" -> "دومين"; else -> "الكل" }
+        val label = when (filter) { "ip" -> "IP"; "domain" -> "نطاق"; else -> "الكل" }
         Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(6.dp))
             .border(1.dp, if (filter == "all") SigLine else SigLime, RoundedCornerShape(6.dp))
             .clickable { filter = when (filter) { "all" -> "ip"; "ip" -> "domain"; else -> "all" } }
@@ -259,7 +259,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
     // ── التبويبات ──
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).border(1.dp, SigLine, RoundedCornerShape(6.dp)).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        listOf("شغّالة هنا", "محتاجة فحص", "مقطوعة").forEachIndexed { i, t ->
+        listOf("تعمل هنا", "محتاجة فحص", "مقطوعة").forEachIndexed { i, t ->
             val sel = tab == i
             val bg by androidx.compose.animation.animateColorAsState(if (sel) SigLime else Color.Transparent, label = "tb")
             val fg by androidx.compose.animation.animateColorAsState(if (sel) SigOnLime else SigMuted, label = "tf")
@@ -284,7 +284,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     Text(if (all) "إلغاء الكل" else "تحديد الكل (${visibleHosts.size})", fontSize = 12.sp)
                 }
                 IconButton(enabled = selected.isNotEmpty(), onClick = {
-                    withPinned = true   // اللي اتحدد بالإيد بيتمسح حتى لو مثبّت
+                    withPinned = true   // الذي اتحدد بالإيد بيتمسح حتى لو مثبّت
                     askDelete = selected.toList() to "تمسح ${selected.size} عنوان؟"
                 }) { Icon(Icons.Filled.Delete, "حذف", tint = if (selected.isNotEmpty()) BrandError else SigMuted) }
                 IconButton(onClick = { selecting = false; selected = emptySet() }) { Icon(Icons.Filled.Close, "إلغاء", tint = SigMuted) }
@@ -317,10 +317,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
     // ── القايمة (مع تجميع العناوين القريبة) ──
     val units = remember(list) { groupUnits(list) }
     if (units.isEmpty()) Hint(when {
-        query.isNotBlank() -> "مفيش عنوان فيه \"$query\" في التبويب ده."
-        tab == 0 -> "مفيش عناوين اتأكدنا إنها شغّالة على الشبكة دي لسه — افتح «محتاجة فحص» ودوس «افحص دول»."
-        tab == 1 -> "كل العناوين اتفحصت على الشبكة دي ✓"
-        else -> "مفيش عناوين مقطوعة 👌"
+        query.isNotBlank() -> "لا يوجد عنوان فيه \"$query\" في هذا التبويب."
+        tab == 0 -> "لا توجد عناوين تأكدنا من عملها على هذه الشبكة بعد — افتح «محتاجة فحص» واضغط «افحص هذه»."
+        tab == 1 -> "فُحصت جميع العناوين على هذه الشبكة ✓"
+        else -> "لا يوجد عناوين مقطوعة 👌"
     })
     else SigCard(Modifier.fillMaxWidth()) {
         units.take(limit).forEachIndexed { i, u ->
@@ -352,7 +352,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
         }
     }
     if (units.size > limit) OutlinedButton(onClick = { limit += 60 }, modifier = Modifier.fillMaxWidth()) {
-        Text("عرض ${minOf(60, units.size - limit)} كمان · فاضل ${units.size - limit}")
+        Text("عرض ${minOf(60, units.size - limit)} أيضاً · فاضل ${units.size - limit}")
     }
 
     // ── تنضيف (في تبويب المقطوعة) ──
@@ -366,11 +366,11 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             }
             if (excluded > 0) TextButton(onClick = {
                 val (rm, kept) = AddressBook.removeExcluded(ctx, netKey)
-                Toast.makeText(ctx, "اتمسح $rm" + (if (kept > 0) " · سبت $kept لأنهم شغّالين على شبكة تانية" else ""),
+                Toast.makeText(ctx, "حُذف $rm" + (if (kept > 0) " · أبقيتُ $kept لأنها تعمل على شبكة أخرى" else ""),
                     Toast.LENGTH_LONG).show()
-            }, modifier = Modifier.weight(1f)) { Text("امسح مستبعدين الشبكة دي ($excluded)", fontSize = 12.sp, color = SigMuted) }
+            }, modifier = Modifier.weight(1f)) { Text("امسح مستبعدين هذه الشبكة ($excluded)", fontSize = 12.sp, color = SigMuted) }
         }
-        Hint("«نضّف المقطوع» بيمسح بس العناوين اللي ماشتغلتش ولا مرة على أي شبكة وفشلت 3 مرات ورا بعض. المثبّت مابيتمسحش.")
+        Hint("«تنظيف المقطوع» يحذف فقط العناوين التي لم تعمل مطلقاً على أي شبكة وفشلت 3 مرات متتالية. أما المثبّت فلا يُحذف.")
     }
     Spacer(Modifier.height(24.dp))
 
@@ -382,10 +382,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             title = { Text(title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("هيتمسح $n عنوان من الدفتر. تقدر ترجّعهم بـ «تراجع» لمدة 10 ثواني بعد الحذف.")
+                    Text("سيُحذف $n عنوان من الدفتر. يمكنك استعادتها بـ «تراجع» خلال 10 ثوانٍ بعد الحذف.")
                     if (pinnedIn > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(withPinned, { withPinned = it })
-                        Text("وامسح المثبّتة ⭐ كمان ($pinnedIn)", fontSize = 13.sp)
+                        Text("وامسح المثبّتة ⭐ أيضاً ($pinnedIn)", fontSize = 13.sp)
                     }
                 }
             },
@@ -395,7 +395,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 askDelete = null; selecting = false; selected = emptySet()
                 val gone = AddressBook.removeMany(ctx, target)
                 scope.launch {
-                    val r = snack.showSnackbar("اتمسح ${gone.size} عنوان", actionLabel = "تراجع", duration = SnackbarDuration.Long)
+                    val r = snack.showSnackbar("حُذف ${gone.size} عنوان", actionLabel = "تراجع", duration = SnackbarDuration.Long)
                     if (r == SnackbarResult.ActionPerformed) {
                         AddressBook.restoreMany(ctx, gone)
                         Toast.makeText(ctx, "رجعوا ${gone.size} عنوان", Toast.LENGTH_SHORT).show()
@@ -407,10 +407,10 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
 
     if (confirmClean > 0) AlertDialog(onDismissRequest = { confirmClean = 0 },
         title = { Text("نضّف المقطوع؟") },
-        text = { Text("هيتمسح $confirmClean عنوان ماشتغلوش ولا مرة على أي شبكة. المثبّت مش هيتمسح.") },
+        text = { Text("سيُحذف $confirmClean عنوان لم تعمل مطلقاً على أي شبكة. أما المثبّت فلن يُحذف.") },
         confirmButton = { TextButton(onClick = {
             val n = AddressBook.removeDeadEverywhere(ctx); confirmClean = 0
-            Toast.makeText(ctx, "اتمسح $n عنوان", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "حُذف $n عنوان", Toast.LENGTH_SHORT).show()
         }) { Text("امسح", color = BrandError) } },
         dismissButton = { TextButton(onClick = { confirmClean = 0 }) { Text("إلغاء") } })
 
@@ -427,19 +427,19 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             onUseAsSni = if (!e.isIp && e.on(netKey)?.sl == "ok") ({
                 val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
                 val hy = store.profiles.value.filter { it.protocol.isHysteria }
-                if (hy.isEmpty()) Toast.makeText(ctx, "مفيش سيرفر Hysteria2 — اعمل واحد الأول", Toast.LENGTH_SHORT).show()
+                if (hy.isEmpty()) Toast.makeText(ctx, "لا يوجد خادم Hysteria2 — اعمل واحد الأول", Toast.LENGTH_SHORT).show()
                 else {
                     hy.forEach { store.upsert(it.copy(hySni = host)) }
-                    Toast.makeText(ctx, "سيرفرات Hysteria2 بقت بتستخدم $host كـ SNI", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, "أصبحت خوادم Hysteria2 تستخدم $host كاسم SNI", Toast.LENGTH_LONG).show()
                 }
             }) else null,
-            onCopy = { clipboard.setText(AnnotatedString(host)); Toast.makeText(ctx, "اتنسخ", Toast.LENGTH_SHORT).show() },
+            onCopy = { clipboard.setText(AnnotatedString(host)); Toast.makeText(ctx, "نُسخ", Toast.LENGTH_SHORT).show() },
             onPin = { AddressBook.togglePin(ctx, host) },
             onDelete = {
                 sheetFor = null
                 AddressBook.remove(ctx, host)
                 scope.launch {
-                    val r = snack.showSnackbar("اتحذف $host", actionLabel = "تراجع", duration = SnackbarDuration.Short)
+                    val r = snack.showSnackbar("حُذف $host", actionLabel = "تراجع", duration = SnackbarDuration.Short)
                     if (r == SnackbarResult.ActionPerformed) AddressBook.restore(ctx, e)
                 }
             })
@@ -449,7 +449,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
         val hosts = AddressBook.parse(text)
         val n = AddressBook.add(ctx, hosts, "user")
         showAdd = false
-        Toast.makeText(ctx, "اتضاف $n جديد${if (hosts.size > n) " (${hosts.size - n} موجودين قبل كده)" else ""}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, "أُضيف $n جديد${if (hosts.size > n) " (${hosts.size - n} موجودين من قبل)" else ""}", Toast.LENGTH_SHORT).show()
         if (test && hosts.isNotEmpty() && bulk == null) testAllNow(hosts)
     }
 }
@@ -533,8 +533,8 @@ private fun AddressRow(
                     else -> {}
                 }
                 when (AddressBook.health(e, netKey)) {
-                    AddressBook.Health.YELLOW -> add("CF بس" to BrandWarn)
-                    AddressBook.Health.OTHER_NET -> add("شبكة تانية" to SigMuted)
+                    AddressBook.Health.YELLOW -> add("CF فقط" to BrandWarn)
+                    AddressBook.Health.OTHER_NET -> add("شبكة أخرى" to SigMuted)
                     AddressBook.Health.UNKNOWN -> add("جديد" to SigMuted)
                     AddressBook.Health.STALE -> add("قديم" to SigMuted)
                     else -> {}
@@ -574,7 +574,7 @@ private fun GroupRow(u: RowUnit, netKey: String, open: Boolean,
         else { HealthDot(h); Spacer(Modifier.width(10.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(u.label, style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("${u.members.size} عناوين" + (if (ok > 0) " · $ok شغّالة" else "") +
+            Text("${u.members.size} عناوين" + (if (ok > 0) " · $ok تعمل" else "") +
                 (if (selecting && selCount > 0) " · $selCount محدد" else ""), fontSize = 11.sp, color = SigMuted)
         }
         best?.let { Text("${it}ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -612,11 +612,11 @@ private fun AddressSheet(
                 }
             }
             if (pickMode) Button(onClick = onPick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text("استخدم العنوان ده", fontWeight = FontWeight.Bold)
+                Text("استخدم هذا العنوان", fontWeight = FontWeight.Bold)
             }
             val actions = buildList {
                 add(Triple("افحص", Icons.Filled.NetworkPing, onTest))
-                add(Triple("سرعة ~5 ميجا", Icons.Filled.Speed, onSpeed))
+                add(Triple("سرعة ~5 ميغابايت", Icons.Filled.Speed, onSpeed))
                 onSimilar?.let { add(Triple("دوّر على شبيه", Icons.Filled.TravelExplore, it)) }
                 onUseAsSni?.let { add(Triple("SNI في Hysteria2", Icons.Filled.Shield, it)) }
                 add(Triple("نسخ", Icons.Filled.ContentCopy, onCopy))
@@ -664,7 +664,7 @@ private fun AddDialog(onDismiss: () -> Unit, onAdd: (String, Boolean) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp),
                     placeholder = { Text("104.16.0.1\nwww.example.com\n…") },
-                    supportingText = { Text("عنوان في كل سطر أو بينهم فاصلة — البورت بيتشال لوحده · صالح: $n") })
+                    supportingText = { Text("عنوان في كل سطر أو بفاصلة بينها — يُحذف المنفذ تلقائياً · الصالح: $n") })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(test, { test = it }); Text("افحصهم بعد الإضافة", fontSize = 13.sp)
                 }

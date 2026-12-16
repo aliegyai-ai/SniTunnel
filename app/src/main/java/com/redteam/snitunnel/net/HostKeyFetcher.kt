@@ -20,7 +20,7 @@ object HostKeyFetcher {
         client.addHostKeyVerifier(object : HostKeyVerifier {
             override fun verify(hostname: String?, port: Int, key: PublicKey): Boolean {
                 captured = fingerprint(key)
-                return true // بنقبل مؤقتاً بس عشان نقرا المفتاح، مفيش أي بيانات حساسة بتتبعت
+                return true // بنقبل مؤقتاً بس لكي نقرا المفتاح، لا يوجد أي بيانات حساسة بتتبعت
             }
             override fun findExistingAlgorithms(hostname: String?, port: Int): MutableList<String> =
                 mutableListOf()
@@ -30,7 +30,7 @@ object HostKeyFetcher {
         } finally {
             try { client.disconnect() } catch (_: Exception) {}
         }
-        return captured ?: throw IllegalStateException("السيرفر ما بعتش مفتاح")
+        return captured ?: throw IllegalStateException("لم يرسل الخادم مفتاحاً")
     }
 
     fun fingerprint(key: PublicKey): String {

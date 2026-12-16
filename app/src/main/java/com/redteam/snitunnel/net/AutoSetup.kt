@@ -25,7 +25,7 @@ import java.util.UUID
  * ← قياس سرعة لأحسن 4 ← حفظ أحسن 3 من عائلات مختلفة.
  *
  * quick = نسخة خفيفة للعلاج الذاتي (من غير صيد ولا قياس سرعة).
- * full = يتجاهل ذاكرة الشبكة ويجرّب حتى اللي فشل قبل كده.
+ * full = يتجاهل ذاكرة الشبكة ويجرّب حتى اللي فشل من قبل.
  */
 object AutoSetup {
     private const val TAG = "AutoSetup"
@@ -116,37 +116,37 @@ object AutoSetup {
         if (cc != null) {
             val (cred, card) = cc
             val f = CardGen.Flags(cf443 || cfDoubt, cf80 || cfDoubt, directOk, dns = full || cfDoubt)
-            // اكتشاف البورتات: نجرّب كل بورتات Cloudflare بقالب واحد وعنوان واحد (بالتوازي)،
-            // ونبني التركيبات على اللي وصل لسيرفرنا بس — بدل ما نضاعف التركيبات على بورتات ميتة
+            // اكتشاف المنافذ: نجرّب كل منافذ Cloudflare بقالب واحد وعنوان واحد (بالتوازي)،
+            // ونبني التركيبات على اللي وصل لسيرفرنا بس — بدل ما نضاعف التركيبات على منافذ ميتة
             val openPorts = if (quick || cfDoubt) emptyMap() else {
                 onProgress(Progress(Stage.GEN, "Discovering Cloudflare ports…", 0.31f))
                 discoverPorts(CardGen.xrayTemplates(cred, card, f), addrs.first())
             }
             if (openPorts.isNotEmpty()) {
                 val extra = openPorts.filterKeys { it != 80 && it != 443 }
-                if (extra.isNotEmpty()) notes += "بورتات Cloudflare الإضافية الشغّالة على الشبكة دي: " +
+                if (extra.isNotEmpty()) notes += "منافذ Cloudflare الإضافية العاملة على هذه الشبكة: " +
                     extra.entries.sortedBy { it.value }.joinToString { "${it.key} (${it.value}ms)" }
             }
             val ports = { tls: Boolean ->
                 val all = if (tls) PayloadLab.CF_TLS_PORTS else PayloadLab.CF_HTTP_PORTS
                 val found = all.filter { it in openPorts }.sortedBy { openPorts[it] }
-                // لو الاكتشاف مالقاش حاجة (أو اتخطّى) نرجع للبورت الأساسي
+                // لو الاكتشاف مالقاش حاجة (أو اتخطّى) نرجع للمنفذ الأساسي
                 (found.ifEmpty { listOf(all.first()) }).take(if (quick || cfDoubt) 1 else 3)
             }
             val xAddrs = if (cfDoubt) addrs.take(2) else addrs
-            if (cfDoubt) notes += "Doctor قال Cloudflare مقفول — جرّبت عينة صغيرة من تركيبات Cloudflare برضه للتأكد."
+            if (cfDoubt) notes += "أفاد الطبيب بأن Cloudflare مغلق — جرّبتُ عيّنة صغيرة من تركيبات Cloudflare أيضاً للتأكد."
             CardGen.xrayTemplates(cred, card, f).forEach { t ->
                 for (a in xAddrs) for (port in ports(!t.vSecurity.equals("none", true)))
                     pool += Candidate(t.copy(vServer = a, vPort = port), "")
             }
             if (directOk) CardGen.realityTemplate(cred, card)?.let { pool += Candidate(it, "") }
             val sshOk = cred.sshUser.isNotBlank() && cred.sshPass.isNotBlank()
-            if (card.ssh != null && !sshOk) notes += "SSH اتخطّى: مفيش اسم مستخدم وباسورد النفق في Server Profile."
+            if (card.ssh != null && !sshOk) notes += "تخطّى SSH: لا يوجد اسم مستخدم وكلمة مرور للنفق في ملف الخادم."
             if (card.ssh != null && sshOk) {
                 val modes = listOfNotNull(if ((cf443 || cfDoubt) && card.ssh.tls) true else null, if (cf80 || cfDoubt) false else null)
                 var tries = 0
                 for (tls in modes) {
-                    val port = ports(tls).first()   // أسرع بورت شغّال (443/80 لو مفيش غيرهم)
+                    val port = ports(tls).first()   // أسرع منفذ يعمل (443/80 لو لا يوجد غيرهم)
                     val hits = CardGen.evolvePayloads(card.domain, addrs.first(), port, tls,
                         memory = com.redteam.snitunnel.net.payload.EvolveMemory(ctx), netKey = netKey) {
                         tries++; onProgress(Progress(Stage.GEN, "Evolving payloads… ($tries)", 0.3f + 0.1f * minOf(tries, 20) / 20f))
@@ -162,11 +162,11 @@ object AutoSetup {
                     ResolverScanner.scan(ctx, it.dnsttNameserver)
                 } else ResolverScanner.saved(ctx)
                 val best = r.filter { x -> x.usable }.minByOrNull { x -> x.ms }
-                notes += "باحث الـ resolvers: ${r.count { x -> x.usable }} شغّال من ${r.size} على الشبكة دي" +
+                notes += "باحث الـ resolvers: ${r.count { x -> x.usable }} يعمل من ${r.size} على هذه الشبكة" +
                     (best?.let { b -> " — الأسرع ${b.ip} (${b.ms}ms)." } ?: ".")
                 pool += Candidate(it, "")
             }
-        } else notes += "مفيش بطاقة سيرفر — بجرّب أنواع سيرفراتك المحفوظة بس. شغّل make-card.sh على السيرفر عشان المولّد يبني كل حاجة من الصفر."
+        } else notes += "لا توجد بطاقة خادم — سأجرّب أنواع خوادمك المحفوظة فقط. شغّل make-card.sh على الخادم ليبني المولّد كل شيء من الصفر."
 
         // ٣ب) أنواع سيرفراتك المحفوظة (من غير سيرفرات Auto) — للعائلات اللي البطاقة ماغطّتهاش
         val covered = pool.map { CardGen.family(it.profile) }.toSet()
@@ -199,7 +199,7 @@ object AutoSetup {
         val unique = pool.distinctBy { CardGen.signature(it.profile) }
         val fresh = if (full) unique else unique.filterNot { CardGen.shouldSkip(ctx, netKey, CardGen.signature(it.profile)) }
         val skipped = unique.size - fresh.size
-        if (skipped > 0) notes += "اتخطّيت $skipped تركيبة فشلت قبل كده على الشبكة دي (فعّل \"فحص كامل\" لو عايز تجرّبها)."
+        if (skipped > 0) notes += "تخطّيتُ $skipped تركيبة فشلت من قبل على هذه الشبكة (فعّل «فحص كامل» إن أردت تجربتها)."
         AppLog.i(TAG, "شبكة $netLabel: cf443=$cf443 cf80=$cf80 direct=$directOk بطاقة=${cc != null} تركيبات=${fresh.size} عناوين=$addrs")
 
         // ٤) اختبار سريع للكل (مصافحة بتتأكد إن الطلب وصل لسيرفرك)
@@ -240,15 +240,15 @@ object AutoSetup {
             CardGen.remember(ctx, netKey, tested.associate { CardGen.signature(it.profile) to (it.result?.ok == true) })
         val okOnes = tested.filter { it.result?.ok == true }.sortedBy { it.result!!.latencyMs }
         if (quickAllFailed && okOnes.isEmpty())
-            notes += "ولا تركيبة اشتغلت — غالباً النت نفسه واقع دلوقتي، فماسجّلتش فشل على أي واحدة."
+            notes += "لم تعمل أي تركيبة — غالباً الإنترنت نفسه متوقف الآن، لذلك لم أسجّل فشلاً على أي منها."
         else if (quickAllFailed)
-            notes += "التركيبات الجديدة ماردّتش في الفحص السريع، بس ${okOnes.size} اشتغل في الاختبار الحقيقي."
+            notes += "التركيبات الجديدة لم تردّ في الفحص السريع، لكن ${okOnes.size} عملت في الاختبار الحقيقي."
         // 2.72: لو مفيش ولا طريقة اشتغلت، أكتر سبب فشل يتكتب (في الملاحظات والسجل والتقرير)
         if (okOnes.isEmpty()) {
             val top = tested.mapNotNull { t -> t.result?.let { r -> r.steps.lastOrNull { !it.ok }?.text ?: r.summary } }
                 .map { it.lineSequence().first().take(110) }.groupingBy { it }.eachCount().maxByOrNull { it.value }
-            val why = top?.let { "أكتر سبب: ${it.key} (${it.value} من ${tested.size})" }
-                ?: if (tested.isEmpty()) "مفيش تركيبات اتجرّبت (البطاقة ناقصة أو كل التركيبات اتخطّت)" else "سبب غير معروف"
+            val why = top?.let { "أكثر سبب: ${it.key} (${it.value} من ${tested.size})" }
+                ?: if (tested.isEmpty()) "لا توجد تركيبات مُجرَّبة (البطاقة ناقصة أو جميع التركيبات تُخطّيت)" else "سبب غير معروف"
             notes += "سبب الفشل — $why"
             ServerFail.record(ctx, "Auto Setup", "ولا طريقة اشتغلت على $netLabel", why)
         }
@@ -277,10 +277,10 @@ object AutoSetup {
                 o.id in failedIds -> store.delete(o.id)                                   // اتجرّب وفشل
                 CardGen.signature(o) in pickSigs -> store.delete(o.id)                    // هيتحفظ تاني كجديد
                 kept >= 3 -> store.delete(o.id)                                            // بحد أقصى 3 قديم
-                else -> { kept++; store.upsert(o.copy(name = "$PREFIX$label · قديم $kept")) }   // ماتجربش أو مش من الأحسن — نسيبه
+                else -> { kept++; store.upsert(o.copy(name = "$PREFIX$label · قديم $kept")) }   // ماتجربش أو مش من الأفضل — نسيبه
             }
         }
-        if (kept > 0) notes += "سبت $kept سيرفر Auto قديم للشبكة دي (اسمهم \"قديم\") لأنهم مافشلوش."
+        if (kept > 0) notes += "أبقيتُ $kept من خوادم Auto القديمة لهذه الشبكة (اسمها «قديم») لأنها لم تفشل."
         val saved = pick.mapIndexed { i, c ->
             val p = c.profile.copy(id = UUID.randomUUID().toString(), name = "$PREFIX$label #${i + 1}")
             store.upsert(p)
@@ -291,13 +291,13 @@ object AutoSetup {
         if (bestManual != null) {
             store.setActive(bestManual.profile.id)
             NetworkMemory.recordSuccess(ctx, netKey, bestManual.profile.id, bestManual.result!!.latencyMs)
-            notes += "الأحسن على الشبكة دي سيرفرك «${bestManual.profile.name}» — خليته هو النشط."
+            notes += "الأفضل على هذه الشبكة خادمك «${bestManual.profile.name}» — خليته هو النشط."
         } else saved.firstOrNull()?.let { store.setActive(it.id) }
         onProgress(Progress(Stage.DONE, "Done", 1f))
         Outcome(netLabel, doctor.verdicts, addrs, ranked, saved, notes, generated = fresh.size)
     }
 
-    /** بيرجّع البورتات اللي وصلت لسيرفرنا فعلاً (port → ms) — قالب TLS لبورتات HTTPS وقالب HTTP لبورتات HTTP */
+    /** بيرجّع المنافذ اللي وصلت لسيرفرنا فعلاً (port → ms) — قالب TLS لمنافذ HTTPS وقالب HTTP لمنافذ HTTP */
     private suspend fun discoverPorts(templates: List<ServerProfile>, addr: String): Map<Int, Long> = coroutineScope {
         val tlsT = templates.firstOrNull { it.vSecurity.equals("tls", true) && it.vNetwork.ifBlank { "ws" } == "ws" }
         val httpT = templates.firstOrNull { it.vSecurity.equals("none", true) && it.vNetwork.ifBlank { "ws" } == "ws" }

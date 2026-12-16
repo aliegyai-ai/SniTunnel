@@ -49,7 +49,7 @@ fun VerifyBox(v: ConnectionHunter.Verify, modifier: Modifier = Modifier) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(c))
             }
             Spacer(Modifier.width(4.dp))
-            Text("مواقع ${v.sitesOk}/5 · ${"%.1f".format(v.bytes / 1048576.0)} ميجا", fontSize = 11.sp, color = SigMuted)
+            Text("مواقع ${v.sitesOk}/5 · ${"%.1f".format(v.bytes / 1048576.0)} ميغابايت", fontSize = 11.sp, color = SigMuted)
         }
         Text(v.line, fontSize = 11.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -67,11 +67,11 @@ fun ComboCard(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
     SigCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("التركيبة الشغّالة", fontSize = 11.sp, color = SigMuted)
+            Text("التركيبة العاملة", fontSize = 11.sp, color = SigMuted)
             Text(live.current, style = mono(live.current), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val up = if (live.since > 0) now - live.since else 0
             val bits = buildList {
-                if (up > 0) add("شغّالة بقالها ${ComboLife.fmt(up)}")
+                if (up > 0) add("تعمل منذ ${ComboLife.fmt(up)}")
                 add(if (live.lifeMs > 0) "عمرها المعتاد هنا ~${ComboLife.fmt(live.lifeMs)}" else "أول مرة نعرف عمرها")
             }
             Text(bits.joinToString(" · "), fontSize = 11.sp, color = SigMuted)
@@ -86,10 +86,10 @@ fun ComboCard(modifier: Modifier = Modifier) {
             val sb = live.standby
             val (dot, line) = when {
                 live.standbyNote.isNotBlank() -> SigMuted to live.standbyNote
-                sb != null && sb.ready(now) -> SigLime to "الاحتياطي جاهز: ${sb.label} (اتجرّب من ${ComboLife.fmt(now - sb.at).ifBlank { "شوية" }})"
-                sb != null && !sb.ok -> BrandError to "الاحتياطي ${sb.label} فشل — هيتجرّب اللي بعده"
-                sb != null -> SigMuted to "الاحتياطي ${sb.label} محتاج يتجرّب تاني"
-                else -> SigMuted to "الاحتياطي بيتجهّز بعد ما الاتصال يثبت دقيقتين"
+                sb != null && sb.ready(now) -> SigLime to "الاحتياطي جاهز: ${sb.label} (جُرِّب منذ ${ComboLife.fmt(now - sb.at).ifBlank { "قليلاً" }})"
+                sb != null && !sb.ok -> BrandError to "فشل الاحتياطي ${sb.label} — سيُجرَّب الذي يليه"
+                sb != null -> SigMuted to "الاحتياطي ${sb.label} يحتاج إلى إعادة التجربة"
+                else -> SigMuted to "يُجهَّز الاحتياطي بعد أن يثبت الاتصال دقيقتين"
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(dot))

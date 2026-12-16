@@ -113,8 +113,8 @@ object BackupManager {
         body.optString("activeId").takeIf { it.isNotBlank() && store.get(it) != null }?.let { id ->
             if (store.activeId.value == null || store.get(store.activeId.value!!) == null) store.setActive(id)
         }
-        AppLog.i("Backup", "استيراد نسخة احتياطية: $nP طريقة، $nC سيرفر، $nS ملف إعدادات")
-        return ImportResult(true, "تم الاستيراد: $nP طريقة اتصال، و$nC سيرفر، والإعدادات.")
+        AppLog.i("Backup", "استيراد نسخة احتياطية: $nP طريقة، $nC خادم، $nS ملف إعدادات")
+        return ImportResult(true, "تم الاستيراد: $nP طريقة اتصال، و$nC خادم، والإعدادات.")
     }
 
     // ---------- أدوات ----------

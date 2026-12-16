@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 /** خيار في قائمة منسدلة: القيمة الفعلية + اسم ظاهر + وصف اختياري */
 data class Opt(val value: String, val title: String = value, val subtitle: String? = null)
 
-const val CUSTOM_LABEL = "Custom…"
+const val CUSTOM_LABEL = "مخصص…"
 
 /**
  * حقل قائمة منسدلة. إذا كانت القيمة الحالية ليست ضمن الخيارات (أو اختار المستخدم Custom…)
@@ -70,10 +70,10 @@ fun ComboField(
                 trailingIcon = {
                     Row {
                         if (secret) IconButton(onClick = { reveal = !reveal }) {
-                            Icon(if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "Show")
+                            Icon(if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "إظهار")
                         }
                         if (options.isNotEmpty()) IconButton(onClick = { expanded = true }) {
-                            Icon(Icons.Filled.ArrowDropDown, "Suggestions")
+                            Icon(Icons.Filled.ArrowDropDown, "اقتراحات")
                         }
                     }
                 },
@@ -88,7 +88,7 @@ fun ComboField(
                 label = { Text(label) },
                 supportingText = hint?.let { { Text(it, fontSize = 11.sp) } },
                 singleLine = true,
-                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, "Options") },
+                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, "الخيارات") },
                 modifier = Modifier.fillMaxWidth()
             )
             Box(Modifier.matchParentSize().padding(bottom = if (hint != null) 20.dp else 0.dp)
@@ -184,7 +184,7 @@ fun Hint(text: String, error: Boolean = false) {
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** خانة رقمية (بورت…): تسمح بمسح الرقم وكتابة غيره، وتبعت القيمة بس لما تبقى رقم صحيح */
+/** خانة رقمية (منفذ…): تسمح بمسح الرقم وكتابة غيره، وتبعت القيمة بس لما تبقى رقم صحيح */
 @Composable
 fun NumberComboField(
     label: String,

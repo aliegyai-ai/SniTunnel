@@ -39,7 +39,7 @@ object TlsCertFetcher {
             ssl.startHandshake()
             val chain = ssl.session.peerCertificates
             val leaf = chain.firstOrNull() as? X509Certificate
-                ?: throw IllegalStateException("السيرفر ما بعتش شهادة")
+                ?: throw IllegalStateException("لم يرسل الخادم شهادة")
             checkMatchesSni(leaf, sni)
             return Base64.encodeToString(leaf.encoded, Base64.NO_WRAP)
         } finally {
@@ -73,12 +73,12 @@ object TlsCertFetcher {
 
         if (dnsNames.isEmpty()) {
             throw IllegalStateException(
-                "شهادة السيرفر مفيهاش subjectAltName — لازم تتعمل من جديد على السيرفر (شوف تعليمات الشات)"
+                "شهادة الخادم لا تحتوي subjectAltName — يجب إنشاؤها من جديد على الخادم (انظر تعليمات المحادثة)"
             )
         }
         throw IllegalStateException(
-            "الـ SNI \"$sni\" مش متطابق مع شهادة السيرفر (${dnsNames.joinToString()}). " +
-            "غالبًا الـ SNI ده مش متضاف في nginx — استخدم نفس الـ SNI اللي ظبطته على السيرفر"
+            "اسم SNI «$sni» لا يطابق شهادة الخادم (${dnsNames.joinToString()}). " +
+            "غالباً اسم SNI هذا غير مضاف في nginx — استخدم نفس الاسم الذي ضبطته على الخادم"
         )
     }
 }

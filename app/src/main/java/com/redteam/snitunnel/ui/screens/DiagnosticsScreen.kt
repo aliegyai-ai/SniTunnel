@@ -36,7 +36,7 @@ import java.util.Locale
 private data class DiagItem(val title: String, val profile: ServerProfile, val speed: Boolean, var result: TestResult? = null)
 
 /**
- * Diagnostics Report: يختبر كل البروتوكولات على بورت 80 و443 ببيانات Server Profile،
+ * Diagnostics Report: يختبر كل البروتوكولات على منفذ 80 و443 ببيانات Server Profile،
  * ومعاها السيرفرات المحفوظة، ويطلع تقرير نصي يمكن نسخه أو مشاركته.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,19 +74,19 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     val tabs = com.redteam.snitunnel.ui.screens.lab.LocalToolTabs.current
     Scaffold(topBar = {
         TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            title = { Text(tabs?.title ?: "Diagnostics") },
+            title = { Text(tabs?.title ?: "التشخيص") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             actions = {
                 if (items.isNotEmpty() && !running) {
                     IconButton(onClick = {
                         val cm = ctx.getSystemService(ClipboardManager::class.java)
                         cm.setPrimaryClip(ClipData.newPlainText("SNI Tunnel report", report(header, items)))
-                    }) { Icon(Icons.Filled.ContentCopy, "Copy") }
+                    }) { Icon(Icons.Filled.ContentCopy, "نسخ") }
                     IconButton(onClick = {
                         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report(header, items))
-                        }, "Share report"))
-                    }) { Icon(Icons.Filled.Share, "Share") }
+                        }, "مشاركة التقرير"))
+                    }) { Icon(Icons.Filled.Share, "مشاركة") }
                 }
             }
         )
@@ -99,7 +99,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                 if (running) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.width(8.dp)); Text("Running ${current + 1} / ${items.size}…")
-                } else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Run Diagnostics") }
+                } else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("تشغيل التشخيص") }
             }
             if (header.isNotBlank()) Text(header, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,10 +120,10 @@ private fun DiagRow(d: DiagItem, active: Boolean) {
             Column(Modifier.weight(1f)) {
                 Text(d.title, style = MaterialTheme.typography.titleSmall)
                 val line = when {
-                    active -> "Testing…"
-                    r == null -> "Waiting"
+                    active -> "جارٍ الاختبار…"
+                    r == null -> "في الانتظار"
                     r.ok -> "Online · ${r.latencyMs} ms" + (r.mbps?.let { " · ${String.format(java.util.Locale.US, "%.1f", it)} Mbps" } ?: "")
-                    else -> r.steps.lastOrNull()?.text ?: "Failed"
+                    else -> r.steps.lastOrNull()?.text ?: "فشل"
                 }
                 Text(line, fontSize = 12.sp, maxLines = 3,
                     color = when { r == null -> MaterialTheme.colorScheme.onSurfaceVariant; r.ok -> BrandSuccess; else -> BrandError })
@@ -190,10 +190,10 @@ private fun networkHeader(ctx: Context): String {
     val cm = ctx.getSystemService(ConnectivityManager::class.java)
     val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
     val type = when {
-        caps == null -> "No network"
+        caps == null -> "لا توجد شبكة"
         caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi (VPN on)"
         caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "بيانات الجوال"
         caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
         else -> "Other"
     }
@@ -213,7 +213,7 @@ private fun report(header: String, items: List<DiagItem>): String = buildString 
             r == null -> "⏸ ${d.title} — not run"
             r.ok -> "✅ ${d.title} — ${r.latencyMs} ms" + (r.mbps?.let { " · ${String.format(java.util.Locale.US, "%.1f", it)} Mbps" } ?: "") +
                 (if (r.via.isNotBlank()) " · ${r.via}" else "")
-            else -> "❌ ${d.title} — ${r.steps.lastOrNull()?.text ?: "Failed"}"
+            else -> "❌ ${d.title} — ${r.steps.lastOrNull()?.text ?: "فشل"}"
         }
         appendLine(line)
     }

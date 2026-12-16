@@ -42,7 +42,7 @@ fun ReportScreen(onBack: () -> Unit) {
     fun copy() {
         val t = text ?: return
         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SniTunnel report", t))
-        Toast.makeText(ctx, "اتنسخ التقرير", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, "نُسخ التقرير", Toast.LENGTH_SHORT).show()
     }
     fun share() {
         val t = text ?: return
@@ -54,12 +54,12 @@ fun ReportScreen(onBack: () -> Unit) {
     LabScaffold("تقرير شامل", onBack, actions = {
         IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "تحديث") }
     }) {
-        Text("الشبكة، والحالة، ونتايج كل طريقة هنا، والصيّاد، وآخر فحص، والسجل — في نص واحد تلصقه في Claude أو أي نموذج لما حاجة تبوظ.",
+        Text("الشبكة، والحالة، ونتايج كل طريقة هنا، والصيّاد، وآخر فحص، والسجل — في نص واحد تلصقه في Claude أو أي نموذج لما شيء تبوظ.",
             fontSize = 12.sp, color = SigMuted)
         SigCard(Modifier.fillMaxWidth(), border = SigLime) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("🔒", fontSize = 16.sp); Spacer(Modifier.width(8.dp))
-                Text("IP السيرفر والدومين والباسوردات والمفاتيح اتشالوا من التقرير لوحدهم.", fontSize = 12.sp, color = SigLime)
+                Text("أُزيل من التقرير تلقائياً: عنوان IP الخادم والنطاق وكلمات المرور والمفاتيح.", fontSize = 12.sp, color = SigLime)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

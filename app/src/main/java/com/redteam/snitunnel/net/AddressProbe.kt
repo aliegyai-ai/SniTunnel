@@ -19,7 +19,7 @@ object AddressProbe {
         val verdict: Verdict,
         val ms: Long?,
         val reason: String,
-        /** البورت اللي نجح (443 أو 80) */
+        /** المنفذ اللي نجح (443 أو 80) */
         val port: Int? = null,
         /** مركز بيانات Cloudflare اللي رد (من cf-ray) — مثلاً MRS */
         val colo: String = ""
@@ -40,12 +40,12 @@ object AddressProbe {
     }
 
     internal fun reasonOf(r: EngineResult, port: Int): String = when (r.outcome) {
-        Outcome.CF_ERROR -> "Cloudflare رد ${r.code ?: "52x"} — مش واصل لسيرفرك"
-        Outcome.REJECTED -> "اترفض (${r.code ?: "?"}) على $port"
+        Outcome.CF_ERROR -> "Cloudflare رد ${r.code ?: "52x"} — غير واصل إلى خادمك"
+        Outcome.REJECTED -> "رُفض (${r.code ?: "?"}) على $port"
         Outcome.HTTP_OK -> "رد ${r.code ?: "HTTP"} من غير SSH"
         Outcome.CARRIER_PAGE -> "المشغّل خطف الطلب (صفحته)"
-        Outcome.TIMEOUT -> if (r.phases.any { it.name == "TLS" && it.ok }) "مابيوصّلش لسيرفرك (المصافحة نجحت بس محدش رد)" else "مابيوصّلش لسيرفرك (مفيش رد)"
-        Outcome.RESET -> "الاتصال اتقفل فجأة"
+        Outcome.TIMEOUT -> if (r.phases.any { it.name == "TLS" && it.ok }) "لا يصل إلى خادمك (نجحت المصافحة لكن لم يصل أي رد)" else "لا يصل إلى خادمك (لا يوجد رد)"
+        Outcome.RESET -> "أُغلق الاتصال فجأة"
         else -> r.verdict
     }
 
@@ -54,8 +54,8 @@ object AddressProbe {
         Regex("(?im)^cf-ray:\\s*\\S+-([A-Z]{3})\\s*$").find(headers ?: "")?.groupValues?.get(1) ?: ""
 
     /**
-     * يفحص [host] لسيرفرك [domain]. [preferPort] = البورت اللي يتجرّب الأول (443 أو 80) —
-     * مفيد للعناوين الشبيهة بعنوان نجح على بورت معيّن.
+     * يفحص [host] لسيرفرك [domain]. [preferPort] = المنفذ اللي يتجرّب الأول (443 أو 80) —
+     * مفيد للعناوين الشبيهة بعنوان نجح على منفذ معيّن.
      */
     fun real(
         host: String, domain: String, preferPort: Int = 80,
@@ -71,10 +71,10 @@ object AddressProbe {
                 payload = WS_PAYLOAD, useProxy = !tls, useTls = tls, sni = domain))
             val v = classify(r)
             if (v == Verdict.SERVER)
-                return Result(Verdict.SERVER, r.totalMs, "سيرفرك رد على $p", p, coloOf(r.headers))
+                return Result(Verdict.SERVER, r.totalMs, "خادمك رد على $p", p, coloOf(r.headers))
             // نحتفظ بأوضح رد (أصفر أحسن من أحمر)
             if (best == null || (v == Verdict.CF_ONLY && classify(best.first) != Verdict.CF_ONLY)) best = r to p
-            // لو مفيش TCP خالص على أول بورت، التاني غالباً هيفشل برضه — بس بنجرّبه (فودافون أحياناً بتقفل 443 بس)
+            // لو مفيش TCP خالص على أول منفذ، التاني غالباً هيفشل برضه — بس بنجرّبه (فودافون أحياناً بتقفل 443 بس)
         }
         val (r, p) = best!!
         val v = classify(r)
@@ -111,10 +111,10 @@ object AddressProbe {
         val tcpOk = r.phases.any { it.name == "TCP" && it.ok }
         val tlsOk = r.phases.any { it.name == "TLS" && it.ok }
         return when {
-            r.outcome == Outcome.REACHED_SSH -> SniResult("ok", r.totalMs, "عدّى ووصل لسيرفرك")
-            !tcpOk -> SniResult("ipdown", null, "IP السيرفر نفسه مش واصل — مالوش دعوة بالاسم")
-            !tlsOk -> SniResult("blocked", null, "الاتصال اتقطع أول ما الاسم اتبعت — غالباً الاسم ده محجوب كـ SNI")
-            else -> SniResult("fail", r.totalMs, "الاسم عدّى بس السيرفر مارجّعش SSH — راجع stunnel على السيرفر")
+            r.outcome == Outcome.REACHED_SSH -> SniResult("ok", r.totalMs, "عدّى ووصل لخادمك")
+            !tcpOk -> SniResult("ipdown", null, "عنوان IP الخادم نفسه غير واصل — والمشكلة ليست في الاسم")
+            !tlsOk -> SniResult("blocked", null, "انقطع الاتصال فور إرسال الاسم — غالباً هذا الاسم محجوب كاسم SNI")
+            else -> SniResult("fail", r.totalMs, "مرّ الاسم لكن الخادم لم يُعد SSH — راجع stunnel على الخادم")
         }
     }
 }

@@ -64,7 +64,7 @@ class ServerShell(
     val connected get() = client?.let { it.isConnected && it.isAuthenticated } == true
 
     fun connect() {
-        require(viaSocks != null || p.protocol.sshMode != null || p.protocol.isDnstt) { "Choose an SSH server | اختر سيرفر SSH" }
+        require(viaSocks != null || p.protocol.sshMode != null || p.protocol.isDnstt) { "Choose an SSH server | اختر خادم SSH" }
         require(user.isNotBlank() && (pass.isNotBlank() || key != null)) { "SSH username/password missing | بيانات الدخول غير موجودة" }
         val port: Int
         if (viaSocks != null) {
@@ -76,7 +76,7 @@ class ServerShell(
                 val d = DnsttBridge(nativeLibDir, mode, res, p.dnsttNameserver, p.dnsttPubkey)
                 try { started = d to d.start(); break } catch (e: Exception) { last = e }
             }
-            val (d, pt) = started ?: throw (last ?: java.io.IOException("DNSTT ماشتغلش"))
+            val (d, pt) = started ?: throw (last ?: java.io.IOException("لم يعمل DNSTT"))
             stopBridge = { d.stop() }; port = pt
         } else {
             val b = PayloadSshBridge(
@@ -130,7 +130,7 @@ class ServerShell(
         } catch (e: Exception) {
             runCatching { c.disconnect() }; runCatching { stopBridge?.invoke() }; stopBridge = null
             if (e is net.schmizz.sshj.transport.TransportException && fingerprint != null && expected.isNotEmpty() && fingerprint != expected)
-                throw IllegalStateException("Host key mismatch | بصمة السيرفر لا تطابق المحفوظة — تم إيقاف الاتصال للأمان")
+                throw IllegalStateException("Host key mismatch | بصمة الخادم لا تطابق المحفوظة — تم إيقاف الاتصال للأمان")
             throw e
         }
         client = c
@@ -139,7 +139,7 @@ class ServerShell(
         restricted = uid == null
         whoami = if (uid != null) id.firstOrNull().orEmpty() else user
         isRoot = uid == 0
-        AppLog.i(TAG, "متصل بالسيرفر كـ $whoami (root=$isRoot key=$viaKey restricted=$restricted)")
+        AppLog.i(TAG, "متصل بالخادم كـ $whoami (root=$isRoot key=$viaKey restricted=$restricted)")
     }
 
     /** ينفّذ أمر ويرجّع الناتج (stdout + stderr) وكود الخروج */
@@ -155,8 +155,8 @@ class ServerShell(
     }
 
     /**
-     * 2.71: يفتح بورت محلي على الموبايل (127.0.0.1) متحوّل لـ 127.0.0.1:[remotePort] على السيرفر من جوه جلسة SSH دي
-     * (زي ssh -L). بيرجّع البورت المحلي وحاجة تقفله. لـ iperf3.
+     * 2.71: يفتح منفذ محلي على الموبايل (127.0.0.1) متحوّل لـ 127.0.0.1:[remotePort] على السيرفر من جوه جلسة SSH دي
+     * (زي ssh -L). بيرجّع المنفذ المحلي وحاجة تقفله. لـ iperf3.
      */
     fun forwardLocal(remotePort: Int): Pair<Int, Closeable> {
         val c = client ?: throw IllegalStateException("Not connected")
@@ -198,7 +198,7 @@ class ServerShell(
 object ServerPanel {
     /** الخدمات اللي تهم النفق */
     /**
-     * اكتشاف الخدمات لوحده: أي خدمة ماسكة بورت شبكة + أي خدمة فاشلة + الأسماء المعروفة،
+     * اكتشاف الخدمات لوحده: أي خدمة ماسكة منفذ شبكة + أي خدمة فاشلة + الأسماء المعروفة،
      * من غير خدمات النظام العادية. (§ = علامة الدولار في shell)
      */
     val SERVICES_CMD = """{ systemctl list-units --type=service --state=failed --no-legend --plain 2>/dev/null | awk '{print §1}'; \

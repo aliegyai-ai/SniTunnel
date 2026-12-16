@@ -66,7 +66,7 @@ class Socks5Server(
                 // بنسجّل أول فشل وكل 20 فشل بس عشان السجل ما يغرقش
                 if (!running.get()) { client.close(); return }
                 if (consecutiveFailures.incrementAndGet() >= 5) {
-                    AppLog.w("SOCKS", "5 قنوات فشلت ورا بعض — النفق ميت، بقفله عشان يعيد الاتصال")
+                    AppLog.w("SOCKS", "فشلت 5 قنوات متتالية — النفق ميّت، يُغلق ليعيد الاتصال")
                     try { ssh.disconnect() } catch (_: Exception) {}
                 }
                 val n = channelFailures.incrementAndGet()

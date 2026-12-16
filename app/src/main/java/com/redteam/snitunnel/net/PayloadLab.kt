@@ -125,7 +125,7 @@ object PayloadLab {
         val out = mutableListOf<Issue>()
         val p = c.payload
         if (!c.usePayload) return out
-        if (p.isBlank()) return listOf(Issue(Level.ERROR, "البايلود فارغ."))
+        if (p.isBlank()) return listOf(Issue(Level.ERROR, "الحمولة فارغ."))
         com.redteam.snitunnel.net.payload.PayloadScript.unknownTokens(p)
             .forEach { out += Issue(Level.ERROR, "رمز غير معروف: $it") }
         val compiled = com.redteam.snitunnel.net.payload.PayloadScript.compile(
@@ -138,7 +138,7 @@ object PayloadLab {
             if (!Regex("^[A-Z-]+ \\S+ HTTP/1\\.[01]$").matches(first))
                 out += Issue(Level.WARN, "${label}السطر الأول ليس بصيغة «METHOD /path HTTP/1.1».")
             if (!part.endsWith("\r\n\r\n"))
-                out += Issue(Level.ERROR, "${label}يجب أن ينتهي الطلب بـ [crlf][crlf]، وإلا ينتظر السيرفر بقية الطلب.")
+                out += Issue(Level.ERROR, "${label}يجب أن ينتهي الطلب بـ [crlf][crlf]، وإلا ينتظر الخادم بقية الطلب.")
             if (!Regex("(?im)^host:").containsMatchIn(part))
                 out += Issue(Level.WARN, "${label}لا يوجد سطر Host.")
         }
@@ -153,7 +153,7 @@ object PayloadLab {
             if (hostHdr != null && c.sni.isNotBlank() && !hostHdr.equals(c.sni, true))
                 out += Issue(Level.WARN, "Host ($hostHdr) مختلف عن SNI (${c.sni}) — Cloudflare غالباً يرفض ذلك (403/421).")
         }
-        if (parts.size > 1) out += Issue(Level.INFO, "هيتبعت على ${parts.size} حتت: " +
+        if (parts.size > 1) out += Issue(Level.INFO, "سيُرسَل على ${parts.size} أجزاء: " +
             compiled.segments.drop(1).joinToString(" · ") { "انتظار ${it.delayBeforeMs}ms" })
         return out
     }
@@ -166,18 +166,18 @@ object PayloadLab {
         Template("WebSocket", "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
             "الأبسط. يعمل مع Cloudflare على 80 و443."),
         Template("WebSocket Full", "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf]User-Agent: [ua][crlf][crlf]",
-            "مثل السابق مع هيدرز متصفح كاملة — أقرب لحركة المرور العادية."),
+            "مثل السابق مع ترويسات متصفح كاملة — أقرب إلى حركة المرور العادية."),
         Template("Speedtest Split", "GET /cdn-cgi/trace HTTP/1.1[crlf]Host: Www.speedtest.net[crlf]Connection: Keep-Alive[crlf][crlf]GET-RAY / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
             "يبدأ بطلب لموقع آخر ثم طلب WebSocket في نفس الإرسال."),
         Template("Front + Delay", "GET /cdn-cgi/trace HTTP/1.1[crlf]Host: [host][crlf][crlf][delay=300]GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]",
-            "طلب عادي الأول، وبعد 300ms طلب WebSocket — بيلخبط الفلاتر اللي بتقرا أول طلب بس."),
+            "طلب عادي أولاً، وبعد 300ms طلب WebSocket — يربك المرشّحات التي تقرأ أول طلب فقط."),
         Template("WebSocket Key", "GET /?ed=2048 HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: [rand=22]==[crlf]User-Agent: [ua][crlf][crlf]",
-            "طلب WebSocket كامل زي المتصفح بالظبط، بمفتاح عشوائي كل مرة."),
+            "طلب WebSocket كامل مثل المتصفح تماماً، بمفتاح عشوائي كل مرة."),
         Template("CONNECT", "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]",
-            "لوضع HTTP Proxy: يطلب من البروكسي فتح نفق إلى السيرفر.")
+            "لوضع HTTP Proxy: يطلب من البروكسي فتح نفق إلى الخادم.")
     )
 
-    /** بورتات Cloudflare المدعومة */
+    /** منافذ Cloudflare المدعومة */
     val CF_HTTP_PORTS = listOf(80, 8080, 8880, 2052, 2082, 2086, 2095)
     /** 8443 في الآخر: على سيرفرنا Caddy ماسكها (vpn.)، فغالباً مش هتشتغل مع الدومين الأساسي */
     val CF_TLS_PORTS = listOf(443, 2053, 2083, 2087, 2096, 8443)

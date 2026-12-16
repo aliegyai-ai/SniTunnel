@@ -59,22 +59,22 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        SectionCard("إزاي بيشتغل", Icons.Filled.Biotech) {
-            Hint2("بيجرّب مجموعة بايلودات على سيرفرك، ويخلّط بين أنجحها ويعمل فيها تعديلات صغيرة " +
-                "(هيدر زيادة، ترتيب، مسار، تقسيم وانتظار…) جيل ورا جيل. الأحسن بيتعاد اختباره كل جيل، " +
-                "فالدرجة بتقيس الثبات مش ضربة حظ. في الآخر أحسن النتايج بتتحفظ للشبكة دي.")
+        SectionCard("كيف يعمل", Icons.Filled.Biotech) {
+            Hint2("يجرّب مجموعة حمولات على خادمك، ويمزج أنجحها ويجري عليها تعديلات صغيرة " +
+                "(ترويسة إضافية، ترتيب، مسار، تقسيم وانتظار…) جيلاً بعد جيل. يُعاد اختبار الأفضل في كل جيل، " +
+                "فالدرجة تقيس الثبات لا الحظ. وفي النهاية تُحفظ أفضل النتائج لهذه الشبكة.")
             Text("الشبكة: $netLabel · ${if (tls) "TLS" else "HTTP"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SectionCard("نقطة البداية", Icons.Filled.Grass, subtitle = "${seeds().size} بايلود") {
-            SwitchRow("المحفوظ للشبكة دي", useMemory, if (remembered.isEmpty()) "مفيش محفوظ لسه" else "${remembered.size} نجحوا قبل كده هنا") { useMemory = it }
-            SwitchRow("البايلود الحالي", useCurrent) { useCurrent = it }
+        SectionCard("نقطة البداية", Icons.Filled.Grass, subtitle = "${seeds().size} حمولة") {
+            SwitchRow("المحفوظ لهذه الشبكة", useMemory, if (remembered.isEmpty()) "لا يوجد محفوظ بعد" else "${remembered.size} نجحوا من قبل هنا") { useMemory = it }
+            SwitchRow("الحمولة الحالي", useCurrent) { useCurrent = it }
             SwitchRow("المكتبة", useLibrary, "${library.size} محفوظ") { useLibrary = it }
             SwitchRow("القوالب الجاهزة", useTemplates) { useTemplates = it }
         }
 
         SectionCard("الحجم", Icons.Filled.Tune) {
-            Text("في كل جيل: $population بايلود", fontSize = 13.sp)
+            Text("في كل جيل: $population حمولة", fontSize = 13.sp)
             Slider(population.toFloat(), { population = it.toInt() }, valueRange = 6f..16f, steps = 9, enabled = !running)
             Text("عدد الأجيال: $generations", fontSize = 13.sp)
             Slider(generations.toFloat(), { generations = it.toInt() }, valueRange = 2f..8f, steps = 5, enabled = !running)
@@ -107,7 +107,7 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (g.index == 0) "البداية" else "جيل ${g.index}", fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.width(72.dp))
                     if (b == null) Text("—", fontSize = 12.sp)
-                    else Text("أحسن: نجاح ${(b.okRate * 100).toInt()}% · ${b.avgMs}ms · ${b.trials.size} تجربة", fontSize = 12.sp,
+                    else Text("أفضل: نجاح ${(b.okRate * 100).toInt()}% · ${b.avgMs}ms · ${b.trials.size} تجربة", fontSize = 12.sp,
                         color = if (b.okRate > 0) GOOD else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -116,7 +116,7 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
         if (final.isNotEmpty()) {
             val good = final.filter { it.okRate > 0 }
             SectionCard("النتيجة", Icons.Filled.EmojiEvents,
-                subtitle = if (good.isEmpty()) "ولا بايلود وصل SSH" else "${good.size} نجح · دوس عشان تفتحه في Repeater") {
+                subtitle = if (good.isEmpty()) "ولا حمولة وصل SSH" else "${good.size} نجح · اضغط لكي تفتحه في Repeater") {
                 if (good.isEmpty()) Hint2(noSuccessHint(final))
                 (good.ifEmpty { final }).take(10).forEachIndexed { i, sc ->
                     Column(Modifier.fillMaxWidth().clickable { onUse(sc.payload) }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -138,10 +138,10 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
 private fun noSuccessHint(all: List<Evolver.Scored>): String {
     val most = all.flatMap { it.trials }.groupingBy { it.outcome }.eachCount().maxByOrNull { it.value }?.key
     return when (most) {
-        Outcome.RESET, Outcome.TIMEOUT -> "أغلب التجارب اتقطعت أو ماجلهاش رد — الشبكة بتمنع العنوان/البورت ده. غيّر البورت أو العنوان من تبويب Repeater وجرّب تاني."
-        Outcome.CF_ERROR -> "Cloudflare مش واصل لسيرفرك — المشكلة في السيرفر مش في البايلود (شوف لوحة السيرفر)."
-        Outcome.REJECTED -> "الطلبات بتوصل بس بتترفض — راجع الـ Host والـ SNI."
-        Outcome.TLS_FAIL -> "مصافحة TLS بتفشل — غيّر الـ SNI."
-        else -> "ولا تجربة وصلت لـ SSH. جرّب عنوان أو بورت تاني."
+        Outcome.RESET, Outcome.TIMEOUT -> "انقطعت أغلب التجارب أو لم يصلها ردّ — الشبكة تمنع العنوان/هذا المنفذ. غيّر المنفذ أو العنوان من تبويب Repeater وأعد المحاولة."
+        Outcome.CF_ERROR -> "Cloudflare لا يصل إلى خادمك — المشكلة في الخادم لا في الحمولة (انظر لوحة الخادم)."
+        Outcome.REJECTED -> "الطلبات تصل لكنها تُرفض — راجع Host وSNI."
+        Outcome.TLS_FAIL -> "مصافحة TLS تفشل — غيّر SNI."
+        else -> "لم تصل أي تجربة إلى SSH. جرّب عنواناً أو منفذاً آخر."
     }
 }

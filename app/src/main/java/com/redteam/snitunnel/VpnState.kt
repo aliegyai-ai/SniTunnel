@@ -34,7 +34,7 @@ data class TunnelConfig(
     val plTls: Boolean = false,
     val plUseProxy: Boolean = true,
     val plUsePayload: Boolean = true,
-    /** بورت badvpn-udpgw على السيرفر — 0 = UDP بالطريقة القديمة (hev-socks5-server) */
+    /** منفذ badvpn-udpgw على السيرفر — 0 = UDP بالطريقة القديمة (hev-socks5-server) */
     val udpgwPort: Int = 0,
     val udpgwDns: Boolean = false,
     // VLESS (Xray)
@@ -85,7 +85,7 @@ data class TunnelConfig(
     val hyPin: String = "",
     /** باسوورد تشويش salamander (اختياري — لازم يطابق السيرفر) */
     val hyObfs: String = "",
-    /** تنقّل البورتات: مدى بورتات UDP (مثلاً 20000-40000) — فاضي = بورت واحد */
+    /** تنقّل المنافذ: مدى منافذ UDP (مثلاً 20000-40000) — فاضي = منفذ واحد */
     val hyHop: String = "",
     // AmneziaWG — ملف .conf كامل (من AwgConf.build)
     val awgConf: String = "",

@@ -66,11 +66,11 @@ object AddressBook {
 
     /** لون العنوان على الشبكة الحالية */
     enum class Health(val rank: Int) {
-        GREEN(6),      // سيرفرك رد في آخر 6 ساعات
-        STALE(5),      // نجح قبل كده بس من زمان (أو فحص قديم) — محتاج فحص
+        GREEN(6),      // خادمك رد في آخر 6 ساعات
+        STALE(5),      // نجح من قبل بس من زمان (أو فحص قديم) — محتاج فحص
         UNKNOWN(4),    // ماتجرّبش خالص
         OTHER_NET(3),  // اشتغل على شبكة تانية، لسه ماتجرّبش هنا
-        YELLOW(2),     // Cloudflare بيرد بس مش واصل لسيرفرك
+        YELLOW(2),     // Cloudflare يردّ فقط مش واصل لخادمك
         RED(1)         // مقطوع
     }
 
@@ -85,7 +85,7 @@ object AddressBook {
     ) {
         val isIp get() = AddressPool.v4(host) != null
         fun on(net: String): NetStat? = nets[net]
-        /** مستبعد على الشبكة دي: فشل 3 مرات ورا بعض (المثبّت عمره ما يستبعد) */
+        /** مستبعد على الشبكة دي: فشل 3 مرات متتالية (المثبّت عمره ما يستبعد) */
         fun hiddenOn(net: String) = !pinned && (nets[net]?.streak ?: 0) >= 3 && nets[net]?.sl != "ok"
         /** أعلى = أحسن. null = ماتفحصش على الشبكة دي */
         fun score(net: String): Double? {
@@ -127,7 +127,7 @@ object AddressBook {
         val raw = sp.getString("items", null)
         _items.value = if (raw != null) try {
             val a = JSONArray(raw); (0 until a.length()).map { Entry.from(a.getJSONObject(it)) }
-        } catch (e: Exception) { AppLog.w(TAG, "دفتر تالف — هيتعمل من جديد", e); emptyList() } else emptyList()
+        } catch (e: Exception) { AppLog.w(TAG, "الدفتر تالف — سيُنشأ من جديد", e); emptyList() } else emptyList()
         loaded = true
         if (raw == null) migrate(ctx)
     }
@@ -175,7 +175,7 @@ object AddressBook {
         AppLog.i(TAG, "نقل ${list.size} عنوان للدفتر")
     }
 
-    /** يشيل البروتوكول والمسار والبورت ويتأكد إن ده IP أو دومين سليم */
+    /** يشيل البروتوكول والمسار والمنفذ ويتأكد إن ده IP أو دومين سليم */
     fun normalize(raw: String): String? {
         var h = raw.trim().lowercase().removePrefix("http://").removePrefix("https://").substringBefore('/').trim()
         if (h.count { it == ':' } == 1) h = h.substringBefore(':')
@@ -288,7 +288,7 @@ object AddressBook {
         return removed to kept
     }
 
-    /** مقطوع في كل حتة: مش مثبّت، ومانجحش ولا مرة على أي شبكة، وفشل 3 مرات ورا بعض على كل شبكة اتجرّب عليها */
+    /** مقطوع في كل حتة: مش مثبّت، ومانجحش ولا مرة على أي شبكة، وفشل 3 مرات متتالية على كل شبكة اتجرّب عليها */
     fun deadEverywhere(e: Entry): Boolean = !e.pinned && e.nets.isNotEmpty() &&
         e.nets.values.all { it.ok == 0 && it.sl != "ok" && it.streak >= 3 }
 
@@ -343,7 +343,7 @@ object AddressBook {
     fun removeMany(ctx: Context, hosts: Collection<String>): List<Entry> {
         val set = hosts.toSet(); var out: List<Entry> = emptyList()
         edit(ctx) { l -> out = l.filter { it.host in set }; l.removeAll { it.host in set } }
-        AppLog.i("AddressBook", "اتمسح ${out.size} عنوان")
+        AppLog.i("AddressBook", "حُذف ${out.size} عنوان")
         return out
     }
 
@@ -359,14 +359,14 @@ object AddressBook {
         if (t <= 0) return ""
         val m = (System.currentTimeMillis() - t) / 60_000
         return when {
-            m < 1 -> "دلوقتي"; m < 60 -> "من $m دقيقة"; m < 24 * 60 -> "من ${m / 60} ساعة"; else -> "من ${m / 1440} يوم"
+            m < 1 -> "الآن"; m < 60 -> "من $m دقيقة"; m < 24 * 60 -> "من ${m / 60} ساعة"; else -> "من ${m / 1440} يوم"
         }
     }
 
     fun netLabel(key: String): String = when {
         key == "wifi" -> "واي فاي"
         key.startsWith("wifi:") -> "واي فاي ${key.removePrefix("wifi:")}"
-        key.startsWith("cell:") -> "داتا ${key.removePrefix("cell:").ifBlank { "الموبايل" }}"
+        key.startsWith("cell:") -> "بيانات ${key.removePrefix("cell:").ifBlank { "الجوال" }}"
         key == "eth" -> "إيثرنت"
         else -> key
     }
@@ -378,21 +378,21 @@ object AddressBook {
         val extra = listOfNotNull(e.why.takeIf { it.isNotBlank() })
         if (s == null || s.tries == 0) {
             val other = e.nets.filter { it.value.ok > 0 }.keys.firstOrNull()
-            return (listOf(if (other != null) "اشتغل على ${netLabel(other)}، لسه ماتجرّبش هنا" else "ماتفحصش لسه") + extra)
+            return (listOf(if (other != null) "عمل على ${netLabel(other)}، ولم يُجرَّب هنا بعد" else "لم يُفحص بعد") + extra)
                 .joinToString(" · ")
         }
         val head = when (h) {
             // Cloudflare بيبان من cf-ray (colo)؛ غير كده الرد جاي من الموقع نفسه
-            Health.YELLOW -> (if (s.colo.isNotBlank()) "Cloudflare بيرد بس: " else "الموقع رد بس مش هيوصّلك لسيرفرك: ") +
-                s.why.ifBlank { "مابيوصّلش لسيرفرك" }
-            Health.RED -> (s.why.ifBlank { "مابيوصّلش لسيرفرك" }) + if (s.streak > 1) " · ${s.streak} مرات ورا بعض" else ""
+            Health.YELLOW -> (if (s.colo.isNotBlank()) "Cloudflare يردّ لكن: " else "ردّ الموقع لكنه لن يوصلك إلى خادمك: ") +
+                s.why.ifBlank { "لا يصل إلى خادمك" }
+            Health.RED -> (s.why.ifBlank { "لا يصل إلى خادمك" }) + if (s.streak > 1) " · ${s.streak} مرات متتالية" else ""
             Health.STALE -> if (s.last.isEmpty()) "محتاج فحص (فحص قديم)" else "محتاج فحص · آخر نجاح ${ago(s.okAt)}"
             else -> null
         }
         return (listOfNotNull(
             head,
             s.ms.takeIf { it > 0 && h != Health.RED }?.let { "${it}ms" },
-            s.mbps.takeIf { it > 0 && h == Health.GREEN }?.let { String.format(java.util.Locale.US, "%.1f ميجا", it) },
+            s.mbps.takeIf { it > 0 && h == Health.GREEN }?.let { String.format(java.util.Locale.US, "%.1f ميغابايت", it) },
             s.colo.takeIf { it.isNotBlank() },
             if (h == Health.GREEN) ago(s.okAt) else if (h != Health.STALE) ago(s.at) else null
         ) + extra).filter { it.isNotBlank() }.joinToString(" · ")
@@ -435,11 +435,11 @@ object AddressBook {
         if (e.isIp) return null
         val s = e.on(netKey)
         return when (s?.sl.orEmpty()) {
-            "ok" -> "كـ SNI: ✓ عدّى ووصل لسيرفرك" + (s!!.sms.takeIf { it > 0 }?.let { " · ${it}ms" } ?: "") +
+            "ok" -> "كـ SNI: ✓ عدّى ووصل لخادمك" + (s!!.sms.takeIf { it > 0 }?.let { " · ${it}ms" } ?: "") +
                 (if (System.currentTimeMillis() - s.sat > STALE_MS) " · محتاج فحص" else " · ${ago(s.sat)}")
-            "blocked" -> "كـ SNI: ✗ ${s!!.sw.ifBlank { "اتقطع" }}"
+            "blocked" -> "كـ SNI: ✗ ${s!!.sw.ifBlank { "انقطع" }}"
             "fail" -> "كـ SNI: ✗ ${s!!.sw}"
-            else -> "كـ SNI: ماتجرّبش هنا لسه"
+            else -> "كـ SNI: لم يُجرَّب هنا بعد"
         }
     }
 
@@ -447,8 +447,8 @@ object AddressBook {
     fun siteSummary(e: Entry, netKey: String): String? {
         if (e.isIp) return null
         return when (e.on(netKey)?.site.orEmpty()) {
-            "up" -> "الموقع نفسه شغّال ✓"
-            "down" -> "الموقع نفسه مش بيفتح من الشبكة دي ✗"
+            "up" -> "الموقع نفسه يعمل ✓"
+            "down" -> "الموقع نفسه لا يُفتح من هذه الشبكة ✗"
             else -> null
         }
     }
@@ -481,7 +481,7 @@ object AddressBook {
         CredentialsRepository(ctx).loadAll().firstOrNull { it.serverIp.isNotBlank() }?.serverIp?.trim().orEmpty()
 
     /**
-     * للدومينات: الموقع نفسه بيفتح؟ + الاسم كـ SNI لسيرفرك. [ipUp] = نتيجة فحص IP السيرفر لو اتعمل قبل كده
+     * للدومينات: الموقع نفسه بيفتح؟ + الاسم كـ SNI لسيرفرك. [ipUp] = نتيجة فحص IP السيرفر لو اتعمل من قبل
      * (في "افحص الكل" بيتعمل مرة واحدة). بيرجّع نتيجة SNI أو null لو ماتجرّبش.
      */
     /** إعداد Hysteria2 لاختبار الأسماء كـ SNI: من أول سيرفر Hysteria2 محفوظ، وإلا من Server Profile */
@@ -506,12 +506,12 @@ object AddressBook {
         val t0 = System.currentTimeMillis()
         return try {
             b.start(12000)
-            AddressProbe.SniResult("ok", System.currentTimeMillis() - t0, "عدّى على Hysteria2 (UDP) ووصل لسيرفرك")
+            AddressProbe.SniResult("ok", System.currentTimeMillis() - t0, "عدّى على Hysteria2 (UDP) ووصل لخادمك")
         } catch (e: Exception) {
             val msg = (b.lastError ?: e.message ?: "").lowercase()
             when {
                 "udp" in msg || "timeout" in msg || "network activity" in msg ->
-                    AddressProbe.SniResult("blocked", null, "Hysteria2 بالاسم ده مارجّعش (UDP)")
+                    AddressProbe.SniResult("blocked", null, "Hysteria2 بهذا الاسم لم يردّ (UDP)")
                 else -> AddressProbe.SniResult("fail", null, (b.lastError ?: e.message ?: "فشل").take(120))
             }
         } finally { b.stop() }
@@ -535,7 +535,7 @@ object AddressBook {
             recordSite(ctx, host, CloudflareHunter.probe(host, host, 4000) != null, netKey)
             val (kind, test) = sniTester(ctx) ?: return@withContext null
             val down = AddressProbe.SniResult("ipdown", null,
-                if (kind == "hy2") "سيرفرك مش بيرد على Hysteria2 (UDP) دلوقتي" else "IP السيرفر نفسه مش واصل دلوقتي")
+                if (kind == "hy2") "خادمك لا يردّ على Hysteria2 (UDP) الآن" else "عنوان IP الخادم نفسه غير واصل الآن")
             if (sniGate != null) {
                 // "افحص الكل": الاتصالات بسيرفرك بتعدّي من بوابة (2 مع بعض وبينهم فاصل) عشان مانلفتش النظر
                 val r = sniGate { if (ipUp == false) down else test(host) } ?: return@withContext null
@@ -554,7 +554,7 @@ object AddressBook {
         AddressProbe.real(host, domain(ctx), own ?: preferredPort(netKey))
     }
 
-    /** البورت اللي أغلب العناوين الشغّالة على الشبكة دي نجحت عليه (80 لو مفيش تاريخ — زي إعداد البايلود الافتراضي) */
+    /** المنفذ اللي أغلب العناوين الشغّالة على الشبكة دي نجحت عليه (80 لو مفيش تاريخ — زي إعداد البايلود الافتراضي) */
     fun preferredPort(netKey: String): Int {
         val ports = _items.value.mapNotNull { e -> e.on(netKey)?.takeIf { it.last == "ok" }?.port?.takeIf { it == 80 || it == 443 } }
         if (ports.isEmpty()) return 80

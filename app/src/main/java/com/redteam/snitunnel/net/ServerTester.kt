@@ -86,7 +86,7 @@ object ServerTester {
         }
 
     /**
-     * Test Server: نفس كود الاتصال الحقيقي بالظبط (ConfigBuilder + TunnelManager) على بورت SOCKS حر،
+     * Test Server: نفس كود الاتصال الحقيقي بالظبط (ConfigBuilder + TunnelManager) على منفذ SOCKS حر،
      * وبعدين طلب حقيقي عبر النفق لقياس زمن الاستجابة، واختيارياً السرعة، وبعدها بيقفل.
      */
     suspend fun test(p: ServerProfile, measureSpeed: Boolean = false): TestResult = withContext(Dispatchers.IO) {
@@ -114,9 +114,9 @@ object ServerTester {
             steps += TestStep(true, "Connected · ${mgr.activeSni ?: ""} · $connectMs ms")
 
             // طلب HTTPS حقيقي بالاسم جوه النفق (TLS كامل + ترجمة الاسم زي ما الموبايل بيعمل) —
-            // بورت 80 كان بينجح وسيرفرات مابتعدّيش HTTPS فعلاً، فالتصفّح الحقيقي كان بيقع
+            // منفذ 80 كان بينجح وسيرفرات مابتعدّيش HTTPS فعلاً، فالتصفّح الحقيقي كان بيقع
             val latency = try { httpsLatency(port) } catch (e: Exception) {
-                steps += TestStep(false, "No real traffic | النفق فتح بس صفحة HTTPS حقيقية مامرّتش — التصفّح مش هيشتغل: ${e.describe()}" +
+                steps += TestStep(false, "No real traffic | فُتح النفق لكن صفحة HTTPS حقيقية لم تمرّ — لن يعمل التصفّح: ${e.describe()}" +
                     (mgr.lastWarning?.let { "\n$it" } ?: ""))
                 return TestResult(false, connectMs, steps, "Failed", via = mgr.activeSni ?: "")
             }
@@ -162,7 +162,7 @@ object ServerTester {
     suspend fun verify(p: ServerProfile, seconds: Int = 90, onProgress: (VerifyProgress) -> Unit = {}): VerifyResult =
         withContext(Dispatchers.IO) {
             withTimeoutOrNull((seconds + 75) * 1000L) { realVerify(p, seconds, onProgress) }
-                ?: VerifyResult(false, "التأكيد ماخلصش في المهلة", seconds, 0, 0, 0, null)
+                ?: VerifyResult(false, "لم ينتهِ التأكيد في المهلة", seconds, 0, 0, 0, null)
         }
 
     private fun realVerify(p: ServerProfile, seconds: Int, onProgress: (VerifyProgress) -> Unit): VerifyResult {
@@ -181,7 +181,7 @@ object ServerTester {
         fun tick(line: String) = onProgress(VerifyProgress(minOf(sec(), seconds), seconds, sitesOk, tried, bytes, line))
         try {
             try { mgr.connect(cfg) } catch (e: Exception) {
-                return VerifyResult(false, "النفق مافتحش تاني: ${e.describe()}", 0, 0, 0, 0, null)
+                return VerifyResult(false, "لم يُفتح النفق مجدداً: ${e.describe()}", 0, 0, 0, 0, null)
             }
             // عنوان الخروج المباشر (من غير النفق) — للمقارنة بس، ولو فشل بنكمّل من غيره
             val directIp = runCatching { traceIp(java.net.Proxy.NO_PROXY) }.getOrNull()
@@ -191,7 +191,7 @@ object ServerTester {
                 // نستنى لحد ميعاد النقطة دي، والنفق لازم يفضل عايش طول الوقت
                 val at = (seconds.toLong() * 1000 * i / (points - 1)).coerceAtMost(seconds * 1000L - 2000)
                 while (System.currentTimeMillis() - t0 < at) {
-                    if (!mgr.isConnected()) return VerifyResult(false, "النفق وقع بعد ${sec()} ثانية", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+                    if (!mgr.isConnected()) return VerifyResult(false, "النفق انقطع بعد ${sec()} ثانية", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
                     Thread.sleep(500)
                 }
                 tick("نقطة ${i + 1} من $points")
@@ -212,22 +212,22 @@ object ServerTester {
                 bytes += got
                 val pointOk = site.isSuccess && got >= VERIFY_CHUNK * 0.95
                 if (!pointOk) badPoints++
-                tick(if (pointOk) "✓ $host + ${got / 1000} كيلو" else "✗ " + (if (site.isFailure) "$host مافتحش" else "التنزيل وقف عند ${got / 1000} كيلو"))
+                tick(if (pointOk) "✓ $host + ${got / 1000} كيلو" else "✗ " + (if (site.isFailure) "لم يُفتح $host" else "التنزيل وقف عند ${got / 1000} كيلو"))
                 if (exitIpOk == false)
-                    return VerifyResult(false, "الطلبات طالعة من نفس عنوان الموبايل — مش بتعدّي من السيرفر", sec(), sitesOk, okHosts.size, bytes, false)
+                    return VerifyResult(false, "الطلبات تخرج من عنوان الجوال نفسه — ولا تمرّ عبر الخادم", sec(), sitesOk, okHosts.size, bytes, false)
                 if (badPoints >= 2) {
                     val why = when {
-                        got in 1 until (VERIFY_CHUNK * 0.95).toLong() -> "التنزيل بيقف في النص (${got / 1000} كيلو) — الشبكة بتقطع الاتصالات الطويلة"
-                        site.isFailure -> "المواقع مش بتفتح عبر النفق (${host}: ${site.exceptionOrNull()?.describe()?.take(60)})"
-                        else -> "التنزيل مابيعدّيش عبر النفق"
+                        got in 1 until (VERIFY_CHUNK * 0.95).toLong() -> "يتوقف التنزيل في المنتصف (${got / 1000} كيلوبايت) — الشبكة تقطع الاتصالات الطويلة"
+                        site.isFailure -> "لا تُفتح المواقع عبر النفق (${host}: ${site.exceptionOrNull()?.describe()?.take(60)})"
+                        else -> "لا يمرّ التنزيل عبر النفق"
                     }
                     return VerifyResult(false, "$why — وقف بعد ${sec()} ثانية", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
                 }
             }
-            if (!mgr.isConnected()) return VerifyResult(false, "النفق وقع في آخر التأكيد", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+            if (!mgr.isConnected()) return VerifyResult(false, "النفق انقطع في آخر التأكيد", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
             val ok = badPoints == 0 || (badPoints == 1 && sitesOk >= 4 && okHosts.size >= 3)
-            return VerifyResult(ok, if (ok) "شغّال بجد: $sitesOk مواقع و${bytes / 1000} كيلو في ${sec()} ثانية"
-                else "نقطة من 5 فشلت والمواقع اللي فتحت أقل من المطلوب", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+            return VerifyResult(ok, if (ok) "يعمل بجد: $sitesOk مواقع و${bytes / 1000} كيلو في ${sec()} ثانية"
+                else "فشلت نقطة من 5 والمواقع التي فُتحت أقل من المطلوب", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
         } finally {
             try { mgr.disconnect() } catch (_: Exception) {}
         }
@@ -253,7 +253,7 @@ object ServerTester {
                 if (sb.length < 8192) sb.append(String(buf, 0, minOf(n, 8192 - sb.length), Charsets.ISO_8859_1))
             }
             val first = sb.lineSequence().firstOrNull().orEmpty()
-            if (!first.startsWith("HTTP/")) throw java.io.IOException("رد مش HTTP")
+            if (!first.startsWith("HTTP/")) throw java.io.IOException("ردّ ليس HTTP")
             return total to sb.toString()
         }
     }
@@ -374,12 +374,12 @@ object ServerTester {
         } finally {
             try { client.disconnect() } catch (_: Exception) {}
         }
-        val fp = captured ?: return false to "السيرفر ما بعتش بصمة"
+        val fp = captured ?: return false to "لم يرسل الخادم بصمة"
         val exp = expectedFp.trim()
         return when {
-            exp.isEmpty() -> true to "SSH شغال — البصمة: $fp (خانة Host Key فاضية)"
+            exp.isEmpty() -> true to "SSH يعمل — البصمة: $fp (خانة Host Key فارغة)"
             fp == exp -> true to "SSH شغال — البصمة مطابقة"
-            else -> false to "SSH رد، لكن البصمة مختلفة! ($fp) — ممكن يكون سيرفر تاني أو اعتراض"
+            else -> false to "ردّ SSH لكن البصمة مختلفة! ($fp) — قد يكون خادماً آخر أو اعتراضاً"
         }
     }
 
@@ -417,7 +417,7 @@ object ServerTester {
 
             val addr = bridge.connectedAddr
             if (addr != null) steps += TestStep(true, "وصول $addr — ${bridge.tcpMs}ms")
-            else steps += TestStep(false, "مفيش وصول: ${bridge.lastError ?: "?"}")
+            else steps += TestStep(false, "لا يوجد وصول: ${bridge.lastError ?: "?"}")
 
             if (isTls && addr != null) {
                 steps += if (bridge.tlsMs >= 0) TestStep(true, "TLS (SNI=${p.plSni}) — ${bridge.tlsMs}ms")
@@ -430,9 +430,9 @@ object ServerTester {
                 val accepted = !expectsHttp || (status != null && status.split(" ").getOrNull(1)?.toIntOrNull()
                     ?.let { it == 101 || it in 200..299 } == true)
                 if (expectsHttp) steps += when {
-                    status == null -> TestStep(false, "${if (usePayload) "Payload" else "Proxy CONNECT"}: مفيش رد — ${bridge.lastError ?: "?"}")
+                    status == null -> TestStep(false, "${if (usePayload) "Payload" else "Proxy CONNECT"}: لا يوجد رد — ${bridge.lastError ?: "?"}")
                     accepted -> TestStep(true, "${if (usePayload) "Payload" else "Proxy CONNECT"} — $status — ${bridge.respMs}ms")
-                    else -> TestStep(false, "${if (usePayload) "Payload" else "Proxy"} اترفض — $status")
+                    else -> TestStep(false, "${if (usePayload) "Payload" else "Proxy"} رُفض — $status")
                 }
                 if (accepted && withSsh) steps += TestStep(sshOk, sshText)
             }
@@ -487,7 +487,7 @@ object ServerTester {
                 val (ok, text) = try {
                     sshProbe("127.0.0.1", port, p.hostKeyFingerprint, timeoutMs = 12000)
                 } catch (e: Exception) {
-                    false to "مافيش رد عبر DNS (محجوب على الشبكة دي؟)"
+                    false to "لا يوجد رد عبر DNS (محجوب على الشبكة دي؟)"
                 }
                 steps += TestStep(ok, "$mode $resolver — $text")
                 if (ok) {
@@ -499,7 +499,7 @@ object ServerTester {
             }
         }
         val total = (System.nanoTime() - t0) / 1_000_000
-        return TestResult(false, total, steps, "❌ DNSTT مااشتغلش مع ${steps.size} resolver")
+        return TestResult(false, total, steps, "❌ لم يعمل DNSTT مع ${steps.size} resolver")
     }
 
     /**
@@ -544,7 +544,7 @@ object ServerTester {
             }.awaitAll().sortedWith(compareBy({ !it.second.ok }, { it.second.totalMs }))
         }
 
-    /** نفس الفحص على كل بورتات Cloudflare لعنوان السيرفر الحالي */
+    /** نفس الفحص على كل منافذ Cloudflare لعنوان السيرفر الحالي */
     suspend fun scanPortsXray(p: ServerProfile, ports: List<Int>): List<Pair<Int, TestResult>> = coroutineScope {
         ports.map { port ->
             async { port to (scanCloudflareXray(p, listOf(p.vServer), port).firstOrNull()?.second

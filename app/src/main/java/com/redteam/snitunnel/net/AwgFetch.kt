@@ -13,7 +13,7 @@ import com.redteam.snitunnel.profile.ServerProfile
 object AwgFetch {
     private const val TAG = "AwgFetch"
     const val CLIENT_PATH = "/root/awg-client.conf"
-    private const val PREFS = "server_panel"   // نفس بيانات الدخول بتاعة لوحة السيرفر
+    private const val PREFS = "server_panel"   // نفس بيانات الدخول بتاعة لوحة الخادم
 
     class Result(val profile: ServerProfile?, val serviceActive: Boolean?, val message: String)
 
@@ -45,20 +45,20 @@ object AwgFetch {
             if (cat.code != 0 || !AwgConf.looksLike(cat.out)) {
                 return Result(null, active, ServerFail.record(ctx, TAG, "جلب إعداد AmneziaWG",
                     when {
-                        cat.code == 0 -> "الملف $CLIENT_PATH موجود بس مش إعداد AmneziaWG صالح — شغّل awg-setup.sh تاني على السيرفر"
+                        cat.code == 0 -> "الملف $CLIENT_PATH موجود لكنه ليس إعداد AmneziaWG صالحاً — أعد تشغيل awg-setup.sh على الخادم"
                         cat.out.isNotBlank() && "no such file" !in cat.out.lowercase() -> ServerFail.exec(cat) ?: "تعذّرت قراءة $CLIENT_PATH"
-                        else -> "لم يُعثر على $CLIENT_PATH على السيرفر — شغّل awg-setup.sh على السيرفر مرة واحدة ثم أعد المحاولة"
+                        else -> "لم يُعثر على $CLIENT_PATH على الخادم — شغّل awg-setup.sh على الخادم مرة واحدة ثم أعد المحاولة"
                     }))
             }
             val p = AwgConf.parse(cat.out)
-            AppLog.i(TAG, "اتجاب إعداد AmneziaWG من السيرفر (${p.awgEndpoint}) — الخدمة: $state")
+            AppLog.i(TAG, "جُلب إعداد AmneziaWG من الخادم (${p.awgEndpoint}) — الخدمة: $state")
             Result(p, active,
-                if (active) "تم جلب الإعداد — خدمة AmneziaWG تعمل على السيرفر ✓"
-                else "تم جلب الإعداد، لكن خدمة AmneziaWG متوقفة على السيرفر ($state) — شغّلها من لوحة السيرفر (awg-quick@awg0)")
+                if (active) "تم جلب الإعداد — خدمة AmneziaWG تعمل على الخادم ✓"
+                else "تم جلب الإعداد، لكن خدمة AmneziaWG متوقفة على الخادم ($state) — شغّلها من لوحة الخادم (awg-quick@awg0)")
         } catch (e: IllegalArgumentException) {
-            Result(null, null, ServerFail.record(ctx, TAG, "قراءة إعداد AmneziaWG", e.message ?: "ملف الإعداد على السيرفر غير مكتمل"))
+            Result(null, null, ServerFail.record(ctx, TAG, "قراءة إعداد AmneziaWG", e.message ?: "ملف الإعداد على الخادم غير مكتمل"))
         } catch (e: Exception) {
-            Result(null, null, ServerFail.record(ctx, TAG, "الدخول للسيرفر", ServerShell.explain(e, user.trim(), key != null)))
+            Result(null, null, ServerFail.record(ctx, TAG, "الدخول للخادم", ServerShell.explain(e, user.trim(), key != null)))
         } finally {
             runCatching { sh.close() }
         }

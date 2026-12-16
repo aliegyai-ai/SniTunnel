@@ -36,7 +36,7 @@ class TunnelManager(
     private val networkDns: () -> List<String> = { emptyList() },
     /** مجلد قابل للكتابة (config بتاع xray) */
     private val workDir: String = "",
-    /** بورت SOCKS المحلي — 1080 للاتصال، وبورت حر لكل اختبار */
+    /** منفذ SOCKS المحلي — 1080 للاتصال، ومنفذ حر لكل اختبار */
     val socksPort: Int = 1080
 ) {
     /** تحذير من آخر اتصال (مثلاً فحص GooseRelay المسبق فشل) — بيتعرض لو الترافيك مامرّش */
@@ -105,7 +105,7 @@ class TunnelManager(
         when (cfg.transport) {
             TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD, TransportMode.DNSTT ->
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
-                    "بصمة السيرفر (host key) مطلوبة"
+                    "بصمة الخادم (host key) مطلوبة"
                 }
             TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
             TransportMode.XRAY, TransportMode.GOOSE, TransportMode.HYSTERIA, TransportMode.AMNEZIAWG -> {}
@@ -129,7 +129,7 @@ class TunnelManager(
     /**
      * Shadowsocks + تمويه TLS (v2ray-plugin، SNI قابل للتغيير):
      * بنشغّل sslocal (+ v2ray-plugin كعملية فرعية منه) كمحرّك حقيقي، وبيفتح
-     * SOCKS5 محلي على نفس بورت التطبيق — من غير SSH خالص في الوضع ده.
+     * SOCKS5 محلي على نفس منفذ التطبيق — من غير SSH خالص في الوضع ده.
      */
     /**
      * GooseRelay: goose-client بيفتح SOCKS5 على socksPort بنفسه (زي sslocal)،
@@ -312,13 +312,13 @@ class TunnelManager(
     /**
      * نقل WebSocket ورا CDN:
      * 1) WsSshBridge بيفتح WebSocket حقيقي (TLS + شهادة حقيقية) على cfg.wsUrl،
-     *    ويفتح بورت محلي SSHJ هيتصل بيه كأي اتصال TCP عادي.
-     * 2) SSHJ بيتصل بالبورت المحلي ده، ونفس تثبيت بصمة الـ host key بيحصل زي العادي.
+     *    ويفتح منفذ محلي SSHJ هيتصل بيه كأي اتصال TCP عادي.
+     * 2) SSHJ بيتصل بالمنفذ المحلي ده، ونفس تثبيت بصمة الـ host key بيحصل زي العادي.
      * 3) لو فشل، الاستثناء بيحمل سبب فشل الجسر الحقيقي (HTTP 525 مثلاً) مش بس "Read timed out".
      */
     private fun connectWebSocketCdn(cfg: TunnelConfig) {
         require(cfg.wsUrl.startsWith("wss://")) {
-            "رابط WebSocket لازم يبدأ بـ wss://"
+            "يجب أن يبدأ رابط WebSocket بـ wss://"
         }
 
         val t0 = System.nanoTime()
@@ -447,7 +447,7 @@ class TunnelManager(
         }
     }
 
-    /** SOCKS المحلي: udpgw لو البورت متحدد، وإلا الطريقة القديمة (hev-socks5-server على السيرفر) */
+    /** SOCKS المحلي: udpgw لو المنفذ متحدد، وإلا الطريقة القديمة (hev-socks5-server على السيرفر) */
     private fun makeFrontend(client: SSHClient, cfg: TunnelConfig): com.redteam.snitunnel.net.SocksFrontend =
         if (cfg.udpgwPort > 0) {
             udpOverUdpgw = true
@@ -456,7 +456,7 @@ class TunnelManager(
         } else Socks5Server(client, socksPort)
 
     /**
-     * SSH-DNSTT: dnstt-client بيفتح بورت محلي، والـ SSH بيعدّي جوه استعلامات DNS.
+     * SSH-DNSTT: dnstt-client بيفتح منفذ محلي، والـ SSH بيعدّي جوه استعلامات DNS.
      * بطيء (عشرات الكيلوبايت/ث) لكنه بيعدّي من شبكات كتير مقفولة.
      */
     /**
@@ -474,7 +474,7 @@ class TunnelManager(
     private fun connectXray(cfg: TunnelConfig) {
         if (cfg.xrayOuts.isEmpty()) {
             cfg.sshFallback?.let { connect(it); return }
-            throw IOException("No credentials | لا توجد بيانات اتصال لأي بروتوكول. اختر Server Profile في إعداد السيرفر.")
+            throw IOException("No credentials | لا توجد بيانات اتصال لأي بروتوكول. اختر Server Profile في إعداد الخادم.")
         }
         val t0 = System.nanoTime()
         AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} net=${cfg.stream.network} sec=${cfg.stream.security} mux=${cfg.vMux} fragment=${cfg.vFragment}")
@@ -512,7 +512,7 @@ class TunnelManager(
         val t0 = System.nanoTime()
         val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns(), cfg.dnsttScanned)
         require(tries.isNotEmpty()) { "No resolver available | لا يوجد Resolver متاح. أدخل واحداً في الحقل." }
-        AppLog.i(TAG, "وضع DNSTT ns=${cfg.dnsttNameserver} — هجرّب ${tries.size} resolver: " +
+        AppLog.i(TAG, "وضع DNSTT ns=${cfg.dnsttNameserver} — سأجرّب ${tries.size} resolver: " +
             tries.joinToString { "${it.first} ${it.second}" })
 
         var lastErr: Exception? = null
@@ -561,7 +561,7 @@ class TunnelManager(
     /**
      * SSHClient بـ keep-alive حقيقي: لو السيرفر ماردّش على [maxMissed] نبضات ورا بعض،
      * الاتصال بيتقفل، والمراقب في الـ Service بيلاحظ ويعيد الاتصال لوحده
-     * (قبل كده النفق كان بيفضل "متصل" وهو ميت).
+     * (من قبل النفق كان بيفضل "متصل" وهو ميت).
      */
     private fun newSshClient(): SSHClient {
         val conf = DefaultConfig()

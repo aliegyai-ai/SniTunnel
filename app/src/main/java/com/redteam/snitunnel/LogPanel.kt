@@ -165,7 +165,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                     }
                     OutlinedButton(onClick = {
                         AppLog.clear()
-                        Toast.makeText(ctx, "اتمسح السجل", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "حُذف السجل", Toast.LENGTH_SHORT).show()
                     }, modifier = Modifier.weight(1f)) { Text("مسح") }
                 }
             }
@@ -186,7 +186,7 @@ private val TIME_FMT = SimpleDateFormat("HH:mm:ss", Locale.US)
 private fun copyLog(ctx: Context, onlyProblems: Boolean) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("SniTunnel log", AppLog.dump(onlyProblems)))
-    Toast.makeText(ctx, "اتنسخ السجل", Toast.LENGTH_SHORT).show()
+    Toast.makeText(ctx, "نُسخ السجل", Toast.LENGTH_SHORT).show()
 }
 
 private fun shareLog(ctx: Context, onlyProblems: Boolean) {

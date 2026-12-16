@@ -97,8 +97,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 shell = sh
                 if (!sh.restricted) refreshServices(sh)
             } catch (e: Exception) {
-                error = com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Panel", "الدخول للسيرفر", ServerShell.explain(e, user.trim(), panelKey != null))
-                    .removePrefix("الدخول للسيرفر: ")
+                error = com.redteam.snitunnel.net.ServerFail.record(ctx, "لوحة الخادم", "الدخول للخادم", ServerShell.explain(e, user.trim(), panelKey != null))
+                    .removePrefix("الدخول للخادم: ")
             }
             connecting = false
         }
@@ -113,26 +113,26 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 val m = withContext(Dispatchers.IO) { ServerPanel.parseMetrics(sh.exec(ServerPanel.METRICS_CMD).out) }
                 prevMetrics = metrics; metrics = m
             } catch (e: Exception) {
-                if (sh.connected) com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Panel", "قراءة القياسات", com.redteam.snitunnel.net.ServerFail.of(e))
+                if (sh.connected) com.redteam.snitunnel.net.ServerFail.record(ctx, "لوحة الخادم", "قراءة القياسات", com.redteam.snitunnel.net.ServerFail.of(e))
                 break
             }
             delay(3000)
         }
         if (shell === sh && !sh.connected) {
-            error = com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Panel", "الجلسة", "انقطع الاتصال بالسيرفر — الشبكة قطعت جلسة SSH أو السيرفر أعاد التشغيل.")
+            error = com.redteam.snitunnel.net.ServerFail.record(ctx, "لوحة الخادم", "الجلسة", "انقطع الاتصال بالخادم — الشبكة قطعت جلسة SSH أو الخادم أعاد التشغيل.")
                 .removePrefix("الجلسة: ")
             shell = null
         }
     }
 
-    LabScaffold("Server Panel", onBack, actions = {
-        if (shell != null) IconButton(onClick = { scope.launch { shell?.let { refreshServices(it) } } }) { Icon(Icons.Filled.Refresh, "Refresh") }
+    LabScaffold("لوحة الخادم", onBack, actions = {
+        if (shell != null) IconButton(onClick = { scope.launch { shell?.let { refreshServices(it) } } }) { Icon(Icons.Filled.Refresh, "تحديث") }
     }) {
         if (shell == null) {
-            SectionCard("Connect", Icons.Filled.Dns, subtitle = "الاتصال يمر بنفس طريق سيرفر SSH المختار (عبر Cloudflare)، فيعمل حتى لو IP السيرفر محجوب.") {
-                if (ssh.isEmpty()) Hint("أضف سيرفراً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
+            SectionCard("اتصال", Icons.Filled.Dns, subtitle = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare)، فيعمل حتى لو IP الخادم محجوب.") {
+                if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
                 else {
-                    ComboField("Server", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) }, { selId = it }, allowCustom = false)
+                    ComboField("الخادم", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) }, { selId = it }, allowCustom = false)
                     ComboField("SSH user", user, listOf(Opt("root", "root")), { user = it })
                     SecretField(if (panelKey != null) "SSH password (اختياري مع المفتاح)" else "SSH password", pass, { pass = it })
                     Hint("لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.")
@@ -140,38 +140,38 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                     HorizontalDivider()
                     Text("الدخول بالمفتاح (موصى به)", fontWeight = FontWeight.Medium)
                     if (panelKey == null) {
-                        Hint("السيرفر بيمنع دخول root بالباسورد. اعمل مفتاح للوحة مرة واحدة، وضيفه للسيرفر بأمر جاهز.")
+                        Hint("يمنع الخادم دخول root بكلمة المرور. أنشئ مفتاحاً للوحة مرة واحدة وأضِفه إلى الخادم بأمر جاهز.")
                         OutlinedButton(onClick = { panelKey = com.redteam.snitunnel.net.PanelKey.getOrCreate(ctx) },
                             modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.VpnKey, null); Spacer(Modifier.width(6.dp)); Text("إنشاء مفتاح اللوحة")
                         }
                     } else {
-                        Hint("١) انسخ الأمر  ٢) الصقه في Termux على السيرفر (كـ root) مرة واحدة  ٣) اضغط Connect.")
+                        Hint("١) انسخ الأمر  ٢) الصقه في Termux على الخادم (كـ root) مرة واحدة  ٣) اضغط Connect.")
                         OutlinedButton(onClick = {
                             clipboard.setText(androidx.compose.ui.text.AnnotatedString(
                                 com.redteam.snitunnel.net.PanelKey.setupCommand(panelKey!!)))
-                            Toast.makeText(ctx, "اتنسخ — الصقه في Termux على السيرفر", Toast.LENGTH_LONG).show()
+                            Toast.makeText(ctx, "نُسخ — الصقه في Termux على الخادم", Toast.LENGTH_LONG).show()
                         }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("نسخ أمر التجهيز")
                         }
-                        Hint("المفتاح بيشتغل بس من جوه النفق (عن طريق Cloudflare)، فمايتستخدمش لو حد حاول بيه من بره.")
+                        Hint("يعمل المفتاح من داخل النفق فقط (عبر Cloudflare)، فلا يُستخدم إن حاول أحد استعماله من الخارج.")
                     }
                     Button(onClick = { connect() }, enabled = !connecting && p != null, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                        if (connecting) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Connecting…") }
-                        else { Icon(Icons.Filled.Login, null); Spacer(Modifier.width(6.dp)); Text("Connect") }
+                        if (connecting) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ الاتصال…") }
+                        else { Icon(Icons.Filled.Login, null); Spacer(Modifier.width(6.dp)); Text("اتصال") }
                     }
                 }
                 error?.let { Hint(it, error = true) }
             }
         } else {
             val sh = shell!!
-            Text("متصل كـ ${sh.whoami}${if (sh.isRoot) " ✓" else ""} · ${if (sh.viaKey) "بالمفتاح" else "بالباسورد"}",
+            Text("متصل كـ ${sh.whoami}${if (sh.isRoot) " ✓" else ""} · ${if (sh.viaKey) "بالمفتاح" else "بكلمة المرور"}",
                 fontSize = 12.sp, color = if (sh.isRoot) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
-            if (sh.restricted) Hint("الحساب ده (${sh.whoami}) بيتقبل للنفق بس ومالوش صلاحية تنفيذ أوامر. اعمل Disconnect وادخل بـ root بالمفتاح.", error = true)
+            if (sh.restricted) Hint("هذا الحساب (${sh.whoami}) مقبول للنفق فقط ولا يملك صلاحية تنفيذ الأوامر. اقطع الاتصال (Disconnect) وادخل بـ root بالمفتاح.", error = true)
             else if (!sh.isRoot) Hint("أنت متصل بمستخدم غير root — إعادة تشغيل الخدمات تحتاج sudo بدون كلمة مرور.", error = true)
             error?.let { Hint(it, error = true) }
             MetricsCard(metrics, prevMetrics)
-            SectionCard("Services", Icons.Filled.Memory, subtitle = "${services.count { it.active }}/${services.size} running") {
+            SectionCard("الخدمات", Icons.Filled.Memory, subtitle = "${services.count { it.active }}/${services.size} running") {
                 if (services.isEmpty()) Hint("لم يُعثر على خدمات معروفة.")
                 services.forEach { s ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -184,8 +184,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                         }
                         if (busyUnit == s.name) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else {
-                            IconButton(onClick = { logsFor = s.name }) { Icon(Icons.Filled.Article, "Logs") }
-                            IconButton(onClick = { confirmRestart = s.name }) { Icon(Icons.Filled.RestartAlt, "Restart") }
+                            IconButton(onClick = { logsFor = s.name }) { Icon(Icons.Filled.Article, "السجلات") }
+                            IconButton(onClick = { confirmRestart = s.name }) { Icon(Icons.Filled.RestartAlt, "إعادة التشغيل") }
                         }
                     }
                     HorizontalDivider()
@@ -196,9 +196,9 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             if (!sh.restricted) ServerSecurityEntry(sh)
             if (!sh.restricted) HunterServerToolsCard(sh)
             OutlinedButton(onClick = { shell?.close(); shell = null; metrics = null; prevMetrics = null }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("Disconnect")
+                Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("قطع الاتصال")
             }
-            Text("بصمة السيرفر: ${sh.fingerprint ?: "-"}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("بصمة الخادم: ${sh.fingerprint ?: "-"}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -219,7 +219,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                     busyUnit = unit
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { runCatching { sh.execRoot(ServerPanel.restartCmd(unit)) } }
-                        val why = com.redteam.snitunnel.net.ServerFail.check(ctx, "Server Panel", "إعادة تشغيل $unit", r.getOrNull(), r.exceptionOrNull())
+                        val why = com.redteam.snitunnel.net.ServerFail.check(ctx, "لوحة الخادم", "إعادة تشغيل $unit", r.getOrNull(), r.exceptionOrNull())
                         if (why != null) {
                             error = "تعذّرت إعادة التشغيل — $why"
                             busyUnit = null; return@launch
@@ -236,9 +236,9 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                             busyUnit = null
                         }
                     }
-                }) { Text("Restart") }
+                }) { Text("إعادة التشغيل") }
             },
-            dismissButton = { TextButton(onClick = { confirmRestart = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmRestart = null }) { Text("إلغاء") } }
         )
     }
 
@@ -247,7 +247,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
 
 @Composable
 private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
-    SectionCard("Status", Icons.Filled.Speed) {
+    SectionCard("الحالة", Icons.Filled.Speed) {
         if (m == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return@SectionCard }
         val cpu = prev?.let { ServerPanel.cpuPercent(it, m) }
         val dt = prev?.let { (m.at - it.at) / 1000.0 }?.takeIf { it > 0 }
@@ -256,7 +256,7 @@ private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Stat("CPU", cpu?.let { "$it%" } ?: "…")
             Stat("RAM", if (m.memTotal > 0) "${m.memUsed * 100 / m.memTotal}%" else "-")
-            Stat("Conns", "${m.conns}")
+            Stat("الاتصالات", "${m.conns}")
         }
         if (cpu != null) LinearProgressIndicator(progress = { cpu / 100f }, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -287,7 +287,7 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
         text = "…"
         text = withContext(Dispatchers.IO) {
             val r = runCatching { shell?.execRoot(ServerPanel.logsCmd(unit, errorsOnly)) }
-            r.getOrNull()?.out ?: com.redteam.snitunnel.net.ServerFail.record(null, "Server Panel", "سجل $unit", r.exceptionOrNull()?.let { com.redteam.snitunnel.net.ServerFail.of(it) } ?: "مفيش جلسة مع السيرفر")
+            r.getOrNull()?.out ?: com.redteam.snitunnel.net.ServerFail.record(null, "لوحة الخادم", "سجل $unit", r.exceptionOrNull()?.let { com.redteam.snitunnel.net.ServerFail.of(it) } ?: "لا يوجد جلسة مع الخادم")
         }.ifBlank { if (errorsOnly) "لا توجد أخطاء أو تحذيرات حديثة." else "(فارغ)" }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -295,7 +295,7 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
             TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(unit) },
                 navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, null) } },
                 actions = {
-                    FilterChip(selected = errorsOnly, onClick = { errorsOnly = !errorsOnly }, label = { Text("Errors only") })
+                    FilterChip(selected = errorsOnly, onClick = { errorsOnly = !errorsOnly }, label = { Text("الأخطاء فقط") })
                     Spacer(Modifier.width(8.dp))
                 })
         }) { pad ->
@@ -314,8 +314,8 @@ private fun ServerCardFetchCard(sh: ServerShell) {
     val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     var busy by com.redteam.snitunnel.ui.components.rememberKept("ServerCardFetch.busy") { false }
     var result by com.redteam.snitunnel.ui.components.rememberKept<com.redteam.snitunnel.net.ServerCardFetch.Result?>("ServerCardFetch.result") { null }
-    SectionCard("Server Card", Icons.Filled.QrCode2, subtitle = "make-card.sh") {
-        Hint("يشغّل make-card.sh على السيرفر ويحفظ بطاقته في التطبيق مباشرةً، ثم أنشئ السيرفرات من المختبر ← Auto Setup.")
+    SectionCard("بطاقة الخادم", Icons.Filled.QrCode2, subtitle = "make-card.sh") {
+        Hint("يشغّل make-card.sh على الخادم ويحفظ بطاقته في التطبيق مباشرةً، ثم أنشئ الخوادم من المختبر ← Auto Setup.")
         Spacer(Modifier.height(8.dp))
         Button(
             enabled = !busy,
@@ -325,15 +325,15 @@ private fun ServerCardFetchCard(sh: ServerShell) {
                     result = withContext(Dispatchers.IO) {
                         runCatching { com.redteam.snitunnel.net.ServerCardFetch.fetch(ctx, sh) }
                             .getOrElse { com.redteam.snitunnel.net.ServerCardFetch.Result(false,
-                                com.redteam.snitunnel.net.ServerFail.record(ctx, "Server Card", "جلب البطاقة", com.redteam.snitunnel.net.ServerFail.of(it))) }
+                                com.redteam.snitunnel.net.ServerFail.record(ctx, "بطاقة الخادم", "جلب البطاقة", com.redteam.snitunnel.net.ServerFail.of(it))) }
                     }
                     busy = false
                 }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Fetching…") }
-            else { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Fetch Server Card") }
+            if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ الجلب…") }
+            else { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("جلب بطاقة الخادم") }
         }
         result?.let { r ->
             Spacer(Modifier.height(8.dp))

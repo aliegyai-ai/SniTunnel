@@ -24,7 +24,7 @@ object VpnControl {
     fun connect(ctx: Context): Boolean {
         if (!hasPermission(ctx)) return false
         val p = ProfileStore.get(ctx).active ?: run {
-            AppLog.w(TAG, "No active server | لا يوجد سيرفر نشط"); return false
+            AppLog.w(TAG, "No active server | لا يوجد خادم نشط"); return false
         }
         val i = Intent(ctx, SshVpnService::class.java).apply {
             action = SshVpnService.ACTION_CONNECT

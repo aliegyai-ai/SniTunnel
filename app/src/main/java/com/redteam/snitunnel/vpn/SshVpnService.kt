@@ -131,7 +131,7 @@ class SshVpnService : VpnService() {
         // تشغيل من النظام (Always-on VPN) أو بعد إعادة تشغيل الخدمة: نتصل بالسيرفر النشط
         if (intent == null || intent.action == null || intent.action == SERVICE_INTERFACE) {
             val active = com.redteam.snitunnel.profile.ProfileStore.get(this).active
-            if (active == null) { AppLog.w(TAG, "Always-on: no active server | لا يوجد سيرفر نشط"); return START_NOT_STICKY }
+            if (active == null) { AppLog.w(TAG, "Always-on: no active server | لا يوجد خادم نشط"); return START_NOT_STICKY }
             AppLog.i(TAG, "تشغيل من النظام (Always-on VPN)")
             return onStartCommand(Intent(this, SshVpnService::class.java).apply {
                 action = ACTION_CONNECT; putExtra("profileJson", active.toJson().toString())
@@ -139,7 +139,7 @@ class SshVpnService : VpnService() {
         }
         when (intent.action) {
             ACTION_SWITCH -> {
-                if (worker != null && shouldRun) { switchRequested = true; AppLog.i(TAG, "طلب تبديل السيرفر من الإشعار") }
+                if (worker != null && shouldRun) { switchRequested = true; AppLog.i(TAG, "طلب تبديل الخادم من الإشعار") }
                 return START_NOT_STICKY
             }
             ACTION_DISCONNECT -> {
@@ -156,8 +156,8 @@ class SshVpnService : VpnService() {
                     return START_NOT_STICKY
                 }
                 if (!profile.protocol.implemented) {
-                    AppLog.w(TAG, "بروتوكول ${profile.protocol.label} لسه مش مفعّل")
-                    setState(VpnStatus.ERROR, if (profile.protocol.isDnstt) "DNSTT اتشال من التطبيق — استخدم طريقة تانية أو امسح الطريقة دي"
+                    AppLog.w(TAG, "بروتوكول ${profile.protocol.label} غير مفعّل بعد")
+                    setState(VpnStatus.ERROR, if (profile.protocol.isDnstt) "أُزيل DNSTT من التطبيق — استخدم طريقة أخرى أو احذف هذه الطريقة"
                         else "${profile.protocol.label} is not available yet | هذا البروتوكول غير متاح حالياً")
                     return START_NOT_STICKY
                 }
@@ -222,8 +222,8 @@ class SshVpnService : VpnService() {
             if (!shouldRun) throw InterruptedException()
             val cfg = if (i == 0) cfg0 else try { buildCfg(p) } catch (e: Exception) { lastErr = e; return@forEachIndexed }
             if (i > 0) {
-                AppLog.w(TAG, "↪ بديل تلقائي: ${p.name} (نجح قبل كده على الشبكة دي)")
-                setState(VpnStatus.CONNECTING, "Trying ${p.name}… | تجربة سيرفر بديل")
+                AppLog.w(TAG, "↪ بديل تلقائي: ${p.name} (نجح من قبل على هذه الشبكة)")
+                setState(VpnStatus.CONNECTING, "Trying ${p.name}… | تجربة خادم بديل")
             }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
                 networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
@@ -241,7 +241,7 @@ class SshVpnService : VpnService() {
             } catch (e: Exception) {
                 if (!shouldRun) throw InterruptedException()
                 com.redteam.snitunnel.NetworkMemory.recordFailure(this, net, p.id)
-                AppLog.w(TAG, "فشل ${p.name}${if (i < others.size) " — هجرّب البديل" else ""}", e)
+                AppLog.w(TAG, "فشل ${p.name}${if (i < others.size) " — سأجرّب البديل" else ""}", e)
                 try { mgr.disconnect() } catch (_: Exception) {}
                 lastErr = e
             }
@@ -257,10 +257,10 @@ class SshVpnService : VpnService() {
         if (!com.redteam.snitunnel.AppSettings(this).autoFallback) return null
         if (com.redteam.snitunnel.net.AutoSetup.card(this) == null) return null
         val now = System.currentTimeMillis()
-        if (now - lastHealAt < 10 * 60_000) return null       // مرة كل 10 دقايق بالكتير
+        if (now - lastHealAt < 10 * 60_000) return null       // مرة كل 10 دقائق بالكتير
         lastHealAt = now
-        AppLog.w(TAG, "🩹 كل السيرفرات فشلت على $net — المولّد بيبني إعداد جديد")
-        setState(VpnStatus.CONNECTING, "Building a new config for this network… | بجهّز إعداد جديد للشبكة دي")
+        AppLog.w(TAG, "🩹 فشلت جميع الخوادم على $net — يبني المولّد إعداداً جديداً")
+        setState(VpnStatus.CONNECTING, "Building a new config for this network… | جارٍ تجهيز إعداد جديد لهذه الشبكة")
         val out = try {
             kotlinx.coroutines.runBlocking { com.redteam.snitunnel.net.AutoSetup.run(this@SshVpnService, quick = true) { } }
         } catch (e: Exception) { AppLog.w(TAG, "العلاج الذاتي فشل", e); return null }
@@ -276,7 +276,7 @@ class SshVpnService : VpnService() {
                 memProfileId = p.id
                 fallbackName = p.name
                 curCombo = p
-                AppLog.i(TAG, "🩹 اتعالج: ${p.name}")
+                AppLog.i(TAG, "🩹 عولج: ${p.name}")
                 return mgr to cfg
             } catch (e: InterruptedException) { throw e
             } catch (e: Exception) { try { mgr.disconnect() } catch (_: Exception) {} }
@@ -326,7 +326,7 @@ class SshVpnService : VpnService() {
 
                 val fd = builder.establish() ?: throw IllegalStateException("فشل إنشاء واجهة TUN")
                 tunFd = fd
-                AppLog.i(TAG, "واجهة TUN اتعملت (lite=${cfg.lite} MTU=$mtu lan=${st.bypassLan} ipv6Block=${st.blockIpv6} apps=${st.perAppMode}/${st.perAppList.size})")
+                AppLog.i(TAG, "أُنشئت واجهة TUN (lite=${cfg.lite} MTU=$mtu lan=${st.bypassLan} ipv6Block=${st.blockIpv6} apps=${st.perAppMode}/${st.perAppList.size})")
 
                 // 3) config الخاص بـ hev-socks5-tunnel
                 val configPath = writeTproxyConfig(manager.socksPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)
@@ -335,7 +335,7 @@ class SshVpnService : VpnService() {
                 // (ممكن تحصل لو أندرويد عمل الخدمة من جديد والعملية لسه عايشة)، فنقفلها الأول
                 stopStaleTun2socks("قبل التشغيل")
                 if (!TProxyService.TProxyStartService(configPath, fd.fd)) {
-                    AppLog.w(TAG, "tun2socks رفض يشتغل — بقفل أي نسخة قديمة وبجرّب تاني")
+                    AppLog.w(TAG, "رفض tun2socks العمل — أغلق أي نسخة قديمة وأعيد المحاولة")
                     stopStaleTun2socks("بعد فشل التشغيل", force = true)
                     Thread.sleep(300)
                     if (!TProxyService.TProxyStartService(configPath, fd.fd))
@@ -359,7 +359,7 @@ class SshVpnService : VpnService() {
                 // اتقفل بإيد المستخدم
             } catch (e: Exception) {
                 if (shouldRun) {
-                    if (e is HuntHandoff) AppLog.w(TAG, "الاتصال وقع ومارجعش — بسلّم للصيّاد")
+                    if (e is HuntHandoff) AppLog.w(TAG, "انقطع الاتصال ولم يعد — أسلّم الأمر إلى الصيّاد")
                     else AppLog.e(TAG, "فشل الاتصال", e)
                     recordFailure(e)
                     setState(VpnStatus.ERROR, if (e is HuntHandoff) "انقطع الاتصال — الصيّاد يبحث عن طريق | Hunting…" else "خطأ: ${e.userMessage()}")
@@ -396,7 +396,7 @@ class SshVpnService : VpnService() {
         var lastRxChangeAt = System.currentTimeMillis()
         var healthFails = 0
         var activeCfg = cfg
-        val drops = ArrayDeque<Long>()   // أوقات آخر وقعات — عشان مانعيدش كل 5 ثواني بلا نهاية
+        val drops = ArrayDeque<Long>()   // أوقات آخر وقعات — لكي مانعيدش كل 5 ثواني بلا نهاية
         while (shouldRun) {
             try { Thread.sleep(1000) } catch (_: InterruptedException) { return }
             if (!shouldRun) return
@@ -411,7 +411,7 @@ class SshVpnService : VpnService() {
                 healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
                 continue
             }
-            // ٢) الشبكة اتغيرت: إعادة اتصال فورية (بأنجح سيرفر للشبكة الجديدة لو الحالي ما نجحش عليها قبل كده)
+            // ٢) الشبكة اتغيرت: إعادة اتصال فورية (بأنجح سيرفر للشبكة الجديدة لو الحالي ما نجحش عليها من قبل)
             if (netChanged) {
                 netChanged = false
                 Thread.sleep(1500)   // نستنى الشبكة الجديدة تستقر
@@ -429,7 +429,7 @@ class SshVpnService : VpnService() {
                 if (cur.ok == 0 && best != null && best != memProfileId) {
                     store.get(best)?.let { bp ->
                         try { activeCfg = buildCfg(bp); memProfileId = bp.id; fallbackName = bp.name; curCombo = bp
-                            AppLog.i(TAG, "على $label هنستخدم ${bp.name} (الأنجح هنا)") } catch (_: Exception) {}
+                            AppLog.i(TAG, "على $label سنستخدم ${bp.name} (الأنجح هنا)") } catch (_: Exception) {}
                     }
                 }
                 activeCfg = reconnect(activeCfg)
@@ -473,14 +473,14 @@ class SshVpnService : VpnService() {
             val mgr = tunnelManager
             if (mgr == null || !mgr.isConnected()) {
                 val why = mgr?.diag() ?: "manager=null"
-                AppLog.w(TAG, "النفق وقع — $why")
+                AppLog.w(TAG, "النفق انقطع — $why")
                 val now = System.currentTimeMillis()
                 drops.addLast(now); while (drops.isNotEmpty() && now - drops.first() > 60_000) drops.removeFirst()
                 if (drops.size >= 3) {
                     // وقع 3 مرات أو أكتر في دقيقة: إعادة الاتصال على طول مش هتفيد — نستنى أطول ونقول السبب
                     val waitSec = minOf(60, 10 * (drops.size - 2))
-                    AppLog.w(TAG, "النفق بيقع على طول (${drops.size} مرات في دقيقة) — هستنى ${waitSec}ث قبل المحاولة الجاية")
-                    setState(VpnStatus.CONNECTING, "بيقع على طول — محاولة بعد ${waitSec}ث (${why.take(120)})")
+                    AppLog.w(TAG, "ينقطع النفق باستمرار (${drops.size} مرات في دقيقة) — سأنتظر ${waitSec}ث قبل المحاولة القادمة")
+                    setState(VpnStatus.CONNECTING, "ينقطع باستمرار — محاولة بعد ${waitSec}ث (${why.take(120)})")
                     var w = 0
                     while (shouldRun && w < waitSec) { try { Thread.sleep(1000) } catch (_: InterruptedException) { return }; w++ }
                     if (!shouldRun) return
@@ -491,7 +491,7 @@ class SshVpnService : VpnService() {
                 val rested = endCombo(dropped = true)
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
-                comboSwitch(rested, "الاتصال وقع")?.let { activeCfg = it }
+                comboSwitch(rested, "الاتصال انقطع")?.let { activeCfg = it }
                 activeCfg = reconnect(activeCfg)
             }
         }
@@ -511,7 +511,7 @@ class SshVpnService : VpnService() {
             val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, NOTIF_CHANNEL)
                 else @Suppress("DEPRECATION") Notification.Builder(this)
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID + 1,
-                b.setContentTitle("Data plan").setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
+                b.setContentTitle("باقة البيانات").setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
                     .setSmallIcon(android.R.drawable.stat_sys_warning).setAutoCancel(true).build())
         } catch (_: Exception) {}
     }
@@ -650,7 +650,7 @@ class SshVpnService : VpnService() {
                 // على نفس السيرفر (والـ VPN لسه شغّال) قبل ما نروح لسيرفر تاني
                 if (failsHere >= 3) {
                     curCombo?.let { com.redteam.snitunnel.net.ComboLife.rest(this, memNet, it, "3 محاولات إعادة اتصال فشلت") }
-                    val sw = comboSwitch(rested = true, why = "التركيبة مش راضية ترجع")
+                    val sw = comboSwitch(rested = true, why = "التركيبة لا تعود للعمل")
                     if (sw != null) {
                         cfg = sw; failsHere = 0; delayMs = 2000L
                         try { Thread.sleep(500) } catch (_: InterruptedException) { return cfg }
@@ -660,8 +660,8 @@ class SshVpnService : VpnService() {
                 val next = if (failsHere >= 3) nextFallback(tried) else null
                 if (next != null) {
                     val (p, c) = next
-                    AppLog.w(TAG, "↪ 3 محاولات فشلت — بنتقل لـ ${p.name} (التالي في ترتيب الشبكة دي)")
-                    setState(VpnStatus.CONNECTING, "بجرّب ${p.name}… | تبديل تلقائي")
+                    AppLog.w(TAG, "↪ فشلت 3 محاولات — ننتقل إلى ${p.name} (التالي في ترتيب هذه الشبكة)")
+                    setState(VpnStatus.CONNECTING, "جارٍ تجربة ${p.name}… | تبديل تلقائي")
                     cfg = c; memProfileId = p.id; fallbackName = p.name; tried += p.id; curCombo = p
                     failsHere = 0; delayMs = 2000L
                     try { Thread.sleep(1000) } catch (_: InterruptedException) { return cfg }
@@ -690,7 +690,7 @@ class SshVpnService : VpnService() {
         val life = com.redteam.snitunnel.net.ComboLife.stat(this, memNet, p).lifeMs
         com.redteam.snitunnel.net.ComboLife.update { it.copy(current = com.redteam.snitunnel.net.ComboLife.label(p), since = comboSince, lifeMs = life,
             standby = com.redteam.snitunnel.net.ComboLife.standby(this, memNet)?.takeIf { s -> s.sig != com.redteam.snitunnel.net.ComboLife.sig(p) }) }
-        // الاحتياطي بيتجهّز بعد ما الاتصال يثبت دقيقتين (زي أدوات ما بعد النجاح)
+        // يُجهَّز الاحتياطي بعد أن يثبت الاتصال دقيقتين (زي أدوات ما بعد النجاح)
         standbyNextAt = maxOf(standbyNextAt, comboSince + 120_000)
     }
 
@@ -732,7 +732,7 @@ class SshVpnService : VpnService() {
             val now0 = System.currentTimeMillis()
             val alt = com.redteam.snitunnel.net.TriedMethods.variants(this, cur, memNet)
                 .firstOrNull { !com.redteam.snitunnel.net.ComboLife.stat(this, memNet, it).resting(now0) } ?: run {
-                    AppLog.w(TAG, "مفيش نسخة تانية من نفس الطريق على الشبكة دي — هنعيد عليها"); return null
+                    AppLog.w(TAG, "لا توجد نسخة أخرى من الطريق نفسه على هذه الشبكة — سنعيد المحاولة عليها"); return null
                 }
             val np = alt.copy(id = active.id, name = active.name, credId = active.credId.ifBlank { alt.credId },
                 backupAddresses = if (alt.protocol.isXray) active.backupAddresses.lines().map { it.trim() }
@@ -740,10 +740,10 @@ class SshVpnService : VpnService() {
             val cfg = try { buildCfg(np) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${com.redteam.snitunnel.net.ComboLife.label(np)}", e); return null }
             store.upsert(np)
             curCombo = np
-            val line = "$why — نقلت لنسخة تانية: ${com.redteam.snitunnel.net.ComboLife.variantLabel(np).ifBlank { com.redteam.snitunnel.net.ComboLife.label(np) }} من غير ما الـ VPN يقفل"
+            val line = "$why — انتقلت إلى نسخة أخرى: ${com.redteam.snitunnel.net.ComboLife.variantLabel(np).ifBlank { com.redteam.snitunnel.net.ComboLife.label(np) }} دون أن يُغلق VPN"
             AppLog.w(TAG, "↪ $line")
             com.redteam.snitunnel.net.ComboLife.update { it.copy(lastSwitch = line, current = com.redteam.snitunnel.net.ComboLife.label(np), since = 0) }
-            setState(VpnStatus.CONNECTING, "بنقل لـ ${com.redteam.snitunnel.net.ComboLife.label(np)}… (الـ VPN شغّال)")
+            setState(VpnStatus.CONNECTING, "بنقل لـ ${com.redteam.snitunnel.net.ComboLife.label(np)}… (الـ VPN يعمل)")
             return cfg
         }
         if (!isHunterProfile(active.id)) return null
@@ -756,7 +756,7 @@ class SshVpnService : VpnService() {
                 .filter { com.redteam.snitunnel.net.ComboLife.sig(it) != curSig })
                 .firstOrNull { !com.redteam.snitunnel.net.ComboLife.stat(this, memNet, it).resting(now) }
         if (next == null) {
-            if (rested) AppLog.w(TAG, "التركيبة مرتاحة ومفيش تركيبة تانية محفوظة على الشبكة دي — هنعيد عليها")
+            if (rested) AppLog.w(TAG, "التركيبة موقوفة مؤقتاً ولا توجد تركيبة أخرى محفوظة على هذه الشبكة — سنعيد المحاولة عليها")
             return null
         }
         // نفس هوية طريقة الصيّاد (الاسم والـ id والسيرفر) بإعداد التركيبة الجديدة — والعناوين الاحتياطي لو مالهاش
@@ -768,11 +768,11 @@ class SshVpnService : VpnService() {
         store.upsert(np)
         curCombo = np
         if (sb != null) { com.redteam.snitunnel.net.ComboLife.clearStandby(this, memNet); standbyNextAt = 0 }
-        val line = (if (sb != null) "$why — الاحتياطي جاهز" else "$why مرتين في نص ساعة — التركيبة بترتاح") +
-            ": نقلت لـ ${ com.redteam.snitunnel.net.ComboLife.label(np) } من غير ما الـ VPN يقفل"
+        val line = (if (sb != null) "$why — الاحتياطي جاهز" else "$why مرتين خلال نصف ساعة — تُوقَف التركيبة مؤقتاً") +
+            ": نقلت لـ ${ com.redteam.snitunnel.net.ComboLife.label(np) } دون أن يُغلق VPN"
         AppLog.w(TAG, "↪ $line")
         com.redteam.snitunnel.net.ComboLife.update { it.copy(lastSwitch = line, current = com.redteam.snitunnel.net.ComboLife.label(np), since = 0, lifeMs = com.redteam.snitunnel.net.ComboLife.stat(this, memNet, np).lifeMs) }
-        setState(VpnStatus.CONNECTING, "بنقل لـ ${ com.redteam.snitunnel.net.ComboLife.label(np) }… (الـ VPN شغّال)")
+        setState(VpnStatus.CONNECTING, "بنقل لـ ${ com.redteam.snitunnel.net.ComboLife.label(np) }… (الـ VPN يعمل)")
         return cfg
     }
 
@@ -798,12 +798,12 @@ class SshVpnService : VpnService() {
             .filter { com.redteam.snitunnel.net.ComboLife.sig(it) != curSig && com.redteam.snitunnel.net.ComboLife.sig(it) !in standbySkip.keys })
             .firstOrNull { !com.redteam.snitunnel.net.ComboLife.stat(this, net, it).resting(now) }
         if (cand == null) {
-            com.redteam.snitunnel.net.ComboLife.update { it.copy(standbyNote = "مفيش تركيبة تانية محفوظة على الشبكة دي لسه — الصيّاد بيحفظ احتياطي لما يلاقي أكتر من واحدة") }
+            com.redteam.snitunnel.net.ComboLife.update { it.copy(standbyNote = "لا توجد تركيبة أخرى محفوظة على هذه الشبكة بعد — يحفظ الصيّاد احتياطياً حين يجد أكثر من واحدة") }
             standbyNextAt = now + 10 * 60_000
             return
         }
         standbyBusy = true
-        com.redteam.snitunnel.net.ComboLife.update { it.copy(standbyNote = "بيجرّب الاحتياطي: ${ com.redteam.snitunnel.net.ComboLife.label(cand) }…") }
+        com.redteam.snitunnel.net.ComboLife.update { it.copy(standbyNote = "جارٍ تجربة الاحتياطي: ${ com.redteam.snitunnel.net.ComboLife.label(cand) }…") }
         thread(name = "standby", isDaemon = true) {
             var ok = false
             try {
@@ -818,10 +818,10 @@ class SshVpnService : VpnService() {
                 if (r.ok) AppLog.i(TAG, "احتياطي جاهز: ${ com.redteam.snitunnel.net.ComboLife.label(cand) } (${r.totalMs}ms)")
                 else {
                     standbySkip[com.redteam.snitunnel.net.ComboLife.sig(cand)] = System.currentTimeMillis() + 30 * 60_000
-                    AppLog.i(TAG, "الاحتياطي ${ com.redteam.snitunnel.net.ComboLife.label(cand) } فشل (${r.summary}) — هجرّب اللي بعده")
+                    AppLog.i(TAG, "الاحتياطي ${ com.redteam.snitunnel.net.ComboLife.label(cand) } فشل (${r.summary}) — سأجرّب الذي يليه")
                 }
             } catch (e: Exception) {
-                AppLog.w(TAG, "تجربة الاحتياطي وقعت", e)
+                AppLog.w(TAG, "تجربة الاحتياطي انقطعت", e)
             } finally {
                 com.redteam.snitunnel.net.ComboLife.update { it.copy(standbyNote = "") }
                 val t = System.currentTimeMillis()
@@ -892,7 +892,7 @@ class SshVpnService : VpnService() {
                     checkNetKey()
                 }
                 override fun onLost(network: Network) {
-                    AppLog.w("Net", "شبكة اتفقدت: ${describeNet(cm, network)}")
+                    AppLog.w("Net", "فُقدت الشبكة: ${describeNet(cm, network)}")
                     checkNetKey()
                 }
             }
@@ -919,7 +919,7 @@ class SshVpnService : VpnService() {
         val type = when {
             caps == null -> "غير معروف"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "بيانات الموبايل"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "بيانات الجوال"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
             else -> "أخرى"
         }
@@ -939,7 +939,7 @@ class SshVpnService : VpnService() {
         try {
             val running = runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
             if (running || force) {
-                if (running) AppLog.w(TAG, "tun2socks كان لسه شغّال من جلسة قديمة ($where) — بقفله")
+                if (running) AppLog.w(TAG, "كان tun2socks ما زال يعمل من جلسة قديمة ($where) — جارٍ إغلاقه")
                 TProxyService.TProxyStopService()
             }
         } catch (_: Throwable) {}
@@ -981,7 +981,7 @@ class SshVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        AppLog.w(TAG, "النظام سحب صلاحية الـ VPN (onRevoke) — غالباً تطبيق VPN تاني اشتغل")
+        AppLog.w(TAG, "النظام سحب صلاحية الـ VPN (onRevoke) — غالباً عمل تطبيق VPN آخر")
         stopTunnel()
         super.onRevoke()
     }

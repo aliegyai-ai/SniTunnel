@@ -11,11 +11,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 2.72: عمر كل تركيبة (طريقة × عنوان × بورت × اسم) على كل شبكة، والتركيبة الاحتياطية.
+ * 2.72: عمر كل تركيبة (طريقة × عنوان × منفذ × اسم) على كل شبكة، والتركيبة الاحتياطية.
  *
  * - **العمر:** كل جلسة بتتسجّل مدتها (من ما الاتصال وصل لحد ما وقع أو اتقفل). العمر المعتاد = الوسيط لآخر 8 جلسات.
  *   الصيّاد والتبديل بيبدأوا بالأطول عمراً.
- * - **الراحة:** التركيبة اللي تفصل مرتين في نص ساعة بترتاح نص ساعة، والاتصال بيتنقل للي بعدها من غير ما الـ VPN يقفل.
+ * - **الراحة:** التركيبة اللي تفصل مرتين في نص ساعة بترتاح نص ساعة، والاتصال بيتنقل للي بعدها دون أن يُغلق VPN.
  *   التركيبة اللي تفشل في «التأكيد» (نجاح مزيّف) بترتاح ساعتين.
  * - **الاحتياطي:** وانت متصل، تركيبة تانية بتتجرّب في الخلفية كل شوية (اختبار كامل عبرها) — لو اللي شغّالة وقعت،
  *   الاتصال بيتنقل عليها على طول. (التطبيق نفسه مستثنى من الـ VPN، فالاختبار بيطلع على الشبكة مباشرة.)
@@ -33,7 +33,7 @@ object ComboLife {
 
     // ---------- المفتاح ----------
 
-    /** بصمة التركيبة: النوع + العنوان + البورت + الاسم + الحيل — من غير أي باسوورد أو مفتاح */
+    /** بصمة التركيبة: النوع + العنوان + المنفذ + الاسم + الحيل — من غير أي باسوورد أو مفتاح */
     fun sig(p: ServerProfile): String = when {
         p.protocol.isHysteria -> "hy|${p.hyServer.trim()}|${p.hyPort}|${p.hySni.trim()}|${p.hyHop.isNotBlank()}"
         p.protocol.isAwg -> "awg|${p.awgEndpoint.trim()}|${p.awgI1Mode}|${if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else ""}"
@@ -146,8 +146,8 @@ object ComboLife {
             restUntil = if (restNow) now + REST_MS else st.restUntil,
             restWhy = if (restNow) "فصلت مرتين في نص ساعة" else st.restWhy)
         write(o, k, next); save(ctx, net, o)
-        AppLog.i(TAG, "جلسة ${label(p)}: ${ms / 1000}ث${if (dropped) " (وقعت)" else ""} · العمر المعتاد ${fmt(next.lifeMs)}" +
-            if (restNow) " — فصلت مرتين في نص ساعة: هترتاح ${REST_MS / 60_000} دقيقة" else "")
+        AppLog.i(TAG, "جلسة ${label(p)}: ${ms / 1000}ث${if (dropped) " (انقطعت)" else ""} · العمر المعتاد ${fmt(next.lifeMs)}" +
+            if (restNow) " — انقطعت مرتين خلال نصف ساعة: ستُوقَف ${REST_MS / 60_000} دقيقة" else "")
         return restNow
     }
 
@@ -159,7 +159,7 @@ object ComboLife {
         val st = parse(o.optJSONObject(k))
         write(o, k, st.copy(restUntil = maxOf(st.restUntil, now + ms), restWhy = why, lastAt = now, label = label(p)))
         save(ctx, net, o)
-        AppLog.i(TAG, "${label(p)} هترتاح ${ms / 60_000} دقيقة — $why")
+        AppLog.i(TAG, "${label(p)} ستُوقَف ${ms / 60_000} دقيقة — $why")
     }
 
     /** ترتيب: اللي مش مرتاحة الأول، وبعدين الأطول عمراً (والمجهولة في النص — بعد اللي عاشت أكتر من 5 دقايق) */
@@ -227,17 +227,17 @@ object ComboLife {
         val o = synchronized(this) { load(ctx, net) }
         val rows = o.keys().asSequence().map { parse(o.optJSONObject(it)) }.filter { it.label.isNotBlank() }
             .sortedByDescending { it.lifeMs }.take(8).map { st ->
-                "• ${st.label}: عمرها المعتاد ${fmt(st.lifeMs)} (${st.sessions.size} جلسة، وقعت ${st.drops.size})" +
+                "• ${st.label}: عمرها المعتاد ${fmt(st.lifeMs)} (${st.sessions.size} جلسة، انقطعت ${st.drops.size})" +
                     (if (st.resting(now)) " · مرتاحة ${(st.restUntil - now) / 60_000} دقيقة (${st.restWhy})" else "")
             }.toList()
         val sb = standby(ctx, net)?.let { s ->
-            "الاحتياطي: ${s.label} — " + (if (s.ok) "اتجرّب ونجح (${s.ms}ms) من ${(now - s.at) / 60_000} دقيقة" else "فشل: ${s.why}")
+            "الاحتياطي: ${s.label} — " + (if (s.ok) "جُرِّب ونجح (${s.ms}ms) منذ ${(now - s.at) / 60_000} دقيقة" else "فشل: ${s.why}")
         }
         return rows + listOfNotNull(sb)
     }
 
     fun fmt(ms: Long): String = when {
-        ms <= 0 -> "مش معروف لسه"
+        ms <= 0 -> "غير معروف بعد"
         ms < 60_000 -> "${ms / 1000} ثانية"
         ms < 3600_000 -> "${ms / 60_000} دقيقة"
         else -> "%.1f ساعة".format(ms / 3600_000.0)

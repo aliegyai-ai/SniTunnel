@@ -58,13 +58,13 @@ fun NetRecoCard(net: NetState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.AutoAwesome, null, tint = BrandSuccess); Spacer(Modifier.width(8.dp))
                 Column {
-                    Text("الأنسب لشبكتك دلوقتي", style = MaterialTheme.typography.titleMedium)
+                    Text("الأنسب لشبكتك الآن", style = MaterialTheme.typography.titleMedium)
                     Text(net.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (isNew) {
-                Text("شبكة جديدة — مفيش تاريخ عليها لسه. اضغط \"ابدأ\" عشان أفحص الدفتر كله وأشغّل الهنتر السريع، " +
-                    "وبعدها الترشيحات هتظهر هنا.", fontSize = 12.sp)
+                Text("شبكة جديدة — لا يوجد تاريخ عليها بعد. اضغط «ابدأ» لكي أفحص الدفتر كله وأشغّل الصيّاد السريع، " +
+                    "وبعدها تظهر الترشيحات هنا.", fontSize = 12.sp)
             } else {
                 if (addrs.isNotEmpty()) {
                     Text("العناوين:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -72,12 +72,12 @@ fun NetRecoCard(net: NetState) {
                         Text("• ${e.host}  ${e.on(key)?.ms?.takeIf { it > 0 }?.let { "${it}ms" } ?: ""}",
                             fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                     }
-                } else Text("مفيش عنوان مأكّد على الشبكة دي — جرّب \"افحص الكل\" في الدفتر.", fontSize = 12.sp)
+                } else Text("لا يوجد عنوان مأكّد على هذه الشبكة — جرّب \"افحص الكل\" في الدفتر.", fontSize = 12.sp)
                 best?.let { p ->
-                    Text("السيرفر: ${p.name} (${p.protocol.style().short})", fontSize = 13.sp)
+                    Text("الخادم: ${p.name} (${p.protocol.style().short})", fontSize = 13.sp)
                 }
                 payload?.let {
-                    Text("البايلود: ${it.replace("[crlf]", " ").take(70)}", fontSize = 12.sp,
+                    Text("الحمولة: ${it.replace("[crlf]", " ").take(70)}", fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -91,7 +91,7 @@ fun NetRecoCard(net: NetState) {
                         if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "بفحص الدفتر $d/$t" }
                         val r = CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { p -> busy = "الهنتر: ${p.stage} ${p.done}/${p.total}" }
                         val ok = r.hits.count { it.verdict == com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER }
-                        Toast.makeText(ctx, if (ok > 0) "لقيت $ok عنوان شغّال على ${net.label}" else "ولا عنوان وصل لسيرفرك على الشبكة دي",
+                        Toast.makeText(ctx, if (ok > 0) "وجدتُ $ok عنواناً يعمل على ${net.label}" else "لم يصل أي عنوان إلى خادمك على هذه الشبكة",
                             Toast.LENGTH_LONG).show()
                     } finally { busy = null; refresh++ }
                 }
@@ -137,7 +137,7 @@ fun NetCard(
                 Text("· $it", fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
-            if (suggest) Icon(Icons.Filled.AutoAwesome, "في سيرفر أنسب هنا", Modifier.size(16.dp), tint = com.redteam.snitunnel.ui.theme.SigLime)
+            if (suggest) Icon(Icons.Filled.AutoAwesome, "في خادم أنسب هنا", Modifier.size(16.dp), tint = com.redteam.snitunnel.ui.theme.SigLime)
             firstMs?.let {
                 Spacer(Modifier.width(6.dp))
                 Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigLime)
@@ -155,8 +155,8 @@ fun NetCard(
                     }
                     TextButton(onClick = { onUse(bestHere.id); open = false }) { Text("استخدمه") }
                 }
-                Text("أحسن العناوين هنا", fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
-                if (addrs.isEmpty()) Text("مفيش عنوان متأكدين منه على الشبكة دي — دوس ↻", fontSize = 12.sp)
+                Text("أفضل العناوين هنا", fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
+                if (addrs.isEmpty()) Text("لا يوجد عنوان متأكدين منه على هذه الشبكة — اضغط ↻", fontSize = 12.sp)
                 addrs.forEach { e ->
                     Row {
                         Text(e.host, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
@@ -166,7 +166,7 @@ fun NetCard(
                     }
                 }
                 payload?.let {
-                    Text("البايلود: ${it.replace("[crlf]", " ").take(60)}", fontSize = 11.sp,
+                    Text("الحمولة: ${it.replace("[crlf]", " ").take(60)}", fontSize = 11.sp,
                         color = com.redteam.snitunnel.ui.theme.SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -181,7 +181,7 @@ fun NetCard(
                                 if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "بفحص الدفتر $d/$t" }
                                 val r = CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { p -> busy = "الهنتر: ${p.stage} ${p.done}/${p.total}" }
                                 val ok = r.hits.count { it.verdict == com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER }
-                                Toast.makeText(ctx, if (ok > 0) "لقيت $ok عنوان شغّال على ${net.label}" else "ولا عنوان وصل لسيرفرك على الشبكة دي",
+                                Toast.makeText(ctx, if (ok > 0) "وجدتُ $ok عنواناً يعمل على ${net.label}" else "لم يصل أي عنوان إلى خادمك على هذه الشبكة",
                                     Toast.LENGTH_LONG).show()
                             } finally { busy = null; refresh++ }
                         }

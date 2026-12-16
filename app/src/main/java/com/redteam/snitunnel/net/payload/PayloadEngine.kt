@@ -16,15 +16,15 @@ data class Phase(val name: String, val atMs: Long, val ok: Boolean, val detail: 
 
 /** تصنيف إزاي انتهى الاتصال — ده اللي بيقول مين قطع */
 enum class Outcome {
-    REACHED_SSH,     // وصل بانر SSH — الطريق كامل شغّال ✓
-    HTTP_OK,         // رد HTTP 1xx/2xx بس مفيش بانر (مثلاً بروكسي من غير SSH ورا)
-    REJECTED,        // السيرفر/Cloudflare رد برفض (4xx/5xx)
-    CF_ERROR,        // Cloudflare رد 52x — مش واصل لسيرفرك
+    REACHED_SSH,     // وصل بانر SSH — الطريق كامل يعمل ✓
+    HTTP_OK,         // رد HTTP 1xx/2xx بس لا يوجد بانر (مثلاً بروكسي من غير SSH ورا)
+    REJECTED,        // الخادم/Cloudflare رد برفض (4xx/5xx)
+    CF_ERROR,        // Cloudflare رد 52x — مش واصل لخادمك
     CARRIER_PAGE,    // صفحة المشغّل (فودافون) — الطلب اتخطف
-    RESET,           // الاتصال اتقفل فجأة — غالباً المشغّل قطعه
+    RESET,           // أُغلق الاتصال فجأة — غالباً المشغّل قطعه
     TIMEOUT,         // محدش رد — الطلب ضاع
     TLS_FAIL,        // فشلت مصافحة TLS
-    TCP_FAIL,        // مفيش اتصال من الأساس
+    TCP_FAIL,        // لا يوجد اتصال من الأساس
     DNS_FAIL,        // تعذّر حل الاسم
     ERROR            // سبب تاني
 }
@@ -33,9 +33,9 @@ data class EngineResult(
     val outcome: Outcome,
     val phases: List<Phase>,
     val status: String?,       // أول سطر في آخر رد HTTP
-    val headers: String?,      // كل الهيدرز
+    val headers: String?,      // كل الترويسات
     val sshBanner: String?,
-    val body: String?,         // أول جزء من جسم الرد (لو مفيش بانر SSH)
+    val body: String?,         // أول جزء من جسم الرد (لو لا يوجد بانر SSH)
     val connectedAddr: String?,
     val totalMs: Long,
     val error: String?
@@ -44,15 +44,15 @@ data class EngineResult(
     val code: Int? get() = status?.split(" ")?.getOrNull(1)?.toIntOrNull()
     /** سطر عربي قصير بيلخّص النتيجة */
     val verdict: String get() = when (outcome) {
-        Outcome.REACHED_SSH -> "وصل لسيرفرك ✓ (بانر SSH)"
-        Outcome.HTTP_OK -> "رد HTTP ${code ?: ""} بس من غير بانر SSH"
+        Outcome.REACHED_SSH -> "وصل لخادمك ✓ (بانر SSH)"
+        Outcome.HTTP_OK -> "رد HTTP ${code ?: ""} لكن بلا لافتة SSH"
         Outcome.REJECTED -> "رفض الطلب (${code ?: status ?: "?"})"
-        Outcome.CF_ERROR -> "Cloudflare رد ${code ?: "52x"} — مش واصل لسيرفرك"
-        Outcome.CARRIER_PAGE -> "صفحة المشغّل — الطلب اتخطف"
-        Outcome.RESET -> "الاتصال اتقفل فجأة — غالباً المشغّل قطعه"
-        Outcome.TIMEOUT -> "مفيش رد — الطلب ضاع (timeout)"
+        Outcome.CF_ERROR -> "Cloudflare رد ${code ?: "52x"} — غير واصل إلى خادمك"
+        Outcome.CARRIER_PAGE -> "صفحة المشغّل — اختُطف الطلب"
+        Outcome.RESET -> "أُغلق الاتصال فجأة — غالباً المشغّل قطعه"
+        Outcome.TIMEOUT -> "لا يوجد رد — الطلب ضاع (timeout)"
         Outcome.TLS_FAIL -> "فشلت مصافحة TLS"
-        Outcome.TCP_FAIL -> "مفيش اتصال TCP"
+        Outcome.TCP_FAIL -> "لا يوجد اتصال TCP"
         Outcome.DNS_FAIL -> "تعذّر حل الاسم"
         Outcome.ERROR -> "خطأ: ${error ?: "غير معروف"}"
     }
@@ -69,8 +69,8 @@ class PayloadEngine(
     private val bannerTimeoutMs: Int = 5000
 ) {
     data class Request(
-        val tcpHost: String, val tcpPort: Int,   // العنوان اللي بنتصل بيه فعلاً (Cloudflare أو البروكسي)
-        val sshHost: String, val sshPort: Int,    // سيرفرك (قيمة [host]/[port])
+        val tcpHost: String, val tcpPort: Int,   // العنوان الذي بنتصل بيه فعلاً (Cloudflare أو البروكسي)
+        val sshHost: String, val sshPort: Int,    // خادمك (قيمة [host]/[port])
         val payload: String,
         val useProxy: Boolean,
         val useTls: Boolean,
@@ -168,7 +168,7 @@ class PayloadEngine(
             }
             // مفيش بانر: نصنّف حسب آخر رد HTTP
             phases += Phase("SSH", ms(), false,
-                if (banner.isNullOrEmpty()) "مفيش بانر SSH" else "رد مش SSH: ${banner.take(50)}")
+                if (banner.isNullOrEmpty()) "لا يوجد بانر SSH" else "ردّ ليس SSH: ${banner.take(50)}")
             // لو وصلنا هنا يبقى آخر رد HTTP كان 1xx/2xx (وإلا كان رمى)، بس مفيش بانر SSH وراه
             return EngineResult(Outcome.HTTP_OK, phases, status, headers, null, banner, connectedAddr, ms(), null)
 
@@ -214,7 +214,7 @@ class PayloadEngine(
             out.write(seg.bytes); out.flush()
         }
         val parts = compiled.segments.size
-        phases += Phase("$label →", ms(), true, "${compiled.totalBytes}B" + if (parts > 1) " · $parts حتة" else "")
+        phases += Phase("$label →", ms(), true, "${compiled.totalBytes}B" + if (parts > 1) " · $parts جزء" else "")
 
         val expected = PayloadScript.countRequests(compiled.text)
         var n = 0
@@ -229,7 +229,7 @@ class PayloadEngine(
             throw HttpRejected(e.line, e.header, e.rest)
         } catch (e: Exception) {
             phases += Phase("$label ←", ms(), false, when (e) {
-                is SocketTimeoutException -> "مفيش رد خلال ${readTimeoutMs / 1000}ث"
+                is SocketTimeoutException -> "لا يوجد رد خلال ${readTimeoutMs / 1000}ث"
                 else -> e.message ?: e.javaClass.simpleName
             })
             throw e

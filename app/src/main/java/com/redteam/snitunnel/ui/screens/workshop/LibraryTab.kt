@@ -44,13 +44,13 @@ internal fun LibraryTab(
         val lib = settings.savedPayloads.toMutableMap()
         var added = 0
         items.forEach { it ->
-            if (lib.values.contains(it.payload)) return@forEach   // نفس البايلود موجود
+            if (lib.values.contains(it.payload)) return@forEach   // نفس الحمولة موجود
             var name = it.name; var k = 2
             while (lib.containsKey(name)) name = "${it.name} ($k)".also { k++ }
             lib[name] = it.payload; added++
         }
         settings.savedPayloads = lib; onLibraryChanged()
-        toast(if (added == 0) "كلهم موجودين أصلاً" else "اتضاف $added للمكتبة")
+        toast(if (added == 0) "كلهم موجودين أصلاً" else "أُضيف $added إلى المكتبة")
     }
 
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -63,20 +63,20 @@ internal fun LibraryTab(
         if (uri != null) runCatching {
             val items = settings.savedPayloads.map { PayloadIO.Item(it.key, it.value) }
             ctx.contentResolver.openOutputStream(uri)?.use { it.write(PayloadIO.exportJson(items).toByteArray()) }
-        }.onSuccess { toast("اتحفظ الملف") }.onFailure { toast("تعذّر الحفظ: ${it.message}") }
+        }.onSuccess { toast("حُفظ الملف") }.onFailure { toast("تعذّر الحفظ: ${it.message}") }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        SectionCard("المكتبة", Icons.Filled.LibraryBooks, subtitle = "${library.size} بايلود محفوظ") {
-            if (library.isEmpty()) Hint2("فاضية. احفظ من Repeater، أو استورد من تحت.")
+        SectionCard("المكتبة", Icons.Filled.LibraryBooks, subtitle = "${library.size} حمولة محفوظ") {
+            if (library.isEmpty()) Hint2("فارغة. احفظ من Repeater، أو استورد من الأسفل.")
             library.forEach { (name, body) ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(name, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         IconButton(onClick = { onUse(body) }) { Icon(Icons.Filled.Send, "استخدم") }
-                        IconButton(onClick = { clip.setText(AnnotatedString(body)); toast("اتنسخ") }) { Icon(Icons.Filled.ContentCopy, "نسخ") }
+                        IconButton(onClick = { clip.setText(AnnotatedString(body)); toast("نُسخ") }) { Icon(Icons.Filled.ContentCopy, "نسخ") }
                         IconButton(onClick = { confirmDelete = name }) { Icon(Icons.Filled.Delete, "حذف") }
                     }
                     Text(body, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -86,8 +86,8 @@ internal fun LibraryTab(
         }
 
         SectionCard("استيراد", Icons.Filled.Download) {
-            Hint2("الصق بايلود (أو كذا بايلود، كل واحد في سطر)، أو ملف JSON من التطبيق ده. رموز التطبيقات التانية زي " +
-                "[netData] و[real_raw] و[delay_split] بتشتغل على طول. ولو لصقت طلب HTTP بسطور عادية بيتحوّل لـ [crlf] لوحده.")
+            Hint2("الصق حمولة (أو عدّة حمولات، كل واحدة في سطر)، أو ملف JSON من هذا التطبيق. رموز التطبيقات الأخرى مثل " +
+                "[netData] و[real_raw] و[delay_split] تعمل مباشرة. وإن لصقت طلب HTTP بسطور عادية فيتحوّل إلى [crlf] تلقائياً.")
             OutlinedTextField(importText, { importText = it; preview = null }, label = { Text("النص") }, minLines = 3, maxLines = 8,
                 textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -100,9 +100,9 @@ internal fun LibraryTab(
                 FilledTonalButton(onClick = { preview = PayloadIO.import(importText) }, enabled = importText.isNotBlank()) { Text("قراءة") }
             }
             preview?.let { pr ->
-                if (pr.items.isEmpty()) Text("مالقيتش بايلود في النص.", color = BAD, fontSize = 12.sp)
+                if (pr.items.isEmpty()) Text("لم أجد حمولة في النص.", color = BAD, fontSize = 12.sp)
                 else {
-                    Text("لقيت ${pr.items.size}:", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                    Text("وجدتُ ${pr.items.size}:", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                     pr.items.take(10).forEach { MonoBox("${it.name}\n${it.payload}", 4) }
                     pr.notes.forEach { Text("• $it", fontSize = 12.sp, color = WARN) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,25 +117,25 @@ internal fun LibraryTab(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val items = library.map { PayloadIO.Item(it.key, it.value) }
-                    clip.setText(AnnotatedString(PayloadIO.exportJson(items))); toast("اتنسخت المكتبة (JSON)")
+                    clip.setText(AnnotatedString(PayloadIO.exportJson(items))); toast("نُسخت المكتبة (JSON)")
                 }, enabled = library.isNotEmpty()) { Text("نسخ المكتبة") }
                 OutlinedButton(onClick = { saveFile.launch("snitunnel-payloads.json") }, enabled = library.isNotEmpty()) {
                     Icon(Icons.Filled.Save, null); Spacer(Modifier.width(4.dp)); Text("حفظ كملف")
                 }
             }
             HorizontalDivider()
-            Text("البايلود الحالي لتطبيق تاني", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-            Hint2("بيحوّل رموزنا اللي مالهاش مقابل ([delay=N] و[rand] و[sni]) لأقرب حاجة في صيغة الرموز المشهورة.")
+            Text("الحمولة الحالية لتطبيق آخر", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Hint2("يحوّل رموزنا التي لا مقابل لها ([delay=N] و[rand] و[sni]) إلى أقرب ما يماثلها في صيغة الرموز المشهورة.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val (out, notes) = PayloadIO.exportTokens(current, sni)
-                    clip.setText(AnnotatedString(out)); exportNotes = notes; toast("اتنسخ")
+                    clip.setText(AnnotatedString(out)); exportNotes = notes; toast("نُسخ")
                 }, enabled = current.isNotBlank()) { Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(4.dp)); Text("نسخ") }
                 OutlinedButton(onClick = {
                     val (out, notes) = PayloadIO.exportTokens(current, sni); exportNotes = notes
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, out)
-                    }, "مشاركة البايلود").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }, "مشاركة الحمولة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, enabled = current.isNotBlank()) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(4.dp)); Text("مشاركة") }
             }
             exportNotes.forEach { Text("• $it", fontSize = 12.sp, color = WARN) }

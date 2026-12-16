@@ -35,9 +35,9 @@ import kotlinx.coroutines.withContext
 val AWG_I1_OPTIONS = listOf(
     Opt(AwgPresets.YOUTUBE, "YouTube (QUIC)", "أول حزمة تظهر كأنها فتح www.youtube.com"),
     Opt(AwgPresets.VODAFONE, "Vodafone (QUIC)", "أول حزمة تظهر كأنها فتح web.vodafone.com.eg"),
-    Opt(AwgPresets.SNI, "Custom SNI", "حزمة QUIC يبنيها التطبيق باسم الموقع الذي تختاره"),
-    Opt(AwgPresets.NONE, "None", "بدون حزمة تمويه أولى"),
-    Opt(AwgPresets.CUSTOM, "Custom", "حزمة مخصصة بصيغة <b 0x…>")
+    Opt(AwgPresets.SNI, "SNI مخصص", "حزمة QUIC يبنيها التطبيق باسم الموقع الذي تختاره"),
+    Opt(AwgPresets.NONE, "بلا", "بدون حزمة تمويه أولى"),
+    Opt(AwgPresets.CUSTOM, "مخصص", "حزمة مخصصة بصيغة <b 0x…>")
 )
 
 fun awgI1Title(mode: String) = AWG_I1_OPTIONS.firstOrNull { it.value == mode }?.title ?: mode
@@ -77,10 +77,10 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         onFetched = { got, m, warn -> onChange(p.withAwgFrom(got)); showFetch = false; notice = m to warn }
     )
 
-    SectionCard("Connection", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Filled.Lan) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = { showFetch = true }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("From Server", fontSize = 13.sp)
+                Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("من الخادم", fontSize = 13.sp)
             }
             OutlinedButton(onClick = { fileLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(".conf File", fontSize = 13.sp)
@@ -90,24 +90,24 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
                 val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                 if (text.isBlank()) notice = "الحافظة فارغة" to true else applyText(text)
             }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Paste", fontSize = 13.sp)
+                Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("لصق", fontSize = 13.sp)
             }
         }
         notice?.let { (msg, err) -> Hint(msg, error = err) }
 
         OutlinedTextField(p.awgEndpoint, { onChange(p.copy(awgEndpoint = it.trim())) },
-            label = { Text("Endpoint") }, placeholder = { Text("1.2.3.4:51443") },
+            label = { Text("نقطة الوصول") }, placeholder = { Text("1.2.3.4:51443") },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("عنوان السيرفر ومنفذ UDP") })
+            supportingText = { Text("عنوان الخادم ومنفذ UDP") })
         SecretField("Public Key (Server)", p.awgPublicKey, { onChange(p.copy(awgPublicKey = it.trim())) })
-        SecretField("Private Key", p.awgPrivateKey, { onChange(p.copy(awgPrivateKey = it.trim())) },
+        SecretField("المفتاح الخاص", p.awgPrivateKey, { onChange(p.copy(awgPrivateKey = it.trim())) },
             hint = "مفتاح سري — لا تشاركه مع أحد")
-        SecretField("Preshared Key", p.awgPsk, { onChange(p.copy(awgPsk = it.trim())) }, hint = "اختياري — يجب أن يطابق السيرفر")
+        SecretField("المفتاح المشترك مسبقاً", p.awgPsk, { onChange(p.copy(awgPsk = it.trim())) }, hint = "اختياري — يجب أن يطابق الخادم")
         AwgConf.validate(p)?.let { Hint(it, error = true) }
     }
 
-    SectionCard("Obfuscation", Icons.Filled.Masks,
-        subtitle = "تمويه الحزم — يجب أن تطابق قيم Jc وS وH إعدادات السيرفر تماماً") {
+    SectionCard("التعمية", Icons.Filled.Masks,
+        subtitle = "تمويه الحزم — يجب أن تطابق قيم Jc وS وH إعدادات الخادم تماماً") {
         ComboField("I1 — First packet", p.awgI1Mode, AWG_I1_OPTIONS,
             { onChange(p.copy(awgI1Mode = it)) }, allowCustom = false,
             hint = "حزمة QUIC حقيقية تُرسل قبل الاتصال، فتظهر بداية الاتصال للشبكة كأنها فتح الموقع المختار")
@@ -118,7 +118,7 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         }
         if (p.awgI1Mode == AwgPresets.CUSTOM) {
             OutlinedTextField(p.awgI1Custom, { onChange(p.copy(awgI1Custom = it.trim())) },
-                label = { Text("I1 (custom)") }, placeholder = { Text("<b 0x…>") },
+                label = { Text("I1 (مخصص)") }, placeholder = { Text("<b 0x…>") },
                 modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
         }
         NumRow(listOf(
@@ -135,12 +135,12 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
             Triple("H3", p.awgH3) { v: String -> p.copy(awgH3 = v) },
             Triple("H4", p.awgH4) { v: String -> p.copy(awgH4 = v) }), onChange)
         Hint("Jc: عدد الحزم العشوائية قبل المصافحة · Jmin/Jmax: أحجامها · S1/S2: حشو رسائل المصافحة · H1–H4: رؤوس الحزم. " +
-            "أي اختلاف عن السيرفر يمنع الاتصال.")
+            "أي اختلاف عن الخادم يمنع الاتصال.")
     }
 
-    SectionCard("Advanced", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.awgAddress, { onChange(p.copy(awgAddress = it.trim())) },
-            label = { Text("Address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            label = { Text("العنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(p.awgDns, { onChange(p.copy(awgDns = it)) },
             label = { Text("DNS") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("يُستعلم عنه داخل النفق") })
@@ -201,15 +201,15 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
         }
     }
 
-    SectionCard("Handshake Test", Icons.Filled.NetworkCheck,
+    SectionCard("اختبار المصافحة", Icons.Filled.NetworkCheck,
         subtitle = "يختبر المصافحة وDNS داخل النفق على الشبكة الحالية بدون تشغيل الـ VPN") {
         val invalid = AwgConf.validate(p)
-        OutlinedTextField(names, { names = it }, label = { Text("Names to compare (SNI)") },
+        OutlinedTextField(names, { names = it }, label = { Text("أسماء للمقارنة (SNI)") },
             modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3,
             supportingText = { Text("أسماء مواقع مفصولة بفاصلة — تُبنى لكل اسم حزمة QUIC وتُجرَّب") })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = { run(listOf(p)) }, enabled = !running && invalid == null, modifier = Modifier.weight(1f)) {
-                Text("Test")
+                Text("اختبار")
             }
             OutlinedButton(onClick = {
                 val snis = names.split(',', '\n', ' ').map { it.trim().lowercase() }
@@ -218,11 +218,11 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
                     snis.map { p.copy(awgI1Mode = AwgPresets.SNI, awgI1Sni = it) } +
                     p.copy(awgI1Mode = AwgPresets.NONE))
             }, enabled = !running && invalid == null, modifier = Modifier.weight(1f)) {
-                Text("Compare I1")
+                Text("مقارنة I1")
             }
         }
         if (vpn == VpnStatus.CONNECTED || vpn == VpnStatus.CONNECTING)
-            Hint("إذا كان هذا السيرفر نفسه متصلاً الآن فقد ينقطع لحظياً أثناء الاختبار لأن المفتاح نفسه يُستخدم مرتين.")
+            Hint("إذا كان هذا الخادم نفسه متصلاً الآن فقد ينقطع لحظياً أثناء الاختبار لأن المفتاح نفسه يُستخدم مرتين.")
         if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
         results.forEach { (lbl, v, r) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -234,7 +234,7 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
                     Text(r.message, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (r.ok && onUse != null && results.size > 1)
-                    TextButton(onClick = { onUse(p.copy(awgI1Mode = v.awgI1Mode, awgI1Sni = v.awgI1Sni)) }) { Text("Use") }
+                    TextButton(onClick = { onUse(p.copy(awgI1Mode = v.awgI1Mode, awgI1Sni = v.awgI1Sni)) }) { Text("استخدام") }
             }
         }
         if (!running && results.size > 1) {
@@ -263,17 +263,17 @@ fun AwgFetchDialog(onDismiss: () -> Unit, onFetched: (ServerProfile, String, Boo
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         icon = { Icon(Icons.Filled.CloudDownload, null) },
-        title = { Text("Fetch from Server") },
+        title = { Text("جلب من الخادم") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("يتصل بالسيرفر عبر SSH من نفس طريق سيرفر SSH المختار، ويقرأ الملف ${AwgFetch.CLIENT_PATH}.",
+                Text("يتصل بالخادم عبر SSH من نفس طريق خادم SSH المختار، ويقرأ الملف ${AwgFetch.CLIENT_PATH}.",
                     fontSize = 13.sp)
-                if (ssh.isEmpty()) Hint("أضف سيرفراً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
+                if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
                 else {
-                    ComboField("Via SSH server", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) },
+                    ComboField("عبر خادم SSH", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) },
                         { selId = it }, allowCustom = false)
                     ComboField("SSH user", user, listOf(Opt("root", "root")), { user = it })
-                    SecretField("SSH password", pass, { pass = it }, hint = "اختياري إذا كان مفتاح لوحة السيرفر مضافاً")
+                    SecretField("SSH password", pass, { pass = it }, hint = "اختياري إذا كان مفتاح لوحة الخادم مضافاً")
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 msg?.let { (m, err) -> Hint(m, error = err) }
@@ -289,8 +289,8 @@ fun AwgFetchDialog(onDismiss: () -> Unit, onFetched: (ServerProfile, String, Boo
                     if (r.profile != null) onFetched(r.profile, r.message, r.serviceActive == false)
                     else msg = r.message to true
                 }
-            }) { Text("Fetch") }
+            }) { Text("جلب") }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("إلغاء") } }
     )
 }

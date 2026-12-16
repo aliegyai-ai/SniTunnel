@@ -78,7 +78,7 @@ object ConfigBuilder {
                 p.vPath.ifBlank { "/trojan" }))
             ProtocolType.VMESS -> listOf(XrayOut("vmess", p.vUuid, p.vPath.ifBlank { "/" }, cipher = p.vCipher.ifBlank { "auto" }))
             ProtocolType.SHADOWSOCKS -> listOf(XrayOut("shadowsocks", p.ssPassword, p.vSsPath.ifBlank { "/ss" }))
-            else -> listOfNotNull( // Auto: كل اللي بياناته موجودة
+            else -> listOfNotNull( // Auto: كل الذي بياناته موجودة
                 XrayOut("vless", p.vUuid, p.vPath.ifBlank { "/vless" }).takeIf { p.vUuid.isNotBlank() },
                 XrayOut("trojan", p.vPassword, p.vTrojanPath.ifBlank { "/trojan" }).takeIf { p.vPassword.isNotBlank() },
                 XrayOut("shadowsocks", p.ssPassword, p.vSsPath.ifBlank { "/ss" })

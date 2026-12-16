@@ -21,7 +21,7 @@ import javax.net.ssl.SSLSocketFactory
  * - IP: جيرانه (نفس الـ /24، وبعدين /20 و/16)
  * - دومين: النطاقات الفرعية من شهادته نفسها + جيران الـ IP بتاعه
  * وكل مرشّح بيعدّي على الفحص الحقيقي على الشبكة الحالية، وبيتفضّل اللي بيرد من نفس مركز البيانات
- * وعلى نفس البورت ("بيعمل نفس اللي بيعمله").
+ * وعلى نفس المنفذ ("بيعمل نفس اللي بيعمله").
  */
 object SimilarFinder {
     data class Found(val ip: String, val why: String, val result: AddressProbe.Result)
@@ -83,7 +83,7 @@ object SimilarFinder {
                 Found(ip, why, r)
             } } }.awaitAll()
         }
-        // "بيعمل نفس اللي بيعمله": نفس مركز البيانات ونفس البورت الأول، وبعدين الأسرع
+        // "بيعمل نفس اللي بيعمله": نفس مركز البيانات ونفس المنفذ الأول، وبعدين الأسرع
         val server = res.filter { it.result.ok }.sortedWith(
             compareByDescending<Found> { seedColo.isNotBlank() && it.result.colo == seedColo }
                 .thenByDescending { it.result.port == prefer }

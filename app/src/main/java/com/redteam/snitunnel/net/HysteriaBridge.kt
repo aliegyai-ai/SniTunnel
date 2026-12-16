@@ -27,7 +27,7 @@ class HysteriaBridge(
     /** "AB:CD:…" أو hex من غير نقطتين — فاضي = من غير تحقق (للتجربة بس) */
     private val pin: String,
     private val obfs: String = "",
-    /** تنقّل البورتات: "20000-40000" — العميل بيغيّر البورت كل 20-60 ثانية (والسيرفر بيحوّل المدى ده لـ 443) */
+    /** تنقّل المنافذ: "20000-40000" — العميل بيغيّر المنفذ كل 20-60 ثانية (والسيرفر بيحوّل المدى ده لـ 443) */
     private val hop: String = ""
 ) {
     companion object {
@@ -35,10 +35,10 @@ class HysteriaBridge(
 
         /** رسالة خطأ بالعربي لو الإعداد ناقص، أو null لو تمام */
         fun validate(server: String, password: String, pin: String, hop: String = ""): String? = when {
-            server.isBlank() -> "حط IP السيرفر"
-            password.isBlank() -> "حط باسوورد Hysteria2 — بيطلع في آخر hy2-setup.sh على السيرفر"
-            pin.isNotBlank() && normalizePin(pin).length != 64 -> "بصمة الشهادة لازم تكون SHA256 (64 حرف hex، بنقط أو من غير)"
-            !validHop(hop) -> "مدى البورتات لازم يبقى زي 20000-40000"
+            server.isBlank() -> "أدخل IP الخادم"
+            password.isBlank() -> "أدخل كلمة مرور Hysteria2 — تظهر في آخر مخرجات hy2-setup.sh على الخادم"
+            pin.isNotBlank() && normalizePin(pin).length != 64 -> "يجب أن تكون بصمة الشهادة SHA256 (64 حرف hex، بنقاط أو بدونها)"
+            !validHop(hop) -> "يجب أن يكون مدى المنافذ مثل 20000-40000"
             else -> null
         }
 
@@ -55,9 +55,9 @@ class HysteriaBridge(
             val r = raw.lowercase()
             return when {
                 "no recent network activity" in r || "timeout" in r ->
-                    "السيرفر مارجّعش على UDP $raw — يا UDP محجوب على الشبكة دي، يا hysteria-server واقف (systemctl status hysteria-server)"
-                "authentication" in r || "auth" in r && "fail" in r -> "الباسوورد غلط — انسخه تاني من آخر hy2-setup.sh"
-                "certificate" in r || "pin" in r -> "بصمة الشهادة مش مطابقة — انسخها تاني من آخر hy2-setup.sh (ولو أعدت التسطيب البصمة اتغيرت)"
+                    "لم يردّ الخادم على UDP $raw — إما أن UDP محجوب على هذه الشبكة، أو أن hysteria-server متوقف (systemctl status hysteria-server)"
+                "authentication" in r || "auth" in r && "fail" in r -> "كلمة المرور خاطئة — انسخها مجدداً من آخر مخرجات hy2-setup.sh"
+                "certificate" in r || "pin" in r -> "بصمة الشهادة غير مطابقة — انسخها مجدداً من آخر مخرجات hy2-setup.sh (وإن أعدت التثبيت فقد تغيّرت البصمة)"
                 else -> raw
             }
         }
@@ -106,9 +106,9 @@ class HysteriaBridge(
     /** بيشغّل العميل ويستنى SOCKS يفتح (العميل بيتصل بالسيرفر الأول، ولو فشل بيقفل بـ FATAL) */
     fun start(readyTimeoutMs: Int = 15000) {
         val bin = File(nativeLibDir, "libhysteria.so")
-        require(bin.exists()) { "libhysteria.so missing | مكوّن Hysteria2 مش موجود في النسخة دي أو المعالج ده. حدّث التطبيق." }
+        require(bin.exists()) { "libhysteria.so missing | مكوّن Hysteria2 غير موجود في هذه النسخة أو لهذا المعالج. حدّث التطبيق." }
         validate(server, password, pin, hop)?.let { throw IllegalArgumentException(it) }
-        if (pin.isBlank()) AppLog.w(TAG, "من غير بصمة شهادة — الاتصال مش متحقق منه. حط البصمة من hy2-setup.sh")
+        if (pin.isBlank()) AppLog.w(TAG, "بدون بصمة شهادة — الاتصال غير متحقَّق منه. أدخل البصمة من hy2-setup.sh")
 
         val dir = File(workDir.ifBlank { nativeLibDir }, "hysteria").apply { mkdirs() }
         val cfgFile = File(dir, "client_$socksPort.yaml")
@@ -116,7 +116,7 @@ class HysteriaBridge(
 
         val freeBy = System.currentTimeMillis() + 3000
         while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
-        if (!portFree()) throw IOException("بورت $socksPort لسه مشغول بنسخة قديمة")
+        if (!portFree()) throw IOException("المنفذ $socksPort ما زال مشغولاً بنسخة قديمة")
         synchronized(tail) { tail.clear() }
         lastError = null
 
@@ -174,10 +174,10 @@ class HysteriaBridge(
         Thread.sleep(300)
         val why = lastError ?: tailText().ifBlank { "بدون رسالة" }
         stop()
-        throw IOException(if (!proc.isAlive) "Hysteria2 فشل — $why" else "Hysteria2 ماستجابش — $why")
+        throw IOException(if (!proc.isAlive) "Hysteria2 فشل — $why" else "لم تستجب Hysteria2 — $why")
     }
 
-    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب البورت) */
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب المنفذ) */
     fun stop() {
         val p = process ?: return
         process = null

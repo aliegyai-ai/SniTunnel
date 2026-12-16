@@ -35,13 +35,13 @@ interface SocksFrontend {
  *   ده اللي بيخلّي مكالمات واتساب/تليجرام والألعاب تشتغل.
  *
  * صيغة udpgw (badvpn): كل رسالة = [طول 2 بايت little-endian] + [flags 1] + [conid 2 little-endian]
- * + [عنوان IPv4 4 + بورت 2، أو IPv6 16 + بورت 2 — network order] + البيانات.
+ * + [عنوان IPv4 4 + منفذ 2، أو IPv6 16 + منفذ 2 — network order] + البيانات.
  */
 class UdpgwSocks5Server(
     private val ssh: SSHClient,
     private val listenPort: Int,
     private val udpgwPort: Int,
-    /** لو شغال: أي UDP رايح لبورت 53 بيتعلّم بـ DNS flag، والسيرفر يحله بالـ resolver بتاعه */
+    /** لو شغال: أي UDP رايح لمنفذ 53 بيتعلّم بـ DNS flag، والسيرفر يحله بالـ resolver بتاعه */
     private val transparentDns: Boolean,
     /** Lite: نرمي UDP 443 (QUIC) فالتطبيقات ترجع لـ TCP الأخف على الأنبوبة */
     private val blockQuic: Boolean = false
@@ -65,7 +65,7 @@ class UdpgwSocks5Server(
     private fun channelFailed() {
         if (!running.get()) return
         if (consecutiveFailures.incrementAndGet() >= 5) {
-            AppLog.w(TAG, "5 قنوات فشلت ورا بعض — النفق ميت، بقفله عشان يعيد الاتصال")
+            AppLog.w(TAG, "فشلت 5 قنوات متتالية — النفق ميّت، يُغلق ليعيد الاتصال")
             try { ssh.disconnect() } catch (_: Exception) {}
         }
     }
@@ -77,7 +77,7 @@ class UdpgwSocks5Server(
         ss.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), listenPort))
         serverSocket = ss
         pool.execute { acceptLoop(ss) }
-        AppLog.i(TAG, "SOCKS5 محلي على 127.0.0.1:$listenPort — UDP عبر udpgw على بورت $udpgwPort" +
+        AppLog.i(TAG, "SOCKS5 محلي على 127.0.0.1:$listenPort — UDP عبر udpgw على منفذ $udpgwPort" +
             if (transparentDns) " (DNS شفاف)" else "")
     }
 
@@ -182,7 +182,7 @@ class UdpgwSocks5Server(
             ssh.newDirectConnection("127.0.0.1", udpgwPort)
         } catch (e: Exception) {
             if (running.get()) {
-                AppLog.w(TAG, "فتح قناة udpgw (127.0.0.1:$udpgwPort) فشل — هل badvpn-udpgw شغال على السيرفر؟", e)
+                AppLog.w(TAG, "فتح قناة udpgw (127.0.0.1:$udpgwPort) فشل — هل badvpn-udpgw شغال على الخادم؟", e)
                 channelFailed()
             }
             reply(out, 1); relay.close(); client.close(); return

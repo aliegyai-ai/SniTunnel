@@ -31,7 +31,7 @@ private fun ServerPicker(label: String, filter: (ServerProfile) -> Boolean, sele
     val all by store.profiles.collectAsStateWithLifecycle()
     val list = all.filter(filter)
     if (list.isEmpty()) {
-        Hint("لا توجد سيرفرات مناسبة لهذه الأداة. أضف سيرفراً أولاً.", error = true)
+        Hint("لا توجد خوادم مناسبة لهذه الأداة. أضف خادماً أولاً.", error = true)
         return
     }
     ComboField(label, selectedId ?: "", list.map { Opt(it.id, it.name, it.protocol.label) }, onSelect, allowCustom = false)
@@ -48,17 +48,17 @@ fun LabPayloadScreen(onBack: () -> Unit) {
         ?: store.profiles.value.firstOrNull(usable)?.id) }
     var open by remember { mutableStateOf(false) }
 
-    LabScaffold("Payload Workshop", onBack) {
-        SectionCard("Server", Icons.Filled.Dns, subtitle = "اختر سيرفر SSH + Payload لاختبار البايلود عليه") {
-            ServerPicker("Server", usable, selId) { selId = it }
+    LabScaffold("ورشة الحمولات", onBack) {
+        SectionCard("الخادم", Icons.Filled.Dns, subtitle = "اختر خادم SSH + Payload لاختبار الحمولة عليه") {
+            ServerPicker("الخادم", usable, selId) { selId = it }
             Button(onClick = { open = true }, enabled = selId != null, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("افتح الورشة")
             }
             OutlinedButton(onClick = {
-                val p = ServerProfile(name = "Payload test", protocol = ProtocolType.SSH_TLS_PAYLOAD, plPort = 443)
+                val p = ServerProfile(name = "اختبار الحمولة", protocol = ProtocolType.SSH_TLS_PAYLOAD, plPort = 443)
                 store.upsert(p); selId = p.id; open = true
-            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("New test server") }
-            Hint("زرار Apply جوه الورشة بيحفظ البايلود والبورت في السيرفر المختار على طول.")
+            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("خادم اختبار جديد") }
+            Hint("زر Apply داخل الورشة يحفظ الحمولة والمنفذ في الخادم المختار فوراً.")
         }
     }
     val p = selId?.let { store.get(it) }
@@ -83,21 +83,21 @@ fun LabScannerScreen(onBack: () -> Unit) {
     val p = all.firstOrNull { it.id == selId }
 
     LabScaffold("Scanner", onBack) {
-        SectionCard("Server", Icons.Filled.Dns, subtitle = "النتيجة التي تختارها تُحفظ في السيرفر مباشرة") {
-            ServerPicker("Server", usable, selId) { selId = it }
+        SectionCard("الخادم", Icons.Filled.Dns, subtitle = "النتيجة التي تختارها تُحفظ في الخادم مباشرة") {
+            ServerPicker("الخادم", usable, selId) { selId = it }
         }
         if (p != null) {
-            SectionCard("Addresses", Icons.Filled.Radar, subtitle = "أي عناوين Cloudflare تصل إلى سيرفرك على هذه الشبكة") {
+            SectionCard("العناوين", Icons.Filled.Radar, subtitle = "أي عناوين Cloudflare تصل إلى خادمك على هذه الشبكة") {
                 AddressScan(p, onPick = { store.upsert(it); Toast.makeText(ctx, "Saved | تم الحفظ", Toast.LENGTH_SHORT).show() }) { ok, real ->
                     settings.addWorking(ok, real)
                 }
             }
             if (p.protocol.isXray && p.protocol != ProtocolType.SMART) {
-                SectionCard("Ports", Icons.Filled.SettingsEthernet, subtitle = "أي منافذ Cloudflare تعمل مع العنوان الحالي (${p.vServer})") {
+                SectionCard("المنافذ", Icons.Filled.SettingsEthernet, subtitle = "أي منافذ Cloudflare تعمل مع العنوان الحالي (${p.vServer})") {
                     PortScan(p) { port -> store.upsert(p.copy(vPort = port)); Toast.makeText(ctx, "Port $port saved", Toast.LENGTH_SHORT).show() }
                 }
             } else {
-                Hint("لفحص المنافذ مع البايلود استخدم Compare داخل Payload Lab.", error = false)
+                Hint("لفحص المنافذ مع الحمولة استخدم Compare داخل Payload Lab.", error = false)
             }
         }
     }

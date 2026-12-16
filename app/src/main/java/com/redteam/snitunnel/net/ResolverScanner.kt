@@ -173,7 +173,7 @@ object ResolverScanner {
             }
             val sorted = res.sortedWith(compareByDescending<Result> { it.usable }.thenBy { if (it.ms < 0) Long.MAX_VALUE else it.ms })
             save(ctx, sorted)
-            AppLog.i(TAG, "فحص ${all.size} resolver لـ $domain: شغّال ${sorted.count { it.usable }}")
+            AppLog.i(TAG, "فحص ${all.size} resolver لـ $domain: يعمل ${sorted.count { it.usable }}")
             sorted
         }
 }
