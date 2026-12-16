@@ -2,44 +2,37 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 10:31** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 10:45** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.75.2** (versionCode 104)، آخر تعديل 2026-12-16 10:20.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.75.2** (versionCode 104)، آخر تعديل 2026-12-16 10:44.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.75.2-test** — 2026-12-16 10:29.
-- **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 07:52.
-  - `phase-5-ui` قدّام main بـ 43 commit ووراه بـ 5 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
-- **رقم المشكلة الجاي في `docs/problems.md`:** **31** (أعلى رقم مستخدم في كل الفروع: 30).
-
-## ⚠️ تنبيهات
-
-- رقم المشكلة **9** مستخدم لأكتر من مشكلة: «مفتاح التوقيع كان مكشوف في الريبو العام» في `phase-5-ui`, `nmap-android-try` / «setup-reality.sh بيرفض SNI شغال ("doesn't answer …» في `main`
-- المشكلة **#9** «setup-reality.sh بيرفض SNI شغال ("doesn't answer TLS 1.3")» موجودة في `main` ومش في `phase-5-ui` — ماتضيعش وقت الدمج.
-- المشكلة **#17** «IP السيرفر كان لسه مكتوب في ملفات GooseRelay والريبو عام» موجودة في `main` ومش في `phase-5-ui` — ماتضيعش وقت الدمج.
-- `phase-5-ui`: آخر 1 تعديل من غير تحديث `docs/`.
+- **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
+  - `phase-5-ui` قدّام main بـ 44 commit ووراه بـ 0.
+- **رقم المشكلة الجاي في `docs/problems.md`:** **32** (أعلى رقم مستخدم في كل الفروع: 31).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.75.2 (104) | 2026-12-16 10:20 | 2.75.2: fix missing comma in hunter state | +43 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49752198841) | ⚠️ 1 تعديل من غير تحديث docs |
-| `main` | 2.52.0 (77) | 2026-12-16 07:52 | status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci] | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
-| `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −5 | — | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.75.2 (104) | 2026-12-16 10:44 | دمج main في phase-5-ui: شيل IP السيرفر من GooseRelay (#17) + تصليح se… | +44 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49752198841) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
 ## فروع قديمة (مدموجة في main، أو جوه `phase-5-ui`، أو مالمسهاش حد من 5 أيام)
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-4-size` | 2.61.0 (86) | 2026-12-14 18:33 | HANDOFF: حالة خطة 3.0 — المرحلة 4 وقفت عند 34 ميجا | +12 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49336294115) | ✅ آخر تعديل فيه توثيق |
-| `phase-3-tls` | 2.57.0 (82) | 2026-12-14 16:02 | 2.57.0: DNSTT اتقفل وبورته UDP 53 راح لـ Hysteria2 | +5 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49303920407) | ✅ آخر تعديل فيه توثيق |
-| `phase-2-hunter` | 2.55.0 (80) | 2026-12-14 11:02 | 2.55.0: حارس الاتصال + الصيّاد من زرار الاتصال | +3 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49250044599) | ⚠️ 4 تعديل من غير تحديث docs |
-| `phase-1-organize` | 2.52.0 (77) | 2026-12-14 09:38 | ci: pre-release تجريبي من فروع phase-* | +0 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49236966676) | ⚠️ 1 تعديل من غير تحديث docs |
-| `signing-key-secrets` | 2.50.0 (75) | 2026-12-14 06:24 | 2.50.0: مفتاح توقيع جديد من GitHub Secrets | +0 / −9 | — | ⚠️ 1 تعديل من غير تحديث docs |
-| `size-slim` | 2.49.0 (73) | 2026-12-13 19:55 | 2.49.0: تصغير الحجم — arm64 بس + R8 | +0 / −11 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49143459269) | ✅ آخر تعديل فيه توثيق |
-| `restore-v2.1.5` | 2.1.5 (18) | 2026-12-10 07:46 | v2.1.5: restore app after direct GitHub edits broke the build and add… | +1 / −85 | — | — |
+| `phase-4-size` | 2.61.0 (86) | 2026-12-14 18:33 | HANDOFF: حالة خطة 3.0 — المرحلة 4 وقفت عند 34 ميجا | +12 / −7 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49336294115) | ✅ آخر تعديل فيه توثيق |
+| `phase-3-tls` | 2.57.0 (82) | 2026-12-14 16:02 | 2.57.0: DNSTT اتقفل وبورته UDP 53 راح لـ Hysteria2 | +5 / −7 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49303920407) | ✅ آخر تعديل فيه توثيق |
+| `phase-2-hunter` | 2.55.0 (80) | 2026-12-14 11:02 | 2.55.0: حارس الاتصال + الصيّاد من زرار الاتصال | +3 / −7 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49250044599) | ⚠️ 4 تعديل من غير تحديث docs |
+| `phase-1-organize` | 2.52.0 (77) | 2026-12-14 09:38 | ci: pre-release تجريبي من فروع phase-* | +0 / −7 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49236966676) | ✅ آخر تعديل فيه توثيق |
+| `signing-key-secrets` | 2.50.0 (75) | 2026-12-14 06:24 | 2.50.0: مفتاح توقيع جديد من GitHub Secrets | +0 / −11 | — | ⚠️ 1 تعديل من غير تحديث docs |
+| `size-slim` | 2.49.0 (73) | 2026-12-13 19:55 | 2.49.0: تصغير الحجم — arm64 بس + R8 | +0 / −13 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49143459269) | ✅ آخر تعديل فيه توثيق |
+| `restore-v2.1.5` | 2.1.5 (18) | 2026-12-10 07:46 | v2.1.5: restore app after direct GitHub edits broke the build and add… | +1 / −87 | — | — |
 
 ## آخر الإصدارات
 
@@ -56,18 +49,18 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-16 10:44 · `b270c43` · دمج main في phase-5-ui: شيل IP السيرفر من GooseRelay (#17) + تصليح setup-reality (#31) [skip ci]
+- 2026-12-16 10:44 · `4b479d5` · docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مفتاح التوقيع) [skip ci]
+- 2026-12-16 10:43 · `9a8301a` · status: تنبيه التوثيق بس لما نسخة جديدة تطلع من غير تحديث docs (مش لكل تصليح جوه نفس النسخة) [skip ci]
 - 2026-12-16 10:20 · `b5e4243` · 2.75.2: fix missing comma in hunter state
 - 2026-12-16 10:12 · `97dcef4` · 2.75.2: hunter — UDP counted open when a UDP method is live; Cloudflare-blocked verified and paused 30 min; CFST empty cached 1h; Reality and SSH-TLS hunted; route counters
 - 2026-12-16 09:34 · `a487aff` · 2.75.1: hunter counts new by route (type+entry), not disguise name; one card per route with variants; service switches between variants
 - 2026-12-16 08:28 · `067f5e6` · 2.75.0: hunter quick-checks known methods (not a win) then searches new combos only; new finds saved and hunting continues (option B)
 - 2026-12-16 08:02 · `00af495` · docs: HANDOFF — 2.74.1/2.74.2 log and current status [skip ci]
 - 2026-12-16 08:02 · `bb8fcc5` · 2.74.2: fetched Xray methods no longer overwrite each other (unique ids); masked IP isolated LTR
+- 2026-12-16 07:52 · `d94f1f0` · status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci]
 - 2026-12-16 07:52 · `9eb5253` · status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci]
-- 2026-12-16 07:49 · `ae0d8a0` · docs: HANDOFF أوضح + الحالة الحية أوتوماتيك (STATUS.md في فرع status) [skip ci]
-- 2026-12-16 07:13 · `d6ebcc7` · 2.74.1: pairing — when root password is refused, show a one-line key command for Termux and retry with the key; MSA error messages
-- 2026-12-16 06:53 · `bb3517a` · 2.74.0: My Server (one-time pairing + fetch all methods), Tried Methods section, welcome screen, Arabic bottom bar (MSA)
-- 2026-12-15 20:32 · `dea6606` · 2.73.0: hunter never stops (3s gap, usage notification every 50MB), smarter port pre-check, Address Book multi-select + bulk delete with undo
-- 2026-12-15 20:04 · `721ae53` · 2.72.0: fix if-expression in healthBeforeHunt
+- 2026-12-16 07:50 · `60b858e` · ci: الحالة الحية أوتوماتيك (STATUS.md في فرع status) + CLAUDE.md [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
@@ -77,6 +70,7 @@
 - #14 الكلام العربي بيتفكك وبيتقلب في بعض السطور
 - #15 الوحدات مقلوبة في خانات الأرقام
 - #16 فحص الأمان بـ Trivy (2026-12-15)
+- #17 IP السيرفر كان لسه مكتوب في ملفات GooseRelay والريبو عام
 - #18 التقرير الشامل بيخفي اسم التطبيق: «Sni[secret]»
 - #19 سطر نتيجة كل طريقة في التقرير متلخبط
 - #20 شاشة «أمان السيرفر» وفحص Lynis (2026-12-15)
