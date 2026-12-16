@@ -111,6 +111,10 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                 Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
                 if (hunt.checkedRoutes > 0) Text("الطرق القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} ما زالت تعمل (${hunt.liveCount} من ${hunt.checked} نسخ)", fontSize = 12.sp, color = SigMuted)
                 if (hunt.cfBlocked) Text("Cloudflare مغلق على هذه الشبكة — يُعاد فحصه كل 30 دقيقة", fontSize = 12.sp, color = BrandWarn)
+                // 2.77: دوائر البحث + حد اليوم على الشبكة
+                if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
+                Text("بحث اليوم على هذه الشبكة: ${com.redteam.snitunnel.formatBytes(hunt.dayBytes)} من " +
+                    "${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت", fontSize = 12.sp, color = SigMuted)
                 Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
                     fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
                 Text("الاستهلاك: ${com.redteam.snitunnel.formatBytes(hunt.bytes)}", fontSize = 12.sp, color = SigMuted)
@@ -135,7 +139,8 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         else liveList.forEach { r ->
             val lv = r.liveVariants(now)
             MethodRow(r.label, variantsLine(r.best.profile, lv.map { it.profile }),
-                "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · تأكّدت ${ago(r.liveAt)}",
+                "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · تأكّدت ${ago(r.liveAt)}" +
+                    (if (r.ring.isNotBlank()) " · من دائرة: ${r.ring}" else ""),
                 badge = if (r.isNew) "جديدة ✨" else null,
                 onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
                 onLongClick = { askDelete = r })
@@ -150,7 +155,8 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                 MethodRow(r.label, variantsLine(r.best.profile, r.variants.map { it.profile }),
                     "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · " +
                         (if (r.stopped) "توقفت على هذه الشبكة ${ago(r.deadAt)}" else "آخر نجاح ${ago(r.lastAt)}") +
-                        (if (r.count > 0) " · ${times(r.count)}" else ""),
+                        (if (r.count > 0) " · ${times(r.count)}" else "") +
+                        (if (r.ring.isNotBlank()) " · من دائرة: ${r.ring}" else ""),
                     onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
                     onLongClick = { askDelete = r })
             }

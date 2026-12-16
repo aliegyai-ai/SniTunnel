@@ -35,7 +35,9 @@ object TriedMethods {
         /** 2.75: آخر مرة الفحص السريع فشل عليها على الشبكة دي */
         val deadAt: Long = 0,
         /** 2.75: الصيّاد لقاها جديدة (مالهاش سجل من قبل) */
-        val isNew: Boolean = false
+        val isNew: Boolean = false,
+        /** 2.77: اسم دايرة البحث اللي الصيّاد لقاها فيها (فاضي = مش من دواير البحث) */
+        val ring: String = ""
     ) {
         /** شغّالة دلوقتي: اتأكدت خلال آخر [LIVE_MS] وماوقفتش بعدها */
         fun live(now: Long = System.currentTimeMillis()) = liveAt > 0 && liveAt >= deadAt && now - liveAt < LIVE_MS
@@ -43,13 +45,13 @@ object TriedMethods {
 
         fun toJson(): JSONObject = JSONObject().put("sig", sig).put("label", label).put("p", profile.toJson())
             .put("net", netKey).put("netLabel", netLabel).put("first", firstAt).put("last", lastAt).put("n", count)
-            .put("live", liveAt).put("dead", deadAt).put("new", isNew)
+            .put("live", liveAt).put("dead", deadAt).put("new", isNew).put("ring", ring)
 
         companion object {
             fun fromJson(o: JSONObject) = Entry(o.getString("sig"), o.optString("label"),
                 ServerProfile.fromJson(o.getJSONObject("p")), o.optString("net"), o.optString("netLabel"),
                 o.optLong("first"), o.optLong("last"), o.optInt("n", 1),
-                o.optLong("live"), o.optLong("dead"), o.optBoolean("new"))
+                o.optLong("live"), o.optLong("dead"), o.optBoolean("new"), o.optString("ring"))
         }
     }
 
@@ -70,7 +72,8 @@ object TriedMethods {
     }
 
     private fun store(ctx: Context, list: List<Entry>) {
-        val sorted = list.sortedByDescending { it.lastAt }.take(MAX)
+        // 2.77: الترتيب بالأحدث من (آخر اتصال، آخر تأكيد) — عشان طريقة لسه شغّالة ماتتمسحش لأن آخر اتصال بيها قديم
+        val sorted = list.sortedByDescending { maxOf(it.lastAt, it.liveAt) }.take(MAX)
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
             .putString("list", JSONArray().also { a -> sorted.forEach { a.put(it.toJson()) } }.toString()).apply()
         _entries.value = sorted
@@ -97,14 +100,14 @@ object TriedMethods {
 
     /** 2.75: الصيّاد لقى طريقة جديدة واتأكد منها (90 ثانية) */
     @Synchronized
-    fun recordNew(ctx: Context, p: ServerProfile, netKey: String, netLabel: String) {
+    fun recordNew(ctx: Context, p: ServerProfile, netKey: String, netLabel: String, ring: String = "") {
         val now = System.currentTimeMillis()
         val k = key(p, netKey)
         val list = load(ctx).toMutableList()
         val i = list.indexOfFirst { it.sig == k }
         val name = ComboLife.label(p)
-        if (i >= 0) list[i] = list[i].copy(liveAt = now, lastAt = now, isNew = true, netLabel = netLabel)
-        else list += Entry(k, name, clean(p).copy(name = name), netKey, netLabel, now, now, 0, liveAt = now, isNew = true)
+        if (i >= 0) list[i] = list[i].copy(liveAt = now, lastAt = now, isNew = true, netLabel = netLabel, ring = ring.ifBlank { list[i].ring })
+        else list += Entry(k, name, clean(p).copy(name = name), netKey, netLabel, now, now, 0, liveAt = now, isNew = true, ring = ring)
         store(ctx, list)
     }
 
@@ -140,6 +143,8 @@ object TriedMethods {
         fun live(now: Long = System.currentTimeMillis()) = variants.any { it.live(now) }
         fun liveVariants(now: Long = System.currentTimeMillis()) = variants.filter { it.live(now) }
         val isNew get() = variants.any { it.isNew }
+        /** 2.77: الدايرة اللي الصيّاد لقى فيها الطريق */
+        val ring get() = variants.firstOrNull { it.ring.isNotBlank() }?.ring.orEmpty()
         val liveAt get() = variants.maxOf { it.liveAt }
         val lastAt get() = variants.maxOf { maxOf(it.lastAt, it.liveAt) }
         val stopped get() = variants.all { it.stopped }
@@ -168,8 +173,12 @@ object TriedMethods {
     }
 
     /** 2.75: الطرق اللي الفحص السريع هيجرّبها — الأحدث نجاحاً الأول، بصمة واحدة لكل طريقة */
-    fun forQuickCheck(ctx: Context, max: Int): List<ServerProfile> =
-        load(ctx).sortedByDescending { maxOf(it.lastAt, it.liveAt) }.map { it.profile }.distinctBy { ComboLife.sig(it) }.take(max)
+    fun forQuickCheck(ctx: Context, max: Int): List<ServerProfile> {
+        // 2.77: نسخة واحدة من كل طريق الأول (عشان كل الطرق المعروفة تتجرّب على الشبكة دي)، وبعدها باقي النسخ لو فيه مكان
+        val all = load(ctx).sortedByDescending { maxOf(it.lastAt, it.liveAt) }.map { it.profile }.distinctBy { ComboLife.sig(it) }
+        val perRoute = all.distinctBy { ComboLife.routeSig(it) }
+        return (perRoute + all.filter { p -> perRoute.none { it === p } }).take(max)
+    }
 
     fun remove(ctx: Context, sig: String) = store(ctx, load(ctx).filter { it.sig != sig })
 

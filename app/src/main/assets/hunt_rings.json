@@ -1,0 +1,93 @@
+{
+  "_": "دوائر بحث الصيّاد (2.77) — من الأضيق للأوسع. الترتيب هنا هو ترتيب البحث. كل دائرة: id ثابت (ماتغيّروش) واسم للعرض وأسماء مواقع. ممكن تضيف أو تشيل مواقع من غير ما تلمس الكود. الدائرة wide آخر حاجة وفاضية: دي البحث الواسع القديم (عناوين Cloudflare عشوائية + الدفتر + CloudflareSpeedTest).",
+  "version": 1,
+  "rings": [
+    {
+      "id": "vodafone",
+      "name": "فودافون",
+      "hosts": [
+        "web.vodafone.com.eg", "www.vodafone.com.eg", "vodafone.com.eg",
+        "www.vodafone.com", "vodafone.com"
+      ]
+    },
+    {
+      "id": "vf_services",
+      "name": "خدمات مرتبطة بفودافون",
+      "hosts": [
+        "www.youtube.com", "m.youtube.com", "yt3.ggpht.com", "i.ytimg.com", "www.google.com", "www.gstatic.com",
+        "www.facebook.com", "www.instagram.com", "web.whatsapp.com", "v.whatsapp.net", "c.whatsapp.net",
+        "www.tiktok.com", "x.com", "twitter.com", "www.snapchat.com",
+        "shahid.mbc.net", "www.anghami.com", "open.spotify.com", "www.netflix.com"
+      ]
+    },
+    {
+      "id": "eg_telecom",
+      "name": "شركات الاتصالات المصرية",
+      "hosts": [
+        "te.eg", "www.te.eg", "my.te.eg", "www.orange.eg", "orange.eg", "www.etisalat.eg", "etisalat.eg",
+        "www.ntra.gov.eg"
+      ]
+    },
+    {
+      "id": "eg_sites",
+      "name": "مواقع مصرية",
+      "hosts": [
+        "www.payfort.com", "checkout.payfort.com", "notifications.payfort.com",
+        "www.youm7.com", "www.masrawy.com", "www.elwatannews.com", "www.almasryalyoum.com", "www.ahram.org.eg",
+        "www.shorouknews.com", "www.filgoal.com", "www.yallakora.com", "www.elbalad.news",
+        "www.jumia.com.eg", "www.amazon.eg", "www.fawry.com", "www.paymob.com",
+        "www.nbe.com.eg", "www.banquemisr.com", "www.cibeg.com",
+        "www.elmenus.com", "wuzzuf.net", "www.dubizzle.com.eg", "www.vezeeta.com", "www.egyptair.com",
+        "nagwa.com", "www.egx.com.eg", "misrins.com.eg", "www.britishcouncil.org.eg"
+      ]
+    },
+    {
+      "id": "eg_gov",
+      "name": "مواقع حكومية مصرية",
+      "hosts": [
+        "digital.gov.eg", "www.digital.gov.eg", "signup.di.gov.eg", "mcit.gov.eg", "www.cabinet.gov.eg",
+        "traffic.moi.gov.eg", "moe.gov.eg", "ekb.eg", "www.ekb.eg", "nmisr.journals.ekb.eg",
+        "eservice.incometax.gov.eg", "www.eta.gov.eg", "mohesr.gov.eg", "admission.study-in-egypt.gov.eg",
+        "www.nccm.gov.eg", "www.eehc.gov.eg", "www.capmas.gov.eg", "mped.gov.eg", "mota.gov.eg",
+        "www.gafi.gov.eg", "www.petroleum.gov.eg", "www.egyptgas.com.eg", "www.tamwin.com.eg",
+        "www.sis.gov.eg", "www.mohp.gov.eg", "www.presidency.eg"
+      ]
+    },
+    {
+      "id": "arab_sites",
+      "name": "مواقع عربية",
+      "hosts": [
+        "www.aljazeera.net", "www.alarabiya.net", "www.skynewsarabia.com", "www.mbc.net",
+        "www.noon.com", "www.talabat.com", "www.careem.com", "www.bayt.com", "mawdoo3.com",
+        "www.kooora.com", "www.hespress.com", "www.opensooq.com", "www.almosafer.com", "www.namshi.com",
+        "tabby.ai", "tamara.co"
+      ]
+    },
+    {
+      "id": "arab_telecom",
+      "name": "شركات الاتصالات العربية",
+      "hosts": [
+        "www.stc.com.sa", "www.mobily.com.sa", "sa.zain.com", "www.zain.com", "www.etisalat.ae", "www.eand.com",
+        "www.du.ae", "www.ooredoo.qa", "www.ooredoo.com", "www.omantel.om", "www.batelco.com", "www.orange.jo",
+        "www.iam.ma", "www.inwi.ma", "www.djezzy.dz", "www.tunisietelecom.tn", "www.asiacell.com",
+        "www.alfa.com.lb", "www.touch.com.lb"
+      ]
+    },
+    {
+      "id": "global",
+      "name": "خدمات عالمية كبيرة",
+      "hosts": [
+        "www.speedtest.net", "www.cloudflare.com", "discord.com", "medium.com", "www.canva.com", "www.udemy.com",
+        "www.coursera.org", "zoom.us", "www.microsoft.com", "www.apple.com", "www.wikipedia.org",
+        "www.linkedin.com", "www.pinterest.com", "www.deezer.com", "soundcloud.com", "www.amazon.com",
+        "www.shopify.com", "wordpress.com", "gitlab.com", "www.npmjs.com", "www.patreon.com", "www.fiverr.com",
+        "www.upwork.com", "www.viber.com", "www.skype.com", "line.me", "fast.com"
+      ]
+    },
+    {
+      "id": "wide",
+      "name": "بحث واسع في Cloudflare",
+      "hosts": []
+    }
+  ]
+}

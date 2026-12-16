@@ -59,6 +59,12 @@ import java.util.Random
  *       (2) بعدها بيدوّر على تركيبات **مالهاش سجل** بس (أي بصمة معروفة بيتخطّاها)، والطرق الأساس من مفاتيح «خادمي».
  *       (3) كل جديد بيعدّي التأكيد (90 ثانية) بيتحفظ «جديدة ✨» في الطرق المجرَّبة + إشعار، و**يواصل الصيّاد البحث** من غير
  *           ما يتصل ولا يقف. الوقوف من المستخدم بس.
+ * 2.77: **دواير البحث** (طلب علي — [HuntRings]): كل جولة = دايرة، من الأضيق للأوسع (فودافون ← خدماتها ← الاتصالات المصرية ←
+ *       مواقع مصرية ← حكومية ← عربية ← اتصالات عربية ← عالمية ← البحث الواسع القديم). في كل دايرة: Cloudflare = كل مواقعها
+ *       اللي على Cloudflare كعناوين (فحص المنفذ رخيص)، وUDP = عيّنة 3 أسماء تمويه. لو حاجة عدّت ← جولة تعمّق في نفس الدايرة
+ *       (أسماء فرعية من الشهادة + جيران الـ IP)، وبعدين الدايرة اللي بعدها. «معروف» بقى = شغّال **على الشبكة دي** بس
+ *       (طريق وقف هنا أو اشتغل على شبكة تانية بيتدوّر له). حد يومي 50 ميجا لكل شبكة. بعد ما كل الدواير تخلص: بحث واسع
+ *       بفترات بتطول (5 ← 15 ← 30 دقيقة)، وأي تغيير في الشبكة بيرجّعه للسرعة العادية.
  */
 object ConnectionHunter {
 
@@ -95,7 +101,11 @@ object ConnectionHunter {
         /** 2.75.2: Cloudflare مقفول على الشبكة (اتأكد بعناوين تانية) — بيتجرّب كل 30 دقيقة بس */
         val cfBlocked: Boolean = false,
         /** 2.75: الطرق الجديدة اللي لقاها في البحث ده */
-        val found: List<String> = emptyList()
+        val found: List<String> = emptyList(),
+        /** 2.77: الدايرة الحالية للعرض («الدائرة 3 من 9: مواقع مصرية») */
+        val ring: String = "",
+        /** 2.77: استهلاك البحث النهارده على الشبكة دي (الحد [HuntRings.DAY_BUDGET]) */
+        val dayBytes: Long = 0
     )
 
     /** 2.72: تقدّم التأكيد للعرض */
@@ -141,7 +151,9 @@ object ConnectionHunter {
     private data class Cand(val base: ServerProfile, val profile: ServerProfile, val label: String, val why: String,
                             val cf: Boolean, val host: String = "", val port: Int = 0, val trick: Boolean = false,
                             /** 2.70: "hy" أو "awg" لو التركيبة بتجرّب اسم — عشان ذاكرة الأسماء */
-                            val nameKind: String = "", val name: String = "")
+                            val nameKind: String = "", val name: String = "",
+                            /** 2.77: id الدايرة اللي التركيبة جاية منها (فاضي = البحث الواسع) */
+                            val ring: String = "")
 
     private enum class Outcome { PORT, HANDSHAKE, FULL, WIN }
 
@@ -263,19 +275,38 @@ object ConnectionHunter {
         var lastNet = ""
         var round = 0
         var udpDead = false   // 2.72: جولة كاملة كل تجارب UDP فيها فشلت
+        // 2.77: دواير البحث — جولة تعمّق في نفس الدايرة لو ظهرت إشارة، وتباطؤ لما كل الدواير تخلص
+        var deepRing: String? = null
+        var deepNames: List<String> = emptyList()
+        var deepCf: List<Pair<String, String>> = emptyList()
+        var idle = 0
         while (currentCoroutineContext().isActive) {
             if (!online(app)) {
                 update { it.copy(status = "لا يوجد اتصال بالإنترنت — في الانتظار") }
                 delay(10_000); continue
             }
             val (netKey, netLabel) = NetworkMemory.current(app)
-            if (netKey != lastNet) { triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false }
+            if (netKey != lastNet) {
+                triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false
+                deepRing = null; deepNames = emptyList(); deepCf = emptyList(); idle = 0
+            }
+            // 2.77: الحد اليومي لكل شبكة (قرار علي: 50 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
+            if (HuntRings.overBudget(app, netKey)) {
+                val mb = HuntRings.DAY_BUDGET / (1024 * 1024)
+                update { it.copy(net = netLabel, ring = "", dayBytes = HuntRings.spentToday(app, netKey),
+                    status = "بلغ البحث على $netLabel حد $mb ميغابايت لهذا اليوم — يُستأنف غداً أو عند تغيّر الشبكة") }
+                AppLog.i("Hunter", "بلغ حد اليوم ($mb ميغابايت) على $netLabel — في الانتظار")
+                waitFor(app, netKey, 30 * 60_000L)
+                continue
+            }
+            val bytes0 = _state.value.bytes
             round++
             // 2.75 (1): أول جولة على الشبكة — فحص سريع للطرق اللي اشتغلت من قبل (مش نجاح للصيّاد)
             if (round == 1) quickCheck(app, netKey, netLabel)
             // 2.75.1: «معروف» بالطريق (النوع + المدخل) مش بالتمويه — اسم SNI أو عنوان Cloudflare تاني مش طريقة جديدة
-            val known = HashSet(TriedMethods.knownRoutes(app)).apply {
-                winners(app, netKey).forEach { o -> o.optJSONObject("profile")?.let { j -> runCatching { add(ComboLife.routeSig(ServerProfile.fromJson(j))) } } }
+            // 2.77 (قرار علي): «معروف» = طريق شغّال على الشبكة دي بس. اللي وقف هنا أو اشتغل على شبكة تانية بيتدوّر له
+            val known = HashSet<String>().apply {
+                TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.forEach { add(ComboLife.routeSig(it.profile)) }
             }
             // الخطوة الأولى: فحص المنافذ على الشبكة دي (رخيص — أقل من 10 كيلو)
             val pre = preCheckResult(app, netKey)
@@ -333,14 +364,29 @@ object ConnectionHunter {
             val cfOff = cfBlocked(app, netKey)
             update { it.copy(cfBlocked = cfOff) }
             if (cfOff) AppLog.i("Hunter", "Cloudflare مغلق على $netLabel (تأكد بعناوين أخرى) — لن يُجرَّب حتى فحص المنافذ التالي")
-            var cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
-            if (cands.isEmpty() || (!cfOff && bases.any(::isCf) && cands.none { it.cf })) {
+            // 2.77: الدايرة الحالية (null = كل الدواير خلصت على الشبكة دي ← بحث واسع على فترات)
+            val ring = HuntRings.current(app, netKey)
+            val wide = ring == null || ring.id == HuntRings.WIDE
+            val deep = ring != null && deepRing == ring.id
+            val ringLine = when {
+                ring == null -> "انتهت كل الدوائر على هذه الشبكة — بحث واسع على فترات"
+                deep -> HuntRings.label(app, ring) + " · تعمّق"
+                else -> HuntRings.label(app, ring)
+            }
+            update { it.copy(ring = ringLine, dayBytes = HuntRings.spentToday(app, netKey)) }
+            var cands = if (ring != null && !wide) ringPlan(app, ring, bases, netKey, triedThisNet, closed, udpNow, known, deep, deepNames, deepCf)
+                else plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
+            if (wide && (cands.isEmpty() || (!cfOff && bases.any(::isCf) && cands.none { it.cf }))) {
                 triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
             }
+            AppLog.i("Hunter", "$ringLine — ${cands.size} تركيبة")
+            update { it.copy(status = "$ringLine — ${cands.size} تركيبة على $netLabel") }
             pendingNeg.clear(); roundAlive.set(0)
             var udpTried = 0; var udpOk = 0
             var foundNow = 0
             val blocked = ArrayList<Cand>()   // المنفذ مفتوح والمصافحة اتقطعت
+            val ringCf = ArrayList<Cand>()    // 2.77: عناوين من الدايرة عدّت المصافحة (إشارة للتعمّق)
+            val ringUdp = ArrayList<Cand>()   // 2.77: أسماء من الدايرة نجحت (UDP)
             suspend fun runList(list: List<Cand>): Boolean {
                 for (batch0 in list.chunked(PARALLEL)) {
                     if (!currentCoroutineContext().isActive) return true
@@ -354,9 +400,14 @@ object ConnectionHunter {
                         AppLog.w("Hunter", "استهلك الصيّاد $mb ميغابايت وما زال يبحث (إشعار — لا يتوقف)")
                         while (nextNotify <= _state.value.bytes) nextNotify += BUDGET_BYTES
                     }
-                    // تنويعات Cloudflare والحيل مابتتعادش في نفس الشبكة لحد ما تخلص؛ UDP وDNS وGoose بيتجرّبوا كل جولة
-                    batch.filter { it.cf || it.trick }.forEach { triedThisNet += key(it) }
+                    // تنويعات Cloudflare والحيل مابتتعادش في نفس الشبكة لحد ما تخلص؛ UDP بيتجرّب كل جولة
+                    // 2.77: والطرق المباشرة وGoose كمان مرة واحدة (كانت بتتعاد كل جولة)
+                    batch.filter { it.cf || it.trick || !isUdp(it) }.forEach { triedThisNet += key(it) }
                     val results = coroutineScope { batch.map { c -> async { c to tryCand(app, c, netKey) } }.awaitAll() }
+                    results.forEach { (c, o) ->
+                        if (c.ring.isNotEmpty() && c.cf && (o == Outcome.FULL || o == Outcome.WIN)) ringCf += c
+                        if (c.ring.isNotEmpty() && !c.cf && o == Outcome.WIN) ringUdp += c
+                    }
                     results.filter { it.second == Outcome.HANDSHAKE && it.first.cf && it.first.base.vSecurity.equals("tls", true) }
                         .forEach { blocked += it.first }
                     results.filter { isUdp(it.first) }.forEach { (_, o) -> udpTried++; if (o == Outcome.WIN) udpOk++ }
@@ -393,12 +444,126 @@ object ConnectionHunter {
                 udpDead = true
                 AppLog.i("Hunter", "الجولة $round: فشلت جميع تجارب UDP ($udpTried) — ستُجرَّب Hysteria2 وAWG كل $UDP_EVERY جولات")
             }
+            // 2.77: حساب الدايرة — تعمّق لو فيه إشارة، وإلا الدايرة خلصت على الشبكة دي (24 ساعة)
+            HuntRings.spend(app, netKey, _state.value.bytes - bytes0)
+            if (ring != null && !wide) {
+                if (!deep && (ringCf.isNotEmpty() || ringUdp.isNotEmpty())) {
+                    update { it.copy(status = "${HuntRings.label(app, ring)}: ظهرت إشارة — يجهّز التعمّق…") }
+                    deepNames = ringDeepNames(ring, ringUdp)
+                    deepCf = ringDeepCf(app, ringCf)
+                    deepRing = ring.id
+                    AppLog.i("Hunter", "${ring.name}: ${ringCf.size} عنوان عبر المصافحة و${ringUdp.size} اسم نجح — تعمّق بـ ${deepCf.size} عنوان و${deepNames.size} اسم")
+                    if (deepNames.isEmpty() && deepCf.isEmpty()) { HuntRings.exhaust(app, netKey, ring.id); deepRing = null }
+                } else {
+                    HuntRings.exhaust(app, netKey, ring.id)
+                    deepRing = null; deepNames = emptyList(); deepCf = emptyList()
+                }
+                idle = 0
+            } else if (ring != null) {
+                // أول بحث واسع بعد الدواير
+                HuntRings.exhaust(app, netKey, ring.id)
+                idle = if (foundNow > 0) 0 else 1
+            } else idle = if (foundNow > 0) 0 else idle + 1
+            update { it.copy(dayBytes = HuntRings.spentToday(app, netKey)) }
+            val gap = when {
+                idle <= 0 -> ROUND_GAP_MS
+                idle == 1 -> 5 * 60_000L
+                idle == 2 -> 15 * 60_000L
+                else -> 30 * 60_000L
+            }
             val total = _state.value.found.size
-            update { it.copy(status = if (total > 0) "انتهت الجولة $round — وُجدت $total طرق جديدة حتى الآن، والبحث مستمر"
-                else "انتهت الجولة $round دون طرق جديدة — تبدأ الجولة ${round + 1} الآن") }
-            AppLog.i("Hunter", "انتهت الجولة $round (${cands.size} تركيبة) — والتالية فوراً")
-            delay(ROUND_GAP_MS)
+            update { it.copy(status = when {
+                gap > ROUND_GAP_MS -> "لم تُوجد طرق جديدة في كل الدوائر — الجولة التالية بعد ${gap / 60_000} دقيقة، أو فور تغيّر الشبكة" +
+                    (if (total > 0) " (وُجدت $total طرق جديدة في هذا البحث)" else "")
+                total > 0 -> "انتهت الجولة $round — وُجدت $total طرق جديدة حتى الآن، والبحث مستمر"
+                else -> "انتهت الجولة $round دون طرق جديدة — تبدأ الجولة ${round + 1} الآن"
+            }) }
+            AppLog.i("Hunter", "انتهت الجولة $round (${cands.size} تركيبة) — التالية بعد ${gap / 1000} ثانية")
+            waitFor(app, netKey, gap)
         }
+    }
+
+    /** 2.77: انتظار بين الجولات — بيصحى على طول لو الشبكة اتغيّرت */
+    private suspend fun waitFor(app: Context, netKey: String, ms: Long) {
+        val end = System.currentTimeMillis() + ms
+        while (currentCoroutineContext().isActive) {
+            val left = end - System.currentTimeMillis()
+            if (left <= 0) return
+            delay(minOf(left, 15_000L))
+            if (online(app)) {
+                val (k, _) = NetworkMemory.current(app)
+                if (k != netKey) return
+            }
+        }
+    }
+
+    /**
+     * 2.77: تركيبات دايرة. Cloudflare: كل مواقع الدايرة اللي على Cloudflare كعناوين (فحص المنفذ رخيص ~400 بايت) —
+     * حتى لو Cloudflare «مغلق» هنا، لأن ده الهدف: عناوين ممكن الشبكة سايباها مفتوحة. UDP: الاسم تمويه بس — عيّنة،
+     * والباقي في جولة التعمّق لو اسم منها نجح. الطرق المباشرة للخادم مرة واحدة على الشبكة.
+     */
+    private suspend fun ringPlan(app: Context, ring: HuntRings.Ring, bases: List<ServerProfile>, netKey: String, tried: Set<String>,
+                                 closedPorts: Set<Int>, includeUdp: Boolean, known: Set<String>,
+                                 deep: Boolean, deepNames: List<String>, deepCf: List<Pair<String, String>>): List<Cand> {
+        val why = "دائرة: ${ring.name}"
+        val out = ArrayList<Cand>()
+        val goodPorts = portRank(app, netKey)
+        // الطرق المعروفة هنا بتتشال تحت بالطريق الفعلي (النوع + المنفذ)، مش هنا
+        val cfBases = bases.filter(::isCf)
+        if (cfBases.isNotEmpty()) {
+            val hosts: List<Pair<String, String>> = if (deep) deepCf else {
+                update { it.copy(status = "${HuntRings.label(app, ring)} — يتحقق من المواقع المستضافة على Cloudflare…") }
+                ring.hosts.mapNotNull { h -> HuntRings.cfIp(app, h)?.let { h to why } }
+            }
+            if (!deep) AppLog.i("Hunter", "${ring.name}: ${hosts.size} من ${ring.hosts.size} موقعاً على Cloudflare")
+            for (b in cfBases) {
+                val tls = b.vSecurity.equals("tls", true)
+                val ports = (listOf(b.vPort) + (if (tls) listOf(443, 8443) else listOf(80, 8080))).distinct()
+                    .filter { it !in closedPorts }.sortedByDescending { goodPorts[it] ?: 0 }.take(2)
+                for ((h, w) in hosts) for (p in ports)
+                    out += Cand(b, b.copy(vServer = h, vPort = p, backupAddresses = ""), "${b.protocol.label} · $h:$p", w, true, h, p, ring = ring.id)
+            }
+        }
+        if (includeUdp) {
+            val names = if (deep) deepNames else ring.hosts.take(HuntRings.UDP_SAMPLE)
+            for (b in bases) when {
+                b.protocol.isHysteria -> names.forEach { n ->
+                    out += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", why, false, nameKind = "hy", name = n, ring = ring.id)
+                }
+                b.protocol.isAwg -> names.forEach { n ->
+                    out += Cand(b, b.copy(awgI1Mode = com.redteam.snitunnel.profile.AwgPresets.SNI, awgI1Sni = n),
+                        "AmneziaWG · I1 $n", why, false, nameKind = "awg", name = n, ring = ring.id)
+                }
+            }
+        }
+        bases.filter(::isDirectTcp).forEach { b -> out += Cand(b, b, ComboLife.routeLabel(b), "مباشر إلى الخادم", false) }
+        val now = System.currentTimeMillis()
+        val (ready, resting) = out.filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known }
+            .distinctBy { key(it) }
+            .partition { !ComboLife.stat(app, netKey, it.profile).resting(now) }
+        return ready + resting
+    }
+
+    /** 2.77: التعمّق حوالين عنوان Cloudflare عدّى المصافحة: أسماء فرعية من شهادته (على Cloudflare) + جيران الـ IP */
+    private suspend fun ringDeepCf(app: Context, hits: List<Cand>): List<Pair<String, String>> {
+        val out = LinkedHashMap<String, String>()
+        val rnd = Random()
+        for (c in hits.distinctBy { it.host }.take(3)) {
+            HuntRings.subNames(c.host, 8).forEach { n -> if (HuntRings.cfIp(app, n) != null) out.putIfAbsent(n, "فرعي من ${c.host}") }
+            HuntRings.cfIp(app, c.host)?.let { ip ->
+                HuntPlanner.neighbors(ip, n24 = 3, n20 = 2, n16 = 1, rnd = rnd).forEach { (n, _) -> out.putIfAbsent(n, "جار ${c.host}") }
+            }
+        }
+        val seen = hits.map { it.host }.toSet()
+        return out.filterKeys { it !in seen }.toList().take(HuntRings.CF_DEEP_MAX)
+    }
+
+    /** 2.77: التعمّق في أسماء UDP: أسماء فرعية من شهادة الاسم اللي نجح + باقي أسماء الدايرة */
+    private suspend fun ringDeepNames(ring: HuntRings.Ring, hits: List<Cand>): List<String> {
+        if (hits.isEmpty()) return emptyList()
+        val won = hits.map { it.name }.filter { it.isNotBlank() }.distinct()
+        val subs = won.take(2).flatMap { HuntRings.subNames(it, 5) }
+        return (subs + ring.hosts.drop(HuntRings.UDP_SAMPLE)).filter { it !in won }.distinct().take(HuntRings.UDP_DEEP_MAX)
     }
 
     private fun key(c: Cand) = "${c.base.id}|${c.label}"
@@ -829,7 +994,8 @@ object ConnectionHunter {
     private fun newFound(app: Context, serverKey: String, c: Cand, netKey: String, netLabel: String) {
         val credId = if (serverKey == ServerGroups.OTHER) c.base.credId else serverKey
         val p = c.profile.copy(credId = credId, backupAddresses = "")
-        TriedMethods.recordNew(app, p, netKey, netLabel)
+        val ringName = HuntRings.nameOf(app, c.ring)
+        TriedMethods.recordNew(app, p, netKey, netLabel, ringName)
         // ذاكرة النجاح للشبكة (الخدمة بتستخدمها في النقل) — من غير ما تبقى أولوية في البحث
         synchronized(this) {
             val old = winners(app, netKey)
@@ -848,7 +1014,8 @@ object ConnectionHunter {
             val tap = android.app.PendingIntent.getActivity(app, 8, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
             val n = _state.value.found.size
-            val text = "$rl على $netLabel. محفوظة في «الطرق المجرَّبة» ← تعمل الآن. الصيّاد مستمر في البحث عن طرق مختلفة."
+            val text = "$rl على $netLabel" + (if (ringName.isNotBlank()) " (من دائرة: $ringName)" else "") +
+                ". محفوظة في «الطرق المجرَّبة» ← تعمل الآن. الصيّاد مستمر في البحث عن طرق مختلفة."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
             nm.notify(4712, b.setContentTitle("الصيّاد وجد طريقة جديدة ($n)").setContentText(text)

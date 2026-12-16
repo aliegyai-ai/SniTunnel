@@ -12,3 +12,7 @@ app/src/main/assets/cfst/
 app/src/main/assets/rts/
 app/src/main/assets/LICENSE-dnsx.md
 app/src/main/assets/LICENSE-iperf3.txt
+
+# بايثون
+__pycache__/
+*.pyc

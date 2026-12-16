@@ -207,6 +207,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميغابايت",
                         fontSize = 11.sp, color = SigMuted)
+                    // 2.77: الدائرة الحالية
+                    if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
                     // 2.75: الفحص السريع للقديم + الجديد اللي لقاه
                     if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
                         val line = buildString {
