@@ -44,7 +44,16 @@ object HuntRings {
     @Volatile private var cache: List<Ring>? = null
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** 2.81: «الدائرة صفر» — خدمات التطبيقات المتسطّبة على الموبايل ([PhoneRing])، قبل كل الدواير */
+    const val PHONE = "phone"
+
     fun all(ctx: Context): List<Ring> {
+        val phone = PhoneRing.hosts(ctx)
+        val base = fileRings(ctx)
+        return if (phone.isEmpty()) base else listOf(Ring(PHONE, "خدمات تطبيقاتك", phone)) + base
+    }
+
+    private fun fileRings(ctx: Context): List<Ring> {
         cache?.let { return it }
         val list = runCatching {
             val txt = ctx.assets.open("hunt_rings.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -62,10 +71,12 @@ object HuntRings {
         return out
     }
 
-    fun count(ctx: Context) = all(ctx).size
-    fun position(ctx: Context, id: String) = all(ctx).indexOfFirst { it.id == id } + 1
+    /** عدد الدواير من غير الدائرة صفر */
+    fun count(ctx: Context) = fileRings(ctx).size
+    fun position(ctx: Context, id: String) = fileRings(ctx).indexOfFirst { it.id == id } + 1
     fun nameOf(ctx: Context, id: String): String = all(ctx).firstOrNull { it.id == id }?.name.orEmpty()
-    fun label(ctx: Context, r: Ring) = "الدائرة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name}"
+    fun label(ctx: Context, r: Ring) =
+        if (r.id == PHONE) "الدائرة صفر: ${r.name}" else "الدائرة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name}"
 
     // ---------- حالة كل شبكة ----------
 

@@ -17,6 +17,8 @@ import kotlin.math.sqrt
  * - **النسيان:** الدرجات بتقل نصها كل 6 ساعات، فاللي فشل امبارح بيرجع له أمل النهارده.
  * - **خريطة الساعة:** 6 فترات في اليوم (كل 4 ساعات) — العنصر اللي بينجح بالليل بس بيترفع بالليل بس. بتنسى أبطأ (3 أيام).
  * - **الاختيار:** عيّنة عشوائية من توزيع الدرجة (Thompson) — اللي قرّب ينجح بيتجرّب أكتر، واللي فشل بياخد فرصة كل شوية.
+ * - 2.81 **تلقيح بين الشبكات:** كل نتيجة بتتسجّل كمان في دفتر عام ([ALL]). العنصر اللي مالوش سجل على الشبكة دي بيبدأ
+ *   من درجته على الشبكات التانية (بوزن محدود) بدل 0.5 — فاللي نجح على الواي فاي بيتجرّب بدري على الداتا.
  */
 object HuntOdds {
     const val IP = "ip"
@@ -29,6 +31,10 @@ object HuntOdds {
     private const val HOUR_HALF_LIFE_MS = 3 * 24 * 3600_000.0
     private const val MAX_KEYS = 600
     private const val BUCKETS = 6
+    /** الدفتر العام (كل الشبكات) */
+    private const val ALL = "_all"
+    /** أقصى وزن للدفتر العام في بداية عنصر جديد على شبكة */
+    private const val ALL_WEIGHT = 4.0
 
     // [a, b, at, a0, b0, a1, b1, … a5, b5] لكل مفتاح
     private val cache = HashMap<String, JSONObject>()
@@ -56,10 +62,15 @@ object HuntOdds {
             decay(e.optDouble(3 + 2 * b, 0.0), dt, HOUR_HALF_LIFE_MS), decay(e.optDouble(4 + 2 * b, 0.0), dt, HOUR_HALF_LIFE_MS))
     }
 
-    /** [reward] من 0 (ماوصلش لحاجة) لـ 1 (اشتغل واتأكد) */
+    /** [reward] من 0 (ماوصلش لحاجة) لـ 1 (اشتغل واتأكد) — على الشبكة وفي الدفتر العام */
     @Synchronized
     fun record(ctx: Context, netKey: String, kind: String, value: String, reward: Double) {
         if (value.isBlank()) return
+        recordOne(ctx, netKey, kind, value, reward)
+        if (netKey != ALL) recordOne(ctx, ALL, kind, value, reward)
+    }
+
+    private fun recordOne(ctx: Context, netKey: String, kind: String, value: String, reward: Double) {
         val r = reward.coerceIn(0.0, 1.0)
         val now = System.currentTimeMillis()
         val bk = book(ctx, netKey)
@@ -80,7 +91,7 @@ object HuntOdds {
         bk.put(k, e)
         val n = (dirty[netKey] ?: 0) + 1
         dirty[netKey] = n
-        if (n >= 25) flush(ctx, netKey)
+        if (n >= 25) flushOne(ctx, netKey)
     }
 
     /** المتوسط (للعرض والسجل) — [prior] للعنصر اللي مالوش سجل */
@@ -97,16 +108,35 @@ object HuntOdds {
      */
     @Synchronized
     fun sample(ctx: Context, netKey: String, kind: String, value: String, rnd: Random, prior: Double = 0.5): Double {
-        val s = read(book(ctx, netKey).optJSONArray("$kind|$value"), System.currentTimeMillis())
-        val a = prior * 2 + s[0] + s[2]
-        val b = (1 - prior) * 2 + s[1] + s[3]
+        val now = System.currentTimeMillis()
+        val e = book(ctx, netKey).optJSONArray("$kind|$value")
+        val s = read(e, now)
+        val pr = if (e != null || netKey == ALL) prior else crossPrior(ctx, kind, value, prior, now)
+        val a = pr * 2 + s[0] + s[2]
+        val b = (1 - pr) * 2 + s[1] + s[3]
         val m = a / (a + b)
         val sd = sqrt(m * (1 - m) / (a + b + 1))
         return (m + sd * rnd.nextGaussian()).coerceIn(0.001, 0.999)
     }
 
+    /** 2.81: بداية عنصر جديد على الشبكة من درجته على الشبكات التانية (وزن لحد [ALL_WEIGHT]) */
+    private fun crossPrior(ctx: Context, kind: String, value: String, prior: Double, now: Long): Double {
+        val g = book(ctx, ALL).optJSONArray("$kind|$value") ?: return prior
+        val s = read(g, now)
+        var ga = s[0]; var gb = s[1]
+        val w = ga + gb
+        if (w <= 0.01) return prior
+        if (w > ALL_WEIGHT) { ga = ga * ALL_WEIGHT / w; gb = gb * ALL_WEIGHT / w }
+        return (prior * 2 + ga) / (2 + ga + gb)
+    }
+
     @Synchronized
     fun flush(ctx: Context, netKey: String) {
+        flushOne(ctx, netKey)
+        if (netKey != ALL) flushOne(ctx, ALL)
+    }
+
+    private fun flushOne(ctx: Context, netKey: String) {
         val bk = cache[netKey] ?: return
         // حد للحجم: لو المفاتيح كترت نشيل الأقدم
         if (bk.length() > MAX_KEYS) {

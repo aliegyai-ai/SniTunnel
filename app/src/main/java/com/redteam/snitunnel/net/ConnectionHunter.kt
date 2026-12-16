@@ -70,6 +70,10 @@ import java.util.Random
  *       العنوان. (2) **أنصاف النجاح بذرة** — التركيبة اللي قرّبت (عدّت المصافحة ووقعت بعدها، أو فشلت في التأكيد) بتتولّد
  *       منها نسخ بتغيير حاجة واحدة (منفذ / طريقة / حيلة) أول الجولة الجاية. (3) **مفيش ميت للأبد** — [HuntOdds]: درجة
  *       احتمال لكل عنوان ومنفذ واسم وحيلة على كل شبكة، بنجاح جزئي ونسيان وخريطة بالساعة، والترتيب بعيّنة عشوائية منها.
+ * 2.80: النجاح القصير والجزئي بيتحفظوا (قسم لوحده) والخدمة بتجدّد الاتصال قبل الانقطاع المتوقع.
+ * 2.81: **التلقيح المتبادل** — اللي نجح (أو شغّال الآن على الشبكة) في طريقة بيتجرّب في الطرق التانية: عنوان Cloudflare
+ *       مع باقي البروتوكولات، واسم تمويه Hysteria2 ↔ AmneziaWG. و«الدائرة صفر» ([PhoneRing]) قبل كل الدواير، والدرجات
+ *       بتبدأ من نتايج الشبكات التانية ([HuntOdds]).
  */
 object ConnectionHunter {
 
@@ -298,6 +302,8 @@ object ConnectionHunter {
         var idle = 0
         // 2.79: المحاولات اللي قرّبت (بذرة للجولة الجاية)
         val nearMiss = ArrayList<Cand>()
+        // 2.81: اللي نجح أو شغّال — بيتلقّح في الطرق التانية أول الجولة الجاية
+        val pollen = ArrayList<ServerProfile>()
         while (currentCoroutineContext().isActive) {
             if (!online(app)) {
                 update { it.copy(status = "لا يوجد اتصال بالإنترنت — في الانتظار") }
@@ -307,7 +313,7 @@ object ConnectionHunter {
             if (netKey != lastNet) {
                 triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false
                 deepRing = null; deepNames = emptyList(); deepCf = emptyList(); idle = 0
-                nearMiss.clear(); whyCount.clear(); dropSecs.clear()
+                nearMiss.clear(); pollen.clear(); whyCount.clear(); dropSecs.clear()
                 update { it.copy(traits = "", nearMiss = 0) }
             }
             // 2.77: الحد اليومي لكل شبكة (قرار علي: 50 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
@@ -322,7 +328,11 @@ object ConnectionHunter {
             val bytes0 = _state.value.bytes
             round++
             // 2.75 (1): أول جولة على الشبكة — فحص سريع للطرق اللي اشتغلت من قبل (مش نجاح للصيّاد)
-            if (round == 1) quickCheck(app, netKey, netLabel)
+            if (round == 1) {
+                quickCheck(app, netKey, netLabel)
+                // 2.81: اللي طلع شغّال الآن على الشبكة دي ← تلقيح
+                TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.forEach { pollen += it.profile }
+            }
             // 2.75.1: «معروف» بالطريق (النوع + المدخل) مش بالتمويه — اسم SNI أو عنوان Cloudflare تاني مش طريقة جديدة
             // 2.77 (قرار علي): «معروف» = طريق شغّال على الشبكة دي بس. اللي وقف هنا أو اشتغل على شبكة تانية بيتدوّر له
             val known = HashSet<String>().apply {
@@ -402,8 +412,13 @@ object ConnectionHunter {
             // 2.79: أنصاف النجاح بذرة — نسخ من المحاولات اللي قرّبت، بتغيير حاجة واحدة، أول الجولة
             val seeds = nearMiss.distinctBy { key(it) }.takeLast(6)
             nearMiss.clear()
-            val muts = seeds.flatMap { mutate(app, it, bases, netKey) }
-                .filter { key(it) !in triedThisNet && ComboLife.routeSig(it.profile) !in known }.distinctBy { key(it) }.take(18)
+            val crossed = pollen.distinctBy { ComboLife.sig(it) }.takeLast(8).flatMap { cross(it, bases) }
+                .filter { key(it) !in triedThisNet && ComboLife.routeSig(it.profile) !in known }.distinctBy { key(it) }.take(12)
+            pollen.clear()
+            if (crossed.isNotEmpty()) AppLog.i("Hunter", "تلقيح: ${crossed.size} تجربة من عناوين وأسماء نجحت في طرق أخرى")
+            val muts = crossed + seeds.flatMap { mutate(app, it, bases, netKey) }
+                .filter { key(it) !in triedThisNet && ComboLife.routeSig(it.profile) !in known && crossed.none { x -> key(x) == key(it) } }
+                .distinctBy { key(it) }.take(18)
             if (muts.isNotEmpty()) {
                 val mk = muts.map { key(it) }.toSet()
                 cands = muts + cands.filter { key(it) !in mk }
@@ -455,6 +470,8 @@ object ConnectionHunter {
                         if (v != V.OK) nearMiss += c
                         // 2.80: الجزئي اتحفظ — مانعيدش تأكيده في نفس الشبكة لحد ما القايمة تتجدّد
                         if (v == V.PARTIAL) triedThisNet += key(c)
+                        // 2.81: النجاح (الكامل أو الجزئي) بيتلقّح في الطرق التانية
+                        if (v != V.FAIL) pollen += c.profile
                         if (v == V.OK) {
                             // 2.75 (3): جديدة ✨ — بتتحفظ ويواصل الصيّاد البحث (مابيتصلش ولا بيقف)
                             known += ComboLife.routeSig(c.profile)
@@ -748,6 +765,35 @@ object ConnectionHunter {
     /** 2.79: الشبكة اتأكد إنها بتفلتر بالاسم في آخر 6 ساعات */
     private fun sniFilter(app: Context, netKey: String): Boolean =
         System.currentTimeMillis() - sp(app).getLong("sni_filter_$netKey", 0) < 6 * 3600_000L
+
+    /**
+     * 2.81: التلقيح المتبادل — مكوّن نجح في طريقة بيتجرّب في الطرق التانية: عنوان Cloudflare ومنفذه مع باقي البروتوكولات
+     * والنقل (نفس نوع الأمان)، واسم تمويه Hysteria2 كاسم I1 لـ AmneziaWG والعكس.
+     */
+    private fun cross(p: ServerProfile, bases: List<ServerProfile>): List<Cand> {
+        val out = ArrayList<Cand>()
+        val why = "تلقيح من طريقة ناجحة"
+        when {
+            isCf(p) && p.vServer.isNotBlank() && !AddressBook.isAuto(p.vServer) -> {
+                val h = p.vServer.trim()
+                bases.filter { isCf(it) && it.vSecurity.equals(p.vSecurity, true) && !(it.protocol == p.protocol && it.vNetwork == p.vNetwork) }
+                    .forEach { b ->
+                        out += Cand(b, b.copy(vServer = h, vPort = p.vPort, backupAddresses = ""), "${b.protocol.label} · $h:${p.vPort}",
+                            "$why: العنوان نفسه", true, h, p.vPort)
+                    }
+            }
+            p.protocol.isHysteria && p.hySni.isNotBlank() -> bases.filter { it.protocol.isAwg }.forEach { b ->
+                out += Cand(b, b.copy(awgI1Mode = com.redteam.snitunnel.profile.AwgPresets.SNI, awgI1Sni = p.hySni.trim()),
+                    "AmneziaWG · I1 ${p.hySni.trim()}", "$why: اسم Hysteria2", false, nameKind = "awg", name = p.hySni.trim())
+            }
+            p.protocol.isAwg && p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI && p.awgI1Sni.isNotBlank() ->
+                bases.filter { it.protocol.isHysteria }.forEach { b ->
+                    out += Cand(b, b.copy(hySni = p.awgI1Sni.trim()), "Hysteria2 · SNI ${p.awgI1Sni.trim()}", "$why: اسم AmneziaWG",
+                        false, nameKind = "hy", name = p.awgI1Sni.trim())
+                }
+        }
+        return out
+    }
 
     /**
      * 2.79: نسخ من محاولة قرّبت، كل نسخة متغيّر فيها حاجة واحدة: منفذ تاني من نفس النوع، أو طريقة تانية (نقل أو بروتوكول)
