@@ -89,6 +89,11 @@ object ConnectionHunter {
         /** 2.75: الفحص السريع — كام طريقة قديمة لسه شغّالة (من كام اتجرّبت) */
         val liveCount: Int = 0,
         val checked: Int = 0,
+        /** 2.75.2: نفس الفحص بالطرق (كل طريق = كل نسخه) */
+        val liveRoutes: Int = 0,
+        val checkedRoutes: Int = 0,
+        /** 2.75.2: Cloudflare مقفول على الشبكة (اتأكد بعناوين تانية) — بيتجرّب كل 30 دقيقة بس */
+        val cfBlocked: Boolean = false
         /** 2.75: الطرق الجديدة اللي لقاها في البحث ده */
         val found: List<String> = emptyList()
     )
@@ -157,7 +162,11 @@ object ConnectionHunter {
 
     /** الطرق اللي الصيّاد يقدر يدوّر لها في الإصدار ده */
     fun eligible(p: ServerProfile): Boolean = !p.name.startsWith(HUNTER_PREFIX) &&
-        (isCf(p) || p.protocol.isHysteria || p.protocol.isAwg || p.protocol.isGoose)
+        (isCf(p) || p.protocol.isHysteria || p.protocol.isAwg || p.protocol.isGoose || isDirectTcp(p))
+
+    /** 2.75.2: طرق TCP مباشرة للخادم (Reality وSSH-TLS) — كانت موجودة على الخادم والصيّاد مش شايفها */
+    private fun isDirectTcp(p: ServerProfile) =
+        (p.protocol.isXray && p.vSecurity.equals("reality", true)) || p.protocol == ProtocolType.SSH_TLS
 
     fun isRunning() = job?.isActive == true
 
@@ -298,14 +307,20 @@ object ConnectionHunter {
             // 2.71: Xray TLS ping — هل الاسم (SNI) بيعدّي على عنوان Cloudflare شغّال؟
             tlsStep(app, netKey, bases, netLabel)
             // 2.71: CloudflareSpeedTest — أسرع عناوين Cloudflare على الشبكة دي (مرة كل 24 ساعة)
-            cfstStep(app, netKey, bases, netLabel)
-            val later = HunterTools.later(app, netKey, serverKey)
+            if (!cfBlocked(app, netKey)) cfstStep(app, netKey, bases, netLabel)
+            else if (ToolBox.has(app, "cfst")) ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "Cloudflare مقفول على هذه الشبكة — يُعاد الفحص كل 30 دقيقة")
+            val later = HunterTools.later(app, netKey, serverKey).let { l ->
+                val udpLive0 = TriedMethods.load(app).any { it.netKey == netKey && it.live() && (it.profile.protocol.isHysteria || it.profile.protocol.isAwg) }
+                if (udpLive0) l - setOf("hy", "awg") else l
+            }
             if (later.isNotEmpty()) AppLog.i("Hunter", "اتأخرت في الترتيب: " + later.entries.joinToString(" · ") { "${it.key}: ${it.value}" })
             update { it.copy(tools = toolsLine(app, netKey, serverKey, later)) }
             val closed = closedCfPorts(preCheckResult(app, netKey))
             // 2.72 (#4): UDP مقفول (طبيب الشبكة قال، أو جولة كاملة فشلت كل تجارب UDP فيها) ← Hysteria2 وAWG كل 3 جولات بس
             val net0 = HunterTools.netResult(app, netKey)
-            val udpBlocked = udpDead || net0?.optString("udp") == "FAIL" || net0?.optString("quic") == "FAIL"
+            // 2.75.2: لو فيه طريقة UDP شغّالة فعلاً على الشبكة دي، UDP مفتوح مهما قال طبيب الشبكة
+            val udpLive = TriedMethods.load(app).any { it.netKey == netKey && it.live() && (it.profile.protocol.isHysteria || it.profile.protocol.isAwg) }
+            val udpBlocked = !udpLive && (udpDead || net0?.optString("udp") == "FAIL" || net0?.optString("quic") == "FAIL")
             val hasUdp = bases.any { it.protocol.isHysteria || it.protocol.isAwg }
             val udpNow = !udpBlocked || round % UDP_EVERY == 1
             val udpNote = if (hasUdp && udpBlocked && !udpNow) {
@@ -315,9 +330,12 @@ object ConnectionHunter {
             if (udpNote.isNotEmpty()) AppLog.i("Hunter", udpNote)
             update { it.copy(net = netLabel, round = round, status = "الجولة $round على $netLabel", udpNote = udpNote) }
 
-            var cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known)
-            if (cands.isEmpty() || (bases.any(::isCf) && cands.none { it.cf })) {
-                triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known)
+            val cfOff = cfBlocked(app, netKey)
+            update { it.copy(cfBlocked = cfOff) }
+            if (cfOff) AppLog.i("Hunter", "Cloudflare مقفول على $netLabel (تأكد بعناوين أخرى) — لن يُجرَّب حتى فحص المنافذ التالي")
+            var cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
+            if (cands.isEmpty() || (!cfOff && bases.any(::isCf) && cands.none { it.cf })) {
+                triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff)
             }
             pendingNeg.clear(); roundAlive.set(0)
             var udpTried = 0; var udpOk = 0
@@ -376,8 +394,8 @@ object ConnectionHunter {
                 AppLog.i("Hunter", "الجولة $round: كل تجارب UDP ($udpTried) فشلت — Hysteria2 وAWG هيتجرّبوا كل $UDP_EVERY جولات")
             }
             val total = _state.value.found.size
-            update { it.copy(status = if (total > 0) "الجولة $round خلصت — لقى $total طريقة جديدة لحد دلوقتي، وبيكمّل يدوّر"
-                else "الجولة $round خلصت من غير جديد — الجولة ${round + 1} بتبدأ على طول") }
+            update { it.copy(status = if (total > 0) "انتهت الجولة $round — وُجدت $total طرق جديدة حتى الآن، والبحث مستمر"
+                else "انتهت الجولة $round دون طرق جديدة — تبدأ الجولة ${round + 1} الآن") }
             AppLog.i("Hunter", "الجولة $round خلصت (${cands.size} تركيبة) — اللي بعدها على طول")
             delay(ROUND_GAP_MS)
         }
@@ -431,7 +449,7 @@ object ConnectionHunter {
     /** ترتيب التركيبات: اللي نجح هنا ← جيرانه ← دفتر العناوين ← عينة متوازنة من Cloudflare */
     private fun plan(app: Context, bases: List<ServerProfile>, netKey: String, tried: Set<String>,
                      closedPorts: Set<Int> = emptySet(), later: Map<String, String> = emptyMap(),
-                     includeUdp: Boolean = true, known: Set<String> = emptySet()): List<Cand> {
+                     includeUdp: Boolean = true, known: Set<String> = emptySet(), cfOff: Boolean = false): List<Cand> {
         val rnd = Random()
         val hm = HunterMemory(app)
         val dead = hm.dead(netKey)
@@ -459,6 +477,7 @@ object ConnectionHunter {
         val goodPorts = portRank(app, netKey)
         val cf = ArrayList<Cand>()
         for (b in bases.filter(::isCf)) {
+            if (cfOff) break
             val tls = b.vSecurity.equals("tls", true)
             val ports = (listOf(b.vPort) + (if (tls) TLS_PORTS else PLAIN_PORTS)).distinct()
                 .filter { it !in closedPorts }   // فحص البورتات قال إنه مقفول على الشبكة دي
@@ -468,7 +487,7 @@ object ConnectionHunter {
                 cf += Cand(b, b.copy(vServer = h, vPort = p, backupAddresses = ""), "${b.protocol.label} · $h:$p", why, true, h, p)
         }
         // الطرق اللي مش عبر Cloudflare: تنويعات قليلة بتروح للمرحلة 3 على طول
-        val udp = ArrayList<Cand>(); val last = ArrayList<Cand>()
+        val udp = ArrayList<Cand>(); val last = ArrayList<Cand>(); val direct = ArrayList<Cand>()
         for (b in bases) when {
             b.protocol.isHysteria -> {
                 // 3) الأسماء: الحالي + أحسن اللي نجح على الشبكة دي + اسمين جداد من القايمة الأوسع
@@ -490,6 +509,8 @@ object ConnectionHunter {
             }
             // DNSTT اتقفل على السيرفر وبورته راح لـ Hysteria2 (2026-12-14) — الصيّاد مابيجرّبهوش
             b.protocol.isGoose -> last += Cand(b, b, "GooseRelay", "آخر حل: عبر جوجل", false)
+            // 2.75.2: TCP مباشر للخادم — مرحلة 3 على طول
+            isDirectTcp(b) -> direct += Cand(b, b, ComboLife.routeLabel(b), "مباشر إلى الخادم", false)
         }
         // الترتيب: اللي نجح هنا ← أول 8 من Cloudflare ← UDP (Hysteria2/AWG) ← باقي Cloudflare ← DNSTT وGoose
         // 2.75: أي تركيبة ليها سجل (بصمة معروفة) بتتخطّى — الصيّاد بيدوّر على الجديد بس
@@ -504,10 +525,11 @@ object ConnectionHunter {
         val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL" || HunterTools.tlsBlocked(app, netKey))
             cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known }
         else emptyList()
-        val ordered = if ("cf" in later)
-            udpEarly + cfF.take(8) + sniTricks + cfF.drop(8).take(PER_ROUND) + udpLate + fresh(last)
+        val directF = fresh(direct)
+        val ordered = if ("cf" in later || cfOff)
+            udpEarly + directF + cfF.take(8) + sniTricks + cfF.drop(8).take(PER_ROUND) + udpLate + fresh(last)
         else
-            cfF.take(8) + sniTricks + udpEarly + cfF.drop(8).take(PER_ROUND) + udpLate + fresh(last)
+            cfF.take(8) + sniTricks + udpEarly + directF + cfF.drop(8).take(PER_ROUND) + udpLate + fresh(last)
         // 2.72 (#2): التركيبات المرتاحة (فصلت مرتين، أو فشلت في التأكيد) بتتجرّب في الآخر خالص
         val now = System.currentTimeMillis()
         val (fresh2, resting) = ordered.distinctBy { key(it) }.partition { !ComboLife.stat(app, netKey, it.profile).resting(now) }
@@ -577,6 +599,10 @@ object ConnectionHunter {
 
     private suspend fun cfstStep(app: Context, netKey: String, bases: List<ServerProfile>, netLabel: String) {
         if (!ToolBox.has(app, "cfst")) return
+        if (HunterTools.cfstEmptyRecently(app, netKey)) {
+            ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, "آخر تشغيل لم يجد عناوين — لن يُعاد قبل ساعة")
+            return
+        }
         if (HunterTools.cfstFresh(app, netKey)) {
             ToolBox.Log.set("CloudflareSpeedTest", ToolBox.St.SKIP, HunterTools.cfstLine(HunterTools.cfstResult(app, netKey)).removePrefix("CloudflareSpeedTest: "))
             return
@@ -640,12 +666,29 @@ object ConnectionHunter {
                 }
             }
         }
+        // 2.75.2: كله مقفول؟ تأكيد بفحص داخلي (من غير Nmap) ومهلة أطول على عناوين Cloudflare معروفة قبل ما نحكم
+        var cfBlockedNow = false
+        if (cf.values.none { it }) {
+            val verify = (HunterTools.dnsIps(app, netKey).take(2) + CF_VERIFY).filter { it !in hosts }.distinct().take(4)
+            update { it.copy(status = "منافذ Cloudflare لا تردّ — تأكيد بعناوين أخرى…", bytes = it.bytes + COST_TCP * verify.size * 2) }
+            val res = coroutineScope {
+                verify.flatMap { h -> listOf(443, 80).map { p -> async { p to (AddressPool.check(h, p, 3000) != null) } } }.awaitAll()
+            }
+            res.filter { it.second }.forEach { cf[it.first] = true }
+            val okAny = res.any { it.second }
+            cfBlockedNow = !okAny
+            AppLog.i("Hunter", if (okAny) "تأكيد Cloudflare: عنوان آخر ردّ — Cloudflare غير مقفول بالكامل"
+                else "تأكيد Cloudflare: ${verify.size} عناوين أخرى لم تردّ على 443 ولا 80 — Cloudflare مقفول على هذه الشبكة")
+        }
         val direct = if (AddressPool.v4(serverIp) != null) probe(serverIp, DIRECT_PORTS) else emptyMap()
-        val o = JSONObject().put("at", System.currentTimeMillis())
+        val o = JSONObject().put("at", System.currentTimeMillis()).put("cfBlocked", cfBlockedNow)
             .put("cf", JSONObject().apply { cf.forEach { (p, ok) -> put(p.toString(), ok) } })
             .put("direct", JSONObject().apply { direct.forEach { (p, ok) -> put(p.toString(), ok) } })
         // 2.72 (#5): كله مقفول (Cloudflare والسيرفر) = غالباً النت نفسه واقع — مابنحفظش عشان الجولة الجاية تعيد الفحص
-        val allDead = cf.values.none { it } && direct.values.none { it }
+        // 2.75.2: «النت واقع» بس لو كمان مفيش طريقة UDP شغّالة هنا وجوجل مابيردّش (فودافون ممكن تقفل Cloudflare والمباشر مع إن النت شغّال)
+        val allDead = cf.values.none { it } && direct.values.none { it } &&
+            TriedMethods.load(app).none { it.netKey == netKey && it.live() } &&
+            AddressPool.check("8.8.8.8", 443, 3000) == null
         if (allDead) {
             val line = preCheckLine(o) + " — كله مقفول (غالباً النت واقع)، النتيجة مااتحفظتش"
             update { it.copy(preCheck = line) }
@@ -670,6 +713,14 @@ object ConnectionHunter {
         return out.filter { it !in used }.take(2)
     }
 
+    /** 2.75.2: عناوين Cloudflare معروفة للتأكيد (موقع Cloudflare نفسه ونطاقات CDN مختلفة) */
+    private val CF_VERIFY = listOf("104.16.123.96", "172.67.0.1", "188.114.96.1", "162.159.0.1")
+
+    /** 2.75.2: Cloudflare اتأكد إنه مقفول في آخر فحص منافذ (صالح 30 دقيقة) */
+    private fun cfBlocked(app: Context, netKey: String): Boolean = preCheckResult(app, netKey)?.let {
+        it.optBoolean("cfBlocked") && System.currentTimeMillis() - it.optLong("at") < PRE_TTL
+    } == true
+
     private fun preCheckResult(app: Context, netKey: String): JSONObject? =
         sp(app).getString("pre_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
@@ -690,7 +741,8 @@ object ConnectionHunter {
         return buildString {
             append("بورتات Cloudflare: مفتوحة ${cf.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}")
             cf.filterValues { !it }.keys.sorted().takeIf { it.isNotEmpty() }?.let { append(" · مقفولة ${it.joinToString(" ")}") }
-            if (d.isNotEmpty()) append(" | السيرفر مباشر: " + d.toSortedMap().entries.joinToString(" ") { "${it.key}${if (it.value) "✓" else "✗"}" })
+            if (d.isNotEmpty()) append(" | الخادم مباشرة: " + d.toSortedMap().entries.joinToString(" ") { "${it.key}${if (it.value) "✓" else "✗"}" })
+            if (o.optBoolean("cfBlocked")) append(" — Cloudflare مقفول (تأكّد بعناوين أخرى)")
         }
     }
 
@@ -750,24 +802,27 @@ object ConnectionHunter {
         val olds = (TriedMethods.forQuickCheck(app, QUICK_MAX) + winners(app, netKey).mapNotNull { o ->
             o.optJSONObject("profile")?.let { runCatching { ServerProfile.fromJson(it) }.getOrNull() }
         }).filter { it.protocol.implemented && !AddressBook.isAuto(it.vServer) }.distinctBy { ComboLife.sig(it) }.take(QUICK_MAX)
-        if (olds.isEmpty()) { update { it.copy(liveCount = 0, checked = 0) }; return }
-        AppLog.i("Hunter", "فحص سريع لـ ${olds.size} طريقة اشتغلت قبل كده على $netLabel")
+        if (olds.isEmpty()) { update { it.copy(liveCount = 0, checked = 0, liveRoutes = 0, checkedRoutes = 0) }; return }
+        AppLog.i("Hunter", "فحص سريع لـ ${olds.size} نسخة عملت سابقاً على $netLabel")
         var done = 0; var live = 0
-        update { it.copy(status = "بيتأكد من الطرق اللي اشتغلت قبل كده (0/${olds.size})…", liveCount = 0, checked = 0) }
+        val routesAll = HashSet<String>(); val routesLive = HashSet<String>()
+        update { it.copy(status = "يتأكد من الطرق التي عملت سابقاً (0/${olds.size})…", liveCount = 0, checked = 0, liveRoutes = 0, checkedRoutes = 0) }
         for (batch in olds.chunked(3)) {
             if (!currentCoroutineContext().isActive) return
             val rs = coroutineScope { batch.map { p -> async { p to runCatching { ServerTester.test(p) }.getOrNull() } }.awaitAll() }
             for ((p, r) in rs) {
                 val ok = r?.ok == true
                 done++; if (ok) live++
+                routesAll += ComboLife.routeSig(p); if (ok) routesLive += ComboLife.routeSig(p)
                 TriedMethods.markCheck(app, p, netKey, netLabel, ok)
-                push(Attempt(ComboLife.label(p), 0, ok, if (ok) "شغّالة الآن" else "توقفت هنا"))
+                push(Attempt(ComboLife.label(p), 0, ok, if (ok) "تعمل الآن" else "توقفت هنا"))
             }
             update { it.copy(bytes = it.bytes + COST_FULL * batch.size, checked = done, liveCount = live,
-                status = "بيتأكد من الطرق اللي اشتغلت قبل كده ($done/${olds.size})…") }
+                checkedRoutes = routesAll.size, liveRoutes = routesLive.size,
+                status = "يتأكد من الطرق التي عملت سابقاً ($done/${olds.size})…") }
         }
-        AppLog.i("Hunter", "الفحص السريع: $live من $done لسه شغّالة على $netLabel — بيدوّر على الجديد دلوقتي")
-        update { it.copy(status = "$live من $done طريقة قديمة لسه شغّالة — بيدوّر على الجديد") }
+        AppLog.i("Hunter", "الفحص السريع: ${routesLive.size} من ${routesAll.size} طرق ($live من $done نسخ) ما زالت تعمل على $netLabel")
+        update { it.copy(status = "${routesLive.size} من ${routesAll.size} طرق قديمة ما زالت تعمل — يبحث الآن عن طرق جديدة") }
     }
 
     /** 2.75 (3): طريقة جديدة عدّت التأكيد — بتتحفظ + إشعار، والصيّاد بيكمّل */
@@ -785,7 +840,7 @@ object ConnectionHunter {
         }
         AppLog.i("Hunter", "✨ طريقة جديدة على $netLabel: ${c.label} (${c.why}) — الصيّاد بيكمّل")
         val rl = ComboLife.routeLabel(c.profile)
-        update { it.copy(found = it.found + rl, winner = rl, status = "✨ لقى طريقة جديدة: $rl — بيكمّل يدوّر على طرق مختلفة") }
+        update { it.copy(found = it.found + rl, winner = rl, status = "✨ وُجدت طريقة جديدة: $rl — البحث مستمر عن طرق مختلفة") }
         runCatching {
             val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
@@ -810,7 +865,7 @@ object ConnectionHunter {
         val alts = round.filter { ComboLife.routeSig(it.profile) == route && ComboLife.sig(it.profile) != sig && !it.trick }
             .distinctBy { ComboLife.sig(it.profile) }.take(2)
         if (alts.isEmpty()) return emptyList()
-        update { it.copy(status = "✨ ${ComboLife.routeLabel(c.profile)} — بيجهّز نسخ احتياطي (${alts.size})…") }
+        update { it.copy(status = "✨ ${ComboLife.routeLabel(c.profile)} — يجهّز نسخاً احتياطية (${alts.size})…") }
         val rs = coroutineScope { alts.map { a -> async { a to runCatching { ServerTester.test(a.profile) }.getOrNull() } }.awaitAll() }
         update { it.copy(bytes = it.bytes + COST_FULL * alts.size) }
         rs.forEach { (a, r) ->

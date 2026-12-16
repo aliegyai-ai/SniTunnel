@@ -109,7 +109,8 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
             subtitle = "يتأكد سريعاً من الطرق القديمة، ثم يبحث عن طرق جديدة فقط") {
             if (hunting) {
                 Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
-                if (hunt.checked > 0) Text("الطرق القديمة: ${hunt.liveCount} من ${hunt.checked} ما زالت تعمل", fontSize = 12.sp, color = SigMuted)
+                if (hunt.checkedRoutes > 0) Text("الطرق القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} ما زالت تعمل (${hunt.liveCount} من ${hunt.checked} نسخ)", fontSize = 12.sp, color = SigMuted)
+                if (hunt.cfBlocked) Text("Cloudflare مقفول على هذه الشبكة — يُعاد فحصه كل 30 دقيقة", fontSize = 12.sp, color = BrandWarn)
                 Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
                     fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
                 Text("الاستهلاك: ${com.redteam.snitunnel.formatBytes(hunt.bytes)}", fontSize = 12.sp, color = SigMuted)

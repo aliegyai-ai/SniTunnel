@@ -622,12 +622,19 @@ object HunterTools {
         val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("ips", a)
         // 2.72 (#5): ولا عنوان ردّ = غالباً النت واقع أو البورت مقفول كله — مابنحفظش (وإلا كان هيتخطّى 24 ساعة على الفاضي)
         if (l.isEmpty()) {
-            AppLog.w(TAG, "CloudflareSpeedTest: ولا عنوان ردّ على بورت $port — النتيجة مااتحفظتش وهيتعاد الجولة الجاية")
+            // 2.75.2: «مالقاش» بيتفتكر ساعة (كان بيتعاد كل جولة ويصرف 3 ميجا كل مرة)
+            sp(app).edit().putLong("cfst_empty_$netKey", System.currentTimeMillis()).apply()
+            AppLog.w(TAG, "CloudflareSpeedTest: لم يردّ أي عنوان على المنفذ $port — لن يُعاد قبل ساعة على هذه الشبكة")
             return@withContext o.put("unsaved", true)
         }
+        sp(app).edit().remove("cfst_empty_$netKey").apply()
         sp(app).edit().putString("cfst_$netKey", o.toString()).apply()
         o
     }
+
+    /** 2.75.2: آخر تشغيل مالقاش حاجة من أقل من ساعة */
+    fun cfstEmptyRecently(app: Context, netKey: String): Boolean =
+        System.currentTimeMillis() - sp(app).getLong("cfst_empty_$netKey", 0) < 60 * 60_000L
 
     fun cfstIps(app: Context, netKey: String): List<String> =
         cfstResult(app, netKey)?.optJSONArray("ips")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("ip") } }.orEmpty()
@@ -635,7 +642,7 @@ object HunterTools {
     fun cfstLine(o: JSONObject?): String {
         val a = o?.optJSONArray("ips") ?: return ""
         if (a.length() == 0) return "CloudflareSpeedTest: مالقاش عنوان سريع على بورت ${o.optInt("port")}" +
-            (if (o.optBoolean("unsaved")) " (مااتحفظش — هيتعاد الجولة الجاية)" else "")
+            (if (o.optBoolean("unsaved")) " (لن يُعاد قبل ساعة)" else "")
         return "CloudflareSpeedTest: ${a.length()} عنوان على بورت ${o.optInt("port")} (أسرعهم ${a.optJSONObject(0)?.optInt("ms")} ms)"
     }
 

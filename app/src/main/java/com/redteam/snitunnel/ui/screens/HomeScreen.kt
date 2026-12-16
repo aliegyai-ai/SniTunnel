@@ -210,8 +210,9 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     // 2.75: الفحص السريع للقديم + الجديد اللي لقاه
                     if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
                         val line = buildString {
-                            if (hunt.checked > 0) append("القديمة: ${hunt.liveCount} من ${hunt.checked} شغّالة")
+                            if (hunt.checkedRoutes > 0) append("القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} طرق تعمل (${hunt.liveCount} نسخ)")
                             if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة ✨: ${hunt.found.size}") }
+                            if (hunt.cfBlocked) { if (isNotEmpty()) append("\n"); append("Cloudflare مقفول على هذه الشبكة") }
                         }
                         Text(line, fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
                         Text("شغّالة الآن ›", fontSize = 12.sp, color = SigLime, modifier = Modifier.clickable { onOpenTried() })
