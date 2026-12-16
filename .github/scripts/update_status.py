@@ -108,7 +108,10 @@ def branch_info(b):
             info["docs"] = 0
         else:
             cmp = gh(f"repos/{REPO}/compare/{dsha}...{sha}")
-            info["docs"] = cmp.get("ahead_by") if cmp else None
+            if cmp:
+                # تعديلات CI أو CLAUDE.md بس مش محتاجة تحديث docs — الكود بس هو اللي بيتحسب
+                code = [f for f in cmp.get("files", []) if f["filename"].startswith(CODE_PREFIXES)]
+                info["docs"] = cmp.get("ahead_by") if code else 0
     return info
 
 
