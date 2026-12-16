@@ -2,16 +2,16 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 10:12** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 10:20** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.75.2** (versionCode 104)، آخر تعديل 2026-12-16 10:12.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.75.2** (versionCode 104)، آخر تعديل 2026-12-16 10:20.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.75.1-test** — 2026-12-16 09:44.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 07:52.
-  - `phase-5-ui` قدّام main بـ 42 commit ووراه بـ 5 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+  - `phase-5-ui` قدّام main بـ 43 commit ووراه بـ 5 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **31** (أعلى رقم مستخدم في كل الفروع: 30).
 
 ## ⚠️ تنبيهات
@@ -19,12 +19,13 @@
 - رقم المشكلة **9** مستخدم لأكتر من مشكلة: «مفتاح التوقيع كان مكشوف في الريبو العام» في `phase-5-ui`, `nmap-android-try` / «setup-reality.sh بيرفض SNI شغال ("doesn't answer …» في `main`
 - المشكلة **#9** «setup-reality.sh بيرفض SNI شغال ("doesn't answer TLS 1.3")» موجودة في `main` ومش في `phase-5-ui` — ماتضيعش وقت الدمج.
 - المشكلة **#17** «IP السيرفر كان لسه مكتوب في ملفات GooseRelay والريبو عام» موجودة في `main` ومش في `phase-5-ui` — ماتضيعش وقت الدمج.
+- `phase-5-ui`: آخر 1 تعديل من غير تحديث `docs/`.
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.75.2 (104) | 2026-12-16 10:12 | 2.75.2: hunter — UDP counted open when a UDP method is live; Cloudfla… | +42 / −5 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49750912634) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.75.2 (104) | 2026-12-16 10:20 | 2.75.2: fix missing comma in hunter state | +43 / −5 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49752198841) | ⚠️ 1 تعديل من غير تحديث docs |
 | `main` | 2.52.0 (77) | 2026-12-16 07:52 | status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci] | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −5 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -55,7 +56,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-16 10:12 · `97dcef4` · 2.75.2: hunter — UDP counted open when a UDP method is live; Cloudflare-blocked verified and paused 30 min; CFST empty cached 1h; Reality and SSH-TLS hunted; route counters
+- 2026-12-16 10:20 · `b5e4243` · 2.75.2: fix missing comma in hunter state
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
