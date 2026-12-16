@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 19:10** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 19:17** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.88.0** (versionCode 117)، آخر تعديل 2026-12-16 19:09.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.89.0** (versionCode 118)، آخر تعديل 2026-12-16 19:16.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.88.0-test** — 2026-12-16 18:16.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 64 commit ووراه بـ 0.
-- **رقم المشكلة الجاي في `docs/problems.md`:** **44** (أعلى رقم مستخدم في كل الفروع: 43).
+  - `phase-5-ui` قدّام main بـ 65 commit ووراه بـ 0.
+- **رقم المشكلة الجاي في `docs/problems.md`:** **45** (أعلى رقم مستخدم في كل الفروع: 44).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.88.0 (117) | 2026-12-16 19:09 | 2.89.0: hunter fixes from the Vodafone report — «Cloudflare blocked» … | +64 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49855473871) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.89.0 (118) | 2026-12-16 19:16 | 2.89.0: version bump and docs for the hunter fixes in 571b536 (they w… | +65 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49857038842) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,7 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-16 19:09 · `571b536` · 2.89.0: hunter fixes from the Vodafone report — «Cloudflare blocked» verdict cleared by any CF success (VPN, quick check, hunter) and only given after a second check 2 min later (TLS with our SNI); quick check: all-fail = network glitch (no «stopped» marks, retry in 1 min); gentle scanning on mobile data; one combo per address for direct Reality/Hysteria2; «enough» after 3 working route families; Latin digits via Locale.US FORMAT re-applied on resume — problems.md #44
+- 2026-12-16 19:16 · `d5707f6` · 2.89.0: version bump and docs for the hunter fixes in 571b536 (they were pushed without them) — problems.md #44
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
@@ -83,6 +83,7 @@
 - #40 الصيّاد بيضيّع وقت على عناوين ميتة، وبيأخّر Hysteria2 حتى لو UDP شغّال (2.84.0 — 2026-12-16)
 - #41 مفيش أرقام تقول هل AmneziaWG (Go) بيهدر معالج/بطارية — قرار Rust من غير قياس (2.85.0 — 2026-12-16)
 - #42 التطبيق بقى مش بيتصل بطرق كان بيتصل بيها (2.80–2.85 — اتصلّح 2.86.0 — 2026-12-16)
+- #44 الصيّاد حكم إن Cloudflare مقفول على فودافون والـ VPN اتصل عبره بعدها بدقيقة، وبيكرّر نفس الطريقة على كل المنافذ (2.89.0 — 2026-12-16)
 
 ---
 قواعد تحديث التوثيق: `docs/HANDOFF.md` ← قسم «0) ابدأ من هنا». السكربت: `.github/scripts/update_status.py`.
