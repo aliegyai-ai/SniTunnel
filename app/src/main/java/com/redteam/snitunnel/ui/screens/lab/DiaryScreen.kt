@@ -53,8 +53,13 @@ fun DiaryScreen(onBack: () -> Unit) {
                 .thenByDescending { p -> p.second.sumOf { it.ok }.toDouble() / p.second.sumOf { it.total }.coerceAtLeast(1) })
     }
 
-    LabScaffold("مفكرة الشبكة", onBack) {
-        if (nets.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    LabScaffold("مفكرة الشبكة", onBack, info = "جدول 24 ساعة لكل طريقة على كل شبكة: أي طريقة تعمل في أي ساعة.\n\n" +
+        "• اضغط أي مربع لمعرفة تفاصيله. المربع ذو الإطار هو الساعة الحالية. كلما زادت المحاولات اشتدّ اللون.\n\n" +
+        "• المسح يحذف بيانات الساعات للشبكة المعروضة فقط، وترتيب الخوادم لا يتأثر.") {
+        // 2.88: نفس شكل التبويبات في كل الصفحات (لو الشبكات كتير: شرائح بتتسحب)
+        if (nets.size in 2..3) com.redteam.snitunnel.ui.screens.SegmentedTabs(
+            nets.map { n -> AddressBook.netLabel(n) + if (n == curNet) " · الحالية" else "" }, nets.indexOf(net).coerceAtLeast(0)) { net = nets[it]; picked = null }
+        else if (nets.size > 3) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             nets.forEach { n ->
                 FilterChip(n == net, { net = n; picked = null }, { Text(AddressBook.netLabel(n) + if (n == curNet) " · الحالية" else "") })
             }
@@ -64,18 +69,18 @@ fun DiaryScreen(onBack: () -> Unit) {
         val best = rows.firstOrNull { it.second[hour].total > 0 && it.second[hour].rate >= 0.5 }
         SigCard(Modifier.fillMaxWidth(), border = if (best != null) SigLime else SigLine) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("هذه الساعة · %02d:00".format(hour), fontSize = 12.sp, color = SigMuted)
+                Text("هذه الساعة · " + "%02d:00".format(java.util.Locale.US, hour), fontSize = 12.sp, color = SigMuted)
                 if (best != null) {
                     val c = best.second[hour]
                     Text(best.first.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("نجحت ${c.ok} من ${c.total} مرات في هذه الساعة على ${AddressBook.netLabel(net)}", fontSize = 12.sp, color = SigLime)
+                    Text("نجحت ${c.ok} من ${c.total}", fontSize = 13.sp, color = SigLime)
                 } else Text(if (rows.isEmpty()) "لا توجد بيانات على هذه الشبكة بعد — يُسجَّل كل اتصال هنا تلقائياً."
                     else "لا يوجد طريقة نجحت في هذه الساعة من قبل.", fontSize = 13.sp)
             }
         }
 
         if (rows.isNotEmpty()) {
-            SectionLabel("كل طريقة على مدار اليوم")
+            SectionLabel("على مدار اليوم")
             // الجدول من الشمال لليمين (الساعة 0 على الشمال) عشان يتقري زي الساعة
             CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Ltr) {
                 SigCard(Modifier.fillMaxWidth()) {
@@ -101,7 +106,7 @@ fun DiaryScreen(onBack: () -> Unit) {
                                         Box(Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(2.dp))
                                             .background(col.copy(alpha = alpha))
                                             .then(if (h == hour) Modifier.border(1.dp, SigText, RoundedCornerShape(2.dp)) else Modifier)
-                                            .clickable { picked = "${p.name} · %02d:00 · ✓ ${c.ok}  ✗ ${c.fail}".format(h) })
+                                            .clickable { picked = "${p.name} · " + "%02d:00".format(java.util.Locale.US, h) + " · ✓ ${c.ok}  ✗ ${c.fail}" })
                                     }
                                 }
                             }
@@ -109,7 +114,7 @@ fun DiaryScreen(onBack: () -> Unit) {
                         // أرقام الساعات تحت
                         Row(Modifier.fillMaxWidth()) {
                             listOf(0, 6, 12, 18).forEach { h ->
-                                Text("%02d".format(h), style = MonoStyle, fontSize = 10.sp, color = SigMuted, modifier = Modifier.weight(1f))
+                                Text("%02d".format(java.util.Locale.US, h), style = MonoStyle, fontSize = 10.sp, color = SigMuted, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -117,10 +122,11 @@ fun DiaryScreen(onBack: () -> Unit) {
             }
             picked?.let { Text(it, fontSize = 12.sp, color = SigLime) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Legend(SigLime, "نجح"); Legend(BrandWarn, "متذبذب"); Legend(BrandError, "فشل"); Legend(SigSurface2, "لا يوجد بيانات")
+                Legend(SigLime, "نجح"); Legend(BrandWarn, "متذبذب"); Legend(BrandError, "فشل"); Legend(SigSurface2, "لا بيانات")
             }
-            Hint("اضغط أي مربع لمعرفة تفاصيله. المربع ذو الإطار هو الساعة الحالية. كلما زادت المحاولات اشتدّ اللون.")
-            TextButton(onClick = { confirmClear = true }) { Text("امسح مفكرة ${AddressBook.netLabel(net)}", color = BrandError, fontSize = 12.sp) }
+            TextButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("مسح مفكرة ${AddressBook.netLabel(net)}", color = BrandError, fontSize = 14.sp)
+            }
         }
     }
 

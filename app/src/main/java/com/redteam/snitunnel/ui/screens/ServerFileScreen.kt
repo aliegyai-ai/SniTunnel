@@ -109,7 +109,7 @@ fun ServerFileScreen(
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         InfoLine("النطاق", c.domain.ifBlank { "—" })
                         InfoLine("IP", c.serverIp.ifBlank { "—" })
-                        InfoLine("SSH user", c.sshUser.ifBlank { "—" })
+                        InfoLine("مستخدم SSH", c.sshUser.ifBlank { "—" })
                         val card = remember(c) { ServerCard.of(c) }
                         val feats = card?.features().orEmpty()
                         if (feats.isNotEmpty()) {

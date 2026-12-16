@@ -46,6 +46,10 @@ import java.util.Date
 import java.util.Locale
 
 /** لوحة السجل والاستقرار: إحصائيات الاتصال + سجل الأحداث مع نسخ/مشاركة/مسح */
+/** 2.88: أسماء عربي لفئات السجل الشائعة (الباقي بيظهر زي ما هو: HY2، XRAY، AWG…) */
+private val TAG_NAMES = mapOf("Service" to "الخدمة", "Tunnel" to "النفق", "Hunter" to "الصيّاد", "Combo" to "التركيبة",
+    "Control" to "التحكم", "Bench" to "القياس", "Doctor" to "الطبيب", "Backup" to "النسخ الاحتياطي")
+
 @Composable
 fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
     val ctx = LocalContext.current
@@ -86,15 +90,14 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
 
             if (expanded) {
                 // ---- الإحصائيات ----
+                // 2.88 (طلب علي): 3 خانات بدل 5 سطور
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.redteam.snitunnel.ui.components.StatBox(if (stats.lastConnectMs > 0) "${stats.lastConnectMs}ms" else "—",
+                        "آخر اتصال", Modifier.weight(1f), small = true)
+                    com.redteam.snitunnel.ui.components.StatBox("${stats.reconnects}", "إعادة اتصال", Modifier.weight(1f), small = true)
+                    com.redteam.snitunnel.ui.components.StatBox("$errorCount · $warnCount", "أخطاء · تحذيرات", Modifier.weight(1f), small = true)
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    StatLine("مدة الاتصال الحالي",
-                        if (stats.connectedSinceMs > 0) formatDuration(now - stats.connectedSinceMs) else "—")
-                    StatLine("جلسات / إعادة اتصال / فشل",
-                        "${stats.sessions} / ${stats.reconnects} / ${stats.failures}")
-                    StatLine("زمن آخر اتصال",
-                        if (stats.lastConnectMs > 0) "${stats.lastConnectMs} ms" else "—")
-                    StatLine("البيانات (الجلسة)", "↑ ${formatBytes(stats.txBytes)}   ↓ ${formatBytes(stats.rxBytes)}")
-                    StatLine("أخطاء / تحذيرات في السجل", "$errorCount / $warnCount")
                     if (stats.lastError.isNotEmpty()) {
                         val at = synchronized(TIME_FMT) { TIME_FMT.format(Date(stats.lastErrorAt)) }
                         Text("آخر خطأ ($at): ${stats.lastError}", color = Color(0xFFFF6B6B), fontSize = 12.sp)
@@ -102,11 +105,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                 }
 
                 // ---- فلتر: المستوى ----
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = level == 0, onClick = { level = 0 }, label = { Text("الكل") })
-                    FilterChip(selected = level == 1, onClick = { level = 1 }, label = { Text("تحذيرات وأخطاء ($warnCount/$errorCount)") })
-                    FilterChip(selected = level == 2, onClick = { level = 2 }, label = { Text("أخطاء") })
-                }
+                com.redteam.snitunnel.ui.screens.SegmentedTabs(listOf("الكل", "تحذيرات", "أخطاء"), level) { level = it }
                 // ---- فلتر: الفئة (أكتر الفئات ظهوراً) ----
                 val tags = remember(entries) {
                     entries.groupingBy { it.tag }.eachCount().entries.sortedByDescending { it.value }.take(8).map { it.key }
@@ -114,7 +113,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                 if (tags.size > 1) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = tag == null, onClick = { tag = null }, label = { Text("كل الفئات") })
-                        tags.forEach { t -> FilterChip(selected = tag == t, onClick = { tag = if (tag == t) null else t }, label = { Text(t) }) }
+                        tags.forEach { t -> FilterChip(selected = tag == t, onClick = { tag = if (tag == t) null else t }, label = { Text(TAG_NAMES[t] ?: t) }) }
                     }
                 }
 

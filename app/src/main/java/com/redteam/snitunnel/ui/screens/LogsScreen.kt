@@ -2,7 +2,7 @@ package com.redteam.snitunnel.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -17,7 +17,7 @@ fun LogsScreen(onBack: (() -> Unit)? = null, onOpenDiagnostics: () -> Unit = {})
         topBar = {
             TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 title = { Text("السجلات") },
-                navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.Filled.ArrowBack, null) } } },
+                navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } } },
                 actions = {
                     TextButton(onClick = onOpenDiagnostics) {
                         Icon(androidx.compose.material.icons.Icons.Filled.Analytics, null)

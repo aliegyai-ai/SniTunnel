@@ -52,7 +52,9 @@ object AddressBookUi {
 
 @Composable
 fun AddressBookScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
-    LabScaffold("دفتر العناوين", onBack) { AddressBookContent(pick = null, onFinder = { onOpen("lab/finder") }) }
+    LabScaffold("دفتر العناوين", onBack, info = "عناوين Cloudflare حسب الشبكة: العاملة هنا، والتي تحتاج إلى فحص، والمقطوعة.\n\n" +
+        "«تنظيف المقطوع» يحذف فقط العناوين التي لم تعمل مطلقاً على أي شبكة وفشلت 3 مرات متتالية. أما المثبّت فلا يُحذف.\n\n" +
+        "• اسم الواي فاي يُضبط من شريحة الشبكة في الرئيسية.") { AddressBookContent(pick = null, onFinder = { onOpen("lab/finder") }) }
 }
 
 /** الدفتر بملء الشاشة — بيتفتح من خانة Address؛ الضغط على عنوان بيختاره */
@@ -368,7 +370,6 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     Toast.LENGTH_LONG).show()
             }, modifier = Modifier.weight(1f)) { Text("امسح مستبعدين هذه الشبكة ($excluded)", fontSize = 12.sp, color = SigMuted) }
         }
-        Hint("«تنظيف المقطوع» يحذف فقط العناوين التي لم تعمل مطلقاً على أي شبكة وفشلت 3 مرات متتالية. أما المثبّت فلا يُحذف.")
     }
     Spacer(Modifier.height(24.dp))
 

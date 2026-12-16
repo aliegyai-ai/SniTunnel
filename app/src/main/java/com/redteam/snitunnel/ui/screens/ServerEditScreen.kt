@@ -152,7 +152,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                         }
                         Box(Modifier.weight(1f)) {
                             ComboField("الحمولة", if (m.second) "on" else "off",
-                                listOf(Opt("off", "Off"), Opt("on", "On")),
+                                listOf(Opt("off", "متوقف"), Opt("on", "مفعّل")),
                                 { p = p.copy(protocol = sshType(m.first, it == "on", m.third)) }, allowCustom = false)
                         }
                     }
@@ -365,7 +365,7 @@ private fun SshSections(
 @Composable
 private fun UdpgwFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     NumberComboField("UDPGW Port", p.plUdpgwPort,
-        listOf(Opt("7300", "7300", "badvpn-udpgw — مكالمات وألعاب"), Opt("0", "Off", "الطريقة القديمة لنقل UDP")),
+        listOf(Opt("7300", "7300", "badvpn-udpgw — مكالمات وألعاب"), Opt("0", "متوقف", "الطريقة القديمة لنقل UDP")),
         { onChange(p.copy(plUdpgwPort = it)) }, min = 0)
     if (p.plUdpgwPort > 0) {
         SwitchRow("DNS شفاف عبر UDPGW", p.plUdpgwDns, "تمرير استعلامات DNS عبر UDPGW على الخادم") {
@@ -392,7 +392,7 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
 private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onChange: (ServerProfile) -> Unit) {
     SectionCard("الاتصال", Icons.Filled.Lan) {
         val resolverOpts = listOf(
-            Opt("UDP|auto", "Auto", "DNS الشبكة، ثم البدائل تلقائياً"),
+            Opt("UDP|auto", "تلقائي", "DNS الشبكة، ثم البدائل تلقائياً"),
             Opt("DoH|https://dns.google/dns-query", "Google DoH"),
             Opt("DoH|https://cloudflare-dns.com/dns-query", "Cloudflare DoH"),
             Opt("DoH|https://dns.quad9.net/dns-query", "Quad9 DoH"),
@@ -595,7 +595,7 @@ private fun XraySections(
         if (p.protocol == ProtocolType.VMESS)
             SecretField("UUID (VMess)", p.vUuid, { onChange(p.copy(vUuid = it.trim())) })
         if (p.protocol == ProtocolType.TROJAN || auto)
-            SecretField("Password (Trojan)", p.vPassword, { onChange(p.copy(vPassword = it.trim())) })
+            SecretField("كلمة المرور (Trojan)", p.vPassword, { onChange(p.copy(vPassword = it.trim())) })
         if (p.protocol == ProtocolType.SHADOWSOCKS || auto)
             SecretField("Key (Shadowsocks 2022)", p.ssPassword, { onChange(p.copy(ssPassword = it.trim())) },
                 hint = "على الخادم: cat /etc/ss-ws-key.txt")
@@ -658,7 +658,7 @@ private fun FallbackField(p: ServerProfile, working: List<String>, onChange: (Se
         OutlinedButton(enabled = working.isNotEmpty(), onClick = {
             onChange(p.copy(backupAddresses = (list + working).distinct().joinToString("\n")))
         }) { Text("Add working (${working.size})") }
-        OutlinedButton(enabled = list.isNotEmpty(), onClick = { onChange(p.copy(backupAddresses = "")) }) { Text("Clear") }
+        OutlinedButton(enabled = list.isNotEmpty(), onClick = { onChange(p.copy(backupAddresses = "")) }) { Text("مسح") }
     }
     if (list.isNotEmpty()) {
         Text(list.joinToString("  ·  "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

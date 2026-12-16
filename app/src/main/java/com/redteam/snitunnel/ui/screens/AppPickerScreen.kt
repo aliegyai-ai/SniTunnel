@@ -43,7 +43,7 @@ fun AppPickerScreen(onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("Select Apps (${selected.size})") }, navigationIcon = {
+        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("اختيار التطبيقات (${selected.size})") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
         })
     }) { pad ->

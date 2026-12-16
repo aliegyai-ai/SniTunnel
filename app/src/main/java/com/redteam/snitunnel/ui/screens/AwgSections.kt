@@ -112,7 +112,7 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
             { onChange(p.copy(awgI1Mode = it)) }, allowCustom = false,
             hint = "حزمة QUIC حقيقية تُرسل قبل الاتصال، فتظهر بداية الاتصال للشبكة كأنها فتح الموقع المختار")
         if (p.awgI1Mode == AwgPresets.SNI) {
-            ComboField("Site name (SNI)", p.awgI1Sni, AwgPresets.SUGGESTED_SNI.map { Opt(it) },
+            ComboField("اسم الموقع (SNI)", p.awgI1Sni, AwgPresets.SUGGESTED_SNI.map { Opt(it) },
                 { onChange(p.copy(awgI1Sni = it.trim().lowercase())) }, allowCustom = true,
                 hint = "اختر موقعاً من القائمة أو اكتب أي اسم — جرّب عدة أسماء بزر Compare أدناه")
         }
@@ -272,8 +272,8 @@ fun AwgFetchDialog(onDismiss: () -> Unit, onFetched: (ServerProfile, String, Boo
                 else {
                     ComboField("عبر خادم SSH", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) },
                         { selId = it }, allowCustom = false)
-                    ComboField("SSH user", user, listOf(Opt("root", "root")), { user = it })
-                    SecretField("SSH password", pass, { pass = it }, hint = "اختياري إذا كان مفتاح لوحة الخادم مضافاً")
+                    ComboField("مستخدم SSH", user, listOf(Opt("root", "root")), { user = it })
+                    SecretField("كلمة مرور SSH", pass, { pass = it }, hint = "اختياري إذا كان مفتاح لوحة الخادم مضافاً")
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 msg?.let { (m, err) -> Hint(m, error = err) }

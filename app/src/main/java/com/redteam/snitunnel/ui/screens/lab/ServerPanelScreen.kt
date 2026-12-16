@@ -129,13 +129,14 @@ fun ServerPanelScreen(onBack: () -> Unit) {
         if (shell != null) IconButton(onClick = { scope.launch { shell?.let { refreshServices(it) } } }) { Icon(Icons.Filled.Refresh, "تحديث") }
     }) {
         if (shell == null) {
-            SectionCard("اتصال", Icons.Filled.Dns, subtitle = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare)، فيعمل حتى لو IP الخادم محجوب.") {
+            SectionCard("اتصال", Icons.Filled.Dns, info = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare)، فيعمل حتى لو كان عنوان الخادم محجوباً.\n\n" +
+                "لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.\n\n" +
+                "الدخول بالمفتاح (موصى به): يمنع الخادم دخول root بكلمة المرور. أنشئ مفتاحاً للوحة مرة واحدة وأضِفه إلى الخادم بأمر جاهز.") {
                 if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
                 else {
                     ComboField("الخادم", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) }, { selId = it }, allowCustom = false)
-                    ComboField("SSH user", user, listOf(Opt("root", "root")), { user = it })
-                    SecretField(if (panelKey != null) "SSH password (اختياري مع المفتاح)" else "SSH password", pass, { pass = it })
-                    Hint("لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.")
+                    ComboField("مستخدم SSH", user, listOf(Opt("root", "root")), { user = it })
+                    SecretField(if (panelKey != null) "كلمة مرور SSH (اختيارية مع المفتاح)" else "كلمة مرور SSH", pass, { pass = it })
                     // ── الدخول بالمفتاح ──
                     HorizontalDivider()
                     Text("الدخول بالمفتاح (موصى به)", fontWeight = FontWeight.Medium)

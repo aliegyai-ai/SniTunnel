@@ -83,7 +83,7 @@ fun ServersScreen(
         // نسخة احتياطية كاملة (من Settings ← Backup)
         if (com.redteam.snitunnel.BackupManager.looksLike(text)) {
             if (com.redteam.snitunnel.BackupManager.isEncrypted(text)) {
-                scope.launch { snackbar.showSnackbar("Encrypted backup | نسخة مشفّرة — استوردها من Settings ← Backup لإدخال كلمة المرور") }
+                scope.launch { snackbar.showSnackbar("نسخة احتياطية مشفّرة — استوردها من الإعدادات ← النسخ الاحتياطي لإدخال كلمة المرور") }
             } else {
                 val r = com.redteam.snitunnel.BackupManager.import(ctx, text, null)
                 creds = com.redteam.snitunnel.profile.CredentialsRepository(ctx).loadAll()
@@ -99,7 +99,7 @@ fun ServersScreen(
                 ?: com.redteam.snitunnel.profile.ServerCredentials(name = card.name, domain = card.domain)
             repo.upsert(base.withCard(card))
             creds = repo.loadAll()
-            scope.launch { snackbar.showSnackbar("Server card saved | حُفظت بطاقة الخادم: ${card.features().joinToString(" · ")} — شغّل Auto Setup من المختبر") }
+            scope.launch { snackbar.showSnackbar("حُفظت بطاقة الخادم: ${card.features().joinToString(" · ")} — شغّل «الإعداد التلقائي» من الأدوات") }
             return
         }
         // ملف AmneziaWG (.conf) — من awg-setup.sh أو تطبيق AmneziaWG
@@ -107,14 +107,14 @@ fun ServersScreen(
             val msg = try {
                 val p = com.redteam.snitunnel.profile.AwgConf.parse(text)
                 store.upsert(p)
-                "Imported AmneziaWG | تم استيراد ${p.name}"
+                "تم استيراد ${p.name}"
             } catch (e: Exception) { "AmneziaWG: ${e.message}" }
             scope.launch { snackbar.showSnackbar(msg) }
             return
         }
         val results = ShareLink.parseAll(text)
         if (results.isEmpty()) {
-            scope.launch { snackbar.showSnackbar("No valid link found | لم يتم العثور على رابط صالح") }
+            scope.launch { snackbar.showSnackbar("لم يُعثر على رابط صالح") }
             return
         }
         val ok = results.mapNotNull { it.profile }
@@ -139,7 +139,7 @@ fun ServersScreen(
     val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val text = com.redteam.snitunnel.ui.components.QrCode.decode(ctx, uri)
-            if (text == null) scope.launch { snackbar.showSnackbar("No QR code found in image | لا يوجد رمز QR في الصورة") }
+            if (text == null) scope.launch { snackbar.showSnackbar("لا يوجد رمز QR في الصورة") }
             else importText(text)
         }
     }
@@ -147,7 +147,7 @@ fun ServersScreen(
     val confLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val text = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-            if (text.isNullOrBlank()) scope.launch { snackbar.showSnackbar("Cannot read file | تعذّرت قراءة الملف") }
+            if (text.isNullOrBlank()) scope.launch { snackbar.showSnackbar("تعذّرت قراءة الملف") }
             else importText(text)
         }
     }
@@ -284,14 +284,13 @@ fun ServersScreen(
             shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("إضافة خادم", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("من أي مكان — ويتعرّف التطبيق على النوع تلقائياً", fontSize = 12.sp, color = SigMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AddTile("من خادمي", Icons.Filled.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("tried") }
                     AddTile("الحافظة", Icons.Filled.ContentPaste, Modifier.weight(1f).riseIn(1)) {
                         addSheet = false
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                        if (text.isBlank()) scope.launch { snackbar.showSnackbar("Clipboard is empty | الحافظة فارغة") }
+                        if (text.isBlank()) scope.launch { snackbar.showSnackbar("الحافظة فارغة") }
                         else importText(text)
                     }
                     AddTile("ملف", Icons.Filled.FileOpen, Modifier.weight(1f).riseIn(2)) {
@@ -304,12 +303,11 @@ fun ServersScreen(
                         scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setPrompt("مسح رمز QR للخادم").setBeepEnabled(false).setOrientationLocked(false))
                     }
-                    AddTile("QR image", Icons.Filled.Image, Modifier.weight(1f).riseIn(4)) {
+                    AddTile("صورة QR", Icons.Filled.Image, Modifier.weight(1f).riseIn(4)) {
                         addSheet = false; imageLauncher.launch("image/*")
                     }
                     AddTile("يدوي", Icons.Filled.Edit, Modifier.weight(1f).riseIn(5)) { addSheet = false; onAdd() }
                 }
-                Hint("File يقبل: روابط الخوادم، ملف AmneziaWG (.conf)، بطاقة الخادم، أو نسخة احتياطية كاملة. «من خادمي» يربط خادمك مرة واحدة ويجلب كل الطرق منه.")
             }
         }
     }
