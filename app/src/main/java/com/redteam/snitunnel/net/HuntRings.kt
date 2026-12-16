@@ -21,6 +21,10 @@ import java.util.Locale
  * - لكل شبكة: الدايرة اللي خلصت مابتتعادش 24 ساعة، فالبحث بيكمّل من الدايرة اللي بعدها.
  * - حد يومي 50 ميجا لكل شبكة (قرار علي): بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر.
  * - Cloudflare: الموقع بيتجرّب كعنوان بس لو فعلاً على Cloudflare (DNS على الموبايل) — النتيجة بتتحفظ 7 أيام.
+ * - 2.90 (طلب علي): «عناويني» ([MINE]) — عناوين بيضيفها علي من التطبيق، أول دايرة خالص. وأي دايرة تتقفل أو تتفتح
+ *   من صفحة «عناوين البحث». و«القاعدة المصرية» ([DB]) — آلاف الأسماء المصرية (assets/eg_hosts.json.gz، بيتبني في CI
+ *   بـ .github/scripts/build_eg_hosts.py): كل جولة عيّنة [DB_SAMPLE] اسم بالترتيب (الأهم الأول)، و[DB_ROUNDS_PER_DAY]
+ *   جولات في اليوم بالكتير لكل شبكة عشان الدواير اللي بعدها تاخد دورها؛ واليوم اللي بعده بيكمّل من مكان ما وقف.
  */
 object HuntRings {
     private const val TAG = "HuntRings"
@@ -46,12 +50,152 @@ object HuntRings {
 
     /** 2.81: «الدائرة صفر» — خدمات التطبيقات المتسطّبة على الموبايل ([PhoneRing])، قبل كل الدواير */
     const val PHONE = "phone"
+    /** 2.90: عناوين بيضيفها علي — قبل كل الدواير */
+    const val MINE = "mine"
+    /** 2.90: القاعدة المصرية الكبيرة */
+    const val DB = "eg_db"
+    const val DB_SAMPLE = 40
+    const val DB_ROUNDS_PER_DAY = 5
+    /** بعد الدايرة دي في الترتيب */
+    private const val DB_AFTER = "eg_gov"
 
-    fun all(ctx: Context): List<Ring> {
+    /** كل الدواير بالترتيب (المقفولة من «عناوين البحث» مش فيها) */
+    fun all(ctx: Context): List<Ring> = allWithOff(ctx).filter { it.id !in off(ctx) }
+
+    /** كل الدواير حتى المقفولة — لصفحة «عناوين البحث» */
+    fun allWithOff(ctx: Context): List<Ring> {
+        val mine = mine(ctx)
         val phone = PhoneRing.hosts(ctx)
-        val base = fileRings(ctx)
-        return if (phone.isEmpty()) base else listOf(Ring(PHONE, "خدمات تطبيقاتك", phone)) + base
+        return (if (mine.isEmpty()) emptyList() else listOf(Ring(MINE, "عناويني", mine))) +
+            (if (phone.isEmpty()) emptyList() else listOf(Ring(PHONE, "خدمات تطبيقاتك", phone))) + fileRings(ctx)
     }
+
+    // ---------- 2.90: «عناويني» ----------
+
+    private val HOST_RE = Regex("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")
+
+    /** «https://www.x.com.eg/path» أو «x.com.eg:443» أو IP ← الاسم/العنوان بس. null = مش عنوان */
+    fun clean(raw: String): String? {
+        var h = raw.trim().lowercase().removePrefix("http://").removePrefix("https://").substringBefore('/').substringBefore('?')
+        if (h.count { it == ':' } == 1) h = h.substringBefore(':')
+        h = h.trim('.', ' ')
+        return h.takeIf { AddressPool.v4(it) != null || HOST_RE.matches(it) }
+    }
+
+    fun mine(ctx: Context): List<String> = runCatching {
+        val a = org.json.JSONArray(sp(ctx).getString("mine", "[]"))
+        (0 until a.length()).map { a.getString(it) }
+    }.getOrDefault(emptyList())
+
+    /** بيضيف ويرجّع عدد الجديد. الدايرة بترجع متاحة على كل الشبكات (عشان الجديد يتجرّب) */
+    @Synchronized
+    fun addMine(ctx: Context, raw: String): Int {
+        val old = mine(ctx)
+        val add = raw.split(Regex("[\\s,;،]+")).mapNotNull { clean(it) }.filter { it !in old }.distinct()
+        if (add.isEmpty()) return 0
+        saveMine(ctx, (old + add).take(MINE_MAX))
+        unexhaustEverywhere(ctx, MINE)
+        AppLog.i(TAG, "عناويني: أُضيف ${add.size} عنواناً")
+        return add.size
+    }
+
+    @Synchronized
+    fun removeMine(ctx: Context, host: String) = saveMine(ctx, mine(ctx) - host)
+
+    @Synchronized
+    fun clearMine(ctx: Context) = saveMine(ctx, emptyList())
+
+    private fun saveMine(ctx: Context, list: List<String>) {
+        sp(ctx).edit().putString("mine", org.json.JSONArray(list).toString()).apply()
+    }
+
+    private const val MINE_MAX = 5000
+    /** «عناويني» أكبر من كده بتتجرّب على دفعات */
+    private const val MINE_ROUND = 60
+
+    // ---------- 2.90: تشغيل/إيقاف الدواير ----------
+
+    fun off(ctx: Context): Set<String> = sp(ctx).getStringSet("off", emptySet()) ?: emptySet()
+
+    @Synchronized
+    fun setOn(ctx: Context, id: String, on: Boolean) {
+        if (id == WIDE) return
+        val now = off(ctx).toMutableSet()
+        if (on) now -= id else now += id
+        sp(ctx).edit().putStringSet("off", now).apply()
+    }
+
+    private fun unexhaustEverywhere(ctx: Context, id: String) {
+        val e = sp(ctx).edit()
+        sp(ctx).all.keys.filter { it.startsWith("st_") }.forEach { k ->
+            runCatching {
+                val o = JSONObject(sp(ctx).getString(k, "{}") ?: "{}")
+                o.optJSONObject("ex")?.remove(id)
+                e.putString(k, o.toString())
+            }
+        }
+        e.apply()
+    }
+
+    // ---------- 2.90: القاعدة المصرية ----------
+
+    data class DbHost(val host: String, val cat: String, val cf: Boolean)
+    data class Db(val built: String, val hosts: List<DbHost>)
+
+    @Volatile private var dbCache: Db? = null
+    @Volatile private var dbLoaded = false
+
+    /** null = الملف مش موجود في النسخة دي (بناء محلي أو فشل CI) */
+    fun db(ctx: Context): Db? {
+        if (dbLoaded) return dbCache
+        synchronized(this) {
+            if (dbLoaded) return dbCache
+            dbCache = runCatching {
+                val txt = java.util.zip.GZIPInputStream(ctx.assets.open("eg_hosts.json.gz")).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val o = JSONObject(txt)
+                val cats = o.getJSONArray("cats").let { a -> (0 until a.length()).map { a.getString(it) } }
+                val h = o.getJSONArray("h")
+                Db(o.optString("built"), (0 until h.length()).map { i ->
+                    val e = h.getJSONArray(i)
+                    DbHost(e.getString(0), cats.getOrElse(e.optInt(1)) { "" }, e.optInt(2) == 1)
+                })
+            }.onFailure { AppLog.w(TAG, "القاعدة المصرية غير موجودة في هذه النسخة (${it.javaClass.simpleName})") }.getOrNull()
+            dbLoaded = true
+            return dbCache
+        }
+    }
+
+    /** العيّنة الجاية على الشبكة دي (بتكمّل من مكان ما وقفت) */
+    private fun dbSample(ctx: Context, netKey: String): List<String> {
+        val d = db(ctx) ?: return emptyList()
+        if (d.hosts.isEmpty()) return emptyList()
+        val pos = (sp(ctx).getInt("dbpos_$netKey", 0)).let { if (it >= d.hosts.size) 0 else it }
+        return d.hosts.drop(pos).take(DB_SAMPLE).map { it.host }
+    }
+
+    /** الجولة على القاعدة خلصت: العيّنة الجاية. بيرجّع true لو الدايرة تخلص النهارده (حد الجولات أو لفّت القاعدة كلها) */
+    private fun dbAdvance(ctx: Context, netKey: String): Boolean {
+        val d = db(ctx) ?: return true
+        val pos = sp(ctx).getInt("dbpos_$netKey", 0) + DB_SAMPLE
+        val dayKey = "dbday_$netKey"
+        val day = today()
+        val rounds = if (sp(ctx).getString("${dayKey}_d", "") == day) sp(ctx).getInt(dayKey, 0) + 1 else 1
+        val wrapped = pos >= d.hosts.size
+        sp(ctx).edit().putInt("dbpos_$netKey", if (wrapped) 0 else pos).putString("${dayKey}_d", day).putInt(dayKey, rounds).apply()
+        AppLog.i(TAG, "القاعدة المصرية على $netKey: ${minOf(pos, d.hosts.size)} من ${d.hosts.size} · جولة $rounds من $DB_ROUNDS_PER_DAY اليوم")
+        return wrapped || rounds >= DB_ROUNDS_PER_DAY
+    }
+
+    @Volatile private var dbCf: Set<String>? = null
+
+    /** الاسم في القاعدة ومتعلّم إنه على Cloudflare (من CI) */
+    fun dbIsCf(ctx: Context, host: String): Boolean {
+        val set = dbCf ?: (db(ctx)?.hosts?.filter { it.cf }?.map { it.host }?.toHashSet() ?: emptySet<String>()).also { dbCf = it }
+        return host in set
+    }
+
+    /** وصلت لفين في القاعدة على الشبكة دي */
+    fun dbPos(ctx: Context, netKey: String) = sp(ctx).getInt("dbpos_$netKey", 0)
 
     private fun fileRings(ctx: Context): List<Ring> {
         cache?.let { return it }
@@ -66,7 +210,12 @@ object HuntRings {
                 Ring(o.getString("id"), o.optString("name", o.getString("id")), hosts)
             }
         }.onFailure { AppLog.w(TAG, "تعذّرت قراءة دوائر البحث", it) }.getOrDefault(emptyList())
-        val out = if (list.none { it.id == WIDE }) list + Ring(WIDE, "بحث واسع في Cloudflare", emptyList()) else list
+        var out = if (list.none { it.id == WIDE }) list + Ring(WIDE, "بحث واسع في Cloudflare", emptyList()) else list
+        // 2.90: القاعدة المصرية بعد الحكومية (الأسماء الفعلية بتتاخد عيّنة في [current])
+        if (db(ctx)?.hosts?.isNotEmpty() == true && out.none { it.id == DB }) {
+            val i = out.indexOfFirst { it.id == DB_AFTER }.let { if (it < 0) out.indexOfFirst { r -> r.id == WIDE } - 1 else it }
+            out = out.take(i + 1) + Ring(DB, "القاعدة المصرية", emptyList()) + out.drop(i + 1)
+        }
         cache = out
         return out
     }
@@ -75,8 +224,12 @@ object HuntRings {
     fun count(ctx: Context) = fileRings(ctx).size
     fun position(ctx: Context, id: String) = fileRings(ctx).indexOfFirst { it.id == id } + 1
     fun nameOf(ctx: Context, id: String): String = all(ctx).firstOrNull { it.id == id }?.name.orEmpty()
-    fun label(ctx: Context, r: Ring) =
-        if (r.id == PHONE) "الدائرة صفر: ${r.name}" else "الدائرة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name}"
+    fun label(ctx: Context, r: Ring) = when (r.id) {
+        PHONE -> "الدائرة صفر: ${r.name}"
+        MINE -> "عناويني (${r.hosts.size})"
+        DB -> "الدائرة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name} (${r.hosts.size} اسماً من ${db(ctx)?.hosts?.size ?: 0})"
+        else -> "الدائرة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name}"
+    }
 
     // ---------- حالة كل شبكة ----------
 
@@ -98,11 +251,28 @@ object HuntRings {
     fun current(ctx: Context, netKey: String): Ring? {
         val ex = st(ctx, netKey).optJSONObject("ex") ?: JSONObject()
         val now = System.currentTimeMillis()
-        return all(ctx).firstOrNull { now - ex.optLong(it.id, 0) >= EXHAUST_MS }
+        val r = all(ctx).firstOrNull { now - ex.optLong(it.id, 0) >= EXHAUST_MS } ?: return null
+        return when {
+            r.id == DB -> r.copy(hosts = dbSample(ctx, netKey))
+            // «عناويني» كبيرة؟ دفعات (عشان فحص الـ DNS ومحاولات الجولة)
+            r.id == MINE && r.hosts.size > MINE_ROUND -> {
+                val pos = sp(ctx).getInt("minepos_$netKey", 0).let { if (it >= r.hosts.size) 0 else it }
+                r.copy(hosts = r.hosts.drop(pos).take(MINE_ROUND))
+            }
+            else -> r
+        }
     }
 
     @Synchronized
     fun exhaust(ctx: Context, netKey: String, id: String) {
+        // 2.90: القاعدة: العيّنة الجاية — ومابتخلصش النهارده غير بعد حد الجولات
+        if (id == DB && !dbAdvance(ctx, netKey)) return
+        if (id == MINE) {
+            val n = mine(ctx).size
+            val pos = sp(ctx).getInt("minepos_$netKey", 0) + MINE_ROUND
+            sp(ctx).edit().putInt("minepos_$netKey", if (pos >= n) 0 else pos).apply()
+            if (pos < n) return   // لسه فيه دفعة
+        }
         val o = st(ctx, netKey)
         o.getJSONObject("ex").put(id, System.currentTimeMillis())
         save(ctx, netKey, o)

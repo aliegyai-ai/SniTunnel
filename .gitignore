@@ -17,3 +17,4 @@ app/src/main/assets/LICENSE-iperf3.txt
 __pycache__/
 *.pyc
 native/snscan/target/
+app/src/main/assets/eg_hosts.json.gz

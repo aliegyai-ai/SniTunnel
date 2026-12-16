@@ -33,6 +33,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, Color(0xFF94A3B8)),
     // متابعة
     LabTool("tried", "الطرق المجرَّبة", "خادمي، والطرق التي نجحت سابقاً", Icons.Outlined.History, Color(0xFFC6F432)),
+    LabTool("lab/rings", "عناوين البحث", "عناويني والدوائر التي يبحث فيها الصيّاد", Icons.Outlined.TravelExplore, Color(0xFFC6F432)),
     LabTool("lab/book", "دفتر العناوين", "العناوين حسب الشبكة، وباحث العناوين", Icons.Outlined.MenuBook, Color(0xFF2DD4BF)),
     LabTool("lab/panel", "لوحة الخادم", "حالة الخادم وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Outlined.Terminal, Color(0xFFFBBF24)),
     LabTool("logs", "السجلات", "سجل الأحداث مع فلترة بالمستوى والفئة", Icons.Outlined.ReceiptLong, Color(0xFF94A3B8)),
@@ -120,7 +121,7 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
 /** ترتيب الأدوات في مجموعات (Tools) */
 private val TOOL_GROUPS = listOf(
     "تشخيص" to setOf("lab/doctor", "lab/diary", "lab/speed", "lab/report"),
-    "متابعة" to setOf("tried", "lab/book", "lab/panel", "logs", "lab/data")
+    "متابعة" to setOf("tried", "lab/rings", "lab/book", "lab/panel", "logs", "lab/data")
     // الباقي (الإعداد التلقائي، ورشة الحمولات، اختبار AmneziaWG، DNS Resolvers) تحت «المزيد»
 )
 

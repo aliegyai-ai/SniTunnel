@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
  * كل النصوص بالفصحى (قرار علي 2026-12-16).
  */
 @Composable
-fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
+fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberBgScope()
     LaunchedEffect(Unit) { MyServer.load(ctx); TriedMethods.load(ctx) }
@@ -115,6 +115,10 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
 
         // ── 2.75: الصيّاد ──
         if (my.paired) SectionCard("الصيّاد", Icons.Filled.TravelExplore) {
+            // 2.90: عناويني + تشغيل/إيقاف الدواير
+            OutlinedButton(onClick = onOpenRings, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
+                Text("عناوين البحث (${com.redteam.snitunnel.net.HuntRings.mine(ctx).size} من عناويني)")
+            }
             if (hunting) {
                 Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
                 if (hunt.checkedRoutes > 0) Text("الطرق القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} ما زالت تعمل (${hunt.liveCount} من ${hunt.checked} نسخ)", fontSize = 12.sp, color = SigMuted)

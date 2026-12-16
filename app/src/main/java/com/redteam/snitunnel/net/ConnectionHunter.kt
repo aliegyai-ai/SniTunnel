@@ -843,7 +843,9 @@ object ConnectionHunter {
         if (cfBases.isNotEmpty()) {
             val hosts: List<Pair<String, String>> = if (deep) deepCf else {
                 update { it.copy(status = "${HuntRings.label(app, ring)} — يتحقق من المواقع المستضافة على Cloudflare…") }
-                ring.hosts.mapNotNull { h -> HuntRings.cfIp(app, h)?.let { h to why } }
+                // 2.90: بالتوازي، والقاعدة المصرية: بس اللي CI علّمه إنه على Cloudflare (من غير DNS على الباقي)
+                val check = if (ring.id == HuntRings.DB) ring.hosts.filter { HuntRings.dbIsCf(app, it) } else ring.hosts
+                coroutineScope { check.map { h -> async { HuntRings.cfIp(app, h)?.let { h to why } } }.awaitAll() }.filterNotNull()
             }
             if (!deep) {
                 AppLog.i("Hunter", "${ring.name}: ${hosts.size} من ${ring.hosts.size} موقعاً على Cloudflare")
@@ -858,7 +860,8 @@ object ConnectionHunter {
             }
         }
         if (includeUdp) {
-            val names = if (deep) deepNames else ring.hosts.take(HuntRings.UDP_SAMPLE)
+            // 2.90: «عناويني» ممكن فيها IPs — اسم التمويه لازم يكون اسم موقع
+            val names = if (deep) deepNames else ring.hosts.filter { AddressPool.v4(it) == null }.take(HuntRings.UDP_SAMPLE)
             for (b in bases) when {
                 b.protocol.isHysteria -> names.forEach { n ->
                     out += Cand(b, b.copy(hySni = n), "Hysteria2 · SNI $n", why, false, nameKind = "hy", name = n, ring = ring.id)
