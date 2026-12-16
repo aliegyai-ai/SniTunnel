@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 08:28** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 08:40** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.75.0** (versionCode 102)، آخر تعديل 2026-12-16 08:28.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.74.2-test** — 2026-12-16 08:13.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.75.0-test** — 2026-12-16 08:38.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 07:52.
   - `phase-5-ui` قدّام main بـ 40 commit ووراه بـ 5 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **29** (أعلى رقم مستخدم في كل الفروع: 28).
@@ -25,7 +25,7 @@
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
 | `main` | 2.52.0 (77) | 2026-12-16 07:52 | status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci] | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
-| `phase-5-ui` | 2.75.0 (102) | 2026-12-16 08:28 | 2.75.0: hunter quick-checks known methods (not a win) then searches n… | +40 / −5 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49735092604) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.75.0 (102) | 2026-12-16 08:28 | 2.75.0: hunter quick-checks known methods (not a win) then searches n… | +40 / −5 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49735092604) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −5 | — | ✅ آخر تعديل فيه توثيق |
 
 ## فروع قديمة (مدموجة في main، أو جوه `phase-5-ui`، أو مالمسهاش حد من 5 أيام)
@@ -44,6 +44,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.75.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.75.0-test) | تجريبي (Pre-release) | 2026-12-16 08:38 |
 | [v2.74.2-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.74.2-test) | تجريبي (Pre-release) | 2026-12-16 08:13 |
 | [v2.74.1-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.74.1-test) | تجريبي (Pre-release) | 2026-12-16 07:21 |
 | [v2.74.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.74.0-test) | تجريبي (Pre-release) | 2026-12-16 07:01 |
@@ -51,11 +52,21 @@
 | [v2.72.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.72.0-test) | تجريبي (Pre-release) | 2026-12-15 20:13 |
 | [v2.71.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.71.0-test) | تجريبي (Pre-release) | 2026-12-15 17:19 |
 | [v2.70.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.70.0-test) | تجريبي (Pre-release) | 2026-12-15 16:57 |
-| [v2.69.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.69.0-test) | تجريبي (Pre-release) | 2026-12-15 10:56 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-16 08:28 · `067f5e6` · 2.75.0: hunter quick-checks known methods (not a win) then searches new combos only; new finds saved and hunting continues (option B)
+- 2026-12-16 08:02 · `00af495` · docs: HANDOFF — 2.74.1/2.74.2 log and current status [skip ci]
+- 2026-12-16 08:02 · `bb8fcc5` · 2.74.2: fetched Xray methods no longer overwrite each other (unique ids); masked IP isolated LTR
+- 2026-12-16 07:52 · `9eb5253` · status: تعديلات CI بس مابتتحسبش «من غير تحديث docs» [skip ci]
+- 2026-12-16 07:49 · `ae0d8a0` · docs: HANDOFF أوضح + الحالة الحية أوتوماتيك (STATUS.md في فرع status) [skip ci]
+- 2026-12-16 07:13 · `d6ebcc7` · 2.74.1: pairing — when root password is refused, show a one-line key command for Termux and retry with the key; MSA error messages
+- 2026-12-16 06:53 · `bb3517a` · 2.74.0: My Server (one-time pairing + fetch all methods), Tried Methods section, welcome screen, Arabic bottom bar (MSA)
+- 2026-12-15 20:32 · `dea6606` · 2.73.0: hunter never stops (3s gap, usage notification every 50MB), smarter port pre-check, Address Book multi-select + bulk delete with undo
+- 2026-12-15 20:04 · `721ae53` · 2.72.0: fix if-expression in healthBeforeHunt
+- 2026-12-15 19:54 · `729be4b` · 2.72.0: hunter real-success verification (stage 4, 90s), combo lifetime + rest + hot switch, background standby, UDP every 3 rounds, don't save dead scans, server tools failure reasons
+- 2026-12-15 17:09 · `ccd6538` · 2.71.0: RealiTLScanner asset — Android build stores .gz assets uncompressed without the extension; gzip on the phone before upload
+- 2026-12-15 16:58 · `e515d8a` · 2.71.0: الصيّاد بيستخدم 5 أدوات زيادة (Xray TLS ping, CloudflareSpeedTest, dnsx, RealiTLScanner, iperf3) + 3 إصلاحات + الأدوات تكمّل في الخلفية
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
