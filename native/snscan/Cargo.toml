@@ -1,6 +1,6 @@
 [package]
 name = "snscan"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "SniTunnel scan engine: DNS over UDP and Cloudflare TCP latency scan (std only, no external crates)"
 license = "MIT"

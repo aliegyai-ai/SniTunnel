@@ -82,6 +82,11 @@ import java.util.Random
  *       (2 ← 5 ← 15 دقيقة)، وبيصحى لوحده لو الشبكة اتغيّرت أو Cloudflare رجع يفتح. (3) **GooseRelay بدري** (مع أول دايرة)،
  *       و**سبب التخطّي ظاهر**. (4) **عنوان ناجح = تركيبة واحدة** — أول تركيبة تنجح على عنوان Cloudflare بتقفله في البحث على
  *       الشبكة دي، والنسخ الاحتياطي من عناوين تانية بس (ومفيش نسخ احتياطي بأسماء تمويه لـ UDP).
+ * 2.84 (Rust — خطة علي): **فحص TLS** — قبل الجولة، محرك الفحص بيعمل مصافحة TLS خام باسمنا على كل عناوين Cloudflare في
+ *       الجولة مرة واحدة (48 مع بعض)، واللي مابيوصلش بيتشال قبل ما ياخد دوره (وبصمته بتتسجّل، واللي اتقطع عند الاسم بيروح
+ *       للحيل). **فحص QUIC** — منافذ Hysteria2 (الأساسي و53 و80 و8080 وعيّنة من نطاق التنقّل) بتتفحص بحزمة QUIC صغيرة
+ *       قبل المحرّك الكامل: اللي بيرد يتقدّم، واللي مابيردّش يتأخر (مابيتشالش). (80 و8080 بيتفحصوا بس — تجربتهم كطريقة
+ *       لسه اقتراح مستني موافقة علي.)
  */
 object ConnectionHunter {
 
@@ -401,9 +406,13 @@ object ConnectionHunter {
             // 2.71: CloudflareSpeedTest — أسرع عناوين Cloudflare على الشبكة دي (مرة كل 24 ساعة)
             if (!cfBlocked(app, netKey)) cfstStep(app, netKey, bases, netLabel)
             else if (ToolBox.has(app, ToolBox.ENGINE)) ToolBox.Log.set(ToolBox.CF_SCAN, ToolBox.St.SKIP, "Cloudflare مغلق على هذه الشبكة — يُعاد الفحص كل 30 دقيقة")
+            // 2.84: فحص QUIC لمنافذ Hysteria2 (مرة كل 30 دقيقة لكل شبكة)
+            quicStep(app, netKey, bases)
             val later = HunterTools.later(app, netKey, serverKey).let { l ->
                 val udpLive0 = TriedMethods.load(app).any { it.netKey == netKey && it.live() && (it.profile.protocol.isHysteria || it.profile.protocol.isAwg) }
-                if (udpLive0) l - setOf("hy", "awg") else l
+                // 2.84: QUIC ردّ على منفذ Hysteria2 الأساسي ← Hysteria2 مايتأخرش
+                val quicBase = bases.firstOrNull { it.protocol.isHysteria }?.let { quicOk(app, netKey)[it.hyPort] } == true
+                when { udpLive0 -> l - setOf("hy", "awg"); quicBase -> l - "hy"; else -> l }
             }
             if (later.isNotEmpty()) AppLog.i("Hunter", "تأخّرت في الترتيب: " + later.entries.joinToString(" · ") { "${it.key}: ${it.value}" })
             update { it.copy(tools = toolsLine(app, netKey, serverKey, later)) }
@@ -412,7 +421,9 @@ object ConnectionHunter {
             val net0 = HunterTools.netResult(app, netKey)
             // 2.75.2: لو فيه طريقة UDP شغّالة فعلاً على الشبكة دي، UDP مفتوح مهما قال طبيب الشبكة
             val udpLive = TriedMethods.load(app).any { it.netKey == netKey && it.live() && (it.profile.protocol.isHysteria || it.profile.protocol.isAwg) }
-            val udpBlocked = !udpLive && (udpDead || net0?.optString("udp") == "FAIL" || net0?.optString("quic") == "FAIL")
+            // 2.84: لو أي منفذ Hysteria2 ردّ على فحص QUIC، UDP مفتوح
+            val quicAny = quicOk(app, netKey).values.any { it }
+            val udpBlocked = !udpLive && !quicAny && (udpDead || net0?.optString("udp") == "FAIL" || net0?.optString("quic") == "FAIL")
             val hasUdp = bases.any { it.protocol.isHysteria || it.protocol.isAwg }
             val udpNow = !udpBlocked || round % UDP_EVERY == 1
             val udpNote = if (hasUdp && udpBlocked && !udpNow) {
@@ -518,6 +529,10 @@ object ConnectionHunter {
                 }
                 return false
             }
+            // 2.84 (Rust): فحص TLS سريع لكل عناوين Cloudflare في الجولة مرة واحدة — اللي مابيوصلش بيتشال قبل دوره
+            val pre = prescreen(app, netKey, cands, triedThisNet)
+            cands = pre.first
+            blocked += pre.second.filter { it.base.vSecurity.equals("tls", true) }
             if (runList(cands)) return
             // حيل TLS على أول 6 تركيبات اتقطعت عند المصافحة
             if (blocked.isNotEmpty()) {
@@ -587,6 +602,111 @@ object ConnectionHunter {
                 else -> {}
             }
         }
+    }
+
+    // ---------- 2.84 (Rust): فحص TLS وفحص QUIC بمحرك الفحص ----------
+
+    private val TLS_PASS = setOf("hello", "alert", "other", "open")
+
+    private fun whyOf(r: String): AddressPool.Why = when (r) {
+        "timeout", "unreach" -> AddressPool.Why.TIMEOUT
+        "refused" -> AddressPool.Why.REFUSED
+        "reset" -> AddressPool.Why.RESET
+        "tls_reset" -> AddressPool.Why.TLS_RESET
+        "tls_timeout" -> AddressPool.Why.TLS_TIMEOUT
+        "dns" -> AddressPool.Why.DNS
+        else -> AddressPool.Why.OTHER
+    }
+
+    /**
+     * 2.84: مصافحة TLS خام باسمنا (SNI) على كل عناوين Cloudflare في الجولة مرة واحدة (محرك الفحص — 48 مع بعض).
+     * بيرجّع (التركيبات اللي تفضل، التركيبات اللي اتقطعت عند الاسم — للحيل). لو ولا عنوان ردّ، مابيشيلش حاجة
+     * (غالباً الشبكة نفسها أو المحرك — والمراحل العادية تحكم).
+     */
+    private fun prescreen(app: Context, netKey: String, cands: List<Cand>, tried: MutableSet<String>): Pair<List<Cand>, List<Cand>> {
+        if (!ToolBox.has(app, ToolBox.ENGINE)) return cands to emptyList()
+        val cf = cands.filter { it.cf && it.host.isNotBlank() && !it.host.contains(':') }
+        if (cf.size < 8) return cands to emptyList()
+        val bad = HashMap<String, AddressPool.Why>()
+        var checked = 0; var good = 0
+        ToolBox.Log.set(ToolBox.TLS_SCAN, ToolBox.St.RUNNING, "جارٍ فحص ${cf.size} تركيبة")
+        for ((sni, list) in cf.groupBy { if (it.base.vSecurity.equals("tls", true)) it.base.vSni.ifBlank { it.base.vHost }.trim() else "" }) {
+            val targets = list.map { "${it.host.trim()}:${it.port}" }.distinct().take(400)
+            update { it.copy(status = "فحص TLS سريع لـ ${targets.size} عنواناً بمحرك الفحص…") }
+            val res = ToolBox.tlsScan(app, targets, sni) ?: continue
+            checked += res.size
+            val ok = res.values.count { it.r in TLS_PASS }
+            good += ok
+            update { it.copy(bytes = it.bytes + ok * 4_000L + (res.size - ok) * 600L) }
+            if (ok == 0) continue
+            res.forEach { (t, p) ->
+                if (p.r in TLS_PASS) return@forEach
+                val w = whyOf(p.r)
+                bad[t] = w
+                noteWhy(w)
+                val reward = if (w == AddressPool.Why.TLS_RESET || w == AddressPool.Why.TLS_TIMEOUT) 0.35 else 0.0
+                HuntOdds.record(app, netKey, HuntOdds.IP, HuntOdds.ipKey(t.substringBeforeLast(':')), reward)
+                HuntOdds.record(app, netKey, HuntOdds.PORT, t.substringAfterLast(':'), reward)
+            }
+        }
+        if (checked == 0) { ToolBox.Log.set(ToolBox.TLS_SCAN, ToolBox.St.FAIL, "لم تصل نتيجة"); return cands to emptyList() }
+        ToolBox.Log.set(ToolBox.TLS_SCAN, ToolBox.St.OK, "ردّ $good من $checked عنواناً")
+        if (bad.isEmpty()) return cands to emptyList()
+        val (drop, keep) = cands.partition { it.cf && "${it.host.trim()}:${it.port}" in bad }
+        drop.forEach { tried += key(it) }
+        val sniCut = drop.filter { bad["${it.host.trim()}:${it.port}"].let { w -> w == AddressPool.Why.TLS_RESET || w == AddressPool.Why.TLS_TIMEOUT } }
+        push(Attempt("فحص TLS سريع", 1, false, "استُبعدت ${drop.size} تركيبة لا تصل"))
+        AppLog.i("Hunter", "فحص TLS (محرك الفحص): ${bad.size} عنواناً لا يصل من $checked — استُبعدت ${drop.size} تركيبة قبل الجولة" +
+            (if (sniCut.isNotEmpty()) "، منها ${sniCut.size} انقطعت عند الاسم (للحيل)" else ""))
+        return keep to sniCut
+    }
+
+    private fun quicResult(app: Context, netKey: String): JSONObject? =
+        sp(app).getString("quic_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /** منفذ ← ردّ على QUIC؟ (آخر فحص على الشبكة، خلال 30 دقيقة) */
+    private fun quicOk(app: Context, netKey: String): Map<Int, Boolean> {
+        val o = quicResult(app, netKey) ?: return emptyMap()
+        if (System.currentTimeMillis() - o.optLong("at") > PRE_TTL) return emptyMap()
+        val m = o.optJSONObject("ports") ?: return emptyMap()
+        return m.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to m.optBoolean(k) } }.toMap()
+    }
+
+    private fun quicLine(o: JSONObject?): String {
+        val m = o?.optJSONObject("ports") ?: return ""
+        val ks = m.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 0 }
+        if (ks.isEmpty()) return ""
+        return "فحص QUIC: " + ks.joinToString(" ") { "$it${if (m.optBoolean(it)) "✓" else "✗"}" }
+    }
+
+    /** 2.84: منافذ Hysteria2 (الأساسي و53 و80 و8080 و3 من نطاق التنقّل) — حزمة QUIC صغيرة لكل منفذ (حوالي 2.5 كيلو) */
+    private fun quicStep(app: Context, netKey: String, bases: List<ServerProfile>) {
+        if (!ToolBox.has(app, ToolBox.ENGINE)) return
+        val hy = bases.firstOrNull { it.protocol.isHysteria && it.hyServer.isNotBlank() } ?: return
+        // مع تمويه salamander الخادم بيرمي أي حزمة QUIC عادية — الفحص مالوش معنى
+        if (hy.hyObfs.isNotBlank()) { ToolBox.Log.set(ToolBox.QUIC_SCAN, ToolBox.St.SKIP, "تمويه Salamander مفعّل — الفحص لا ينطبق"); return }
+        val old = quicResult(app, netKey)
+        if (old != null && System.currentTimeMillis() - old.optLong("at") < PRE_TTL) {
+            ToolBox.Log.set(ToolBox.QUIC_SCAN, ToolBox.St.SKIP, quicLine(old).removePrefix("فحص QUIC: ").ifBlank { "نتيجته محفوظة" })
+            return
+        }
+        val host = hy.hyServer.trim().substringBefore(',').let { h -> if (h.count { it == ':' } == 1) h.substringBefore(':') else h }
+        val rnd = Random()
+        val hop = Regex("(\\d+)\\s*-\\s*(\\d+)").find(hy.hyHop)?.let { m ->
+            val a = m.groupValues[1].toInt(); val b = m.groupValues[2].toInt()
+            if (b > a) List(3) { a + rnd.nextInt(b - a + 1) } else emptyList()
+        }.orEmpty()
+        val ports = (listOf(hy.hyPort, 53, 80, 8080) + hop).distinct()
+        update { it.copy(status = "فحص QUIC لمنافذ Hysteria2 (${ports.size})…", bytes = it.bytes + ports.size * 2_600L) }
+        val res = ToolBox.Log.track(ToolBox.QUIC_SCAN, "جارٍ فحص ${ports.size} منفذاً", { o -> quicLine(o).removePrefix("فحص QUIC: ") }) {
+            ToolBox.quicScan(app, ports.map { "$host:$it" })?.let { m ->
+                JSONObject().put("at", System.currentTimeMillis()).put("ports", JSONObject().apply {
+                    ports.forEach { p -> put(p.toString(), m["$host:$p"]?.r.let { it == "vn" || it == "data" }) }
+                })
+            }
+        } ?: return
+        sp(app).edit().putString("quic_$netKey", res.toString()).apply()
+        AppLog.i("Hunter", quicLine(res))
     }
 
     // ---------- 2.83: الانتظار و«ابحث الآن» ----------
@@ -1029,8 +1149,10 @@ object ConnectionHunter {
         // 2.79: الترتيب بعيّنة من درجة كل عنوان ومنفذ (اللي قرّب ينجح الأول، والجديد بعشوائية)
         val cfF = byOdds(app, netKey, fresh(cf), rnd)
         // 2.70: الطرق اللي الأدوات قالت إنها هتقع بتتأخر (مابتتشالش)
-        fun lateUdp(c: Cand) = (c.base.protocol.isHysteria && ("hy" in later || (c.profile.hyPort == 53 && "hy53" in later))) ||
-            (c.base.protocol.isAwg && "awg" in later)
+        // 2.84: منفذ Hysteria2 مارِدّش على فحص QUIC ← يتأخر (مابيتشالش)
+        val qk = quicOk(app, netKey)
+        fun lateUdp(c: Cand) = (c.base.protocol.isHysteria && ("hy" in later || (c.profile.hyPort == 53 && "hy53" in later) ||
+            qk[c.profile.hyPort] == false)) || (c.base.protocol.isAwg && "awg" in later)
         val udpF = if (includeUdp) byOdds(app, netKey, fresh(udp), rnd) else emptyList()
         val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
         // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
@@ -1304,6 +1426,7 @@ object ConnectionHunter {
         HunterTools.dnsLine(HunterTools.dnsResult(app, netKey)),
         HunterTools.tlsLine(HunterTools.tlsResult(app, netKey)),
         HunterTools.cfstLine(HunterTools.cfstResult(app, netKey)),
+        quicLine(quicResult(app, netKey)),
         HunterTools.healthLine(HunterTools.health(app, serverKey)),
         HunterTools.witnessLine(HunterTools.witness(app, netKey)),
         if (later.isEmpty()) "" else "تأخّر: " + later.entries.joinToString("، ") { "${LATER_LABEL[it.key] ?: it.key} (${it.value})" }

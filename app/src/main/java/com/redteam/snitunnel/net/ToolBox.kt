@@ -25,6 +25,9 @@ object ToolBox {
     /** أسماء الأداتين في سجل الأدوات */
     const val CF_SCAN = "فحص Cloudflare"
     const val DNS_SCAN = "فحص DNS"
+    /** 2.84 */
+    const val TLS_SCAN = "فحص TLS"
+    const val QUIC_SCAN = "فحص QUIC"
 
     // ---------- سجل الأدوات (اللي بيظهر في الصيّاد) ----------
 
@@ -32,7 +35,7 @@ object ToolBox {
     data class Row(val name: String, val st: St, val note: String = "", val at: Long = System.currentTimeMillis())
 
     /** الترتيب اللي بيظهر بيه */
-    val ORDER = listOf("Nmap", "Xray TLS ping", CF_SCAN, DNS_SCAN, "طبيب الشبكة",
+    val ORDER = listOf("Nmap", "Xray TLS ping", CF_SCAN, DNS_SCAN, TLS_SCAN, QUIC_SCAN, "طبيب الشبكة",
         "Lynis (الخادم)", "Nuclei (الخادم)", "tcpdump (الخادم)", "RealiTLScanner (الخادم)", "iperf3")
 
     object Log {
@@ -58,7 +61,8 @@ object ToolBox {
 
         /** أول الجولة: كل أداة مش موجودة بتتعلّم «—»، والباقي «·» لحد ما تشتغل */
         fun reset(ctx: Context, serverHave: List<String>?) {
-            val local = mapOf("Nmap" to "nmap", "Xray TLS ping" to "xray", CF_SCAN to ENGINE, DNS_SCAN to ENGINE, "iperf3" to "iperf3")
+            val local = mapOf("Nmap" to "nmap", "Xray TLS ping" to "xray", CF_SCAN to ENGINE, DNS_SCAN to ENGINE,
+                TLS_SCAN to ENGINE, QUIC_SCAN to ENGINE, "iperf3" to "iperf3")
             val server = mapOf("Lynis (الخادم)" to "lynis", "Nuclei (الخادم)" to "nuclei", "tcpdump (الخادم)" to "tcpdump",
                 "RealiTLScanner (الخادم)" to "rts")
             val m = LinkedHashMap<String, Row>()
@@ -156,6 +160,36 @@ object ToolBox {
             val ip = j.optString("ip")
             if (AddressPool.v4(ip) == null) null else CfIp(ip, j.optInt("ms", 9999), j.optDouble("loss", 1.0))
         }.sortedBy { it.ms }.take(30)
+    }
+
+    /** 2.84: نتيجة فحص عنوان من محرك الفحص (r: hello/alert/other/open/tls_reset/tls_timeout/timeout/refused/reset/unreach/dns — أو vn/data لـ QUIC) */
+    data class Probe(val r: String, val ms: Int?)
+
+    private fun probes(o: Out): Map<String, Probe> {
+        val out = HashMap<String, Probe>()
+        jsonLines(o).forEach { j ->
+            val t = j.optString("target")
+            if (t.isNotBlank()) out[t] = Probe(j.optString("r"), if (j.has("ms")) j.optInt("ms") else null)
+        }
+        return out
+    }
+
+    /**
+     * 2.84 «فحص TLS»: ClientHello باسم [sni] على كل [targets] (host:port) مرة واحدة، وأول رد بس — بيقول الاسم بيعدّي ولا
+     * بيتقطع ولا مفيش رد. [sni] فاضي = فتح اتصال بس. null = المحرك مش موجود أو وقع.
+     */
+    fun tlsScan(ctx: Context, targets: List<String>, sni: String, timeoutMs: Int = 2500, timeoutSec: Long = 90): Map<String, Probe>? {
+        if (!has(ctx, ENGINE) || targets.isEmpty()) return null
+        val o = run(ctx, ENGINE, listOf("tls", "--sni", sni, "--timeout-ms", timeoutMs.toString(), "--threads", "48") + targets,
+            timeoutSec) ?: return null
+        return probes(o).takeIf { it.isNotEmpty() || !o.timedOut }
+    }
+
+    /** 2.84 «فحص QUIC»: هل منفذ UDP بيرد على QUIC (Version Negotiation)؟ — قبل ما نشغّل محرّك Hysteria2 الكامل */
+    fun quicScan(ctx: Context, targets: List<String>, timeoutMs: Int = 2500, timeoutSec: Long = 40): Map<String, Probe>? {
+        if (!has(ctx, ENGINE) || targets.isEmpty()) return null
+        val o = run(ctx, ENGINE, listOf("quic", "--timeout-ms", timeoutMs.toString(), "--tries", "2") + targets, timeoutSec) ?: return null
+        return probes(o).takeIf { it.isNotEmpty() || !o.timedOut }
     }
 
     val RESOLVERS = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9")
