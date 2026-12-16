@@ -23,8 +23,16 @@ CAIRO = ZoneInfo("Africa/Cairo")
 MAIN = "main"
 SKIP = {"HEAD", "status"}
 ACTIVE_DAYS = 5
-CODE_PREFIXES = ("app/", "server/", "native/", ".github/workflows/build.yml", "build.gradle", "settings.gradle")
 DOC_PREFIXES = ("docs/", "CLAUDE.md")
+
+
+def version_bumped(files):
+    """النسخة (versionName) اتغيّرت في التعديلات دي؟ — التوثيق مطلوب لكل نسخة، مش لكل commit."""
+    for f in files:
+        if f.get("filename") == "app/build.gradle":
+            if any(l.startswith("+") and "versionName" in l for l in (f.get("patch") or "").splitlines()):
+                return True
+    return False
 
 
 def run(*cmd, ok_fail=False):
@@ -109,9 +117,8 @@ def branch_info(b):
         else:
             cmp = gh(f"repos/{REPO}/compare/{dsha}...{sha}")
             if cmp:
-                # تعديلات CI أو CLAUDE.md بس مش محتاجة تحديث docs — الكود بس هو اللي بيتحسب
-                code = [f for f in cmp.get("files", []) if f["filename"].startswith(CODE_PREFIXES)]
-                info["docs"] = cmp.get("ahead_by") if code else 0
+                # التنبيه بس لو نسخة جديدة طلعت من غير تحديث docs — تصليح جوه نفس النسخة (زي فاصلة ناقصة) مش محتاج
+                info["docs"] = cmp.get("ahead_by") if version_bumped(cmp.get("files", [])) else 0
     return info
 
 
@@ -149,11 +156,10 @@ def push_check():
     if not cmp:
         return None
     files = [f["filename"] for f in cmp.get("files", [])]
-    code = [f for f in files if f.startswith(CODE_PREFIXES)]
     docs = [f for f in files if f.startswith(DOC_PREFIXES)]
-    if code and not docs:
-        return (f"الـ push ده غيّر {len(code)} ملف كود ({', '.join(code[:4])}{'…' if len(code) > 4 else ''}) "
-                f"من غير ما يحدّث docs/HANDOFF.md أو docs/problems.md. حدّثهم في الـ commit الجاي.")
+    if version_bumped(cmp.get("files", [])) and not docs:
+        return ("الـ push ده طلّع نسخة جديدة (versionName اتغيّر) من غير ما يحدّث docs/HANDOFF.md أو docs/problems.md. "
+                "ضيف سطر النسخة في سجل الإصدارات في الـ commit الجاي.")
     return None
 
 
