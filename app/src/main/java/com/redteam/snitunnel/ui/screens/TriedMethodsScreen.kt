@@ -39,6 +39,12 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     val fromServer = profiles.filter { it.name.startsWith(MyServer.PREFIX) }
     val hunt by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
     val hunting = hunt.running
+    // 2.83: عدّاد انتظار الصيّاد
+    var tickNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(hunt.waitUntil) {
+        while (hunt.waitUntil > System.currentTimeMillis()) { tickNow = System.currentTimeMillis(); delay(1000) }
+        tickNow = System.currentTimeMillis()
+    }
     val now = System.currentTimeMillis()
     // 2.75.1: كارت واحد لكل طريق (كل أسماء التمويه/العناوين بتاعته جوّاه)
     val (liveList, notLive) = TriedMethods.routes(tried, now).partition { it.live(now) }
@@ -59,8 +65,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     fun connectTo(id: String) {
         val store = ProfileStore.get(ctx)
         store.setActive(id)
-        // الصيّاد بيجرّب من الشبكة مباشرة ومحركاته ممكن تتعارض مع الاتصال — بيقف الأول
-        if (com.redteam.snitunnel.net.ConnectionHunter.isRunning()) com.redteam.snitunnel.net.ConnectionHunter.stop()
+        // 2.83: الصيّاد بيكمّل في الخلفية — تجاربه بتطلع على الشبكة الحقيقية (التطبيق مستثنى من الـ VPN)
         scope.launch {
             if (VpnControl.isActive) { VpnControl.disconnect(ctx); delay(1200) }
             if (!VpnControl.connect(ctx)) toast("اضغط زر الاتصال في الشاشة الرئيسية لمنح إذن الشبكة الافتراضية.")
@@ -124,8 +129,22 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                 Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
                     fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
                 Text("الاستهلاك: ${com.redteam.snitunnel.formatBytes(hunt.bytes)}", fontSize = 12.sp, color = SigMuted)
-                OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("أوقف البحث", color = BrandError)
+                // 2.83: سبب التخطّي + الانتظار و«ابحث الآن»
+                if (hunt.skipped.isNotBlank()) Text(hunt.skipped, fontSize = 12.sp, color = SigMuted)
+                if (hunt.waitUntil > tickNow) {
+                    val left = ((hunt.waitUntil - tickNow) / 1000).coerceAtLeast(0)
+                    val clock = "%d:%02d".format(left / 60, left % 60)
+                    Text(if (hunt.waitWhy == "budget") "بلغ البحث حد اليوم على هذه الشبكة — يُستأنف بعد $clock"
+                        else "انتهت كل الدوائر دون جديد — الجولة التالية بعد $clock", fontSize = 12.sp, color = BrandWarn)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hunt.waitUntil > tickNow && hunt.waitWhy != "budget")
+                        OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.searchNow() }, modifier = Modifier.weight(1f)) {
+                            Text("ابحث الآن")
+                        }
+                    OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f)) {
+                        Text("أوقف البحث", color = BrandError)
+                    }
                 }
             } else {
                 hunt.error?.let { Text(it, fontSize = 12.sp, color = BrandError) }
@@ -135,7 +154,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
                     Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                     Text("ابحث عن طرق جديدة")
                 }
-                Hint("لا يتصل الصيّاد بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «تعمل الآن» ويصلك إشعار. الاتصال بأي طريقة يوقف البحث.")
+                Hint("لا يتصل الصيّاد بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «تعمل الآن» ويصلك إشعار. يمكنك الاتصال بأي طريقة والصيّاد يكمل في الخلفية.")
             }
         }
 

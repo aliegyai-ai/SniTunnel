@@ -105,6 +105,18 @@ object TriedMethods {
         store(ctx, list)
     }
 
+    /** 2.83: عنوان Cloudflare للطريقة (VLESS/Trojan/VMess مش Reality) — null لو مش عبر Cloudflare */
+    private fun cfHost(p: ServerProfile): String? =
+        if ((p.protocol == com.redteam.snitunnel.profile.ProtocolType.VLESS || p.protocol == com.redteam.snitunnel.profile.ProtocolType.TROJAN ||
+                p.protocol == com.redteam.snitunnel.profile.ProtocolType.VMESS) && !p.vSecurity.equals("reality", true) && p.vServer.isNotBlank())
+            p.vServer.trim().lowercase() else null
+
+    /** 2.83 (عنوان ناجح = تركيبة واحدة): فيه تركيبة تانية شغّالة على نفس العنوان والشبكة؟ */
+    private fun hostTaken(list: List<Entry>, p: ServerProfile, netKey: String, sig: String): Boolean {
+        val h = cfHost(p) ?: return false
+        return list.any { it.netKey == netKey && it.sig != sig && it.live() && cfHost(it.profile) == h }
+    }
+
     /** 2.75: الصيّاد لقى طريقة جديدة واتأكد منها (90 ثانية) */
     @Synchronized
     fun recordNew(ctx: Context, p: ServerProfile, netKey: String, netLabel: String, ring: String = "") {
@@ -112,6 +124,7 @@ object TriedMethods {
         val k = key(p, netKey)
         val list = load(ctx).toMutableList()
         val i = list.indexOfFirst { it.sig == k }
+        if (i < 0 && hostTaken(list, p, netKey, k)) return
         val name = ComboLife.label(p)
         if (i >= 0) list[i] = list[i].copy(liveAt = now, lastAt = now, isNew = true, netLabel = netLabel, ring = ring.ifBlank { list[i].ring })
         else list += Entry(k, name, clean(p).copy(name = name), netKey, netLabel, now, now, 0, liveAt = now, isNew = true, ring = ring)
@@ -146,8 +159,8 @@ object TriedMethods {
         when {
             i >= 0 && ok -> list[i] = list[i].copy(liveAt = now, netLabel = netLabel)
             i >= 0 -> list[i] = list[i].copy(deadAt = now)
-            // اشتغلت على شبكة تانية من قبل وطلعت شغّالة هنا كمان → سطر للشبكة دي
-            ok -> list += Entry(k, ComboLife.label(p), clean(p), netKey, netLabel, now, now, 0, liveAt = now)
+            // اشتغلت على شبكة تانية من قبل وطلعت شغّالة هنا كمان → سطر للشبكة دي (2.83: لو عنوانها مالوش تركيبة شغّالة هنا)
+            ok && !hostTaken(list, p, netKey, k) -> list += Entry(k, ComboLife.label(p), clean(p), netKey, netLabel, now, now, 0, liveAt = now)
             else -> return
         }
         store(ctx, list)

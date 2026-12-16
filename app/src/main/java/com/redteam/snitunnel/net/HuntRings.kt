@@ -108,6 +108,14 @@ object HuntRings {
         save(ctx, netKey, o)
     }
 
+    /** 2.83: «ابحث الآن» — كل الدواير ترجع متاحة على الشبكة دي */
+    @Synchronized
+    fun resetAll(ctx: Context, netKey: String) {
+        val o = st(ctx, netKey)
+        o.put("ex", org.json.JSONObject())
+        save(ctx, netKey, o)
+    }
+
     @Synchronized
     fun spend(ctx: Context, netKey: String, bytes: Long) {
         if (bytes <= 0) return

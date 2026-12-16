@@ -83,6 +83,11 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     LaunchedEffect(stats.connectedSinceMs) {
         while (stats.connectedSinceMs > 0) { now = System.currentTimeMillis(); delay(1000) }
     }
+    // 2.83: عدّاد انتظار الصيّاد
+    LaunchedEffect(hunt.waitUntil) {
+        while (hunt.waitUntil > System.currentTimeMillis()) { now = System.currentTimeMillis(); delay(1000) }
+        now = System.currentTimeMillis()
+    }
 
     fun launchService() {
         val p = active ?: return
@@ -135,6 +140,63 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         else -> "إن كان الطريق مغلقاً فسيجد الصيّاد غيره تلقائياً"
     }
 
+    // 2.83: كارت الصيّاد (بيظهر لوحده، أو تحت أرقام الاتصال لو متصل والصيّاد شغّال في الخلفية)
+    @Composable
+    fun HuntCard() {
+        SigCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميغابايت",
+                    fontSize = 11.sp, color = SigMuted)
+                // 2.83: الانتظار + «ابحث الآن» + إيقاف الصيّاد + سبب التخطّي
+                if (hunt.waitUntil > now) {
+                    val left = ((hunt.waitUntil - now) / 1000).coerceAtLeast(0)
+                    val clock = "%d:%02d".format(left / 60, left % 60)
+                    Text(if (hunt.waitWhy == "budget") "بلغ البحث حد اليوم على هذه الشبكة — يُستأنف بعد $clock"
+                        else "انتهت كل الدوائر دون جديد — الجولة التالية بعد $clock", fontSize = 12.sp, color = BrandWarn)
+                }
+                if (hunt.skipped.isNotBlank()) Text(hunt.skipped, fontSize = 11.sp, color = SigMuted, maxLines = 2)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hunt.waitUntil > now && hunt.waitWhy != "budget")
+                        OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.searchNow() }, modifier = Modifier.weight(1f)) {
+                            Text("ابحث الآن")
+                        }
+                    OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f)) {
+                        Text("أوقف البحث", color = BrandError)
+                    }
+                }
+                // 2.77: الدائرة الحالية
+                if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
+                // 2.79: بصمة الحجب على الشبكة + المحاولات القريبة
+                if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 11.sp, color = BrandWarn, maxLines = 3)
+                if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 11.sp, color = SigMuted)
+                // 2.75: الفحص السريع للقديم + الجديد اللي لقاه
+                if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
+                    val line = buildString {
+                        if (hunt.checkedRoutes > 0) append("القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} طرق تعمل (${hunt.liveCount} نسخ)")
+                        if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة ✨: ${hunt.found.size}") }
+                        if (hunt.cfBlocked) { if (isNotEmpty()) append("\n"); append("Cloudflare مغلق على هذه الشبكة") }
+                    }
+                    Text(line, fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
+                    Text("تعمل الآن ›", fontSize = 12.sp, color = SigLime, modifier = Modifier.clickable { onOpenTried() })
+                }
+                // 2.72: المرحلة 4 (النجاح الحقيقي) لو شغّالة
+                hunt.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
+                if (hunt.udpNote.isNotBlank()) Text(hunt.udpNote, fontSize = 11.sp, color = BrandWarn)
+                if (hunt.preCheck.isNotBlank()) Text(hunt.preCheck, fontSize = 11.sp, color = SigMuted, maxLines = 2)
+                HunterToolsPanel(running = true)
+                if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 8)
+                hunt.recent.take(4).forEach { a ->
+                    key(a.label + a.stage + a.ok) {
+                        val line = "${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
+                        Text(line,
+                            style = mono(line), fontSize = 12.sp, maxLines = 1,
+                            color = if (a.ok) SigLime else SigMuted, modifier = Modifier.riseIn(0))
+                    }
+                }
+            }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -171,11 +233,14 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             if (connected) DashedOrbit(222.dp)
             Surface(
                 onClick = {
-                    if (hunting) com.redteam.snitunnel.net.ConnectionHunter.stop()
-                    else if (active == null) {
+                    // 2.83: الزرار للاتصال وقطعه بس — الصيّاد بيكمّل في الخلفية (إيقافه من الكارت بتاعه)
+                    if (active == null) {
                         // مفيش طريقة محددة: لو فيه سيرفر الصيّاد يقدر يشتغل عليه، يدوّر هو
-                        val key = com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)
-                        if (key != null) com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) else onOpenServers()
+                        if (hunting) com.redteam.snitunnel.net.ConnectionHunter.stop()
+                        else {
+                            val key = com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)
+                            if (key != null) com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) else onOpenServers()
+                        }
                     }
                     else if (connected || busy) onDisconnect() else onConnect()
                 },
@@ -203,41 +268,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
         // ---- الحالة: سجل الصيّاد / الأرقام / السيرفر ----
         when {
-            hunting -> SigCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("جولة ${hunt.round} · ${hunt.tried} تجربة · ~${"%.1f".format(hunt.bytes / 1048576.0)} ميغابايت",
-                        fontSize = 11.sp, color = SigMuted)
-                    // 2.77: الدائرة الحالية
-                    if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
-                    // 2.79: بصمة الحجب على الشبكة + المحاولات القريبة
-                    if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 11.sp, color = BrandWarn, maxLines = 3)
-                    if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 11.sp, color = SigMuted)
-                    // 2.75: الفحص السريع للقديم + الجديد اللي لقاه
-                    if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
-                        val line = buildString {
-                            if (hunt.checkedRoutes > 0) append("القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} طرق تعمل (${hunt.liveCount} نسخ)")
-                            if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة ✨: ${hunt.found.size}") }
-                            if (hunt.cfBlocked) { if (isNotEmpty()) append("\n"); append("Cloudflare مغلق على هذه الشبكة") }
-                        }
-                        Text(line, fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
-                        Text("تعمل الآن ›", fontSize = 12.sp, color = SigLime, modifier = Modifier.clickable { onOpenTried() })
-                    }
-                    // 2.72: المرحلة 4 (النجاح الحقيقي) لو شغّالة
-                    hunt.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
-                    if (hunt.udpNote.isNotBlank()) Text(hunt.udpNote, fontSize = 11.sp, color = BrandWarn)
-                    if (hunt.preCheck.isNotBlank()) Text(hunt.preCheck, fontSize = 11.sp, color = SigMuted, maxLines = 2)
-                    HunterToolsPanel(running = true)
-                    if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 8)
-                    hunt.recent.take(4).forEach { a ->
-                        key(a.label + a.stage + a.ok) {
-                            val line = "${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
-                            Text(line,
-                                style = mono(line), fontSize = 12.sp, maxLines = 1,
-                                color = if (a.ok) SigLime else SigMuted, modifier = Modifier.riseIn(0))
-                        }
-                    }
-                }
-            }
+            hunting && !connected -> HuntCard()
             connected -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatBox(formatDuration(now - stats.connectedSinceMs), "مدة الاتصال", Modifier.weight(1f).riseIn(0))
@@ -246,6 +277,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 }
                 // 2.72: عمر التركيبة والاحتياطي (لطرق الصيّاد)
                 com.redteam.snitunnel.ui.components.ComboCard(Modifier.riseIn(3))
+                // 2.83: الصيّاد شغّال في الخلفية والمستخدم متصل
+                if (hunting) HuntCard()
             }
             else -> {
                 if (status == VpnStatus.ERROR) {
