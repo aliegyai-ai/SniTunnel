@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 12:21** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 12:23** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.79.0** (versionCode 108)، آخر تعديل 2026-12-16 12:10.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.80.0** (versionCode 109)، آخر تعديل 2026-12-16 12:22.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.79.0-test** — 2026-12-16 12:20.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 49 commit ووراه بـ 0.
-- **رقم المشكلة الجاي في `docs/problems.md`:** **36** (أعلى رقم مستخدم في كل الفروع: 35).
+  - `phase-5-ui` قدّام main بـ 50 commit ووراه بـ 0.
+- **رقم المشكلة الجاي في `docs/problems.md`:** **37** (أعلى رقم مستخدم في كل الفروع: 36).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.79.0 (108) | 2026-12-16 12:10 | 2.79.0: hunter keeps anything that might work — failure fingerprint (… | +49 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49771904261) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.80.0 (109) | 2026-12-16 12:22 | 2.80.0: short-lived and partial successes are kept (own section, no 2… | +50 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49774186468) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,18 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-16 12:10 · `2eb9039` · 2.79.0: hunter keeps anything that might work — failure fingerprint (Why per port/handshake failure, SNI-filter → early TLS tricks, drop-after-N-seconds), near-miss seeds mutated one variable at a time, HuntOdds (partial credit, 6h forgetting, hour map, Thompson ordering) instead of 3-day dead ranges — problems.md #35
-- 2026-12-16 11:47 · `48117ba` · 2.78.0: Rust scan engine (native/snscan, std only, ~400 KB) replaces dnsx (30 MB) and CloudflareSpeedTest (8.5 MB) — dns and cf commands, early stop at 64 good Cloudflare IPs; tools shown as «فحص DNS» and «فحص Cloudflare» — problems.md #34
-- 2026-12-16 11:23 · `e79601a` · 2.77.0: hunter search rings (Vodafone → its services → Egyptian telecoms → Egyptian → government → Arab → Arab telecoms → global → wide), deepen on a signal, 50 MB/day per network, back-off after all rings; known = live on this network; quick check one per route first; tried list keeps live entries — problems.md #33
-- 2026-12-16 11:05 · `2a1fe15` · 2.76.0: تعريب الواجهة بالكامل (فصحى) + فحص CI للكلمات العامية — problems.md #32
-- 2026-12-16 10:52 · `4e92829` · docs: HANDOFF — Rust study decisions; Phase 0 benchmarks include Hysteria2 [skip ci]
-- 2026-12-16 10:44 · `b270c43` · دمج main في phase-5-ui: شيل IP السيرفر من GooseRelay (#17) + تصليح setup-reality (#31) [skip ci]
-- 2026-12-16 10:44 · `4b479d5` · docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مفتاح التوقيع) [skip ci]
-- 2026-12-16 10:43 · `9a8301a` · status: تنبيه التوثيق بس لما نسخة جديدة تطلع من غير تحديث docs (مش لكل تصليح جوه نفس النسخة) [skip ci]
-- 2026-12-16 10:20 · `b5e4243` · 2.75.2: fix missing comma in hunter state
-- 2026-12-16 10:12 · `97dcef4` · 2.75.2: hunter — UDP counted open when a UDP method is live; Cloudflare-blocked verified and paused 30 min; CFST empty cached 1h; Reality and SSH-TLS hunted; route counters
-- 2026-12-16 09:34 · `a487aff` · 2.75.1: hunter counts new by route (type+entry), not disguise name; one card per route with variants; service switches between variants
-- 2026-12-16 08:28 · `067f5e6` · 2.75.0: hunter quick-checks known methods (not a win) then searches new combos only; new finds saved and hunting continues (option B)
+- 2026-12-16 12:22 · `98203aa` · 2.80.0: short-lived and partial successes are kept (own section, no 2h rest, seeds for mutation); VPN service refreshes a short-lived combo before its expected drop without closing the VPN — problems.md #36
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
@@ -87,6 +76,7 @@
 - #33 الصيّاد بيدوّر عشوائي وبيلف على الفاضي (2.77.0 — 2026-12-16)
 - #34 dnsx وCloudflareSpeedTest واخدين 39 ميجا من التطبيق (2.78.0 — 2026-12-16)
 - #35 الصيّاد بيرمي حاجات كان ممكن تنجح (2.79.0 — 2026-12-16)
+- #36 تركيبة بتشتغل دقيقة وتقع، أو بتفتح بعض المواقع بس، كانت بتترمي (2.80.0 — 2026-12-16)
 
 ---
 قواعد تحديث التوثيق: `docs/HANDOFF.md` ← قسم «0) ابدأ من هنا». السكربت: `.github/scripts/update_status.py`.
