@@ -79,7 +79,7 @@ hysteria-server, xray, xray-xhttp, xray-reality, ws-bridge, ws80, nginx, caddy, 
 | hev-socks5-server (UDP-in-TCP، محلي فقط) | 127.0.0.1:1080 |
 | Reality | 443 عبر nginx SNI-mux، أو 2443 لو 443 مشغول |
 | منافذ مباشرة بديلة (Reality وSSH-TLS) | TCP 2053 2083 2087 2096 (`setup-cf-ports.sh`) + **TCP 5228 5223 993 995 465 587 8883** (`direct-ports.sh` — **اتشغّل 2026-12-16** بإيد علي، ومعاها قواعد `ufw allow` للسبعة) — كلها → 443 |
-| جدار الحماية | `ufw` **شغّال**. فيه منافذ مسموحة مش متوثّقة لسه: 45554/udp (مكتوب عليها AmneziaWG)، 13751، 6771/udp، 8443/udp — محتاجين نعرف مين ماسكها |
+| جدار الحماية | `ufw` **شغّال**. منافذ مسموحة مش تبع SniTunnel (اتكشفت بـ `ss -tulpn` في 2026-12-16): **13751 (TCP+UDP) و6771/udp = TorrServer** (خادم تورنت — واجهته مفتوحة للإنترنت ⚠ لو من غير كلمة مرور)؛ **45554/udp = docker-proxy** (غالباً AmneziaWG تاني اتسطّب في Docker من تطبيق Amnezia — مستقل عن `awg-quick@awg0` على 51443، وDocker بيتخطّى ufw)؛ **8443/udp** مفيش حاجة عليه (Caddy على 8443/tcp بس) |
 
 سكربتات التجهيز في `server/`: `awg-setup.sh`، `hy2-setup.sh`، `setup-*.sh`، `goose-setup.sh`، `make-card.sh`، و`direct-ports.sh` (2.82 — **اتشغّل على الخادم 2026-12-16**: منافذ TCP 5228 5223 993 995 465 587 8883 → 443 لـ Reality وSSH-TLS، بيسيب أي منفذ مشغول، وله `--status` و`--revert`).
 
