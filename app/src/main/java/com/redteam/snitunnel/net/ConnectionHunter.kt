@@ -530,9 +530,9 @@ object ConnectionHunter {
                 return false
             }
             // 2.84 (Rust): فحص TLS سريع لكل عناوين Cloudflare في الجولة مرة واحدة — اللي مابيوصلش بيتشال قبل دوره
-            val pre = prescreen(app, netKey, cands, triedThisNet)
-            cands = pre.first
-            blocked += pre.second.filter { it.base.vSecurity.equals("tls", true) }
+            val screened = prescreen(app, netKey, cands, triedThisNet)
+            cands = screened.first
+            blocked += screened.second.filter { it.base.vSecurity.equals("tls", true) }
             if (runList(cands)) return
             // حيل TLS على أول 6 تركيبات اتقطعت عند المصافحة
             if (blocked.isNotEmpty()) {
