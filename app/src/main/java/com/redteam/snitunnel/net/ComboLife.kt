@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.net
 
+import com.redteam.snitunnel.profile.ProtocolType
+
 import android.content.Context
 import com.redteam.snitunnel.AppLog
 import com.redteam.snitunnel.profile.ServerProfile
@@ -39,6 +41,39 @@ object ComboLife {
         p.protocol.isXray -> "x|${p.protocol.name}|${p.vServer.trim()}|${p.vPort}|${p.vNetwork}|${p.vSecurity}|${p.vSni.ifBlank { p.vHost }.trim()}|" +
             "${p.vFragment}|${p.vSniMixed}|${p.vFp}"
         else -> "o|${p.protocol.name}|${p.plProxy.trim()}|${p.plHost.trim()}|${p.plPort}|${p.serverIp.trim()}"
+    }
+
+    /**
+     * 2.75.1: بصمة «الطريق» — النوع + المدخل، من غير التمويه (اسم SNI/I1) ولا عنوان Cloudflare بالظبط ولا حيل TLS.
+     * تركيبات بنفس الطريق = نسخ (تمويه أو عنوان مختلف) من طريقة واحدة: لو الطريق اتقفل بيقعوا كلهم مع بعض.
+     */
+    fun routeSig(p: ServerProfile): String = when {
+        p.protocol.isHysteria -> "hy|${p.hyServer.trim()}|${p.hyPort}"
+        p.protocol.isAwg -> "awg|${p.awgEndpoint.trim()}"
+        p.protocol.isGoose -> "goose"
+        p.protocol.isXray && p.vSecurity.equals("reality", true) -> "x|reality|${p.vServer.trim()}|${p.vPort}"
+        p.protocol.isXray -> "x|${p.protocol.name}|${p.vNetwork.ifBlank { "ws" }}|${p.vSecurity.lowercase()}|${p.vPort}"
+        else -> "o|${p.protocol.name}|${p.plPort}|${p.serverIp.trim()}"
+    }
+
+    /** اسم الطريق للعرض (من غير التمويه) */
+    fun routeLabel(p: ServerProfile): String = when {
+        p.protocol.isHysteria -> "Hysteria2 · UDP ${p.hyPort}"
+        p.protocol.isAwg -> "AmneziaWG"
+        p.protocol.isGoose -> "GooseRelay"
+        p.protocol.isXray && p.vSecurity.equals("reality", true) -> "VLESS · Reality · ${p.vPort}"
+        p.protocol.isXray -> "${if (p.protocol == ProtocolType.SHADOWSOCKS) "Shadowsocks" else p.protocol.label} · " +
+            "${when (p.vNetwork.ifBlank { "ws" }) { "ws" -> "WS"; "xhttp" -> "XHTTP"; "grpc" -> "gRPC"; else -> p.vNetwork.uppercase() }} · " +
+            "${if (p.vSecurity.equals("none", true)) "بدون TLS" else "TLS"} · ${p.vPort} (Cloudflare)"
+        else -> p.protocol.label
+    }
+
+    /** التمويه أو المدخل اللي بيفرّق نسخة عن التانية في نفس الطريق */
+    fun variantLabel(p: ServerProfile): String = when {
+        p.protocol.isHysteria -> p.hySni.trim()
+        p.protocol.isAwg -> if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else p.awgI1Mode
+        p.protocol.isXray && !p.vSecurity.equals("reality", true) -> p.vServer.trim() + (if (p.vFragment) " (Fragment)" else "")
+        else -> ""
     }
 
     /** وصف قصير للعرض */

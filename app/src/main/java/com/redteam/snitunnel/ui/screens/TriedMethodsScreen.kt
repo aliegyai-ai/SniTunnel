@@ -40,7 +40,8 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     val hunt by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
     val hunting = hunt.running
     val now = System.currentTimeMillis()
-    val (liveList, pastList) = tried.partition { it.live(now) }
+    // 2.75.1: كارت واحد لكل طريق (كل أسماء التمويه/العناوين بتاعته جوّاه)
+    val (liveList, pastList) = TriedMethods.routes(tried, now).partition { it.live(now) }
 
     var busy by rememberKept("Tried.busy") { false }
     var progress by rememberKept<MyServer.Progress?>("Tried.progress") { null }
@@ -49,7 +50,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
     var warnings by rememberKept("Tried.warn") { emptyList<String>() }
     var authRefused by rememberKept("Tried.auth") { false }
     var askUnpair by remember { mutableStateOf(false) }
-    var askDelete by remember { mutableStateOf<TriedMethods.Entry?>(null) }
+    var askDelete by remember { mutableStateOf<TriedMethods.Route?>(null) }
 
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
 
@@ -130,11 +131,13 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         // ── شغّالة الآن ──
         SectionLabel("شغّالة الآن", Modifier.padding(top = 6.dp))
         if (liveList.isEmpty()) Hint("لا توجد طريقة مؤكَّدة خلال آخر 6 ساعات. شغّل الصيّاد ليتأكد من الطرق القديمة ويبحث عن جديدة.")
-        else liveList.forEach { e ->
-            MethodRow((if (e.isNew) "جديدة ✨ · " else "") + e.profile.name, e.label,
-                "${e.netLabel.ifBlank { "شبكة غير معروفة" }} · تأكّدت ${ago(e.liveAt)}",
-                onClick = { connectTo(TriedMethods.prepare(ctx, e)) },
-                onLongClick = { askDelete = e })
+        else liveList.forEach { r ->
+            val lv = r.liveVariants(now)
+            MethodRow(r.label, variantsLine(r.best.profile, lv.map { it.profile }),
+                "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · تأكّدت ${ago(r.liveAt)}",
+                badge = if (r.isNew) "جديدة ✨" else null,
+                onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
+                onLongClick = { askDelete = r })
         }
 
         // ── نجحت سابقاً ──
@@ -142,13 +145,13 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         if (pastList.isEmpty()) Hint("ستظهر هنا كل طريقة نجحت من قبل ولم تُؤكَّد حديثاً.")
         else {
             Hint("اضغط للاتصال · اضغط مطوّلاً للحذف")
-            pastList.forEach { e ->
-                MethodRow(e.profile.name, e.label,
-                    "${e.netLabel.ifBlank { "شبكة غير معروفة" }} · " +
-                        (if (e.stopped) "توقفت على هذه الشبكة ${ago(e.deadAt)}" else "آخر نجاح ${ago(maxOf(e.lastAt, e.liveAt))}") +
-                        (if (e.count > 0) " · ${times(e.count)}" else ""),
-                    onClick = { connectTo(TriedMethods.prepare(ctx, e)) },
-                    onLongClick = { askDelete = e })
+            pastList.forEach { r ->
+                MethodRow(r.label, variantsLine(r.best.profile, r.variants.map { it.profile }),
+                    "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · " +
+                        (if (r.stopped) "توقفت على هذه الشبكة ${ago(r.deadAt)}" else "آخر نجاح ${ago(r.lastAt)}") +
+                        (if (r.count > 0) " · ${times(r.count)}" else ""),
+                    onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
+                    onLongClick = { askDelete = r })
             }
         }
 
@@ -169,11 +172,11 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit) {
         confirmButton = { TextButton(onClick = { MyServer.unpair(ctx); askUnpair = false; message = null }) { Text("إلغاء الربط", color = BrandError) } },
         dismissButton = { TextButton(onClick = { askUnpair = false }) { Text("تراجع") } })
 
-    askDelete?.let { e -> AlertDialog(
+    askDelete?.let { r -> AlertDialog(
         onDismissRequest = { askDelete = null },
         title = { Text("حذف هذه الطريقة من القائمة؟") },
-        text = { Text("${e.profile.name}\n${e.netLabel}") },
-        confirmButton = { TextButton(onClick = { TriedMethods.remove(ctx, e.sig); askDelete = null }) { Text("حذف", color = BrandError) } },
+        text = { Text("${r.label}\n${r.netLabel}" + if (r.variants.size > 1) "\nستُحذف نسخها كلها (${r.variants.size})." else "") },
+        confirmButton = { TextButton(onClick = { TriedMethods.removeRoute(ctx, r); askDelete = null }) { Text("حذف", color = BrandError) } },
         dismissButton = { TextButton(onClick = { askDelete = null }) { Text("تراجع") } }) }
 }
 
@@ -240,18 +243,31 @@ private fun Info(k: String, v: String) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MethodRow(title: String, sub: String, line: String?, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+private fun MethodRow(title: String, sub: String, line: String?, onClick: () -> Unit, onLongClick: (() -> Unit)? = null,
+                      badge: String? = null) {
     SigCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                Text(sub, fontSize = 11.sp, color = SigMuted, maxLines = 1, style = mono(sub))
+                badge?.let { Text(it, fontSize = 11.sp, color = SigLime, fontWeight = FontWeight.Medium) }
+                // عزل من اليسار لليمين عشان الاسم اللاتيني مايتقصّش ولا يتقلب جوه النص العربي
+                Text("\u2066$title\u2069", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 18.sp)
+                Text(sub, fontSize = 11.sp, color = SigMuted, maxLines = 2, lineHeight = 15.sp)
                 line?.let { Text(it, fontSize = 11.sp, color = SigMuted, maxLines = 2) }
             }
             Text("اتصال ›", color = SigLime, fontSize = 12.sp)
         }
     }
+}
+
+/** «4 أسماء تمويه تعمل: youtube، i.ytimg.com…» أو «3 عناوين Cloudflare تعمل» */
+private fun variantsLine(sample: com.redteam.snitunnel.profile.ServerProfile, vs: List<com.redteam.snitunnel.profile.ServerProfile>): String {
+    val names = vs.map { com.redteam.snitunnel.net.ComboLife.variantLabel(it) }.filter { it.isNotBlank() }.distinct()
+    if (names.isEmpty()) return sample.protocol.label
+    val cf = sample.protocol.isXray && !sample.vSecurity.equals("reality", true)
+    val what = if (cf) (if (names.size == 1) "عنوان Cloudflare" else "عناوين Cloudflare") else (if (names.size == 1) "اسم تمويه" else "أسماء تمويه")
+    val shown = if (cf) "" else ": " + names.take(3).joinToString("، ") + if (names.size > 3) "…" else ""
+    return "${names.size} $what ${if (names.size == 1) "يعمل" else "تعمل"}" + shown
 }
 
 /** 185.12.34.56 ← 185.•••.•••.56 */

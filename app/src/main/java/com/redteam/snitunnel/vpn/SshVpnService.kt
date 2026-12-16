@@ -726,6 +726,26 @@ class SshVpnService : VpnService() {
         val cur = curCombo ?: return null
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
         val active = store.get(memProfileId) ?: return null
+        // 2.75.1: طريقة من «الطرق المجرَّبة» — لو اتقفلت، ننقل لنسخة تانية من نفس الطريق (تمويه أو عنوان تاني)
+        if (active.name.startsWith(com.redteam.snitunnel.net.TriedMethods.PREFIX)) {
+            if (!rested) return null
+            val now0 = System.currentTimeMillis()
+            val alt = com.redteam.snitunnel.net.TriedMethods.variants(this, cur, memNet)
+                .firstOrNull { !com.redteam.snitunnel.net.ComboLife.stat(this, memNet, it).resting(now0) } ?: run {
+                    AppLog.w(TAG, "مفيش نسخة تانية من نفس الطريق على الشبكة دي — هنعيد عليها"); return null
+                }
+            val np = alt.copy(id = active.id, name = active.name, credId = active.credId.ifBlank { alt.credId },
+                backupAddresses = if (alt.protocol.isXray) active.backupAddresses.lines().map { it.trim() }
+                    .filter { it.isNotBlank() && it != alt.vServer.trim() }.joinToString("\n") else alt.backupAddresses)
+            val cfg = try { buildCfg(np) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${com.redteam.snitunnel.net.ComboLife.label(np)}", e); return null }
+            store.upsert(np)
+            curCombo = np
+            val line = "$why — نقلت لنسخة تانية: ${com.redteam.snitunnel.net.ComboLife.variantLabel(np).ifBlank { com.redteam.snitunnel.net.ComboLife.label(np) }} من غير ما الـ VPN يقفل"
+            AppLog.w(TAG, "↪ $line")
+            com.redteam.snitunnel.net.ComboLife.update { it.copy(lastSwitch = line, current = com.redteam.snitunnel.net.ComboLife.label(np), since = 0) }
+            setState(VpnStatus.CONNECTING, "بنقل لـ ${com.redteam.snitunnel.net.ComboLife.label(np)}… (الـ VPN شغّال)")
+            return cfg
+        }
         if (!isHunterProfile(active.id)) return null
         val now = System.currentTimeMillis()
         val curSig = com.redteam.snitunnel.net.ComboLife.sig(cur)

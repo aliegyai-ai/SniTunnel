@@ -264,8 +264,9 @@ object ConnectionHunter {
             round++
             // 2.75 (1): أول جولة على الشبكة — فحص سريع للطرق اللي اشتغلت قبل كده (مش نجاح للصيّاد)
             if (round == 1) quickCheck(app, netKey, netLabel)
-            val known = HashSet(TriedMethods.knownSigs(app)).apply {
-                winners(app, netKey).forEach { o -> o.optJSONObject("profile")?.let { j -> runCatching { add(ComboLife.sig(ServerProfile.fromJson(j))) } } }
+            // 2.75.1: «معروف» بالطريق (النوع + المدخل) مش بالتمويه — اسم SNI أو عنوان Cloudflare تاني مش طريقة جديدة
+            val known = HashSet(TriedMethods.knownRoutes(app)).apply {
+                winners(app, netKey).forEach { o -> o.optJSONObject("profile")?.let { j -> runCatching { add(ComboLife.routeSig(ServerProfile.fromJson(j))) } } }
             }
             // الخطوة الأولى: فحص البورتات على الشبكة دي (رخيص — أقل من 10 كيلو)
             val pre = preCheckResult(app, netKey)
@@ -323,8 +324,11 @@ object ConnectionHunter {
             var foundNow = 0
             val blocked = ArrayList<Cand>()   // البورت مفتوح والمصافحة اتقطعت
             suspend fun runList(list: List<Cand>): Boolean {
-                for (batch in list.chunked(PARALLEL)) {
+                for (batch0 in list.chunked(PARALLEL)) {
                     if (!currentCoroutineContext().isActive) return true
+                    // 2.75.1: الطريق اتلقى في نص الجولة ← باقي نسخه (تمويه/عنوان تاني) مابتتجرّبش
+                    val batch = batch0.filter { ComboLife.routeSig(it.profile) !in known }
+                    if (batch.isEmpty()) continue
                     // 2.73: مابيقفش عند الحد — إشعار كل 50 ميجا ويكمّل
                     if (_state.value.bytes >= nextNotify) {
                         val mb = _state.value.bytes / (1024 * 1024)
@@ -340,15 +344,17 @@ object ConnectionHunter {
                     results.filter { isUdp(it.first) }.forEach { (_, o) -> udpTried++; if (o == Outcome.WIN) udpOk++ }
                     // 2.72 (#1): المرحلة 4 — اللي عدّى المرحلة 3 لازم يثبت 90 ثانية قبل ما يتحسب نجاح
                     val passed = results.filter { it.second == Outcome.WIN }.map { it.first }
-                        .filter { ComboLife.sig(it.profile) !in known }
+                        .filter { ComboLife.routeSig(it.profile) !in known }
                     for (c in passed) {
                         if (!currentCoroutineContext().isActive) return true
-                        if (ComboLife.sig(c.profile) in known) continue
+                        if (ComboLife.routeSig(c.profile) in known) continue
                         if (verifyCand(app, c, netKey)) {
                             // 2.75 (3): جديدة ✨ — بتتحفظ والصيّاد بيكمّل (مابيتصلش ولا بيقف)
-                            known += ComboLife.sig(c.profile)
+                            known += ComboLife.routeSig(c.profile)
                             foundNow++
                             newFound(app, serverKey, c, netKey, netLabel)
+                            // 2.75.1: نسختين احتياطي من نفس الطريق (تمويه أو عنوان تاني) — فحص سريع بس، عشان النقل لو النسخة دي اتقفلت
+                            alternates(app, c, cands, netKey, netLabel).forEach { triedThisNet += key(it) }
                         }
                     }
                 }
@@ -357,7 +363,7 @@ object ConnectionHunter {
             if (runList(cands)) return
             // حيل TLS على أول 6 تركيبات اتقطعت عند المصافحة
             if (blocked.isNotEmpty()) {
-                val tricks = blocked.take(6).flatMap(::trickVariants).filter { key(it) !in triedThisNet && ComboLife.sig(it.profile) !in known }
+                val tricks = blocked.take(6).flatMap(::trickVariants).filter { key(it) !in triedThisNet && ComboLife.routeSig(it.profile) !in known }
                 if (tricks.isNotEmpty()) {
                     update { it.copy(status = "المصافحة بتتقطع — بيجرّب حيل TLS (${tricks.size})") }
                     AppLog.i("Hunter", "${blocked.size} تركيبة اتقطعت عند المصافحة — تجربة Fragment/SNI مختلط/بصمة عشوائية")
@@ -487,7 +493,7 @@ object ConnectionHunter {
         }
         // الترتيب: اللي نجح هنا ← أول 8 من Cloudflare ← UDP (Hysteria2/AWG) ← باقي Cloudflare ← DNSTT وGoose
         // 2.75: أي تركيبة ليها سجل (بصمة معروفة) بتتخطّى — الصيّاد بيدوّر على الجديد بس
-        val fresh = { l: List<Cand> -> l.filter { key(it) !in tried && ComboLife.sig(it.profile) !in known } }
+        val fresh = { l: List<Cand> -> l.filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known } }
         val cfF = fresh(cf)
         // 2.70: الطرق اللي الأدوات قالت إنها هتقع بتتأخر (مابتتشالش)
         fun lateUdp(c: Cand) = (c.base.protocol.isHysteria && ("hy" in later || (c.profile.hyPort == 53 && "hy53" in later))) ||
@@ -496,7 +502,7 @@ object ConnectionHunter {
         val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
         // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
         val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL" || HunterTools.tlsBlocked(app, netKey))
-            cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried && ComboLife.sig(it.profile) !in known }
+            cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried && ComboLife.routeSig(it.profile) !in known }
         else emptyList()
         val ordered = if ("cf" in later)
             udpEarly + cfF.take(8) + sniTricks + cfF.drop(8).take(PER_ROUND) + udpLate + fresh(last)
@@ -778,7 +784,8 @@ object ConnectionHunter {
             sp(app).edit().putString("win_$netKey", arr.toString()).apply()
         }
         AppLog.i("Hunter", "✨ طريقة جديدة على $netLabel: ${c.label} (${c.why}) — الصيّاد بيكمّل")
-        update { it.copy(found = it.found + c.label, winner = c.label, status = "✨ لقى طريقة جديدة: ${c.label} — بيكمّل يدوّر") }
+        val rl = ComboLife.routeLabel(c.profile)
+        update { it.copy(found = it.found + rl, winner = rl, status = "✨ لقى طريقة جديدة: $rl — بيكمّل يدوّر على طرق مختلفة") }
         runCatching {
             val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
@@ -786,7 +793,7 @@ object ConnectionHunter {
             val tap = android.app.PendingIntent.getActivity(app, 8, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
             val n = _state.value.found.size
-            val text = "${c.label} على $netLabel. محفوظة في «الطرق المجرَّبة» ← شغّالة الآن. الصيّاد مستمر في البحث."
+            val text = "$rl على $netLabel. محفوظة في «الطرق المجرَّبة» ← شغّالة الآن. الصيّاد مستمر في البحث عن طرق مختلفة."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
             nm.notify(4712, b.setContentTitle("الصيّاد وجد طريقة جديدة ($n)").setContentText(text)
@@ -796,6 +803,23 @@ object ConnectionHunter {
     }
 
     private const val QUICK_MAX = 10
+
+    /** 2.75.1: لحد نسختين تانيين من نفس الطريق (من قايمة الجولة) — المرحلة 3 بس، والناجحة بتتحفظ نسخة للطريق */
+    private suspend fun alternates(app: Context, c: Cand, round: List<Cand>, netKey: String, netLabel: String): List<Cand> {
+        val route = ComboLife.routeSig(c.profile); val sig = ComboLife.sig(c.profile)
+        val alts = round.filter { ComboLife.routeSig(it.profile) == route && ComboLife.sig(it.profile) != sig && !it.trick }
+            .distinctBy { ComboLife.sig(it.profile) }.take(2)
+        if (alts.isEmpty()) return emptyList()
+        update { it.copy(status = "✨ ${ComboLife.routeLabel(c.profile)} — بيجهّز نسخ احتياطي (${alts.size})…") }
+        val rs = coroutineScope { alts.map { a -> async { a to runCatching { ServerTester.test(a.profile) }.getOrNull() } }.awaitAll() }
+        update { it.copy(bytes = it.bytes + COST_FULL * alts.size) }
+        rs.forEach { (a, r) ->
+            if (r?.ok == true) TriedMethods.markCheck(app, a.profile.copy(credId = c.profile.credId, backupAddresses = ""), netKey, netLabel, true)
+            push(Attempt(ComboLife.variantLabel(a.profile).ifBlank { a.label }, 3, r?.ok == true, "نسخة احتياطي"))
+        }
+        AppLog.i("Hunter", "نسخ احتياطي لـ ${ComboLife.routeLabel(c.profile)}: ${rs.count { it.second?.ok == true }} من ${alts.size}")
+        return alts
+    }
 
     /** 2.73: إشعار الاستهلاك (بدل ما الصيّاد يقف عند الحد) */
     private fun notifyUsage(app: Context, mb: Long, netLabel: String) {

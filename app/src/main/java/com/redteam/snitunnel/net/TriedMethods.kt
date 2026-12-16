@@ -125,8 +125,47 @@ object TriedMethods {
         store(ctx, list)
     }
 
-    /** 2.75: بصمات كل الطرق المعروفة (على أي شبكة) — الصيّاد بيتخطّاها وهو بيدوّر على الجديد */
+    /** 2.75: بصمات كل الطرق المعروفة (على أي شبكة) */
     fun knownSigs(ctx: Context): Set<String> = load(ctx).map { ComboLife.sig(it.profile) }.toSet()
+
+    /** 2.75.1: الطرق المعروفة بالطريق (من غير التمويه) — الصيّاد بيتخطّاها وهو بيدوّر على الجديد */
+    fun knownRoutes(ctx: Context): Set<String> = load(ctx).map { ComboLife.routeSig(it.profile) }.toSet()
+
+    /**
+     * 2.75.1: «طريق» = كل النسخ (أسماء تمويه أو عناوين Cloudflare) لنفس الطريقة على نفس الشبكة — كارت واحد.
+     * [variants] مرتّبة: الشغّالة الأحدث الأول.
+     */
+    data class Route(val key: String, val netKey: String, val netLabel: String, val label: String, val variants: List<Entry>) {
+        val best get() = variants.first()
+        fun live(now: Long = System.currentTimeMillis()) = variants.any { it.live(now) }
+        fun liveVariants(now: Long = System.currentTimeMillis()) = variants.filter { it.live(now) }
+        val isNew get() = variants.any { it.isNew }
+        val liveAt get() = variants.maxOf { it.liveAt }
+        val lastAt get() = variants.maxOf { maxOf(it.lastAt, it.liveAt) }
+        val stopped get() = variants.all { it.stopped }
+        val deadAt get() = variants.maxOf { it.deadAt }
+        val count get() = variants.sumOf { it.count }
+    }
+
+    fun routes(list: List<Entry>, now: Long = System.currentTimeMillis()): List<Route> =
+        list.groupBy { ComboLife.routeSig(it.profile) + "@" + it.netKey }.map { (k, es) ->
+            val sorted = es.sortedWith(compareByDescending<Entry> { it.live(now) }.thenByDescending { maxOf(it.liveAt, it.lastAt) })
+            Route(k, sorted.first().netKey, sorted.first().netLabel, ComboLife.routeLabel(sorted.first().profile), sorted)
+        }.sortedByDescending { it.lastAt }
+
+    /** 2.75.1: نسخ تانية من نفس الطريق على الشبكة دي (للنقل لما النسخة الحالية تتقفل) */
+    fun variants(ctx: Context, p: ServerProfile, netKey: String): List<ServerProfile> {
+        val now = System.currentTimeMillis()
+        val r = ComboLife.routeSig(p); val sig = ComboLife.sig(p)
+        return load(ctx).filter { it.netKey == netKey && ComboLife.routeSig(it.profile) == r && ComboLife.sig(it.profile) != sig && !it.stopped }
+            .sortedWith(compareByDescending<Entry> { it.live(now) }.thenByDescending { it.liveAt })
+            .map { it.profile }
+    }
+
+    fun removeRoute(ctx: Context, route: Route) {
+        val sigs = route.variants.map { it.sig }.toSet()
+        store(ctx, load(ctx).filter { it.sig !in sigs })
+    }
 
     /** 2.75: الطرق اللي الفحص السريع هيجرّبها — الأحدث نجاحاً الأول، بصمة واحدة لكل طريقة */
     fun forQuickCheck(ctx: Context, max: Int): List<ServerProfile> =
@@ -148,5 +187,24 @@ object TriedMethods {
             name = PREFIX + e.profile.name).also { store.upsert(it) }.id
         store.setActive(id)
         return id
+    }
+
+    /**
+     * 2.75.1: الاتصال بطريق — بأحسن نسخة (الشغّالة الأحدث). لطرق Cloudflare العناوين التانية بتبقى «عناوين احتياطي».
+     * طريقة واحدة في «الخوادم» لكل طريق وشبكة (بتتحدّث بدل ما تتكرر). الخدمة بتنقل للنسخة اللي بعدها لو دي اتقفلت.
+     */
+    fun prepare(ctx: Context, r: Route): String {
+        val store = ProfileStore.get(ctx)
+        val best = r.best.profile
+        val others = r.variants.drop(1).map { it.profile }
+        val backups = if (best.protocol.isXray && !best.vSecurity.equals("reality", true))
+            others.map { it.vServer.trim() }.filter { it.isNotBlank() && it != best.vServer.trim() && !AddressBook.isAuto(it) }.distinct().joinToString("\n")
+        else best.backupAddresses
+        val name = PREFIX + r.label + " · " + r.netLabel
+        val existing = store.profiles.value.firstOrNull { it.name == name }
+        val p = best.copy(id = existing?.id ?: java.util.UUID.randomUUID().toString(), name = name, backupAddresses = backups)
+        store.upsert(p)
+        store.setActive(p.id)
+        return p.id
     }
 }
