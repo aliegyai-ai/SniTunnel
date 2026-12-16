@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 13:01** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 13:13** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.82.0** (versionCode 111)، آخر تعديل 2026-12-16 12:49.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.82.0** (versionCode 111)، آخر تعديل 2026-12-16 13:12.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.82.0-test** — 2026-12-16 12:59.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 52 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 53 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **39** (أعلى رقم مستخدم في كل الفروع: 38).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.82.0 (111) | 2026-12-16 12:49 | 2.82.0: server witness before the hunt (does the request reach the se… | +52 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49779090400) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.82.0 (111) | 2026-12-16 13:12 | docs: direct-ports.sh ran on the server (7 TCP ports → 443); Hysteria… | +53 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49779090400) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-16 13:12 · `112b679` · docs: direct-ports.sh ran on the server (7 TCP ports → 443); Hysteria2 also on UDP 80 and 8080 [skip ci]
 - 2026-12-16 12:49 · `ce65775` · 2.82.0: server witness before the hunt (does the request reach the server and the reply get blocked, or never arrive?) and Reality alternative direct ports with a cheap port probe; server/direct-ports.sh prepared (not run) — problems.md #38
 - 2026-12-16 12:36 · `0c88825` · 2.81.0: cross-pollination (working Cloudflare address tried with the other protocols, Hysteria2 ↔ AmneziaWG disguise names, odds start from other networks) and ring zero from the phone's own apps (ordered by mobile data use when usage access is on) — problems.md #37
 - 2026-12-16 12:22 · `98203aa` · 2.80.0: short-lived and partial successes are kept (own section, no 2h rest, seeds for mutation); VPN service refreshes a short-lived combo before its expected drop without closing the VPN — problems.md #36
@@ -60,7 +61,6 @@
 - 2026-12-16 10:44 · `b270c43` · دمج main في phase-5-ui: شيل IP السيرفر من GooseRelay (#17) + تصليح setup-reality (#31) [skip ci]
 - 2026-12-16 10:44 · `4b479d5` · docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مفتاح التوقيع) [skip ci]
 - 2026-12-16 10:43 · `9a8301a` · status: تنبيه التوثيق بس لما نسخة جديدة تطلع من غير تحديث docs (مش لكل تصليح جوه نفس النسخة) [skip ci]
-- 2026-12-16 10:20 · `b5e4243` · 2.75.2: fix missing comma in hunter state
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
