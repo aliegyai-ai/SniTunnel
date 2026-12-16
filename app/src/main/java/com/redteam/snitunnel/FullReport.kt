@@ -127,6 +127,12 @@ object FullReport {
                 appendLine("--- آخر فحص للشبكة (${fmt.format(Date(prefs.getLong("doctorAt", 0)))}) ---")
                 appendLine(it.trim())
             }
+            // 2.85: آخر قياس للمحرّكات (المرحلة 0 من خطة Rust)
+            com.redteam.snitunnel.net.EngineBench.history(ctx).firstOrNull()?.let {
+                appendLine()
+                appendLine("--- آخر قياس للمحرّكات ---")
+                appendLine(com.redteam.snitunnel.net.EngineBench.text(it).trim())
+            }
             com.redteam.snitunnel.net.SecurityHistory.lastSummary(ctx)?.let {
                 appendLine()
                 appendLine("--- أمان الخادم (آخر فحص Lynis) ---")

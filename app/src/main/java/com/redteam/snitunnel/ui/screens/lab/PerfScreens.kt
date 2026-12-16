@@ -312,3 +312,93 @@ fun TournamentScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(16.dp))
     }
 }
+
+// ───────────────────────── 2.85: قياس المحرّكات (المرحلة 0 من خطة Rust) ─────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EngineBenchScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val store = remember { ProfileStore.get(ctx) }
+    val all = store.profiles.collectAsStateWithLifecycle().value.filter { it.protocol.implemented }
+    val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
+    val main = remember { Handler(Looper.getMainLooper()) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val hunt by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
+    val vpn by com.redteam.snitunnel.VpnStateHolder.status.collectAsStateWithLifecycle()
+    var selected by com.redteam.snitunnel.ui.components.rememberKept("Bench.selected") {
+        val awg = all.firstOrNull { it.protocol.isAwg }; val hy = all.firstOrNull { it.protocol.isHysteria }
+        listOfNotNull(awg?.id, hy?.id).toSet()
+    }
+    var rounds by com.redteam.snitunnel.ui.components.rememberKept("Bench.rounds") { 2 }
+    var size by com.redteam.snitunnel.ui.components.rememberKept("Bench.mb") { 10 }
+    var stepLine by com.redteam.snitunnel.ui.components.rememberKept("Bench.step") { "" }
+    var running by com.redteam.snitunnel.ui.components.rememberKept("Bench.running") { false }
+    var history by com.redteam.snitunnel.ui.components.rememberKept("Bench.history") { com.redteam.snitunnel.net.EngineBench.history(ctx) }
+    val hunting = hunt.running
+
+    LabScaffold("قياس المحرّكات", onBack) {
+        Text("يقيس كل طريقة مختارة على هذه الشبكة: زمن فتح النفق، والاستجابة، والسرعة، ووقت المعالج لكل ميغابايت، والذاكرة، " +
+            "واستهلاك البطارية التقريبي — لمقارنة AmneziaWG بـ Hysteria2 وتقرير هل يستحق AmneziaWG محرّكاً بـ Rust.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (hunting) Text("الصيّاد يعمل الآن — أوقفه أولاً حتى لا تختلط تجاربه بالقياس.", fontSize = 12.sp, color = BrandWarn)
+        else if (vpn == com.redteam.snitunnel.VpnStatus.CONNECTED)
+            Text("للدقة: افصل الـ VPN أثناء القياس (حركة التطبيقات الأخرى تشارك الخط).", fontSize = 12.sp, color = BrandWarn)
+        SectionCard("الطرق", Icons.Filled.Dns, subtitle = "${selected.size} مختارة") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                all.forEach { p ->
+                    FilterChip(selected = p.id in selected, enabled = !running, onClick = {
+                        selected = if (p.id in selected) selected - p.id else selected + p.id
+                    }, label = { Text("${p.name} · ${p.protocol.label}", maxLines = 1) })
+                }
+            }
+        }
+        SectionCard("الإعدادات", Icons.Filled.Tune) {
+            Text("عدد الجولات", fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(1, 2, 3).forEach { n -> FilterChip(selected = rounds == n, enabled = !running, onClick = { rounds = n }, label = { Text("$n") }) }
+            }
+            Text("التحميل لكل تجربة", fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(5, 10, 25).forEach { n -> FilterChip(selected = size == n, enabled = !running, onClick = { size = n }, label = { Text("$n ميغابايت") }) }
+            }
+            Text("الاستهلاك حتى ${com.redteam.snitunnel.net.EngineBench.estimateMb(selected.size, rounds, size)} ميغابايت تقريباً " +
+                "(كل تحميل يتوقف بعد 10 ثوانٍ).", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Button(enabled = !running && !hunting && selected.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
+            running = true; stepLine = "جارٍ البدء…"
+            scope.launch {
+                val list = all.filter { it.id in selected }
+                val r = runCatching { com.redteam.snitunnel.net.EngineBench.run(ctx, list, rounds, size) { s -> main.post { stepLine = s } } }.getOrNull()
+                main.post {
+                    running = false
+                    stepLine = if (r == null) "لم يكتمل القياس" else ""
+                    history = com.redteam.snitunnel.net.EngineBench.history(ctx)
+                }
+            }
+        }) {
+            if (running) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text(stepLine, maxLines = 1) }
+            else { Icon(Icons.Filled.Speed, null); Spacer(Modifier.width(6.dp)); Text("ابدأ القياس") }
+        }
+        if (!running && stepLine.isNotBlank()) Text(stepLine, fontSize = 12.sp, color = BrandError)
+
+        history.forEachIndexed { i, rep ->
+            SectionCard(if (i == 0) "آخر قياس" else "قياس سابق", Icons.Filled.Assessment,
+                subtitle = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(rep.at)) + " · " + rep.net,
+                collapsible = true, initiallyExpanded = i == 0) {
+                Text("المباشر من غير نفق: ${mbps(rep.directMbps)}" + (if (rep.charging) " · الشاحن متصل (لا قياس للبطارية)" else ""),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                rep.rows.forEach { w ->
+                    Text(com.redteam.snitunnel.net.EngineBench.rowLine(w), fontSize = 12.sp,
+                        color = if (w.ok > 0) MaterialTheme.colorScheme.onSurface else BrandError)
+                }
+                Text(rep.verdict, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = BrandSuccess)
+                OutlinedButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(com.redteam.snitunnel.net.EngineBench.text(rep)))
+                    Toast.makeText(ctx, "نُسخت النتيجة", Toast.LENGTH_SHORT).show()
+                }) { Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("نسخ النتيجة") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}

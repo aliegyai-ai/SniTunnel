@@ -157,9 +157,10 @@ fun AppNav() {
             composable("lab/report") { com.redteam.snitunnel.ui.screens.lab.ReportScreen(onBack = { nav.popBackStack() }) }
             composable("lab/hunter") { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) }
             composable("lab/speed") {
-                com.redteam.snitunnel.ui.screens.lab.TabbedTool("اختبار السرعة", listOf("سرعة الشبكة", "ترتيب الخوادم"),
+                com.redteam.snitunnel.ui.screens.lab.TabbedTool("اختبار السرعة", listOf("سرعة الشبكة", "ترتيب الخوادم", "قياس المحرّكات"),
                     { com.redteam.snitunnel.ui.screens.lab.SpeedScreen(onBack = { nav.popBackStack() }) },
-                    { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) })
+                    { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) },
+                    { com.redteam.snitunnel.ui.screens.lab.EngineBenchScreen(onBack = { nav.popBackStack() }) })
             }
             composable("lab/tournament") { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) }
             composable("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }

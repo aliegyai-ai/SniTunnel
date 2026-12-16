@@ -29,7 +29,7 @@ val LAB_TOOLS = listOf(
     // تشخيص
     LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق في تقرير واحد", Icons.Outlined.MedicalServices, Color(0xFF4ADE80)),
     LabTool("lab/diary", "مفكرة الشبكة", "أي طريقة تعمل في أي ساعة", Icons.Outlined.CalendarMonth, Color(0xFF4ADE80)),
-    LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة وترتيب الخوادم بتحميل حقيقي", Icons.Outlined.Speed, Color(0xFF22D3EE)),
+    LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، وقياس المحرّكات", Icons.Outlined.Speed, Color(0xFF22D3EE)),
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, Color(0xFF94A3B8)),
     // متابعة
     LabTool("tried", "الطرق المجرَّبة", "خادمي، والطرق التي نجحت سابقاً", Icons.Outlined.History, Color(0xFFC6F432)),

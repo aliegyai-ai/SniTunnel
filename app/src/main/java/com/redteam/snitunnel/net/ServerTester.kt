@@ -287,7 +287,7 @@ object ServerTester {
     internal fun socksProxy(port: Int) = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
 
     /** طلب HTTPS حقيقي بالاسم عبر النفق (socks5h): مصافحة TLS كاملة + طلب 204 — زي التصفّح الحقيقي */
-    private fun httpsLatency(port: Int): Long {
+    internal fun httpsLatency(port: Int): Long {
         var best = Long.MAX_VALUE; var lastErr: Exception? = null
         repeat(2) {
             try {
