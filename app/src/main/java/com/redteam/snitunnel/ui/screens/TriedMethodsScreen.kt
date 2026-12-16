@@ -215,7 +215,8 @@ private fun MethodRow(title: String, sub: String, line: String?, onClick: () -> 
 /** 185.12.34.56 ← 185.•••.•••.56 */
 fun maskIp(ip: String): String {
     val p = ip.trim().split('.')
-    return if (p.size == 4) "${p[0]}.•••.•••.${p[3]}" else ip
+    // عزل من اليسار لليمين عشان الأرقام ماتتقلبش جوه النص العربي
+    return "\u2066" + (if (p.size == 4) "${p[0]}.•••.•••.${p[3]}" else ip) + "\u2069"
 }
 
 private fun times(n: Int) = when (n) { 1 -> "مرة واحدة"; 2 -> "مرتان"; in 3..10 -> "$n مرات"; else -> "$n مرة" }

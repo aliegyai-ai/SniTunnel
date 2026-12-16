@@ -344,6 +344,7 @@ object MyServer {
                     username = cred.sshUser, password = cred.sshPass, hostKeyFingerprint = cred.hostKey,
                     plUdpgwPort = card.ssh.udpgw)
         }
-        return out.distinctBy { it.name }
+        // كل طريقة لازم يبقى ليها رقم مختلف — القوالب كانت بتتنسخ من أصل واحد بنفس الرقم فكانت بتمسح بعض (2.74.2)
+        return out.distinctBy { it.name }.map { it.copy(id = java.util.UUID.randomUUID().toString()) }
     }
 }
