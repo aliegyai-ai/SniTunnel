@@ -32,7 +32,8 @@ echo "Xray: $($XRAY version | head -1)"
 
 # ---- 2) التأكد إن الموقع الوهمي بيدعم TLS 1.3 (شرط لـ Reality) ----
 if command -v openssl >/dev/null; then
-  if ! echo | timeout 8 openssl s_client -connect "$SNI:443" -servername "$SNI" -tls1_3 >/dev/null 2>&1; then
+  # بنحكم بوصول الشهادة مش بكود الخروج: openssl 3.x بيرجّع خطأ أحياناً بعد مصافحة ناجحة (مع جوجل مثلاً)
+  if ! echo | timeout 8 openssl s_client -connect "$SNI:443" -servername "$SNI" -tls1_3 2>/dev/null | grep -q "BEGIN CERTIFICATE"; then
     echo "⚠ $SNI doesn't answer TLS 1.3 from this server | الموقع لا يرد بـ TLS 1.3 — اختر SNI آخر"; exit 1
   fi
 fi
