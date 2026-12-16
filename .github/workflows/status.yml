@@ -1,0 +1,73 @@
+name: Status
+
+# بيحدّث STATUS.md (الحالة الحية: الفروع والنسخ والإصدارات وأرقام problems.md) في فرع `status`.
+# بيشتغل بعد أي push لأي فرع، وبعد ما «Build APK» يخلص (عشان الإصدارات الجديدة تظهر)، ومرة كل يوم.
+# مابيلمسش فروع الشغل خالص، فمستحيل يعمل تعارض مع حد بيشتغل.
+# الملف ده لازم يفضل نسخة واحدة في main وفي فروع phase-* (الـ push بيشغّل النسخة اللي في الفرع نفسه).
+
+on:
+  push:
+    branches-ignore: [ status ]
+  workflow_run:
+    workflows: [ "Build APK" ]
+    types: [ completed ]
+  schedule:
+    - cron: '23 3 * * *'   # 05:23 بتوقيت القاهرة
+  workflow_dispatch:
+
+permissions:
+  contents: write   # يكتب في فرع status بس
+  actions: read     # يقرا نتيجة آخر بناء لكل فرع
+
+concurrency:
+  group: status
+  cancel-in-progress: true   # آخر تشغيل هو اللي يكسب
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Fetch all branches (shallow)
+        run: git fetch --depth=50 --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+
+      - name: Generate STATUS.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: python3 .github/scripts/update_status.py "$RUNNER_TEMP/STATUS.md"
+
+      - name: Publish to status branch
+        run: |
+          set -e
+          D="$RUNNER_TEMP/status"
+          if git fetch --depth=1 origin status:refs/remotes/origin/status 2>/dev/null; then
+            git worktree add -q -B status "$D" origin/status
+          else
+            git worktree add -q --detach "$D"
+            cd "$D" && git checkout -q --orphan status && git rm -rfq . && cd -
+          fi
+          # لو مفيش تغيير غير سطر الوقت، مانعملش commit
+          if [ -f "$D/STATUS.md" ] && diff -q <(grep -v '^آخر تغيير في البيانات' "$D/STATUS.md") \
+                                           <(grep -v '^آخر تغيير في البيانات' "$RUNNER_TEMP/STATUS.md") >/dev/null; then
+            echo "مفيش تغيير في الحالة"; exit 0
+          fi
+          cp "$RUNNER_TEMP/STATUS.md" "$D/STATUS.md"
+          cat > "$D/README.md" <<'EOF'
+          # فرع status
+          الفرع ده بيتكتب أوتوماتيك من workflow «Status» — مافيهوش كود التطبيق.
+          افتح [STATUS.md](STATUS.md) عشان تعرف أحدث فرع ونسخته وآخر إصدار ورقم المشكلة الجاي.
+          ماتعدّلش هنا بإيدك ومتدمجش الفرع ده في أي فرع تاني.
+          EOF
+          cd "$D"
+          git add -A
+          git -c user.name="status-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "status: ${GITHUB_EVENT_NAME} ${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
+          git push -q origin status
