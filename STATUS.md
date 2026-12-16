@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-16 20:12** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-16 20:35** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.90.1** (versionCode 120)، آخر تعديل 2026-12-16 20:12.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.90.2** (versionCode 121)، آخر تعديل 2026-12-16 20:34.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.90.1-test** — 2026-12-16 20:10.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 68 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 69 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **46** (أعلى رقم مستخدم في كل الفروع: 45).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.90.1 (120) | 2026-12-16 20:12 | docs: 2.90.1 Egyptian DB result (5849 live names, 689 on Cloudflare) … | +68 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49862296092) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.90.2 (121) | 2026-12-16 20:34 | 2.90.2: bigger Egyptian hosts DB — Common Crawl domain ranks (every E… | +69 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49873553558) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,18 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-16 20:12 · `0f5dd3b` · docs: 2.90.1 Egyptian DB result (5849 live names, 689 on Cloudflare) and what to improve [skip ci]
-- 2026-12-16 19:41 · `ae2b080` · 2.90.1: Egyptian hosts DB — first CI build got only 1026 names (crt.sh JSON 502) and cached it for the month; now crt.sh via its public Postgres first, JSON, then CertSpotter/Anubis/RapidDNS/HackerTarget, plus .eg direct, Umbrella + Majestic; DNS by priority (cap 90k); cache saved only when ≥5000 names (restore/save split) — problems.md #45
-- 2026-12-16 19:18 · `fc8e085` · 2.90.0: «عناوين البحث» — my own hunter addresses (first ring, paste/import file, batches of 60), on/off per ring, and a big Egyptian hosts DB built in CI (curated + crt.sh + Tranco .eg, DNS-filtered, Cloudflare-marked; monthly cache, not in repo) sampled 40 per round, 5 rounds/day per network — problems.md #45
-- 2026-12-16 19:16 · `d5707f6` · 2.89.0: version bump and docs for the hunter fixes in 571b536 (they were pushed without them) — problems.md #44
-- 2026-12-16 19:09 · `571b536` · 2.89.0: hunter fixes from the Vodafone report — «Cloudflare blocked» verdict cleared by any CF success (VPN, quick check, hunter) and only given after a second check 2 min later (TLS with our SNI); quick check: all-fail = network glitch (no «stopped» marks, retry in 1 min); gentle scanning on mobile data; one combo per address for direct Reality/Hysteria2; «enough» after 3 working route families; Latin digits via Locale.US FORMAT re-applied on resume — problems.md #44
-- 2026-12-16 18:06 · `e0f530a` · 2.88.0: UI cleanup part 2 (consistency) — Latin digits app-wide (nu-latn format locale), diary and logs with unified tabs and ⓘ, logs back arrow fixed and 3 stat tiles, add-server sheet and remaining English labels in Arabic — problems.md #43
-- 2026-12-16 17:55 · `05741a5` · 2.87.0: UI cleanup part 1 (approved design) — home keeps network, connect button, status and method card only (network sheet with Wi-Fi name, «تغيير» sheet with servers and tried methods, stats only when connected, one-line hunter, backup dot on gear, version in settings); tool/setting explanations moved behind ⓘ (InfoSheet, LabScaffold/SectionCard info); tools grid icon+name with «المزيد» and hidden inapplicable tools; settings regrouped, backup two buttons — problems.md #43
-- 2026-12-16 16:21 · `9f91a13` · 2.86.0: refresh-before-drop reconnects the same combo only (it switched to another variant and overwrote the saved method — likely cause of «no longer connects»); hunter tries Hysteria2 on UDP 80 and 8080 — problems.md #42; UI cleanup proposal recorded
-- 2026-12-16 16:13 · `f61015e` · docs: Phase 0 result on Vodafone data — AmneziaWG 1.25x Hysteria2 CPU per MB, 121% speed → no waste, stays Go; Rust step 3 dropped [skip ci]
-- 2026-12-16 15:49 · `c956e12` · 2.85.0: Rust plan Phase 0 — «قياس المحرّكات» tab (connect time, latency, throughput, engine CPU ms per MB from /proc, memory, rough battery draw; direct-line reference; 1–3 rounds with reversed order; waste verdict AmneziaWG vs Hysteria2; last result in the full report) — problems.md #41
-- 2026-12-16 15:36 · `db354d5` · 2.84.0 build fix: name clash (pre) in ConnectionHunter
-- 2026-12-16 15:25 · `e6938d0` · 2.84.0: Rust plan step 1 — snscan tls (raw ClientHello first-reply classifier) and quic (version-negotiation probe); hunter TLS prescreen of all Cloudflare addresses before the round and QUIC check of Hysteria2 ports (main, 53, 80, 8080, hop sample) — problems.md #40
+- 2026-12-16 20:34 · `96e688c` · 2.90.2: bigger Egyptian hosts DB — Common Crawl domain ranks (every Egyptian domain seen on the web, ranked by importance; streamed + grep, not stored) for com.eg and direct .eg; one name per domain after DNS; rank also orders CT names; dropped the always-failing crt.sh certificate_identity query and retries on statement timeout — problems.md #45
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
