@@ -4,8 +4,12 @@
 
 المصادر:
   1) قوايم بإيدينا (اتصالات، بنوك، حكومة، جامعات، أخبار، تسوق) — الأولوية الأعلى.
-  2) سجلات الشهادات العامة (crt.sh): كل الأسماء تحت gov.eg وedu.eg وcom.eg وorg.eg وnet.eg و…
-  3) Tranco (أشهر مليون موقع): المواقع اللي بتخلص بـ .eg، بترتيب شهرتها.
+  2) سجلات الشهادات العامة: كل الأسماء تحت gov.eg وedu.eg وcom.eg وorg.eg وnet.eg و… وتحت .eg مباشرة.
+     crt.sh بقاعدة بياناته المفتوحة (psql — أثبت بكتير من صفحة الـ JSON اللي بتقع بـ 502 مع النتايج الكبيرة)،
+     وبعدين صفحة الـ JSON، وCertSpotter وAnubis وRapidDNS وHackerTarget كمصادر احتياطية.
+  3) Tranco وUmbrella وMajestic (أشهر مليون موقع): المواقع اللي بتخلص بـ .eg، بترتيب شهرتها.
+2.90 (أول بناء): crt.sh وقع (502) فطلعت 1026 اسم بس — من هنا: مصادر احتياطية + «good» في GITHUB_OUTPUT
+(القاعدة بتتحفظ في الكاش الشهري بس لو كبيرة كفاية، وإلا البناء الجاي بيحاول تاني).
 بعدين: كل اسم بيتسأل عنه DNS — اللي مابيردّش بيتشال، واللي عنوانه في نطاقات Cloudflare بيتعلّم (cf=1).
 الترتيب في الملف = ترتيب الصيّاد (الأهم الأول، وCloudflare الأول جوه كل نوع).
 
@@ -20,7 +24,9 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.request
@@ -29,6 +35,8 @@ from datetime import date
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "app/src/main/assets/eg_hosts.json.gz"
 MAX_TOTAL = 40000
+GOOD_MIN = 5000         # أقل من كده = مصادر وقعت ← ماتتحفظش في الكاش (البناء الجاي يحاول تاني)
+MAX_DNS = 90000         # حد الأسماء اللي بتتسأل DNS (بالأولوية)
 PER_DOMAIN = 8          # أسماء فرعية بالكتير لكل دومين مسجّل (تنويع)
 UA = {"User-Agent": "SniTunnel-eg-hosts/1.0 (+https://github.com/aliegyai-ai/SniTunnel)"}
 
@@ -54,8 +62,9 @@ CURATED = {
         hatla2ee.com contactcars.com carrefouregypt.com egyptair.com watchit.com www.payfort.com payfort.com""",
 }
 CT_SUFFIXES = [("ct_gov", ["gov.eg"]), ("ct_edu", ["edu.eg", "sci.eg", "eun.eg"]),
-               ("ct_com", ["com.eg"]), ("ct_org", ["org.eg", "net.eg", "info.eg", "name.eg", "tv.eg", "sport.eg"])]
-ORDER = ["telecom", "bank", "gov", "edu", "news", "shop", "ct_gov", "ct_edu", "tranco", "ct_com", "ct_org"]
+               ("ct_com", ["com.eg"]), ("ct_org", ["org.eg", "net.eg", "info.eg", "name.eg", "tv.eg", "sport.eg"]),
+               ("ct_eg", ["eg"])]   # «eg» = كل اللي تحت .eg (بيلم x.eg المباشرة) — psql بس (كبيرة على الباقي)
+ORDER = ["telecom", "bank", "gov", "edu", "news", "shop", "ct_gov", "ct_edu", "tranco", "popular", "ct_com", "ct_eg", "ct_org"]
 
 CF_V4 = [ipaddress.ip_network(n) for n in """173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18
     108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13
@@ -70,7 +79,7 @@ def log(*a):
     print(*a, flush=True)
 
 
-CT_BUDGET_S = 20 * 60   # crt.sh بطيء أحياناً — حد إجمالي، والباقي يتخطّى
+CT_BUDGET_S = 18 * 60   # سجلات الشهادات بطيئة أحياناً — حد إجمالي، والباقي يتخطّى
 
 
 def fetch(url, timeout, tries=3):
@@ -91,41 +100,148 @@ def ok_name(n):
     return n if NAME_RE.match(n) and not JUNK.match(n) else None
 
 
-def crtsh(suffix):
-    data = fetch(f"https://crt.sh/?q=%25.{suffix}&output=json&exclude=expired", timeout=180, tries=2)
+def under(names, suffix):
+    out = set()
+    for v in names:
+        n = ok_name(v)
+        if n and n != suffix and n.endswith("." + suffix):
+            out.add(n)
+    return out
+
+
+# الاستعلامات على قاعدة crt.sh المفتوحة (guest، من غير كلمة سر) — بالترتيب: الأسرع الأول
+CRT_SQL = [
+    "SELECT DISTINCT lower(ci.NAME_VALUE) FROM certificate_identity ci WHERE ci.NAME_TYPE = 'dNSName' "
+    "AND reverse(lower(ci.NAME_VALUE)) LIKE reverse(lower('%.{s}')) LIMIT 400000;",
+    "SELECT DISTINCT lower(cai.NAME_VALUE) FROM certificate_and_identities cai "
+    "WHERE plainto_tsquery('certwatch', '{s}') @@ identities(cai.CERTIFICATE) AND cai.NAME_VALUE ILIKE '%.{s}' LIMIT 400000;",
+]
+_sql_bad = set()   # استعلام فشل بسبب الشكل (مش وقت) — ماتجرّبوش تاني
+CT_DEADLINE = [float("inf")]
+
+
+def late():
+    return time.time() > CT_DEADLINE[0]
+
+
+def crtsh_sql(suffix):
+    if not shutil.which("psql"):
+        return set()
+    env = dict(os.environ, PGCONNECT_TIMEOUT="30")
+    for i, q in enumerate(CRT_SQL):
+        if i in _sql_bad:
+            continue
+        for attempt in range(2):
+            try:
+                r = subprocess.run(["psql", "-h", "crt.sh", "-p", "5432", "-U", "guest", "-d", "certwatch", "-X", "-A", "-t",
+                                    "-v", "ON_ERROR_STOP=1", "-c", q.format(s=suffix)],
+                                   capture_output=True, text=True, timeout=300, env=env)
+            except subprocess.TimeoutExpired:
+                log(f"  ! psql {suffix} (استعلام {i + 1}): انتهى الوقت")
+                break
+            if r.returncode == 0:
+                out = under(r.stdout.split(), suffix)
+                log(f"  psql {suffix} (استعلام {i + 1}): {len(out)}")
+                return out
+            err = (r.stderr or "").strip().splitlines()[-1:] or ["?"]
+            log(f"  ! psql {suffix} (استعلام {i + 1}) محاولة {attempt + 1}: {err[0][:160]}")
+            if "does not exist" in err[0] or "syntax" in err[0]:
+                _sql_bad.add(i)
+                break
+            time.sleep(15)
+    return set()
+
+
+def crtsh_json(suffix):
+    data = fetch(f"https://crt.sh/?q=%25.{suffix}&output=json&exclude=expired", timeout=180, tries=3)
     if not data:
-        return []
+        return set()
     try:
         rows = json.loads(data)
     except Exception as e:  # noqa: BLE001
         log(f"  ! crt.sh {suffix}: {e}")
-        return []
-    out = set()
-    for r in rows:
-        for v in str(r.get("name_value", "")).split("\n"):
-            n = ok_name(v)
-            if n and (n == suffix or n.endswith("." + suffix)) and n != suffix:
-                out.add(n)
+        return set()
+    return under((v for r in rows for v in str(r.get("name_value", "")).split("\n")), suffix)
+
+
+_spotter_left = [60]   # CertSpotter من غير مفتاح: حد بالساعة — حد إجمالي للصفحات
+
+
+def certspotter(suffix, pages=20):
+    out, after = set(), None
+    for _ in range(pages):
+        if _spotter_left[0] <= 0:
+            break
+        _spotter_left[0] -= 1
+        u = f"https://api.certspotter.com/v1/issuances?domain={suffix}&include_subdomains=true&expand=dns_names"
+        data = fetch(u + (f"&after={after}" if after else ""), timeout=60, tries=1)
+        if not data:
+            if after is None:
+                _spotter_left[0] = 0   # أول صفحة فشلت (حد أو مرفوض) — كفاية
+            break
+        try:
+            rows = json.loads(data)
+        except Exception:  # noqa: BLE001
+            break
+        if not rows:
+            break
+        out |= under((n for r in rows for n in r.get("dns_names", [])), suffix)
+        after = rows[-1].get("id")
+        time.sleep(1)
+    return out
+
+
+NAME_IN_TEXT = re.compile(r"[a-z0-9][a-z0-9.-]{1,250}\.[a-z]{2,63}")
+
+
+def text_source(url, suffix, timeout=90):
+    data = fetch(url, timeout=timeout, tries=1)
+    if not data:
+        return set()
+    return under(NAME_IN_TEXT.findall(data.decode("utf-8", "replace").lower()), suffix)
+
+
+def ct_all(suffix):
+    """كل المصادر لاسم واحد (gov.eg مثلاً): psql ← JSON (لو psql ماجابش) ← الاحتياطية"""
+    out = crtsh_sql(suffix)
+    if not out and suffix != "eg" and not late():
+        out = crtsh_json(suffix)
+    if suffix != "eg" and not late():
+        for name, fn in (("certspotter", lambda: certspotter(suffix)),
+                         ("anubis", lambda: text_source(f"https://jldc.me/anubis/subdomains/{suffix}", suffix)),
+                         ("rapiddns", lambda: text_source(f"https://rapiddns.io/subdomain/{suffix}?full=1", suffix)),
+                         ("hackertarget", lambda: text_source(f"https://api.hackertarget.com/hostsearch/?q={suffix}", suffix))):
+            if late():
+                break
+            got = fn()
+            log(f"  {name} {suffix}: {len(got)}")
+            out |= got
     return sorted(out)
 
 
-def tranco():
-    data = fetch("https://tranco-list.eu/top-1m.csv.zip", timeout=180)
+def top_list(url, col, zipped):
+    """قايمة «أشهر مليون موقع» ← المواقع المصرية بترتيبها"""
+    data = fetch(url, timeout=240, tries=2)
     if not data:
         return []
     try:
-        z = zipfile.ZipFile(io.BytesIO(data))
-        txt = z.read(z.namelist()[0]).decode("utf-8", "replace")
+        txt = (zipfile.ZipFile(io.BytesIO(data)).read(zipfile.ZipFile(io.BytesIO(data)).namelist()[0]) if zipped else data
+               ).decode("utf-8", "replace")
     except Exception as e:  # noqa: BLE001
-        log(f"  ! tranco: {e}")
+        log(f"  ! {url[:60]}: {e}")
         return []
     out = []
     for line in txt.splitlines():
-        rank, _, dom = line.partition(",")
-        n = ok_name(dom)
-        if n and n.endswith(".eg"):
-            out.append(n)
+        p = line.split(",")
+        if len(p) > col:
+            n = ok_name(p[col])
+            if n and n.endswith(".eg"):
+                out.append(n)
     return out
+
+
+def tranco():
+    return top_list("https://tranco-list.eu/top-1m.csv.zip", 1, True)
 
 
 def registered(n):
@@ -142,7 +258,7 @@ def resolver():
         r = dns.resolver.Resolver(configure=False)
         r.nameservers = ["1.1.1.1", "8.8.8.8", "9.9.9.9"]
         r.timeout = 2.0
-        r.lifetime = 4.0
+        r.lifetime = 3.5
 
         def q(n):
             try:
@@ -191,19 +307,26 @@ def main():
 
     for cat, block in CURATED.items():
         add(cat, block.split())
-    ct0 = time.time()
+    log("psql: " + (shutil.which("psql") or "مش موجود — صفحة crt.sh والمصادر الاحتياطية بس"))
+    CT_DEADLINE[0] = time.time() + CT_BUDGET_S
     for cat, sfx in CT_SUFFIXES:
         for s in sfx:
-            if time.time() - ct0 > CT_BUDGET_S:
-                log(f"crt.sh: تخطّي {s} (عدّى الحد الإجمالي)")
+            if late():
+                log(f"الشهادات: تخطّي {s} (عدّى الحد الإجمالي)")
                 continue
-            log(f"crt.sh: {s} …")
-            add(cat, crtsh(s))
+            log(f"الشهادات: {s} …")
+            add(cat, ct_all(s))
             time.sleep(3)
     log("tranco …")
     tr = tranco()
     add("tranco", tr)
     tranco_rank = {n: i for i, n in enumerate(tr)}
+    log("umbrella / majestic …")
+    pop = top_list("https://s3-us-west-1.amazonaws.com/umbrella-static/top-1m.csv.zip", 1, True)
+    pop += top_list("https://downloads.majestic.com/majestic_million.csv", 2, False)
+    add("popular", pop)
+    for i, n in enumerate(pop):
+        tranco_rank.setdefault(n, 10 ** 6 + i)
 
     # تنويع: PER_DOMAIN بالكتير لكل دومين مسجّل (اليدوية مستثناة)
     per = {}
@@ -217,11 +340,16 @@ def main():
             continue
         per[r] = per.get(r, 0) + 1
         names.append(n)
+    # بالأولوية (عشان لو الأسماء كتير، الـ DNS يبدأ بالأهم)
+    names.sort(key=lambda n: (ORDER.index(cats[n]) if cats[n] in ORDER else len(ORDER), tranco_rank.get(n, 10 ** 7)))
+    if len(names) > MAX_DNS:
+        log(f"قبل DNS: {len(names)} اسماً ← أول {MAX_DNS} بالأولوية")
+        names = names[:MAX_DNS]
     log(f"قبل DNS: {len(names)} اسماً")
 
     q = resolver()
     res = {}
-    with cf_pool.ThreadPoolExecutor(max_workers=200) as ex:
+    with cf_pool.ThreadPoolExecutor(max_workers=300) as ex:
         for n, ips in zip(names, ex.map(q, names)):
             res[n] = ips
     alive = {n: ips for n, ips in res.items() if ips}
@@ -251,9 +379,15 @@ def main():
     summary = (f"القاعدة المصرية: {len(h)} اسماً ({n_cf} على Cloudflare) — {os.path.getsize(OUT) // 1024} كيلو — "
                f"{int(time.time() - t0)} ثانية\nحسب النوع: {by_cat}\nالمصادر: {sources}")
     log(summary)
+    good = len(h) >= GOOD_MIN
+    if not good:
+        log(f"! القاعدة أصغر من {GOOD_MIN} — مش هتتحفظ في الكاش (البناء الجاي يحاول تاني)")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write("### " + summary.replace("\n", "\n\n") + "\n")
+            f.write("### " + summary.replace("\n", "\n\n") + ("" if good else "\n\n⚠ صغيرة — مش هتتحفظ في الكاش") + "\n")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"good={'true' if good else 'false'}\ncount={len(h)}\n")
 
 
 if __name__ == "__main__":

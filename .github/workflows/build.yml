@@ -176,25 +176,34 @@ jobs:
           file app/src/main/jniLibs/arm64-v8a/libsnscan.so
           ls -la app/src/main/jniLibs/arm64-v8a/libsnscan.so
 
-      # 2.90 (طلب علي): «القاعدة المصرية» للصيّاد — crt.sh + Tranco + قوايم يدوية، وفلترة بالـ DNS وعلامة Cloudflare.
-      # بتتبني مرة في الشهر (كاش بالشهر). لو فشلت، التطبيق بيتبني من غيرها والصيّاد بيكمّل بالدواير العادية.
+      # 2.90 (طلب علي): «القاعدة المصرية» للصيّاد — سجلات الشهادات (crt.sh بـ psql + احتياطية) + Tranco/Umbrella/Majestic
+      # + قوايم يدوية، وفلترة بالـ DNS وعلامة Cloudflare. بتتحفظ في كاش شهري بس لو كبيرة (good=true)، وإلا البناء الجاي
+      # يحاول تاني. لو فشلت، التطبيق بيتبني من غيرها (أو بالصغيرة) والصيّاد بيكمّل بالدواير العادية.
       - name: Month key
         id: month
         run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: eghosts-cache
         continue-on-error: true
         with:
           path: app/src/main/assets/eg_hosts.json.gz
           key: eg-hosts-${{ steps.month.outputs.m }}-${{ hashFiles('.github/scripts/build_eg_hosts.py') }}
       - name: Build Egyptian hosts DB
+        id: eghosts
         if: steps.eghosts-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 40
         run: |
+          command -v psql >/dev/null || sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
           python3 -m pip install --quiet --break-system-packages dnspython || python3 -m pip install --quiet dnspython || true
           python3 .github/scripts/build_eg_hosts.py app/src/main/assets/eg_hosts.json.gz
           ls -la app/src/main/assets/eg_hosts.json.gz
+      - uses: actions/cache/save@v4
+        if: steps.eghosts.outputs.good == 'true'
+        continue-on-error: true
+        with:
+          path: app/src/main/assets/eg_hosts.json.gz
+          key: eg-hosts-${{ steps.month.outputs.m }}-${{ hashFiles('.github/scripts/build_eg_hosts.py') }}
 
       - uses: gradle/actions/setup-gradle@v3
         with:
