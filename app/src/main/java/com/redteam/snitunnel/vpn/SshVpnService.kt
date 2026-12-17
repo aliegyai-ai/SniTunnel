@@ -198,7 +198,6 @@ class SshVpnService : VpnService() {
             TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
             TransportMode.HYSTERIA -> "HYSTERIA2 ${cfg.hyServer}:${cfg.hyPort} SNI=${cfg.hySni} pin=${if (cfg.hyPin.isBlank()) "-" else "yes"}"
             TransportMode.AMNEZIAWG -> "AMNEZIAWG ${cfg.awgEndpoint}"
-            TransportMode.GOOSE -> "GOOSE google=${cfg.gooseGoogleHost} deployments=${com.redteam.snitunnel.net.GooseBridge.parseIds(cfg.gooseScriptIds).size}"
         }
         AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
     }
@@ -439,10 +438,9 @@ class SshVpnService : VpnService() {
             val rx = VpnStateHolder.stats.value.rxBytes
             if (rx != lastRxSeen) { lastRxSeen = rx; lastRxChangeAt = System.currentTimeMillis(); healthFails = 0 }
             val idleMs = System.currentTimeMillis() - lastRxChangeAt
-            // GooseRelay: كل فحص بياكل من حصة Apps Script — فبنفحص كل 3 دقايق بدل 30 ثانية
             // (وقوع البرنامج نفسه بيتلاحظ كل 5 ثواني تحت)
             val tm = tunnelManager
-            val every = if (tm?.usesGoose == true) 180 else 30
+            val every = 30
             // 2.93 (problems.md #48): وسيط Xray بيفشل في كل اتصال من 20 ثانية ← فحص صحة على طول، ولو فشل إعادة اتصال
             // من غير ما نستنى السكون (البيانات اللي لسه ماشية على اتصالات قديمة كانت بتأخّر الاكتشاف)
             val stuck = tm?.relayStuckMs() ?: 0L
@@ -453,7 +451,6 @@ class SshVpnService : VpnService() {
             }
             if (((tick % every == 0 && idleMs > (every - 5) * 1000L) || stuckProbe) && tm?.isConnected() == true) {
                 val ok = healthProbe(tm.socksPort, when {
-                    tm.usesGoose -> 20_000
                     else -> 10_000
                 })
                 if (ok) { healthFails = 0; lastRxChangeAt = System.currentTimeMillis() }

@@ -196,7 +196,7 @@ private fun SpeedLimitSection() {
     SectionCard("حد السرعة", Icons.Filled.Speed, info = "يحدّ سرعة الإنترنت التي يمر بها التطبيق إلى باقي تطبيقات الهاتف، للتطبيقات كلها معاً.\n\n" +
         "لماذا: الفيديو (يوتيوب وفيسبوك) يخفض جودته تلقائياً حين تقل السرعة، فيستهلك باقة أقل، ويبقى الاستهلاك هادئاً. أما تنزيل ملف فحجمه لا يتغير، لكنه يأخذ وقتاً أطول.\n\n" +
         "يعمل فوراً ومن دون قطع الاتصال مع طرق VLESS وTrojan وVMess وShadowsocks 2022 وReality وSSH. Hysteria2: من الاتصال التالي (وأقل حد له 0.53 ميغابت/ث). " +
-        "AmneziaWG وGooseRelay: لا يمكن تحديد سرعتها.\n\n" +
+        "AmneziaWG: لا يمكن تحديد سرعته.\n\n" +
         "الصيّاد وأدوات القياس لا يتأثرون بالحد.") {
         Text("التنزيل (ميغابت/ث)", fontSize = 14.sp)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

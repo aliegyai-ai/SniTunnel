@@ -14,7 +14,7 @@ import java.util.Locale
  * - الحد على كل التطبيقات مع بعض (دلو واحد للتنزيل وواحد للرفع، مشترك بين كل الاتصالات).
  * - بيتطبّق فوراً من غير قطع على: وسيط Xray ([XrayBridge] — VLESS/Trojan/VMess/Shadowsocks 2022/Reality، بس النسخة
  *   اللي الـ VPN شغّالها: الصيّاد وأدوات القياس مش متحدّدين) وSSH ([Socks5Server]/[UdpgwSocks5Server] — TCP).
- *   Hysteria2: إعداد bandwidth بتاعه، من أول اتصال جديد. AmneziaWG وGooseRelay:
+ *   Hysteria2: إعداد bandwidth بتاعه، من أول اتصال جديد. AmneziaWG:
  *   مش بيعدّوا على كود التطبيق ← مفيش حد.
  * - الخدمة بتنادي [apply] عند الاتصال وعند تغيّر الشبكة، والإعدادات بتناديها عند التغيير.
  */

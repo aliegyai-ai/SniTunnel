@@ -38,7 +38,7 @@ class TunnelManager(
     /** 2.94: الـ VPN بس بيلتزم بـ «حد السرعة» — الصيّاد والاختبارات وقياس المحرّكات لأ */
     private val speedLimited: Boolean = false
 ) {
-    /** تحذير من آخر اتصال (مثلاً فحص GooseRelay المسبق فشل) — بيتعرض لو الترافيك مامرّش */
+    /** تحذير من آخر اتصال — بيتعرض لو الترافيك مامرّش */
     @Volatile var lastWarning: String? = null
         private set
 
@@ -73,7 +73,6 @@ class TunnelManager(
     @Volatile private var wsBridge: WsSshBridge? = null
     @Volatile private var plBridge: PayloadSshBridge? = null
     @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
-    @Volatile private var goose: com.redteam.snitunnel.net.GooseBridge? = null
     @Volatile private var hysteria: com.redteam.snitunnel.net.HysteriaBridge? = null
     @Volatile private var awg: com.redteam.snitunnel.net.AwgBridge? = null
     /** AmneziaWG: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه */
@@ -81,8 +80,6 @@ class TunnelManager(
     /** Hysteria2: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه زي Xray */
     val usesHysteria: Boolean get() = hysteria != null
     val usesXray: Boolean get() = xray != null
-    /** GooseRelay: كل طلب بيلف على Google → Apps Script → السيرفر، فالفحوصات محتاجة مهلة أطول */
-    val usesGoose: Boolean get() = goose != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -103,7 +100,7 @@ class TunnelManager(
                     "بصمة الخادم (host key) مطلوبة"
                 }
             TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
-            TransportMode.XRAY, TransportMode.GOOSE, TransportMode.HYSTERIA, TransportMode.AMNEZIAWG -> {}
+            TransportMode.XRAY, TransportMode.HYSTERIA, TransportMode.AMNEZIAWG -> {}
         }
 
         when (cfg.transport) {
@@ -113,41 +110,8 @@ class TunnelManager(
             TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
             TransportMode.SMART -> connectSmart(cfg)
             TransportMode.XRAY -> connectXray(cfg)
-            TransportMode.GOOSE -> connectGoose(cfg)
             TransportMode.HYSTERIA -> connectHysteria(cfg)
             TransportMode.AMNEZIAWG -> connectAwg(cfg)
-        }
-    }
-
-    /**
-     * GooseRelay: goose-client بيفتح SOCKS5 على socksPort بنفسه،
-     * وبيبعت كل حاجة HTTPS لـ Google → Apps Script → goose-server على السيرفر.
-     * TCP بس (مفيش UDP) — الـ DNS بيتحل عن طريق mapdns بالاسم جوه النفق.
-     */
-    private fun connectGoose(cfg: TunnelConfig) {
-        val t0 = System.nanoTime()
-        val bridge = com.redteam.snitunnel.net.GooseBridge(
-            nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
-            scriptIds = cfg.gooseScriptIds, tunnelKey = cfg.gooseKey,
-            googleHost = cfg.gooseGoogleHost.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_GOOGLE_HOST },
-            sni = cfg.gooseSni.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_SNI }
-        )
-        // GooseRelay بيحمل TCP بس: DNS بيتحل بالاسم عن طريق mapdns، ومفيش udpgw
-        udpOverUdpgw = false
-        dnsViaUdpgw = false
-        try {
-            bridge.start()
-            goose = bridge
-            activeSni = "GooseRelay (Google ${cfg.gooseGoogleHost.ifBlank { com.redteam.snitunnel.net.GooseBridge.DEFAULT_GOOGLE_HOST }})"
-            lastAddresses = emptyList()
-            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
-            lastWarning = bridge.preflight
-            bridge.preflight?.let { AppLog.w(TAG, "GooseRelay: $it") }
-            AppLog.i(TAG, "نجح GooseRelay خلال ${lastConnectMs}ms")
-        } catch (e: Exception) {
-            AppLog.e(TAG, "فشل GooseRelay — ${bridge.diag()}", e)
-            try { bridge.stop() } catch (_: Exception) {}
-            throw e
         }
     }
 
@@ -494,7 +458,6 @@ class TunnelManager(
     fun relayStuckMs(): Long = xray?.relayStuckMs() ?: 0L
 
     fun isConnected(): Boolean {
-        goose?.let { return it.isAlive() }
         hysteria?.let { return it.isAlive() }
         awg?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
@@ -504,7 +467,6 @@ class TunnelManager(
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {
-        goose?.let { return "goose ${it.diag()}" }
         hysteria?.let { return "hysteria ${it.diag()}" }
         awg?.let { return "amneziawg ${it.diag()}" }
         xray?.let { return "vless ${it.diag()}" }
@@ -522,12 +484,10 @@ class TunnelManager(
         plBridge = null
         try { xray?.stop() } catch (_: Exception) {}
         xray = null
-        try { goose?.stop() } catch (_: Exception) {}
         try { hysteria?.stop() } catch (_: Exception) {}
         hysteria = null
         try { awg?.stop() } catch (_: Exception) {}
         awg = null
-        goose = null
         socks = null
         ssh = null
         wsBridge = null

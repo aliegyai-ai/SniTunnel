@@ -7,7 +7,8 @@ enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
 // 2.96: DNSTT وSHADOWSOCKS (sslocal + v2ray-plugin) اتشالوا — برامجهم اتشالت من البناء في 2.67 و2.59 وماكانوش بيتوصلوا
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, VLESS, TROJAN, SMART, XRAY, GOOSE, HYSTERIA, AMNEZIAWG }
+// 2.97: وGOOSE (GooseRelay) اتشال — علي: «شيله»
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, VLESS, TROJAN, SMART, XRAY, HYSTERIA, AMNEZIAWG }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -65,11 +66,6 @@ data class TunnelConfig(
     val vPayload: String = "",          // بيتبعت قبل اتصال Xray (اختياري)
     val smartVlessPath: String = "/vless",
     val smartTrojanPath: String = "/trojan",
-    // GooseRelay
-    val gooseScriptIds: String = "",
-    val gooseKey: String = "",
-    val gooseGoogleHost: String = "",
-    val gooseSni: String = "",
     // Hysteria2 (QUIC على UDP — زي يوتيوب)
     val hyServer: String = "",
     val hyPort: Int = 443,

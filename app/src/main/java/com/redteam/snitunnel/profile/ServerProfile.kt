@@ -28,7 +28,8 @@ enum class ProtocolType(
     SMART("Auto (VLESS → Trojan → SSH)", true),
     VMESS("VMess", true),
     /** GooseRelay: الترافيك بيعدّي عبر Google Apps Script — مابيكلّمش غير Google */
-    GOOSE("GooseRelay (Google)", true),
+    // 2.97 (علي: «شيله»): GooseRelay اتشال (3.2 ميجا) — الإعداد فاضل عشان الطرق القديمة والنسخ الاحتياطية تتقري
+    GOOSE("GooseRelay (Google)", false),
     /** Hysteria2: QUIC على UDP 443 بنفس شكل يوتيوب — سريع وبيعدّي لما TCP للسيرفر يتحجب */
     HYSTERIA2("Hysteria2 (QUIC)", true),
     /** AmneziaWG: WireGuard مموّه (حزم عشوائية + حزمة QUIC مزيفة في الأول) على UDP */

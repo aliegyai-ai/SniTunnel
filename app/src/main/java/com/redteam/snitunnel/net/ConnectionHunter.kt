@@ -874,8 +874,6 @@ object ConnectionHunter {
             }
         }
         bases.filter(::isDirectTcp).forEach { b -> out += directCands(b) }
-        // 2.83: GooseRelay (عبر جوجل) بدري — جوجل غالباً شغّال على الشبكة، فده طريق حقيقي «راكب» عليه (مرة واحدة على الشبكة)
-        bases.filter { it.protocol.isGoose }.forEach { b -> out += Cand(b, b, "GooseRelay", "عبر جوجل", false) }
         val now = System.currentTimeMillis()
         val (ready, resting) = byOdds(app, netKey, out.filter { key(it) !in tried && !skipped(it, known, winHosts) }
             .distinctBy { key(it) }, Random())
@@ -1193,7 +1191,6 @@ object ConnectionHunter {
                 udp += Cand(b, b, "AmneziaWG · ${b.awgI1Mode}", "إعداد الطريقة", false)
             }
             // DNSTT اتقفل على السيرفر ومنفذه راح لـ Hysteria2 (2026-12-14) — الصيّاد مابيجرّبهوش
-            b.protocol.isGoose -> last += Cand(b, b, "GooseRelay", "آخر حل: عبر جوجل", false)
             // 2.75.2: TCP مباشر للخادم — مرحلة 3 على طول
             isDirectTcp(b) -> direct += directCands(b)
         }

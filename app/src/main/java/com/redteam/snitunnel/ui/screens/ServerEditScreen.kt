@@ -189,7 +189,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                     onOpenLab = { showLab = true })
                 // 2.96: DNSTT اتشال (برنامجه اتشال من 2.67) — طريقة قديمة محفوظة بتظهر كده بس
                 Family.DNSTT -> Hint("DNSTT غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
-                Family.GOOSE -> GooseSections(p) { p = it }
+                // 2.97 (علي: «شيله»): GooseRelay اتشال — طريقة قديمة محفوظة بتظهر كده بس
+                Family.GOOSE -> Hint("GooseRelay غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
                 Family.HYSTERIA -> HysteriaSections(p) { p = it }
                 Family.AMNEZIAWG -> AwgSections(p) { p = it }
                 Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
@@ -251,7 +252,7 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
         )
         Box(Modifier.matchParentSize().padding(bottom = 20.dp).clickable { expanded = true })
         DropdownMenu(expanded, { expanded = false }, Modifier.fillMaxWidth(0.9f)) {
-            Family.values().filter { it != Family.DNSTT || ProtocolType.SSH_DNSTT.implemented }.groupBy { it.group }.forEach { (group, items) ->
+            Family.values().filter { (it != Family.DNSTT || ProtocolType.SSH_DNSTT.implemented) && (it != Family.GOOSE || ProtocolType.GOOSE.implemented) }.groupBy { it.group }.forEach { (group, items) ->
                 Text(group.uppercase(), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 items.forEach { f ->
@@ -387,34 +388,6 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
         supportingText = { Text("يمكن جلبه تلقائياً من شاشة Server Profiles", fontSize = 11.sp) })
 }
 
-// ───────────────────────── GooseRelay ─────────────────────────
-
-@Composable
-private fun GooseSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    SectionCard("الاتصال", Icons.Filled.Lan) {
-        OutlinedTextField(p.gooseScriptIds, { onChange(p.copy(gooseScriptIds = it)) },
-            label = { Text("Deployment ID") },
-            placeholder = { Text("AKfycb…") },
-            supportingText = { Text("من Apps Script: Deploy → Manage deployments. لو عندك أكثر من واحد أدخل كل واحد في سطر") },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp))
-        OutlinedTextField(p.gooseKey, { onChange(p.copy(gooseKey = it.trim())) },
-            label = { Text("tunnel_key") },
-            supportingText = { Text("64 حرفاً — يظهر في آخر مخرجات goose-setup.sh على الخادم") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-        com.redteam.snitunnel.net.GooseBridge.validate(p.gooseScriptIds, p.gooseKey)?.let { Hint(it, error = true) }
-        Hint("لا يتصل الجوال إلا بـ Google، لذا يعمل حين يُغلق Cloudflare وعنوان IP الخادم. " +
-            "أبطأ من Cloudflare، ولكل Deployment حدّ يومي من Google.")
-    }
-    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
-        OutlinedTextField(p.gooseGoogleHost, { onChange(p.copy(gooseGoogleHost = it.trim())) },
-            label = { Text("عنوان Google") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("الافتراضي 216.239.38.120 — غيّره إن أُغلق") })
-        OutlinedTextField(p.gooseSni, { onChange(p.copy(gooseSni = it)) },
-            label = { Text("SNI") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text("أسماء Google مفصولة بفاصلة") })
-    }
-}
-
 // ───────────────────────── Hysteria2 ─────────────────────────
 
 @Composable
@@ -441,7 +414,7 @@ private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit
         com.redteam.snitunnel.net.HysteriaBridge.validate(p.hyServer, p.hyPassword, p.hyPin, p.hyHop)?.let { Hint(it, error = true) }
         if (p.hyPin.isBlank()) Hint("بدون البصمة سيعمل الاتصال لكنه غير متحقَّق منه — أدخلها من hy2-setup.sh.", error = true)
         Hint("يتصل بخادمك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، ويعمل حين يُحجب TCP إلى الخادم — " +
-            "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم GooseRelay.")
+            "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم طريقة عبر Cloudflare.")
     }
     SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.hyObfs, { onChange(p.copy(hyObfs = it.trim())) },

@@ -44,24 +44,7 @@ jobs:
       # DNSTT اتشال من البناء (2.67.0): واقف على السيرفر، ومكتباته القديمة كان فيها 24 ثغرة (فحص Trivy).
       # لو رجع: الخطوة القديمة في تاريخ الملف، وProtocolType.SSH_DNSTT يرجع implemented = true.
 
-      - name: Build goose-client for android (arm64)
-        run: |
-          set -e
-          git clone -q --depth 1 https://github.com/Kianmhz/GooseRelayVPN.git /tmp/goose
-          cd /tmp/goose
-          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./cmd/client   # تحديث المكتبات الفرعية اللي فيها ثغرات
-          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export GOOS=android CGO_ENABLED=1
-          for abi in arm64-v8a; do
-            if [ "$abi" = arm64-v8a ]; then
-              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
-            else
-              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
-            fi
-            go build -ldflags "-s -w" -o out-bin ./cmd/client
-            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
-            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libgooseclient.so"
-          done
+      # 2.97 (علي: «شيله»): GooseRelay اتشال (libgooseclient.so — 3.2 ميجا). البناء القديم في تاريخ الملف لو رجع.
 
       - uses: actions/setup-go@v5
         with:
