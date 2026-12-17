@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 20:35** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 20:36** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.5** (versionCode 138)، آخر تعديل 2026-12-17 20:17.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.5** (versionCode 138)، آخر تعديل 2026-12-17 20:35.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.5-test** — 2026-12-17 20:33.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 114 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 115 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **59** (أعلى رقم مستخدم في كل الفروع: 58).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.5 (138) | 2026-12-17 20:17 | 2.99.5: tun2socks fake-DNS table (hev mapdns) kept across sessions — … | +114 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50124278739) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.5 (138) | 2026-12-17 20:35 | docs: 2.99.5 result — both hev patches applied cleanly; two-session T… | +115 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50124278739) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-17 20:35 · `87a36b8` · docs: 2.99.5 result — both hev patches applied cleanly; two-session TUN test passed (old address reaches the same name, new names get new addresses, unnamed fake address reset in <0.1 s), old problem reproduced without the file; upload TUN test still passes [skip ci]
 - 2026-12-17 20:17 · `946da2a` · 2.99.5: tun2socks fake-DNS table (hev mapdns) kept across sessions — each new session handed out 100.64.0.0, 100.64.0.1… again to other names, so an app holding an address from the previous session reached a different site, or the bare address went to the server and timed out (Ali's report: dial tcp4 100.64.0.60:443). hev patch 0002: table saved to SNITUNNEL_MAPDNS_FILE (compacted at start, new names appended and flushed), safe names only; a fake address with no name is refused at once (reset) instead of being forwarded. App sets the file before starting tun2socks and logs how many names were restored. build.yml applies all native/hev patches; new CI step runs two hev sessions on a real TUN (old address must reach the same name, new names must not reuse old addresses, unnamed fake address refused fast) plus the no-file comparison — problems.md #58
 - 2026-12-17 20:00 · `100f04e` · docs: 2.99.4 on Ali's phone (Vodafone, Hysteria2, 0.5/0.5) — counter 8.4 MB vs 8.5 MB really sent over mobile data in 3 min, upload held at the limit, fast.com 3.2 Mbps / 8 MB instead of 36 / 30; side note on a fake-DNS address reaching Xray in an older session [skip ci]
 - 2026-12-17 19:51 · `4964f2e` · docs: 2.99.4 result — TUN upload test with Android buffers: counter 3.9 MB vs 1.9 MB really sent with the fix, 50.8 vs 1.8 MB without it (2.99.3 setup); all Xray checks passed [skip ci]
@@ -60,7 +61,6 @@
 - 2026-12-17 16:34 · `b15c655` · docs: per-connection random port — first QUIC connection lived 12.8 min, then stateless resets resumed; quic-go review (server DisablePathManager follows address changes; parrot CID rotation only once) leaves the cause open [skip ci]
 - 2026-12-17 16:26 · `8d9741c` · docs: fast.com confirms the Hysteria2 upload limit on the wire (500 Kbps); the app's upload counter overstates with UDP [skip ci]
 - 2026-12-17 16:22 · `bbb5515` · docs: plain QUIC failed 3/3 on Vodafone, Chrome-like QUIC connected right after — settled; per-connection random port connects fine (3/3), no reset in the first 3.4 min [skip ci]
-- 2026-12-17 16:07 · `6c02127` · docs: 2.99.2 first try — with Chrome-like QUIC off the Hysteria2 handshake got no answer on Vodafone (fallback AWG); with it on the 2.99.1 session lasted 1.4 h with resets every 2-5 min; Chrome-like QUIC likely what lets Xray through [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
