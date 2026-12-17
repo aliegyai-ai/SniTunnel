@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 07:58** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 08:07** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.94.0** (versionCode 125)، آخر تعديل 2026-12-17 07:57.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.93.0-test** — 2026-12-17 07:01.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.94.0-test** — 2026-12-17 08:06.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 76 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **50** (أعلى رقم مستخدم في كل الفروع: 49).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.94.0 (125) | 2026-12-17 07:57 | 2.94.0: speed limit for other apps (Settings › حد السرعة: down/up 0.5… | +76 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49987884934) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.94.0 (125) | 2026-12-17 07:57 | 2.94.0: speed limit for other apps (Settings › حد السرعة: down/up 0.5… | +76 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49987884934) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -38,6 +38,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.94.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.94.0-test) | تجريبي (Pre-release) | 2026-12-17 08:06 |
 | [v2.93.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.93.0-test) | تجريبي (Pre-release) | 2026-12-17 07:01 |
 | [v2.92.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.92.0-test) | تجريبي (Pre-release) | 2026-12-17 05:32 |
 | [v2.91.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.91.0-test) | تجريبي (Pre-release) | 2026-12-17 04:54 |
@@ -45,11 +46,21 @@
 | [v2.90.1-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.90.1-test) | تجريبي (Pre-release) | 2026-12-16 20:10 |
 | [v2.90.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.90.0-test) | تجريبي (Pre-release) | 2026-12-16 19:36 |
 | [v2.88.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.88.0-test) | تجريبي (Pre-release) | 2026-12-16 18:16 |
-| [v2.87.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.87.0-test) | تجريبي (Pre-release) | 2026-12-16 18:03 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-17 07:57 · `397bdc2` · 2.94.0: speed limit for other apps (Settings › حد السرعة: down/up 0.5–20 Mbps or unlimited, mobile-data-only by default) — shared token buckets in the Xray relay and SSH SOCKS (live), Hysteria2 bandwidth on next connect; VPN only (hunter/tests unaffected); home shows the active limit — problems.md #49
+- 2026-12-17 06:52 · `cbab5f2` · 2.93.0: Xray relay never refuses without trying (benched targets go last instead of being skipped — 'no relay target' storm on Vodafone), relay stuck ≥20s → immediate health probe + reconnect, one relay summary line per 10s (xray 'failed to dial 127.0.0.1:<relay>' echoes counted, not logged), report shows last Cloudflare success — problems.md #48
+- 2026-12-17 05:21 · `40bc12d` · 2.92.0: «أسماء القاعدة في اليوم» setting (auto = unlimited on Wi-Fi / 600 on mobile data; 200/600/1000/unlimited), DB takes turns (5 rounds then 15-min break for later rings, resumes at once if they're done), DB line on two lines with today's count, LTR-isolated build date — problems.md #47
+- 2026-12-17 04:55 · `6c30597` · docs: 2.91.0 result — 60000 names, 36227 on Cloudflare (verified in the APK) [skip ci]
+- 2026-12-17 04:27 · `3f3dc59` · 2.91.0: Egyptian hosts DB + CrUX Egypt (≈198k sites Egyptians actually open in Chrome, any TLD, from zakird/crux-top-lists; adult filtered), weighted interleave across categories so every 40-name round is mixed; MAX_TOTAL 60k, MAX_DNS 100k, cache only if ≥15k — problems.md #46
+- 2026-12-16 21:22 · `ea3a8fb` · docs: 2.90.2 result (5973 names, 630 on Cloudflare, verified inside the APK) and next ideas [skip ci]
+- 2026-12-16 20:59 · `64f11cf` · 2.90.2 fix: Egyptian DB was never loaded in the app (Gradle gunzips *.gz assets and drops the extension → assets/eg_hosts.json; app opened eg_hosts.json.gz) — open eg_hosts.json first, load off the main thread; CI DNS: 8 rotating public resolvers, 120 concurrent, NXDOMAIN vs unknown, retry unknown via system resolver (last run: only 27% resolved) — problems.md #45
+- 2026-12-16 20:34 · `96e688c` · 2.90.2: bigger Egyptian hosts DB — Common Crawl domain ranks (every Egyptian domain seen on the web, ranked by importance; streamed + grep, not stored) for com.eg and direct .eg; one name per domain after DNS; rank also orders CT names; dropped the always-failing crt.sh certificate_identity query and retries on statement timeout — problems.md #45
+- 2026-12-16 20:12 · `0f5dd3b` · docs: 2.90.1 Egyptian DB result (5849 live names, 689 on Cloudflare) and what to improve [skip ci]
+- 2026-12-16 19:41 · `ae2b080` · 2.90.1: Egyptian hosts DB — first CI build got only 1026 names (crt.sh JSON 502) and cached it for the month; now crt.sh via its public Postgres first, JSON, then CertSpotter/Anubis/RapidDNS/HackerTarget, plus .eg direct, Umbrella + Majestic; DNS by priority (cap 90k); cache saved only when ≥5000 names (restore/save split) — problems.md #45
+- 2026-12-16 19:18 · `fc8e085` · 2.90.0: «عناوين البحث» — my own hunter addresses (first ring, paste/import file, batches of 60), on/off per ring, and a big Egyptian hosts DB built in CI (curated + crt.sh + Tranco .eg, DNS-filtered, Cloudflare-marked; monthly cache, not in repo) sampled 40 per round, 5 rounds/day per network — problems.md #45
+- 2026-12-16 19:16 · `d5707f6` · 2.89.0: version bump and docs for the hunter fixes in 571b536 (they were pushed without them) — problems.md #44
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
