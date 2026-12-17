@@ -68,8 +68,8 @@ frag = {"tag": "frag", "protocol": "freedom",
         "settings": {"fragment": {"packets": "tlshello", "length": "100-200", "interval": "10-20"}}}
 
 
-def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.youtube.com", interval="20-60",
-       socks_port=SOCKS):
+def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.youtube.com", socks_port=SOCKS,
+       parrot=True):
     """نفس XrayHyBridge.configJson — 2.98.1: بقى بباراميترات عشان اختبار الاتصال الحقيقي (hy_xray_e2e.py) يستخدمه"""
     tls = {"serverName": sni, "alpn": ["h3"]}
     if pinv: tls["pinnedPeerCertSha256"] = pinv
@@ -77,12 +77,13 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
           "hysteriaSettings": {"version": 2, "auth": auth or rnd_pass()}}
     udp = []   # آخر قناع = الأقرب للشبكة (Xray بيعكس القايمة) ← udphop لازم يبقى الأخير
     if obfs: udp.append({"type": "salamander", "settings": {"password": obfs}})
-    if hop: udp.append({"type": "udphop", "settings": {"mode": "intervalLocal,intervalRemote", "interval": interval,
-                                                        "remotePorts": "%d,%s" % (port, hop)}})
+    # 2.99.2: بورت عشوائي مع كل اتصال (perConnRemote) — مفيش تنقّل وسط الاتصال (كان بيقتله على فودافون)
+    if hop: udp.append({"type": "udphop", "settings": {"mode": "perConnRemote", "remotePorts": "%d,%s" % (port, hop)}})
     fm = {}
     if udp: fm["udp"] = udp
     # 2.99.1: keepalive زي الأصلي (10/30)، وforce-brutal لو فيه حد رفع (Xray مع brutal بيتجاهل الحد لو الخادم ردّ Rx=0)
     q = {"keepAlivePeriod": 10, "maxIdleTimeout": 30}
+    if not parrot: q["disableChromeParrot"] = True   # 2.99.2: إعداد «QUIC بشكل Chrome» مقفول
     if up: q.update({"congestion": "force-brutal", "brutalUp": "%d kbps" % max(up, 530)})
     elif down: q["congestion"] = "brutal"
     if down: q["brutalDown"] = "%d kbps" % max(down, 530)
@@ -124,6 +125,7 @@ def main(out_dir):
     pin = os.urandom(32).hex()
     files["hysteria-xray-hop-obfs-limit"] = hy("20000-40000", rnd_pass(), 500, 1000, pin)
     files["hysteria-xray-down-limit-only"] = hy("", "", 0, 1000, pin)
+    files["hysteria-xray-no-chrome-parrot"] = hy("20000-40000", "", 0, 0, pin, parrot=False)
     files["hysteria-xray-plain"] = hy("", "", 0, 0, pin)
     files["hysteria-xray-pin-colons"] = hy("", "", 0, 0, ":".join(pin[i:i + 2] for i in range(0, 64, 2)).upper())
     for n, c in files.items():

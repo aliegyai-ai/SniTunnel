@@ -40,6 +40,14 @@ class SshVpnService : VpnService() {
         const val ACTION_CONNECT = "com.redteam.snitunnel.CONNECT"
         const val ACTION_DISCONNECT = "com.redteam.snitunnel.DISCONNECT"
         const val ACTION_SWITCH = "com.redteam.snitunnel.SWITCH"
+        /** 2.99.2: إعداد Hysteria2 اتغيّر (حد السرعة أو شكل QUIC) — لو متصل بـ Hysteria2 نعيد الاتصال عشان يتطبّق */
+        const val ACTION_HY_RECONFIGURE = "com.redteam.snitunnel.HY_RECONFIGURE"
+
+        /** بيتنادى من الإعدادات — مابيعملش حاجة لو مش متصل (الإعداد الجديد بيتطبّق مع الاتصال الجاي) */
+        fun reconfigureHysteria(ctx: android.content.Context) {
+            if (com.redteam.snitunnel.VpnStateHolder.status.value != com.redteam.snitunnel.VpnStatus.CONNECTED) return
+            try { ctx.startService(Intent(ctx, SshVpnService::class.java).setAction(ACTION_HY_RECONFIGURE)) } catch (_: Exception) {}
+        }
         private const val TAG = "Service"
         private const val NOTIF_CHANNEL = "sni_tunnel_vpn"
         private const val NOTIF_ID = 1001
@@ -76,6 +84,8 @@ class SshVpnService : VpnService() {
     @Volatile private var netKey: String? = null
     /** طلب تبديل السيرفر من الإشعار */
     @Volatile private var switchRequested = false
+    /** 2.99.2: إعداد Hysteria2 اتغيّر ([ACTION_HY_RECONFIGURE]) */
+    @Volatile private var hyReconfigure = false
     private var lastNotifText = ""
     @Volatile private var mtu: Int = MTU
 
@@ -141,6 +151,10 @@ class SshVpnService : VpnService() {
         when (intent.action) {
             ACTION_SWITCH -> {
                 if (worker != null && shouldRun) { switchRequested = true; AppLog.i(TAG, "طلب تبديل الخادم من الإشعار") }
+                return START_NOT_STICKY
+            }
+            ACTION_HY_RECONFIGURE -> {
+                if (worker != null && shouldRun) hyReconfigure = true
                 return START_NOT_STICKY
             }
             ACTION_DISCONNECT -> {
@@ -289,7 +303,7 @@ class SshVpnService : VpnService() {
         }
         setState(VpnStatus.CONNECTING, "جاري الاتصال...")
         shouldRun = true
-        netChanged = false; switchRequested = false; netKey = null; lastNotifText = ""
+        netChanged = false; switchRequested = false; hyReconfigure = false; netKey = null; lastNotifText = ""
         curCombo = null; comboSince = 0; standbyNextAt = 0; standbySkip.clear(); com.redteam.snitunnel.net.ComboLife.resetLive()
         VpnStateHolder.stats.value = TunnelStats()   // إحصائيات جلسة جديدة
         registerNetworkLogger()
@@ -407,6 +421,16 @@ class SshVpnService : VpnService() {
                 switchToNext()?.let { activeCfg = it }
                 healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
                 continue
+            }
+            // 2.99.2: إعداد Hysteria2 اتغيّر (حد السرعة / شكل QUIC) — بيتحدد وقت بداية الاتصال بس، فلازم إعادة اتصال
+            if (hyReconfigure) {
+                hyReconfigure = false
+                if (tunnelManager?.usesHysteria == true) {
+                    AppLog.i(TAG, "إعداد Hysteria2 تغيّر (حد السرعة أو شكل الاتصال) — إعادة اتصال لتطبيقه")
+                    activeCfg = reconnect(activeCfg)
+                    healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                    continue
+                }
             }
             // ٢) الشبكة اتغيرت: إعادة اتصال فورية (بأنجح سيرفر للشبكة الجديدة لو الحالي ما نجحش عليها من قبل)
             if (netChanged) {

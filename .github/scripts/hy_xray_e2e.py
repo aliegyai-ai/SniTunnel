@@ -6,7 +6,8 @@
   - Xray بنفس الإعداد اللي التطبيق بيكتبه (gen_xray_tests.hy = XrayHyBridge.configJson)
   - والعميل الأصلي (hysteria) بنفس إعداد HysteriaBridge.configYaml — كمرجع للمقارنة
 وبيجرّب: طلب HTTP (زي verify في التطبيق) · DNS على UDP عبر SOCKS (زي hev-socks5-tunnel) · تحميل 20 ميجا ·
-salamander + تنقّل المنافذ (iptables بيحوّل 20000-20050 للسيرفر، والتنقّل كل 5 ثواني عشان التحميل يعدّي على كذا تنقّل) ·
+salamander + مدى المنافذ (iptables بيحوّل 20000-20050 للسيرفر؛ Xray من 2.99.2 بيختار بورت عشوائي من المدى مع كل اتصال،
+والأصلي — كمرجع — بيتنقّل كل 5 ثواني) ·
 حد السرعة (Brutal) · وبصمة غلط لازم تترفض.
 
 كل القيم (كلمات السر، الشهادة) بتتولّد وقت التشغيل — مفيش أي قيمة في الريبو.
@@ -162,8 +163,8 @@ time.sleep(1.5)
 
 
 # ---------- العملاء ----------
-def xray_client(name, socks, port, hop="", obfs="", down=0, up=0, pin=PIN, debug=True):
-    c = G.hy(hop, obfs, up, down, pin, address="127.0.0.1", port=port, auth=AUTH, interval="5-5", socks_port=socks)
+def xray_client(name, socks, port, hop="", obfs="", down=0, up=0, pin=PIN, debug=True, parrot=True):
+    c = G.hy(hop, obfs, up, down, pin, address="127.0.0.1", port=port, auth=AUTH, socks_port=socks, parrot=parrot)
     if debug:
         c["log"]["loglevel"] = "debug"   # في الاختبار بس — عشان سبب أي فشل يبان (التطبيق info)
     path = os.path.join(WORK, name + ".json")
@@ -299,9 +300,10 @@ def idle_echo(socks, quiet=40):
         return f"{type(e).__name__}: {e}"
 
 
-def run_case(label, kind, socks, port, hop="", obfs="", down=0, up=0, long_hop=False, brutal=False, idle=False):
+def run_case(label, kind, socks, port, hop="", obfs="", down=0, up=0, long_hop=False, brutal=False, idle=False, parrot=True):
     name = f"{kind}-{socks}"
-    p = (xray_client if kind == "xray" else orig_client)(name, socks, port, hop, obfs, down, up)
+    p = xray_client(name, socks, port, hop, obfs, down, up, parrot=parrot) if kind == "xray" \
+        else orig_client(name, socks, port, hop, obfs, down, up)
     client = ("Xray" if kind == "xray" else "الأصلي") + f" · {label}"
     try:
         if not wait_port(socks, p):
@@ -327,7 +329,7 @@ def run_case(label, kind, socks, port, hop="", obfs="", down=0, up=0, long_hop=F
                        f"{mbps:.2f} Mbps (المطلوب حوالي {wu:g})")
         elif long_hop:
             code, size, mbps = curl(socks, "http://127.0.0.1:9000/hop", 90, ("--limit-rate", "1M"))
-            record(client, f"تحميل {HOP_MB} ميجا على 16 ثانية (حوالي 3 تنقّلات)", code == "200" and size == HOP_MB * 1048576,
+            record(client, f"تحميل {HOP_MB} ميجا على 16 ثانية", code == "200" and size == HOP_MB * 1048576,
                    f"HTTP {code} · {size / 1048576:.1f} ميجا")
         else:
             code, size, mbps = curl(socks, "http://127.0.0.1:9000/blob", 60)
@@ -353,13 +355,16 @@ for kind in ("orig", "xray"):
     run_case("بسيط", kind, socks, PLAIN, idle=True); socks += 1
     if hop_ok:
         # زي خادم علي: 443 + مدى تنقّل، من غير salamander
-        run_case("تنقّل المنافذ", kind, socks, PLAIN, hop=HOP, long_hop=True); socks += 1
-        run_case("salamander + تنقّل", kind, socks, MASKED, hop=HOP_MASKED, obfs=OBFS, long_hop=True); socks += 1
-        # أول تشغيل: Xray فشل في salamander + تنقّل بس — نفصل الاتنين عشان نعرف مين السبب
+        run_case("مدى المنافذ", kind, socks, PLAIN, hop=HOP, long_hop=True); socks += 1
+        run_case("salamander + مدى المنافذ", kind, socks, MASKED, hop=HOP_MASKED, obfs=OBFS, long_hop=True); socks += 1
+        # (2.98.2: salamander + udphop كان بيفشل بسبب ترتيب الأقنعة — نفصل الاتنين)
         run_case("salamander من غير تنقّل", kind, socks, MASKED, obfs=OBFS); socks += 1
     else:
         run_case("salamander", kind, socks, MASKED, obfs=OBFS); socks += 1
     run_case("حد سرعة 1 Mbps", kind, socks, PLAIN, down=1000, up=1000, brutal=True); socks += 1
+    if kind == "xray":
+        # 2.99.2: إعداد «QUIC بشكل Chrome» مقفول — لازم يشتغل زي الافتراضي (والاتصال الساكت يفضل عايش)
+        run_case("QUIC عادي (من غير شكل Chrome)", kind, socks, PLAIN, hop=HOP if hop_ok else "", idle=True, parrot=False); socks += 1
 
 # البصمة الغلط لازم تترفض (الشهادة self-signed — البصمة هي الحماية الوحيدة)
 # 2.98.3: بنفس مستوى سجل التطبيق (من غير debug) — عشان نتأكد إن سبب الفشل بيوصل لرسالة التطبيق

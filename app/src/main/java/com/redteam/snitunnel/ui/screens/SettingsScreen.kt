@@ -52,7 +52,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             SectionCard("الاتصال", Icons.Filled.Bolt, info = "التبديل التلقائي: إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية.\n\n" +
                 "الصيد التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد 50 ميغابايت في اليوم لكل شبكة).\n\n" +
                 "متعدد العناوين: يوزّع اتصالات VLESS وTrojan وVMess على 3 عناوين Cloudflare بدل عنوان واحد، ويستبعد العنوان المتعطّل تلقائياً. جرّبه وقارن السرعة.\n\n" +
-                "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.") {
+                "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.\n\n" +
+                "Hysteria2: اتصال QUIC بشكل Chrome (تجريبي): يجعل اتصال Hysteria2 يشبه اتصال متصفح Chrome، وهو الوضع الافتراضي. أوقفه للتجربة إذا كان الاتصال ينقطع كل بضع دقائق. إذا كنت متصلاً بـ Hysteria2 يُعاد الاتصال تلقائياً لتطبيق التغيير.") {
                 var fb by remember { mutableStateOf(s.autoFallback) }
                 SwitchRow("التبديل التلقائي", fb) { fb = it; s.autoFallback = it }
                 var hunt by remember { mutableStateOf(s.autoHunt) }
@@ -61,6 +62,12 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 SwitchRow("متعدد العناوين · تجريبي", multi) { multi = it; s.multiAddress = it }
                 var boot by remember { mutableStateOf(s.connectOnBoot) }
                 SwitchRow("الاتصال عند تشغيل الهاتف", boot) { boot = it; s.connectOnBoot = it }
+                // 2.99.2: تجربة — هل تقليد Chrome هو سبب انقطاع Hysteria2 كل حوالي 3 دقائق على فودافون؟
+                val qCtx = LocalContext.current
+                var chromeQuic by remember { mutableStateOf(com.redteam.snitunnel.net.HyQuic.chromeParrot) }
+                SwitchRow("Hysteria2: اتصال QUIC بشكل Chrome · تجريبي", chromeQuic) {
+                    chromeQuic = it; com.redteam.snitunnel.net.HyQuic.set(qCtx, it)
+                }
             }
 
             SpeedLimitSection()

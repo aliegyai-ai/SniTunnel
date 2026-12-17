@@ -66,15 +66,24 @@ object SpeedLimit {
     fun downKbps(ctx: Context) = sp(ctx).getInt("down", 0)
     fun upKbps(ctx: Context) = sp(ctx).getInt("up", 0)
     fun cellOnly(ctx: Context) = sp(ctx).getBoolean("cell_only", true)
-    fun setDown(ctx: Context, kbps: Int) { sp(ctx).edit().putInt("down", kbps).apply(); apply(ctx) }
-    fun setUp(ctx: Context, kbps: Int) { sp(ctx).edit().putInt("up", kbps).apply(); apply(ctx) }
-    fun setCellOnly(ctx: Context, v: Boolean) { sp(ctx).edit().putBoolean("cell_only", v).apply(); apply(ctx) }
+    fun setDown(ctx: Context, kbps: Int) { sp(ctx).edit().putInt("down", kbps).apply(); changed(ctx) }
+    fun setUp(ctx: Context, kbps: Int) { sp(ctx).edit().putInt("up", kbps).apply(); changed(ctx) }
+    fun setCellOnly(ctx: Context, v: Boolean) { sp(ctx).edit().putBoolean("cell_only", v).apply(); changed(ctx) }
+
+    /**
+     * 2.99.2: الطرق اللي بتعدّي على وسيط التطبيق (Xray وSOCKS) بتاخد الحد الجديد على طول من الدلوين، لكن Hysteria2
+     * الحد بتاعه جوه إعداد Xray (Brutal) وبيتحدد وقت بداية الاتصال بس ← لو متصل بـ Hysteria2 الخدمة بتعيد الاتصال
+     * (fast.com رفع 32 ميجا في اتصال اتعمل قبل ما الحد يتغيّر — problems.md #55)
+     */
+    private fun changed(ctx: Context) {
+        if (apply(ctx)) com.redteam.snitunnel.vpn.SshVpnService.reconfigureHysteria(ctx)
+    }
 
     /** الحد شغّال على الشبكة دي؟ */
     fun activeOn(ctx: Context, netKey: String) = !cellOnly(ctx) || netKey.startsWith("cell")
 
-    /** يحسب الحد للشبكة الحالية ويطبّقه على الدلوين */
-    fun apply(ctx: Context, netKey: String? = null) {
+    /** يحسب الحد للشبكة الحالية ويطبّقه على الدلوين — true لو الحد اتغيّر */
+    fun apply(ctx: Context, netKey: String? = null): Boolean {
         val k = netKey ?: NetworkMemory.current(ctx).first
         val on = activeOn(ctx, k)
         val d = if (on) downKbps(ctx) else 0
@@ -85,7 +94,9 @@ object SpeedLimit {
             down.bytesPerSec = nd; up.bytesPerSec = nu
             AppLog.i(TAG, if (d == 0 && u == 0) "حد السرعة: بلا حد على هذه الشبكة"
                 else "حد السرعة: ↓ ${mbps(d)} · ↑ ${mbps(u)}")
+            return true
         }
+        return false
     }
 
     /** الحد المطبَّق دلوقتي (كيلوبت) — 0 = بلا حد */

@@ -70,9 +70,11 @@ class XrayHyBridge(
         // كان بيفشل فوراً بـ «incorrect index: 1 *udphop.Config» (اختبار CI الحقيقي كشفه — `xray run -test` مابيكشفوش)
         val udp = JSONArray()
         if (obfs.isNotBlank()) udp.put(JSONObject().put("type", "salamander").put("settings", JSONObject().put("password", obfs)))
+        // 2.99.2: «تنقّل المنافذ» = بورت عشوائي من المدى **مع كل اتصال QUIC جديد** (perConnRemote)، ومفيش تنقّل وسط الاتصال.
+        // التنقّل كل 20–60 ثانية كان بيقتل الاتصال على فودافون (بعد التنقّل الاتصال بيكمّل من بورت جديد من غير أول حزمة
+        // فيها الاسم) ← دفعات «no recent network activity» كل حوالي 80 ثانية — اختفت لما علي شال التنقّل (problems.md #55)
         if (hop.isNotBlank()) udp.put(JSONObject().put("type", "udphop").put("settings", JSONObject()
-            .put("mode", "intervalLocal,intervalRemote")
-            .put("interval", "20-60")
+            .put("mode", "perConnRemote")
             .put("remotePorts", "$port," + hop.replace(" ", ""))))
         val fm = JSONObject()
         if (udp.length() > 0) fm.put("udp", udp)
@@ -80,6 +82,9 @@ class XrayHyBridge(
         // keepAlivePeriod مابيبعتش إشارات خالص (الكود عنده متعلّق) ← الاتصال كان بيموت بعد 30 ثانية سكوت وكل اللي عليه يقع
         // («timeout: no recent network activity» — تقرير علي 13:21)
         val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", 30)
+        // 2.99.2: تجربة — Xray افتراضياً بيقلّد QUIC بتاع Chrome (منه: معرّف اتصال صفري من ناحية الموبايل). إعداد [HyQuic]
+        // بيقفله عشان نعرف هل هو سبب «stateless reset» كل حوالي 3 دقايق على فودافون (problems.md #55)
+        if (!HyQuic.chromeParrot) qp.put("disableChromeParrot", true)
         // «حد السرعة»: Brutal بالسرعة دي — زي bandwidth في المحرّك الأصلي (أقل حد 65536 بايت/ث ← 530 كيلوبت).
         // 2.99.1: لو فيه حد رفع ← force-brutal. خادم علي مش محدد سرعة استقبال (بيرد Rx=0)، والأصلي في الحالة دي بيلتزم بحد
         // التطبيق، لكن Xray مع «brutal» بيرجع لـ BBR ويرفع بأقصى سرعة (fast.com رفع 53.8 ميجا والحد نص ميجا)
@@ -124,8 +129,12 @@ class XrayHyBridge(
         synchronized(tail) { tail.clear() }
         lastError = null
 
-        AppLog.i(TAG, "تشغيل Hysteria2 بمحرّك Xray → $server:$port (SNI $sni" + (if (hop.isNotBlank()) ", تنقّل $hop" else "") +
-            (if (obfs.isNotBlank()) ", salamander" else "") + ") على 127.0.0.1:$socksPort")
+        AppLog.i(TAG, "تشغيل Hysteria2 بمحرّك Xray → $server:$port (SNI $sni" +
+            (if (hop.isNotBlank()) ", بورت عشوائي من $hop مع كل اتصال" else "") +
+            (if (obfs.isNotBlank()) ", salamander" else "") +
+            // 2.99.2: الحد الفعلي اللي اتطبّق (في Hysteria2 بيتحدد وقت بداية الاتصال بس)
+            ", حد السرعة ↓ ${SpeedLimit.mbps(limitDownKbps)} ↑ ${SpeedLimit.mbps(limitUpKbps)}" +
+            ", QUIC " + (if (HyQuic.chromeParrot) "بشكل Chrome" else "عادي") + ") على 127.0.0.1:$socksPort")
         val pb = ProcessBuilder(bin.absolutePath, "run", "-c", cfgFile.absolutePath)
         pb.redirectErrorStream(true)
         pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
@@ -213,5 +222,25 @@ class XrayHyBridge(
             while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
             if (p.isAlive) p.destroyForcibly()
         } catch (_: Exception) {}
+    }
+}
+
+/**
+ * 2.99.2 (علي: «موافق»): إعداد تجريبي — اتصال QUIC بتاع Hysteria2 «بشكل Chrome» (افتراضي Xray) ولا عادي.
+ * الهدف: نعرف هل تقليد Chrome هو سبب «stateless reset» اللي بييجي كل حوالي 3 دقايق على فودافون. لو اتغيّر وهو متصل
+ * بـ Hysteria2، الخدمة بتعيد الاتصال لوحدها ([com.redteam.snitunnel.vpn.SshVpnService.reconfigureHysteria]).
+ */
+object HyQuic {
+    @Volatile var chromeParrot: Boolean = true
+        private set
+
+    private fun sp(ctx: android.content.Context) = ctx.getSharedPreferences("hy_quic", android.content.Context.MODE_PRIVATE)
+    fun load(ctx: android.content.Context) { chromeParrot = sp(ctx).getBoolean("chrome", true) }
+    fun set(ctx: android.content.Context, v: Boolean) {
+        if (v == chromeParrot) return
+        chromeParrot = v
+        sp(ctx).edit().putBoolean("chrome", v).apply()
+        AppLog.i("HY2", "اتصال Hysteria2: " + if (v) "QUIC بشكل Chrome" else "QUIC عادي (تجربة)")
+        com.redteam.snitunnel.vpn.SshVpnService.reconfigureHysteria(ctx)
     }
 }
