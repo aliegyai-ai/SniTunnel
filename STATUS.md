@@ -6,19 +6,19 @@
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.6** (versionCode 139)، آخر تعديل 2026-12-17 21:55.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.6** (versionCode 139)، آخر تعديل 2026-12-17 22:06.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.6-test** — 2026-12-17 22:06.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 119 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 120 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **60** (أعلى رقم مستخدم في كل الفروع: 59).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.6 (139) | 2026-12-17 21:55 | ci: split the build — 'build' (engines + APK, no publishing) and 'tes… | +119 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50143880734) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.6 (139) | 2026-12-17 22:06 | docs: split CI first run — 10 min 20 s push to publish (test 10:01, b… | +120 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50143880734) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-17 22:06 · `9c0b4fc` · docs: split CI first run — 10 min 20 s push to publish (test 10:01, build 6:36 in parallel) [skip ci]
 - 2026-12-17 21:55 · `295e02d` · ci: split the build — 'build' (engines + APK, no publishing) and 'test' (Xray configs, Hysteria2 real connection, tun2socks on a real TUN; builds its own linux Xray and hev) run in parallel, 'publish' runs after both, 'security' after build. Same gate: any failed test, nothing is published. Last full run was ~17 min in sequence (Hysteria2 tests 6.3 + Gradle 5.9 + Xray 1.4 …). Docs: 2.99.6 result (plain-QUIC sleep test passes at 120 s, Chrome shape cut as expected), Ali's decision
 - 2026-12-17 21:35 · `2604fd2` · 2.99.6: fix the phone-sleep CI test — the first build stopped because the Chrome-like QUIC shape (default, needed on Vodafone) pins max_idle_timeout to 30 s like Chrome whatever the config says (apernet/quic-go chrome_parrot.go), so the effective timeout stayed 30 s against a 120 s server. Counted case is now plain QUIC (120 s on both sides must survive a 60 s freeze); the Chrome-shape case is recorded for information. Docs record the finding — problems.md #59
 - 2026-12-17 21:20 · `e46f556` · 2.99.6: Hysteria2 idle timeout 120 s (the maximum Xray and the official server accept) instead of 30 — while the phone sleeps the CPU is stopped and no keepalives go out, so the server closed the connection after 30 s and the phone got 'received a stateless reset' on wake (server log 20:03–20:09: closed after 30 s of silence, once 31 s after a fresh connection; push connections like mtalk.google.com died with it). Effective timeout is the lower of the two sides, so server/hy2-setup.sh now writes quic.maxIdleTimeout 120s (Ali applies it on his server). New log line when the phone slept >= 20 s (elapsedRealtime vs uptimeMillis). CI: main test servers use 120 s like the new setup script, a 4th server keeps the 30 s default; Xray is frozen (SIGSTOP) 60 s with an open echo connection — must survive at 120 s, recorded for comparison at 30 s — problems.md #59
@@ -60,7 +61,6 @@
 - 2026-12-17 19:34 · `78788ef` · 2.99.4: speed limit — small receive buffer on every local SOCKS entry while an upload limit is on. Android gives each new TCP connection a ~6 MB receive buffer, so after 2.99.3 shrank hev's send buffer the upload piled up in the SOCKS side instead (counter +32 MB in 25 s under a 0.5 Mbps cap). Reproduced on the build machine with real hev + TUN + 8 parallel uploads + Android TCP buffer sizes: counter 120 MB (before 2.99.3) / 55 MB (2.99.3) / 3.9 MB (this fix), really sent 1 MB in all three. SO_RCVBUF 32K on the listener (inherited by accepted sockets): Xray SOCKS inbound (Hysteria2 + Xray) via customSockopt + explicit policy bufferSize 4 KB, Xray relay socket, SSH SOCKS servers, awgsocks. Per-minute log line: tunnel counter vs bytes really sent over mobile data (TrafficStats). hev patch reads SNITUNNEL_SNDBUF for the Linux test. CI: upload through a real TUN with Linux hev, Android TCP buffers and a Hysteria ACL sink; counter minus real must be <= 6 MB, the 2.99.3 setup is recorded for comparison — problems.md #57
 - 2026-12-17 18:14 · `3a6659e` · docs: 2.99.3 result — patch applied cleanly, QUIC blocked under a limit and allowed without one in the real-connection test, APK carries the new hev JNI and awgsocks flags [skip ci]
 - 2026-12-17 17:58 · `a30d5e3` · 2.99.3: speed limit that holds on upload for every method — the kernel send buffer between tun2socks and the SOCKS side grew to ~4 MB per connection, so apps 'uploaded' at full speed into it (fast.com and the counter showed 30-40 MB under a 0.5 Mbps cap). hev patch (native/hev/0001-sndbuf.patch) sets SO_SNDBUF per new SOCKS connection from the app (TProxySetSndBuf), the Xray relay outbounds get the same via customSockopt, QUIC (UDP 443) is blocked while a limit is on (Hysteria2, Xray, SSH, AmneziaWG); AmneziaWG gets its own limiter in awgsocks (-down/-up/-noquic); any limit change reconnects so it all applies; CI checks UDP 443 passes without a limit and is blocked with one — problems.md #56
-- 2026-12-17 17:05 · `3fbe01a` · docs: Ali's decision — on Vodafone Hysteria2 (Xray, Chrome-like QUIC, per-connection port range) is the main method; AmneziaWG sometimes shows connected with no internet [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
