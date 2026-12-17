@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 11:43** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 12:20** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.98.3** (versionCode 132)، آخر تعديل 2026-12-17 11:43.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.0** (versionCode 133)، آخر تعديل 2026-12-17 12:19.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.98.3-test** — 2026-12-17 11:41.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 93 commit ووراه بـ 0.
-- **رقم المشكلة الجاي في `docs/problems.md`:** **53** (أعلى رقم مستخدم في كل الفروع: 52).
+  - `phase-5-ui` قدّام main بـ 94 commit ووراه بـ 0.
+- **رقم المشكلة الجاي في `docs/problems.md`:** **54** (أعلى رقم مستخدم في كل الفروع: 53).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.98.3 (132) | 2026-12-17 11:43 | docs: 2.98.3 result — all real-connection CI cases pass and the failu… | +93 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50021100352) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.0 (133) | 2026-12-17 12:19 | 2.99.0: Hysteria2 runs on the Xray engine only — libhysteria.so (9 MB… | +94 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50030147532) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,18 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-17 11:43 · `ebc3ba7` · docs: 2.98.3 result — all real-connection CI cases pass and the failure reason now shows at the app's log level [skip ci]
-- 2026-12-17 11:30 · `31655e1` · 2.98.3: Xray logs the reason a Hysteria2 dial failed ('failed to process outbound traffic > ...') at Info level, and the engine ran at warning, so the failure message stayed 'Connection reset' — loglevel info + access none, routine [Info] lines kept out of the app log; CI real-connection test checks the reason line appears at the app's log level — problems.md #52
-- 2026-12-17 11:26 · `15c8582` · docs: second Vodafone bench (11:26) — original Hysteria2 0/2 again, Xray engine 1/2 (6.1 Mbps, 120 ms CPU/MB); day total original 1/6 vs Xray 2/6, possible Chrome-QUIC-fingerprint advantage noted as unconfirmed [skip ci]
-- 2026-12-17 11:22 · `9d24fc7` · docs: first on-phone bench of 2.98.2 (Vodafone data) — Xray Hysteria2 engine reached the real server 1/2 while the original and AmneziaWG failed 2/2 and the direct download failed (bad network, no comparison) [skip ci]
-- 2026-12-17 11:10 · `387cbec` · docs: 2.98.2 result — Xray Hysteria2 engine passes every real-connection CI case (plain, hopping, salamander+hopping, salamander, Brutal, DNS over UDP; wrong pin rejected), APK 33.39 MB [skip ci]
-- 2026-12-17 10:58 · `ad61b14` · 2.98.2: Xray reverses finalmask.udp (last = closest to the network), so udphop must be LAST — salamander + port hopping on the Xray Hysteria2 engine failed with 'incorrect index: 1 *udphop.Config' (found by the real-connection CI test; xray run -test accepts the wrong order). Fixed in XrayHyBridge and the test generator — problems.md #52
-- 2026-12-17 10:44 · `c654e42` · 2.98.1: Hysteria2 real-connection test, run 2 result — Xray passes plain, port hopping (like the real server), Brutal limit, DNS over UDP, wrong pin rejected; fails only salamander + hopping (closes instantly, nothing sent). Run 3: Xray debug log in the test + salamander-without-hopping case to isolate — problems.md #52
-- 2026-12-17 10:31 · `329c9b6` · 2.98.1: fix the Hysteria2 real-connection test itself — cert now matches server/hy2-setup.sh (CN only; a SAN without the SNI makes the official server refuse with 'tls: internal error' via sniGuard dns-san, which failed every client incl. the original); add port-hopping-without-salamander case (like the real server); unbuffered output — problems.md #52
-- 2026-12-17 10:20 · `ed9d9d7` · 2.98.1: engine bench takes the native lib dir from the app (was empty right after opening → every engine 'missing'); Xray Hysteria2 failure waits for Xray's own error line; full report stays under 19000 chars keeping the NEWEST log lines (paste cuts at 20000), log screen copies the selected filter; CI: real-connection test of Hysteria2 via Xray against the official Hysteria2 server (plain, salamander + port hopping via iptables, Brutal limit, wrong pin must fail), original client as baseline — problems.md #52
-- 2026-12-17 09:40 · `cdb10de` · docs: 2.98.0 result — all 11 Xray config shapes accepted by v26.11.9, APK 33.36 MB [skip ci]
-- 2026-12-17 09:30 · `78441d6` · 2.98.0: version bump, docs, MSA fix for the previous commit (Xray pinned + experimental Hysteria2-via-Xray engine) — problems.md #51
-- 2026-12-17 09:30 · `d5bc6b7` · 2.98.0: Xray pinned to v26.11.9 (was master) + CI test of every config shape the app writes (xray run -test on generated configs); experimental Hysteria2 engine via Xray (XrayHyBridge: hysteria outbound, h3 TLS with pinned cert, udphop + salamander finalmask, Brutal for speed limit) selectable in Settings, and the engine bench measures both engines side by side — problems.md #51
+- 2026-12-17 12:19 · `a80b2d2` · 2.99.0: Hysteria2 runs on the Xray engine only — libhysteria.so (9 MB) is no longer built or shipped (Ali approved after the 12:12 Vodafone bench: Xray 95% speed, 1.04x CPU, 'as good or better'). HysteriaBridge is now just shared helpers (validate, pin, Xray-aware Arabic error mapping); TunnelManager and the address-book SNI test use XrayHyBridge; engine setting, TunnelConfig.hyEngine and the double bench removed; no-pin methods now need a real certificate (Xray has no insecure mode). The real-connection CI test now gates the build — problems.md #53
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
@@ -103,6 +92,7 @@
 - #50 الصيّاد شغّال ودوسة الاتصال مالهاش أي أثر ظاهر — والدوسة التانية بتلغي (2.95.0 — 2026-12-17)
 - #51 حجم التطبيق كبر لـ 42.3 ميجا، وفيه كود ميت لطرق اتشالت (2.96.0 — 2026-12-17)
 - #52 Hysteria2 بمحرّك Xray فشل على فودافون بـ «Connection reset» من غير سبب — والتقرير اتقطع وأول 3 قياسات فشلت كلها (2.98.1 — 2026-12-17)
+- #53 التطبيق فيه محرّكين لـ Hysteria2 (9 ميجا زيادة) — شلنا الأصلي بعد ما Xray طلع زيه أو أحسن (2.99.0 — 2026-12-17)
 
 ---
 قواعد تحديث التوثيق: `docs/HANDOFF.md` ← قسم «0) ابدأ من هنا». السكربت: `.github/scripts/update_status.py`.
