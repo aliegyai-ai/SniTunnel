@@ -68,8 +68,13 @@ frag = {"tag": "frag", "protocol": "freedom",
         "settings": {"fragment": {"packets": "tlshello", "length": "100-200", "interval": "10-20"}}}
 
 
+# 2.99.4: وقت حد الرفع — مخزن استقبال صغير لمدخل SOCKS (SO_RCVBUF=8) + مخزن Xray الداخلي 4 كيلو (افتراضي arm64)
+RCVBUF_OPT = {"customSockopt": [{"network": "tcp", "level": "1", "opt": "8", "value": "32768", "type": "int"}]}
+SMALL_POLICY = {"levels": {"0": {"bufferSize": 4}}}
+
+
 def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.youtube.com", socks_port=SOCKS,
-       parrot=True):
+       parrot=True, rcvbuf=True):
     """نفس XrayHyBridge.configJson — 2.98.1: بقى بباراميترات عشان اختبار الاتصال الحقيقي (hy_xray_e2e.py) يستخدمه"""
     tls = {"serverName": sni, "alpn": ["h3"]}
     if pinv: tls["pinnedPeerCertSha256"] = pinv
@@ -93,8 +98,12 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
           "streamSettings": st}
     inb = socks()
     inb["port"] = socks_port
+    if up and rcvbuf:   # 2.99.4 (XrayHyBridge): rcvbuf=False بس في اختبار المقارنة «من غير الإصلاح»
+        inb["streamSettings"] = {"sockopt": RCVBUF_OPT}
     # 2.98.3: info + access none زي التطبيق (سبب فشل الاتصال بالسيرفر بيتكتب بمستوى Info)
     c = {"log": {"loglevel": "info", "access": "none"}, "inbounds": [inb], "outbounds": [ob]}
+    if up and rcvbuf:
+        c["policy"] = SMALL_POLICY
     if up or down:   # 2.99.3: وقت الحد QUIC (UDP 443) من التطبيقات ممنوع
         c["outbounds"].append({"tag": "block", "protocol": "blackhole"})
         c["routing"] = {"rules": [{"type": "field", "network": "udp", "port": "443", "outboundTag": "block"}]}
@@ -110,11 +119,14 @@ def main(out_dir):
     # 2.99.3: وقت حد الرفع — مخزن إرسال صغير لاتصالات Xray للوسيط (XrayBridge.sndBufOpt) + منع QUIC
     limited_ws = stream("ws", "tls", alpn=["http/1.1"])
     limited_ws["sockopt"] = {"customSockopt": [{"network": "tcp", "level": "1", "opt": "7", "value": "32768", "type": "int"}]}
+    # 2.99.4: ومدخل SOCKS بمخزن استقبال صغير + مخزن Xray 4 كيلو (XrayBridge.rcvBufOpt)
+    limited_cfg = cfg([out("vless", UUID, limited_ws)], [{"tag": "block", "protocol": "blackhole"}],
+                      routing={"rules": [{"type": "field", "network": "udp", "port": "443", "outboundTag": "block"}]})
+    limited_cfg["inbounds"][0]["streamSettings"] = {"sockopt": RCVBUF_OPT}
+    limited_cfg["policy"] = SMALL_POLICY
     files = {
         "vless-ws-tls": cfg([out("vless", UUID, stream("ws", "tls", alpn=["http/1.1"]))]),
-        "vless-ws-tls-speed-limit": cfg([out("vless", UUID, limited_ws)], [{"tag": "block", "protocol": "blackhole"}],
-                                        routing={"rules": [{"type": "field", "network": "udp", "port": "443",
-                                                            "outboundTag": "block"}]}),
+        "vless-ws-tls-speed-limit": limited_cfg,
         "trojan-ws-tls-fragment": cfg([out("trojan", tro, stream("ws", "tls", alpn=["http/1.1"], frag=True))], [frag]),
         "ss2022-ws-tls": cfg([out("shadowsocks", ss_key, stream("ws", "tls", path="/ss", alpn=["http/1.1"]), mux=False)]),
         "vmess-httpupgrade-tls": cfg([out("vmess", UUID, stream("httpupgrade", "tls", alpn=["http/1.1"]))]),

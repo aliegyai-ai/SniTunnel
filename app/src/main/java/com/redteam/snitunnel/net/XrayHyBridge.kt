@@ -102,6 +102,12 @@ class XrayHyBridge(
         val inbound = JSONObject().put("tag", "socks-in").put("listen", "127.0.0.1").put("port", socksPort)
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
+        // 2.99.4: وقت حد الرفع مخزن استقبال صغير لمدخل SOCKS (SOL_SOCKET=1، SO_RCVBUF=8؛ الاتصالات بتورثه من سوكيت
+        // الاستماع). أندرويد بيدي كل اتصال حوالي 6 ميجا، فالرفع اللي tun2socks بيكتبه كان بيتكوّم هنا بسرعة كاملة —
+        // العدّاد زاد 32 ميجا في 25 ثانية والحد نص ميجا، والزيادة بتترمي لما التطبيق يقفل (problems.md #57)
+        if (limitUpKbps > 0) inbound.put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt",
+            JSONArray().put(JSONObject().put("network", "tcp").put("level", "1").put("opt", "8")
+                .put("value", SpeedLimit.RCVBUF_BYTES.toString()).put("type", "int")))))
         val root = JSONObject()
             // 2.98.3: info مش warning — Xray بيكتب سبب فشل الاتصال بالسيرفر («failed to process outbound traffic > …»)
             // بمستوى Info، فبـ warning السبب ماكانش بيظهر أبداً (الرسالة كانت «Connection reset» بس).
@@ -111,6 +117,8 @@ class XrayHyBridge(
             .put("outbounds", JSONArray().put(outbound).apply {
                 if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
             })
+        // 2.99.4: مخزن Xray الداخلي 4 كيلو صريح وقت حد الرفع (الافتراضي على arm64 — عشان CI على amd64 يبقى زي الموبايل)
+        if (limitUpKbps > 0) root.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject().put("bufferSize", 4))))
         if (blockQuic) root.put("routing", JSONObject().put("rules", JSONArray().put(JSONObject()
             .put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))))
         return root.toString(2)

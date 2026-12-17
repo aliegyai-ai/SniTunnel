@@ -653,8 +653,37 @@ class SshVpnService : VpnService() {
                     com.redteam.snitunnel.DataPlan.add(this, (tx - lastTx) + (rx - lastRx), memNet.startsWith("cell"))
                 lastTx = tx; lastRx = rx; lastSampleAt = now
                 VpnStateHolder.updateStats { it.copy(txBytes = tx, rxBytes = rx, txRate = txR, rxRate = rxR) }
+                minuteLine(now, tx, rx)
             }
         } catch (_: Throwable) {}
+    }
+
+    // 2.99.4: سطر كل دقيقة في السجل (لو فيه حركة) — عدّاد tun2socks جنب اللي خرج فعلاً على بيانات الموبايل حسب أندرويد.
+    // العدّاد بيعدّ اللي التطبيقات حطّته في النفق، ولو اتكوّم في مخزن جوه الموبايل بيبان أكبر من الحقيقي (problems.md #57)
+    private var minuteAt = 0L
+    private var minuteTx = 0L; private var minuteRx = 0L
+    private var minuteMobTx = -1L; private var minuteMobRx = -1L
+
+    private fun minuteLine(now: Long, tx: Long, rx: Long) {
+        val mTx = android.net.TrafficStats.getMobileTxBytes()
+        val mRx = android.net.TrafficStats.getMobileRxBytes()
+        // أول مرة، أو العدّاد اتصفّر (اتصال جديد) ← نبدأ من هنا
+        if (minuteAt == 0L || tx < minuteTx || rx < minuteRx) {
+            minuteAt = now; minuteTx = tx; minuteRx = rx; minuteMobTx = mTx; minuteMobRx = mRx; return
+        }
+        if (now - minuteAt < 60_000) return
+        val dTx = tx - minuteTx; val dRx = rx - minuteRx
+        if (dTx + dRx >= 256 * 1024) {
+            val cell = memNet.startsWith("cell")
+            val real = if (cell && mTx >= 0 && mRx >= 0 && minuteMobTx >= 0 && mTx >= minuteMobTx && mRx >= minuteMobRx)
+                "خرج فعلاً على بيانات الهاتف (حسب أندرويد، مع غلاف النفق): ↑ ${com.redteam.snitunnel.formatBytes(mTx - minuteMobTx)}" +
+                    " ↓ ${com.redteam.snitunnel.formatBytes(mRx - minuteMobRx)}"
+            else if (cell) "أندرويد لا يوفّر عدّاد بيانات الهاتف على هذا الجهاز" else "ليس على بيانات الهاتف"
+            val lim = com.redteam.snitunnel.net.SpeedLimit.homeLine()
+            AppLog.i(TAG, "آخر ${(now - minuteAt) / 1000} ثانية — عدّاد النفق: ↑ ${com.redteam.snitunnel.formatBytes(dTx)}" +
+                " ↓ ${com.redteam.snitunnel.formatBytes(dRx)} · $real" + (if (lim.isNotEmpty()) " · $lim" else ""))
+        }
+        minuteAt = now; minuteTx = tx; minuteRx = rx; minuteMobTx = mTx; minuteMobRx = mRx
     }
 
     /**

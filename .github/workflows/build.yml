@@ -95,14 +95,18 @@ jobs:
       # 2.99: **لو Xray فشل في أي اختبار البناء بيقف** (كان continue-on-error لما كان تجريبي) — Hysteria2 كله معتمد عليه دلوقتي.
       # الجدول في ملخّص الـ run (Summary).
       - name: Test Hysteria2 via Xray against the official server (real connection)
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           set -e
           git clone -q --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة
           cd /tmp/hysteria/app
           sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # زي ما كان بيتبني قبل كده (نفس الظروف اللي الاختبار اتأكد فيها)
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/hy-linux ./
-          python3 -u "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e
+          # 2.99.4: tun2socks (hev) لينكس من نفس المصدر والباتش بتوع التطبيق — لاختبار الرفع عبر TUN حقيقي وقت «حد السرعة»
+          # (العدّاد مقابل اللي خرج فعلاً، بمخازن TCP بتاعة أندرويد — problems.md #57)
+          cp -r /tmp/hev /tmp/hev-linux
+          make -C /tmp/hev-linux -j"$(nproc)" > /tmp/hev-linux-build.log 2>&1 || { tail -40 /tmp/hev-linux-build.log; exit 1; }
+          python3 -u "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e /tmp/hev-linux/bin/hev-socks5-tunnel
 
       # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
       # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root

@@ -546,6 +546,10 @@ func (s *socks) udpAssociate(ctrl net.Conn, br *bufio.Reader) {
 // (QUIC) بيتمنع، فالمتصفحات بترجع لـ TCP.
 
 var upLim, downLim *rate.Limiter
+
+// 2.99.4: مخزن الاستقبال على مدخل SOCKS وقت حد الرفع (النواة بتضاعفه ← 64 كيلو) — زي SpeedLimit.RCVBUF_BYTES
+const rcvBufBytes = 32 * 1024
+
 var noQuic bool
 
 const limBurst = 64 * 1024
@@ -638,7 +642,7 @@ func main() {
 	if err := dev.Up(); err != nil {
 		fatal("تشغيل المحرّك: %v", err)
 	}
-	fmt.Printf("INFO endpoint=%s mtu=%d limit_down_kbps=%d limit_up_kbps=%d noquic=%v\n", cfg.endpoint, cfg.mtu, *down, *up, *noq)
+	fmt.Printf("INFO endpoint=%s mtu=%d limit_down_kbps=%d limit_up_kbps=%d noquic=%v small_rcvbuf=%v\n", cfg.endpoint, cfg.mtu, *down, *up, *noq, *up > 0)
 
 	hs, ok := waitHandshake(dev, tnet, cfg.dns[0], time.Duration(*timeout)*time.Second)
 	if !ok {
@@ -658,7 +662,21 @@ func main() {
 		return
 	}
 
-	ln, err := net.Listen("tcp", *listen)
+	// 2.99.4: وقت حد الرفع مخزن استقبال صغير على مدخل SOCKS (الاتصالات المقبولة بتورثه). الحد بيقرا بالراحة، فمن غيره
+	// أندرويد (حوالي 6 ميجا لكل اتصال) كان بيكوّم الرفع هنا بسرعة كاملة والعدّاد بيعدّه (problems.md #57)
+	lc := net.ListenConfig{}
+	if *up > 0 {
+		lc.Control = func(network, address string, c syscall.RawConn) error {
+			var serr error
+			if err := c.Control(func(fd uintptr) {
+				serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, rcvBufBytes)
+			}); err != nil {
+				return err
+			}
+			return serr
+		}
+	}
+	ln, err := lc.Listen(context.Background(), "tcp", *listen)
 	if err != nil {
 		dev.Close()
 		fatal("SOCKS: %v", err)

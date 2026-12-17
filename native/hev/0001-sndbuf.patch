@@ -32,19 +32,20 @@ index 6639837..dec58cb 100644
 +
  #endif /* ANDROID */
 diff --git a/src/hev-socks5-session.c b/src/hev-socks5-session.c
-index 8745578..dd4e4b9 100644
+index 8745578..8ef4181 100644
 --- a/src/hev-socks5-session.c
 +++ b/src/hev-socks5-session.c
-@@ -9,6 +9,8 @@
+@@ -9,6 +9,9 @@
  
  #include <errno.h>
  #include <string.h>
 +#include <stdatomic.h>
++#include <stdlib.h>
 +#include <sys/socket.h>
  
  #include <hev-task.h>
  #include <hev-task-io.h>
-@@ -155,11 +157,28 @@ hev_socks5_session_get_node (HevSocks5Session *self)
+@@ -155,11 +158,42 @@ hev_socks5_session_get_node (HevSocks5Session *self)
      return iface->get_node (self);
  }
  
@@ -53,7 +54,7 @@ index 8745578..dd4e4b9 100644
 + * وقت «حد السرعة» التطبيق بيصغّره، عشان التطبيقات ماتكوّمش ميجات في المخزن وتفتكر إنها رفعتها
 + * (fast.com والعدّاد كانوا بيقولوا 30-40 ميجا والحد نص ميجا). بيتضبط من Java: TProxyService.TProxySetSndBuf.
 + */
-+static atomic_int snitunnel_sndbuf;
++static atomic_int snitunnel_sndbuf = -1;
 +
 +void
 +hev_socks5_session_set_sndbuf (int bytes)
@@ -61,12 +62,26 @@ index 8745578..dd4e4b9 100644
 +    atomic_store (&snitunnel_sndbuf, bytes > 0 ? bytes : 0);
 +}
 +
++/* اختبار CI على لينكس (من غير Java): SNITUNNEL_SNDBUF في البيئة، لو التطبيق ماضبطوش */
++static int
++snitunnel_get_sndbuf (void)
++{
++    int v = atomic_load (&snitunnel_sndbuf);
++
++    if (v < 0) {
++        const char *e = getenv ("SNITUNNEL_SNDBUF");
++        v = e ? atoi (e) : 0;
++        atomic_store (&snitunnel_sndbuf, v > 0 ? v : 0);
++    }
++    return v;
++}
++
  int
  hev_socks5_session_bind (HevSocks5 *self, int fd, const struct sockaddr *dest)
  {
      HevConfigServer *srv;
      unsigned int mark;
-+    int sndbuf = atomic_load (&snitunnel_sndbuf);
++    int sndbuf = snitunnel_get_sndbuf ();
 +
 +    if (sndbuf > 0)
 +        setsockopt (fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof (sndbuf));

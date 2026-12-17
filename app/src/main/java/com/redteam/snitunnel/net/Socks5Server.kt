@@ -40,6 +40,7 @@ class Socks5Server(
         if (running.getAndSet(true)) return
         val ss = ServerSocket()
         ss.reuseAddress = true
+        SpeedLimit.smallRcvBuf(ss, limited)   // 2.99.4: الرفع مايتكوّمش في مخزن الاستقبال (problems.md #57)
         ss.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), listenPort))
         serverSocket = ss
         pool.execute { acceptLoop(ss) }

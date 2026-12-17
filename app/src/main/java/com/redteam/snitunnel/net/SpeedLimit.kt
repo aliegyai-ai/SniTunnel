@@ -69,6 +69,21 @@ object SpeedLimit {
      */
     const val SNDBUF_BYTES = 32 * 1024
 
+    /**
+     * 2.99.4: مخزن الاستقبال على مدخل SOCKS المحلي لكل طريقة (اللي tun2socks بيكتب فيه) وقت حد الرفع. أندرويد بيدي كل
+     * اتصال جديد مخزن استقبال حوالي 6 ميجا (إعدادات TCP الافتراضية)، فمخزن الإرسال الصغير في 2.99.3 نقل الكوم بس من ناحية
+     * tun2socks لناحية Xray — العدّاد فضل يزيد 30 ميجا والحد نص ميجا (problems.md #57). النواة بتضاعفه ← 64 كيلو.
+     */
+    const val RCVBUF_BYTES = 32 * 1024
+
+    /** حد رفع شغّال دلوقتي؟ — مدخل SOCKS بياخد [RCVBUF_BYTES] */
+    fun upActive() = up.bytesPerSec > 0
+
+    /** [ServerSocket] لمدخل محلي: مخزن استقبال صغير وقت حد الرفع (لازم قبل bind — الاتصالات المقبولة بتورثه) */
+    fun smallRcvBuf(ss: java.net.ServerSocket, limited: Boolean) {
+        if (limited && upActive()) runCatching { ss.receiveBufferSize = RCVBUF_BYTES }
+    }
+
     /** فيه حد شغّال دلوقتي؟ (بيتحسب عند [apply]) */
     fun isActive() = down.bytesPerSec > 0 || up.bytesPerSec > 0
 

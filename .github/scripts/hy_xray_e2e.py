@@ -11,7 +11,10 @@ salamander + مدى المنافذ (iptables بيحوّل 20000-20050 للسير
 حد السرعة (Brutal) · وبصمة غلط لازم تترفض.
 
 كل القيم (كلمات السر، الشهادة) بتتولّد وقت التشغيل — مفيش أي قيمة في الريبو.
-الاستخدام: hy_xray_e2e.py <xray-linux> <hysteria-linux> <مجلد شغل>
+2.99.4: ورفع عبر TUN حقيقي بـ tun2socks (hev بنفس باتش التطبيق) وبإعدادات مخازن TCP بتاعة أندرويد — العدّاد (اللي دخل
+النفق) لازم يبقى قريب من اللي خرج فعلاً وقت «حد السرعة» (problems.md #57).
+
+الاستخدام: hy_xray_e2e.py <xray-linux> <hysteria-linux> <مجلد شغل> [hev-socks5-tunnel لينكس]
 """
 import json
 import os
@@ -29,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_xray_tests as G  # noqa: E402
 
 XRAY, HY, WORK = sys.argv[1:4]
+HEV = sys.argv[4] if len(sys.argv) > 4 else ""
 os.makedirs(WORK, exist_ok=True)
 WWW = os.path.join(WORK, "www")
 os.makedirs(WWW, exist_ok=True)
@@ -169,8 +173,9 @@ time.sleep(1.5)
 
 
 # ---------- العملاء ----------
-def xray_client(name, socks, port, hop="", obfs="", down=0, up=0, pin=PIN, debug=True, parrot=True):
-    c = G.hy(hop, obfs, up, down, pin, address="127.0.0.1", port=port, auth=AUTH, socks_port=socks, parrot=parrot)
+def xray_client(name, socks, port, hop="", obfs="", down=0, up=0, pin=PIN, debug=True, parrot=True, rcvbuf=True):
+    c = G.hy(hop, obfs, up, down, pin, address="127.0.0.1", port=port, auth=AUTH, socks_port=socks, parrot=parrot,
+             rcvbuf=rcvbuf)
     if debug:
         c["log"]["loglevel"] = "debug"   # في الاختبار بس — عشان سبب أي فشل يبان (التطبيق info)
     path = os.path.join(WORK, name + ".json")
@@ -413,6 +418,163 @@ for kind in ("orig", "xray"):
     if kind == "xray":
         # 2.99.2: إعداد «QUIC بشكل Chrome» مقفول — لازم يشتغل زي الافتراضي (والاتصال الساكت يفضل عايش)
         run_case("QUIC عادي (من غير شكل Chrome)", kind, socks, PLAIN, hop=HOP if hop_ok else "", idle=True, parrot=False); socks += 1
+
+
+# ---------- 2.99.4: رفع عبر TUN حقيقي (tun2socks) وقت «حد السرعة» ----------
+# على الموبايل: التطبيقات ← TUN ← hev (tun2socks) ← SOCKS بتاع Xray ← Hysteria2 (force-brutal). العدّاد في التطبيق = اللي
+# hev قراه من TUN. أندرويد بيدي كل اتصال TCP جديد مخزن استقبال حوالي 6 ميجا، فلو مدخل SOCKS مخزنه كبير الرفع بيتكوّم
+# فيه بسرعة كاملة والعدّاد بيعدّه (تقرير علي 19:03: +32 ميجا في 25 ثانية والحد نص ميجا) — والزيادة بتترمي لما التطبيق
+# يقفل. الاختبار ده بيعمل نفس السلسلة على جهاز البناء بنفس قيم أندرويد، و8 رفعات مع بعض زي fast.com.
+ANDROID_TCP = {"net.ipv4.tcp_rmem": "2097152 6291456 16777216",   # config_tcp_buffers الافتراضي في أندرويد
+               "net.ipv4.tcp_wmem": "512000 2097152 8388608"}
+TUN_DST, SINK_PORT, ACL_PORT = "198.18.99.5", 9300, 8445
+SINK = {"n": 0}
+SINK_LOCK = threading.Lock()
+
+
+def sink_server():
+    """السيرفر بيوصل هنا (Hysteria ACL بيحوّل TUN_DST لـ 127.0.0.1) — بيعدّ اللي وصل فعلاً"""
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", SINK_PORT))
+    srv.listen(64)
+
+    def one(c):
+        with c:
+            while True:
+                try:
+                    d = c.recv(65536)
+                except OSError:
+                    return
+                if not d:
+                    return
+                with SINK_LOCK:
+                    SINK["n"] += len(d)
+    while True:
+        c, _ = srv.accept()
+        threading.Thread(target=one, args=(c,), daemon=True).start()
+
+
+def sudo(*a):
+    return subprocess.run(["sudo", "-n", *a], capture_output=True, text=True)
+
+
+def tun_tx():
+    """اللي hev قراه من TUN (= عدّاد الرفع في التطبيق)"""
+    try:
+        with open("/sys/class/net/tun9/statistics/tx_bytes") as f:
+            return int(f.read())
+    except OSError:
+        return -1
+
+
+def flood(n, secs):
+    """n اتصال بيرفعوا مع بعض [secs] ثانية زي fast.com — بيرجّع اللي التطبيق «رفعه» (اتقبل في السوكيت) والسوكيتات"""
+    acc, conns = [0] * n, []
+    stop_at = time.time() + secs
+
+    def one(i):
+        try:
+            c = socket.create_connection((TUN_DST, SINK_PORT), 10)
+        except OSError:
+            return
+        conns.append(c)
+        c.settimeout(0.5)
+        buf = os.urandom(65536)
+        while time.time() < stop_at:
+            try:
+                acc[i] += c.send(buf)
+            except socket.timeout:
+                pass
+            except OSError:
+                break
+    ths = [threading.Thread(target=one, args=(i,), daemon=True) for i in range(n)]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join(secs + 15)
+    return sum(acc), conns
+
+
+def tun_case(label, rcvbuf, socks, counted):
+    client = ("Xray" if counted else "مقارنة") + f" · {label}"
+    name = f"tun-{socks}"
+    p = xray_client(name, socks, ACL_PORT, down=1000, up=1000, rcvbuf=rcvbuf)
+    hev = None
+    try:
+        if not wait_port(socks, p):
+            record(client, "تشغيل", False, "SOCKS ما فتحش — " + tail(name, 5).strip().replace("\n", " | "))
+            return
+        cfg = os.path.join(WORK, name + "-hev.yml")
+        with open(cfg, "w") as f:   # نفس إعداد التطبيق (SshVpnService.writeTproxyConfig) + offload مقفول زي أندرويد
+            f.write(f"tunnel:\n  name: tun9\n  mtu: 1400\n  ipv4: 198.18.0.1\n  offload:\n    tso: false\n"
+                    f"    uso: false\n    jumbo: false\nsocks5:\n  address: 127.0.0.1\n  port: {socks}\n  udp: 'udp'\n"
+                    f"misc:\n  task-stack-size: 20480\n  log-level: warn\n")
+        # SNITUNNEL_SNDBUF = اللي التطبيق بيبعته لـ TProxySetSndBuf وقت حد الرفع (SpeedLimit.SNDBUF_BYTES)
+        hev = start(name + "-hev", ["sudo", "-n", "env", "SNITUNNEL_SNDBUF=32768", HEV, cfg])
+        for _ in range(50):
+            if os.path.exists("/sys/class/net/tun9"):
+                break
+            time.sleep(0.1)
+        r = sudo("ip", "route", "replace", TUN_DST + "/32", "dev", "tun9")
+        if r.returncode != 0:
+            record(client, "TUN", False, "مافيش TUN: " + (r.stderr.strip() or tail(name + "-hev", 5).strip())[:200])
+            return
+        time.sleep(0.5)
+        with SINK_LOCK:
+            SINK["n"] = 0
+        t0 = tun_tx()
+        app, conns = flood(8, 15)
+        tun, real = (tun_tx() - t0) / 1048576, SINK["n"] / 1048576
+        for c in conns:
+            c.close()
+        mbps = real * 1048576 * 8 / 15 / 1e6
+        extra = tun - real
+        detail = (f"العدّاد (دخل النفق) {tun:.1f} ميجا · خرج فعلاً {real:.1f} ميجا ({mbps:.2f} Mbps) · "
+                  f"التطبيق «رفع» {app / 1048576:.0f} ميجا (زي fast.com — في مخزن السوكيت بتاعه)")
+        if counted:
+            ok = real > 0.3 and mbps <= 1.6 and extra <= 6
+            record(client, "العدّاد قريب من اللي خرج فعلاً (فرق ≤ 6 ميجا)", ok, detail)
+        else:
+            record(client, "المشكلة بتتكرر من غير الإصلاح؟", True,
+                   ("اتكررت ✓ (فرق " if extra > 6 else "⚠ ماتكررتش (فرق ") + f"{extra:.0f} ميجا) — " + detail)
+    finally:
+        if hev is not None:
+            sudo("pkill", "-f", "^" + HEV)   # ^ = عملية hev نفسها بس (مش أمر sudo ده)
+            stop(hev)
+            for _ in range(50):   # tun9 لازم يختفي قبل الحالة الجاية
+                if not os.path.exists("/sys/class/net/tun9"):
+                    break
+                time.sleep(0.1)
+        stop(p)
+        if any(r[0] == client and r[2] == "✗" for r in rows):
+            print(f"::group::سجل {client}\n--- Xray:\n{tail(name, 25)}\n--- hev:\n{tail(name + '-hev', 15)}\n"
+                  f"--- سيرفر ACL:\n{tail('server-acl', 15)}\n::endgroup::")
+        time.sleep(1)
+
+
+if HEV:
+    server_acl = os.path.join(WORK, "server-acl.yaml")
+    with open(server_acl, "w") as f:
+        f.write(f"listen: :{ACL_PORT}\ntls:\n  cert: {cert}\n  key: {key}\n"
+                f"auth:\n  type: password\n  password: {json.dumps(AUTH)}\n"
+                f"acl:\n  inline:\n    - direct({TUN_DST}, *, 127.0.0.1)\n")
+    start("server-acl", [HY, "server", "-c", server_acl])
+    threading.Thread(target=sink_server, daemon=True).start()
+    old_tcp = {k: sudo("sysctl", "-n", k).stdout.strip() for k in ANDROID_TCP}
+    if all(sudo("sysctl", "-w", f"{k}={v}").returncode == 0 for k, v in ANDROID_TCP.items()):
+        try:
+            time.sleep(1)
+            tun_case("رفع عبر TUN (hev) بحد 1 Mbps ومخازن أندرويد", True, socks, True); socks += 1
+            tun_case("نفس الرفع من غير مخزن الاستقبال الصغير (زي 2.99.3)", False, socks, False); socks += 1
+        finally:
+            for k, v in old_tcp.items():
+                if v:
+                    sudo("sysctl", "-w", f"{k}={v}")
+    else:
+        record("Xray · رفع عبر TUN", "sysctl", False, "مقدرتش أضبط مخازن TCP زي أندرويد")
+else:
+    print("::warning::مفيش hev-socks5-tunnel — اختبار الرفع عبر TUN اتخطّى")
 
 # البصمة الغلط لازم تترفض (الشهادة self-signed — البصمة هي الحماية الوحيدة)
 # 2.98.3: بنفس مستوى سجل التطبيق (من غير debug) — عشان نتأكد إن سبب الفشل بيوصل لرسالة التطبيق
