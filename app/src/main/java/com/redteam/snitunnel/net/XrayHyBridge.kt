@@ -83,7 +83,9 @@ class XrayHyBridge(
         // («timeout: no recent network activity» — تقرير علي 13:21)
         // 2.99.6: المهلة 120 ثانية (أقصى قيمة يقبلها Xray والخادم الرسمي) بدل 30 — وقت ما الهاتف نايم المعالج واقف ومفيش
         // إشارات، والخادم كان بيقفل الاتصال بعد 30 ثانية ← reset أول ما يصحى (problems.md #59). المهلة الفعلية = الأقل بين
-        // الطرفين، فلازم الخادم كمان يبقى 120 (`quic.maxIdleTimeout` — server/hy2-setup.sh)
+        // الطرفين، فلازم الخادم كمان يبقى 120 (`quic.maxIdleTimeout` — server/hy2-setup.sh).
+        // ⚠ مع «QUIC بشكل Chrome» (الافتراضي، ولازم على فودافون) Xray بيثبّت المهلة على 30 زي Chrome مهما كانت القيمة دي
+        // (apernet/quic-go: chrome_parrot.go chromeMaxIdleTimeout) — يعني 120 بتشتغل بس لو الشكل ده مقفول (اختبار CI)
         val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", 120)
         // 2.99.2: تجربة — Xray افتراضياً بيقلّد QUIC بتاع Chrome (منه: معرّف اتصال صفري من ناحية الموبايل). إعداد [HyQuic]
         // بيقفله عشان نعرف هل هو سبب «stateless reset» كل حوالي 3 دقايق على فودافون (problems.md #55)

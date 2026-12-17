@@ -98,7 +98,6 @@ der = subprocess.run(["openssl", "x509", "-in", cert, "-outform", "der"], check=
 PIN = hashlib.sha256(der).hexdigest()
 AUTH, OBFS = G.rnd_pass(), G.rnd_pass()
 PLAIN, MASKED = 8443, 8444
-IDLE30 = 8446   # 2.99.6: سيرفر بمهلة الخادم الافتراضية (30 ثانية) — للمقارنة في اختبار «نومة الهاتف»
 HOP, HOP_MASKED = "20000-20050", "20100-20150"   # الأول للسيرفر العادي (زي خادم علي)، والتاني لسيرفر salamander
 
 
@@ -117,7 +116,6 @@ def server(name, port, obfs, idle="120s"):
 
 server("server-plain", PLAIN, "")
 server("server-salamander", MASKED, OBFS)
-server("server-idle30", IDLE30, "", idle="")   # الافتراضي (30 ثانية) — زي الخادم قبل 2.99.6
 hop_ok = all(subprocess.run(["sudo", "-n", "iptables", "-t", "nat", "-A", "OUTPUT", "-o", "lo", "-p", "udp",
                              "--dport", rng.replace("-", ":"), "-j", "REDIRECT", "--to-ports", str(to)]).returncode == 0
              for rng, to in ((HOP, PLAIN), (HOP_MASKED, MASKED)))
@@ -429,6 +427,9 @@ for kind in ("orig", "xray"):
 # الهاتف وهو نايم المعالج واقف: Xray مابيبعتش إشارات، وخادم Hysteria2 بمهلة 30 ثانية كان بيقفل الاتصال ← أول ما يصحى
 # «received a stateless reset» وكل الاتصالات اللي عليه بتقع (سجل خادم علي 20:03–20:09: الخادم قفل بعد 30 ثانية سكوت،
 # ومرة بعد 31 ثانية من اتصال جديد). هنا بنجمّد Xray (SIGSTOP) دقيقة والاتصال مفتوح — بمهلة 120 عند الطرفين لازم يكمّل.
+# ⚠ أول تشغيل (e46f556) كشف إن «QUIC بشكل Chrome» (الافتراضي، ولازم على فودافون) بيثبّت المهلة على 30 ثانية زي Chrome
+# مهما كان الإعداد (apernet/quic-go: chrome_parrot.go chromeMaxIdleTimeout + config.go) — فالمهلة الفعلية 30.
+# عشان كده: الحالة المحسوبة من غير شكل Chrome (تتأكد إن 120 عند الطرفين بتشتغل)، وشكل Chrome بيتسجّل للمعلومة بس.
 def freeze_echo(socks, proc, secs):
     try:
         t = socket.create_connection(("127.0.0.1", socks), 10)
@@ -460,9 +461,9 @@ def freeze_echo(socks, proc, secs):
         return f"{type(e).__name__}: {e}"
 
 
-def freeze_case(label, socks, port, counted, secs=60):
+def freeze_case(label, socks, port, counted, secs=60, parrot=True):
     name = f"freeze-{socks}"
-    p = xray_client(name, socks, port)
+    p = xray_client(name, socks, port, parrot=parrot)
     client = ("Xray" if counted else "مقارنة") + f" · {label}"
     try:
         if not wait_port(socks, p):
@@ -476,8 +477,8 @@ def freeze_case(label, socks, port, counted, secs=60):
         if counted:
             record(client, f"اتصال مفتوح يكمّل بعد نومة {secs} ثانية", err == "", err or "رجع الرد بعد النومة")
         else:
-            record(client, "المشكلة القديمة بتتكرر؟", True,
-                   ("اتكررت ✓ — " + err) if err else "⚠ ماتكررتش (الاتصال كمّل)", )
+            record(client, f"بعد نومة {secs} ثانية؟ (للمعلومة)", True,
+                   ("اتقطع — " + err) if err else "كمّل ✓ (المهلة مابقتش متثبّتة على 30)")
     finally:
         if counted and any(r[0] == client and r[2] == "✗" for r in rows):
             print(f"::group::سجل {client}\n{tail(name, 25)}\n::endgroup::")
@@ -489,8 +490,8 @@ def freeze_case(label, socks, port, counted, secs=60):
         stop(p)
 
 
-freeze_case("نومة الهاتف دقيقة (الخادم بمهلة 120 ثانية)", socks, PLAIN, True); socks += 1
-freeze_case("نومة دقيقة والخادم بالمهلة الافتراضية 30 ثانية (زي قبل 2.99.6)", socks, IDLE30, False); socks += 1
+freeze_case("نومة الهاتف دقيقة — QUIC عادي، مهلة 120 عند الطرفين", socks, PLAIN, True, parrot=False); socks += 1
+freeze_case("نومة دقيقة — QUIC بشكل Chrome (الافتراضي): المهلة متثبّتة على 30", socks, PLAIN, False); socks += 1
 
 
 # ---------- 2.99.4: رفع عبر TUN حقيقي (tun2socks) وقت «حد السرعة» ----------
