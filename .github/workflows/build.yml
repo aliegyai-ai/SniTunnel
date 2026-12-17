@@ -115,7 +115,7 @@ jobs:
           set -e
           cd /tmp/hysteria/app
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/hy-linux ./
-          python3 "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e
+          python3 -u "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e
 
       # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
       # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root

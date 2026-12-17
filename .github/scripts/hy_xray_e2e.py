@@ -85,13 +85,14 @@ def wait_port(port, p, secs=15):
 # ---------- الشهادة والسيرفرات ----------
 cert, key = os.path.join(WORK, "cert.pem"), os.path.join(WORK, "key.pem")
 subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-                "-keyout", key, "-out", cert, "-days", "2", "-subj", "/CN=bing.com",
-                "-addext", "subjectAltName=DNS:bing.com"], check=True, capture_output=True)
+                "-keyout", key, "-out", cert, "-days", "2", "-subj", "/CN=www.youtube.com"], check=True, capture_output=True)
+# نفس شهادة server/hy2-setup.sh بالظبط (CN بس، من غير subjectAltName). ⚠ لو الشهادة فيها اسم (SAN) غير الـ SNI،
+# السيرفر بيرفض الاتصال بـ «tls: internal error» (sniGuard الافتراضي dns-san) — ده اللي حصل في أول تشغيل للاختبار
 der = subprocess.run(["openssl", "x509", "-in", cert, "-outform", "der"], check=True, capture_output=True).stdout
 PIN = hashlib.sha256(der).hexdigest()
 AUTH, OBFS = G.rnd_pass(), G.rnd_pass()
 PLAIN, MASKED = 8443, 8444
-HOP = "20000-20050"
+HOP, HOP_MASKED = "20000-20050", "20100-20150"   # الأول للسيرفر العادي (زي خادم علي)، والتاني لسيرفر salamander
 
 
 def server(name, port, obfs):
@@ -107,8 +108,9 @@ def server(name, port, obfs):
 
 server("server-plain", PLAIN, "")
 server("server-salamander", MASKED, OBFS)
-hop_ok = subprocess.run(["sudo", "-n", "iptables", "-t", "nat", "-A", "OUTPUT", "-o", "lo", "-p", "udp",
-                         "--dport", HOP.replace("-", ":"), "-j", "REDIRECT", "--to-ports", str(MASKED)]).returncode == 0
+hop_ok = all(subprocess.run(["sudo", "-n", "iptables", "-t", "nat", "-A", "OUTPUT", "-o", "lo", "-p", "udp",
+                             "--dport", rng.replace("-", ":"), "-j", "REDIRECT", "--to-ports", str(to)]).returncode == 0
+             for rng, to in ((HOP, PLAIN), (HOP_MASKED, MASKED)))
 if not hop_ok:
     print("::warning::iptables مش متاح — اختبار تنقّل المنافذ هيتخطّى")
 
@@ -249,7 +251,9 @@ socks = 21080
 for kind in ("orig", "xray"):
     run_case("بسيط", kind, socks, PLAIN); socks += 1
     if hop_ok:
-        run_case("salamander + تنقّل", kind, socks, MASKED, hop=HOP, obfs=OBFS, long_hop=True); socks += 1
+        # زي خادم علي: 443 + مدى تنقّل، من غير salamander
+        run_case("تنقّل المنافذ", kind, socks, PLAIN, hop=HOP, long_hop=True); socks += 1
+        run_case("salamander + تنقّل", kind, socks, MASKED, hop=HOP_MASKED, obfs=OBFS, long_hop=True); socks += 1
     else:
         run_case("salamander", kind, socks, MASKED, obfs=OBFS); socks += 1
     run_case("حد سرعة 1 Mbps", kind, socks, PLAIN, down=1000, brutal=True); socks += 1
