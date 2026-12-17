@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # عشان يعمل GitHub Release (اللي Obtainium بيقرا منه التحديثات)
+      contents: read    # 2.99.6: النشر بقى في job «publish» (بعد ما الاختبارات تنجح)
     steps:
       - uses: actions/checkout@v4
 
@@ -74,45 +74,6 @@ jobs:
             mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
             cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libxray.so"
           done
-
-      # 2.98: أشكال الإعداد اللي التطبيق بيكتبها (Xray العادي + Hysteria2 بمحرّك Xray) لازم نسخة Xray دي تقبلها
-      - name: Test Xray configs (the shapes the app writes)
-        run: |
-          set -e
-          cd /tmp/xray
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/xray-linux ./main
-          python3 "$GITHUB_WORKSPACE/.github/scripts/gen_xray_tests.py" /tmp/xray-tests
-          fail=0
-          for f in /tmp/xray-tests/*.json; do
-            if /tmp/xray-linux run -test -c "$f" > /tmp/xt.log 2>&1; then echo "✓ $(basename "$f")"
-            else echo "::error::Xray رفض $(basename "$f")"; cat /tmp/xt.log; fail=1; fi
-          done
-          exit $fail
-
-      # 2.99 (علي: «موافق»): عميل Hysteria2 الأصلي (libhysteria.so — 9 ميجا) اتشال من التطبيق — Hysteria2 بقى بمحرّك Xray
-      # بس (XrayHyBridge). الكود الرسمي بيتجاب هنا للاختبار بس: السيرفر الرسمي (نفس نسخة خادم علي) + العميل الأصلي كمرجع.
-      # 2.98.1: اتصال حقيقي — Hysteria2 بمحرّك Xray (نفس إعداد التطبيق) ضد سيرفر Hysteria2 الرسمي:
-      # طلب HTTP · DNS على UDP · تحميل · salamander + تنقّل المنافذ (iptables) · حد السرعة · بصمة غلط لازم تترفض.
-      # 2.99: **لو Xray فشل في أي اختبار البناء بيقف** (كان continue-on-error لما كان تجريبي) — Hysteria2 كله معتمد عليه دلوقتي.
-      # الجدول في ملخّص الـ run (Summary).
-      - name: Test Hysteria2 via Xray against the official server (real connection)
-        timeout-minutes: 14
-        run: |
-          set -e
-          git clone -q --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة
-          cd /tmp/hysteria/app
-          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # زي ما كان بيتبني قبل كده (نفس الظروف اللي الاختبار اتأكد فيها)
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/hy-linux ./
-          # 2.99.4: tun2socks (hev) لينكس من نفس المصدر والباتش بتوع التطبيق — لاختبار الرفع عبر TUN حقيقي وقت «حد السرعة»
-          # (العدّاد مقابل اللي خرج فعلاً، بمخازن TCP بتاعة أندرويد — problems.md #57)
-          cp -r /tmp/hev /tmp/hev-linux
-          make -C /tmp/hev-linux -j"$(nproc)" > /tmp/hev-linux-build.log 2>&1 || { tail -40 /tmp/hev-linux-build.log; exit 1; }
-          python3 -u "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e /tmp/hev-linux/bin/hev-socks5-tunnel
-
-      # 2.99.5: جدول الأسماء الوهمية بين جلستين tun2socks على TUN حقيقي (problems.md #58) — hev من الخطوة اللي فاتت
-      - name: Test tun2socks fake-DNS table across sessions (real TUN)
-        timeout-minutes: 3
-        run: python3 -u "$GITHUB_WORKSPACE/.github/scripts/hev_mapdns_test.py" /tmp/hev-linux/bin/hev-socks5-tunnel /tmp/hev-mapdns
 
       # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
       # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root
@@ -248,6 +209,82 @@ jobs:
           name: engines
           path: app/src/main/jniLibs/
           retention-days: 3
+
+
+  # ── 2.99.6 (علي: «موافق» 21:45): الاختبارات في job لوحدها شغّالة **مع** بناء الـ APK (كانت ورا بعض: ~17 دقيقة) ──
+  # النشر (publish) مابيحصلش غير لو الاتنين نجحوا — نفس الحماية: أي اختبار يفشل، النسخة ماتتنشرش.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+
+      # tun2socks (hev) لينكس من نفس المصدر والباتشات بتوع التطبيق (خطوة «Build libhev-socks5-tunnel.so» في build)
+      - name: Build tun2socks (hev) for linux — same source and patches as the app
+        run: |
+          set -e
+          git clone -q --depth 1 --branch 2.21.0 --recurse-submodules --shallow-submodules https://github.com/heiher/hev-socks5-tunnel /tmp/hev-linux
+          cd /tmp/hev-linux
+          for p in "$GITHUB_WORKSPACE"/native/hev/*.patch; do git apply --verbose "$p"; done
+          make -j"$(nproc)" > /tmp/hev-linux-build.log 2>&1 || { tail -40 /tmp/hev-linux-build.log; exit 1; }
+
+      # 2.98: أشكال الإعداد اللي التطبيق بيكتبها (Xray العادي + Hysteria2 بمحرّك Xray) لازم نسخة Xray دي تقبلها
+      - name: Test Xray configs (the shapes the app writes)
+        run: |
+          set -e
+          git clone -q --depth 1 --branch v26.11.9 https://github.com/XTLS/Xray-core /tmp/xray   # نفس نسخة التطبيق
+          cd /tmp/xray
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./main   # نفس ظروف بناء أندرويد
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/xray-linux ./main
+          python3 "$GITHUB_WORKSPACE/.github/scripts/gen_xray_tests.py" /tmp/xray-tests
+          fail=0
+          for f in /tmp/xray-tests/*.json; do
+            if /tmp/xray-linux run -test -c "$f" > /tmp/xt.log 2>&1; then echo "✓ $(basename "$f")"
+            else echo "::error::Xray رفض $(basename "$f")"; cat /tmp/xt.log; fail=1; fi
+          done
+          exit $fail
+
+      # 2.99 (علي: «موافق»): عميل Hysteria2 الأصلي (libhysteria.so — 9 ميجا) اتشال من التطبيق — Hysteria2 بقى بمحرّك Xray
+      # بس (XrayHyBridge). الكود الرسمي بيتجاب هنا للاختبار بس: السيرفر الرسمي (نفس نسخة خادم علي) + العميل الأصلي كمرجع.
+      # 2.98.1: اتصال حقيقي — Hysteria2 بمحرّك Xray (نفس إعداد التطبيق) ضد سيرفر Hysteria2 الرسمي:
+      # طلب HTTP · DNS على UDP · تحميل · salamander + تنقّل المنافذ (iptables) · حد السرعة · بصمة غلط لازم تترفض.
+      # 2.99: **لو Xray فشل في أي اختبار البناء بيقف** (كان continue-on-error لما كان تجريبي) — Hysteria2 كله معتمد عليه دلوقتي.
+      # الجدول في ملخّص الـ run (Summary).
+      - name: Test Hysteria2 via Xray against the official server (real connection)
+        timeout-minutes: 14
+        run: |
+          set -e
+          git clone -q --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة
+          cd /tmp/hysteria/app
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # زي ما كان بيتبني قبل كده (نفس الظروف اللي الاختبار اتأكد فيها)
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/hy-linux ./
+          # 2.99.4: hev لينكس (من أول خطوة) — لاختبار الرفع عبر TUN حقيقي وقت «حد السرعة» (problems.md #57)
+          python3 -u "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e /tmp/hev-linux/bin/hev-socks5-tunnel
+
+      # 2.99.5: جدول الأسماء الوهمية بين جلستين tun2socks على TUN حقيقي (problems.md #58) — hev من الخطوة اللي فاتت
+      - name: Test tun2socks fake-DNS table across sessions (real TUN)
+        timeout-minutes: 3
+        run: python3 -u "$GITHUB_WORKSPACE/.github/scripts/hev_mapdns_test.py" /tmp/hev-linux/bin/hev-socks5-tunnel /tmp/hev-mapdns
+
+  # ── النشر: بعد ما البناء والاختبارات ينجحوا الاتنين ──
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # عشان يعمل GitHub Release (اللي Obtainium بيقرا منه التحديثات)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: SniTunnel-apk
+          path: app/build/outputs/apk/release/
 
       # Release واحد لكل رقم نسخة: لما versionName يتغيّر في app/build.gradle بيتعمل v<النسخة> ومعاه الـ APK.
       # الـ commits اللي ماغيّرتش رقم النسخة مابتعملش Release (عشان Obtainium مايبعتش تحديث على كل تعديل صغير).
