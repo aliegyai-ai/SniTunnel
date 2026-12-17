@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 15:20** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 15:34** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.2** (versionCode 135)، آخر تعديل 2026-12-17 15:20.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.2** (versionCode 135)، آخر تعديل 2026-12-17 15:33.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.1-test** — 2026-12-17 13:54.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.2-test** — 2026-12-17 15:32.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 101 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 102 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **56** (أعلى رقم مستخدم في كل الفروع: 55).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.2 (135) | 2026-12-17 15:20 | 2.99.2: Hysteria2 port range = random port per connection (udphop per… | +101 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50062431874) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.2 (135) | 2026-12-17 15:33 | docs: 2.99.2 result — build, security and every real-connection case … | +102 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50062431874) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -38,6 +38,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.2-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.2-test) | تجريبي (Pre-release) | 2026-12-17 15:32 |
 | [v2.99.1-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.1-test) | تجريبي (Pre-release) | 2026-12-17 13:54 |
 | [v2.99.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.0-test) | تجريبي (Pre-release) | 2026-12-17 12:29 |
 | [v2.98.3-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.98.3-test) | تجريبي (Pre-release) | 2026-12-17 11:41 |
@@ -45,11 +46,21 @@
 | [v2.98.1-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.98.1-test) | تجريبي (Pre-release) | 2026-12-17 10:56 |
 | [v2.98.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.98.0-test) | تجريبي (Pre-release) | 2026-12-17 09:38 |
 | [v2.97.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.97.0-test) | تجريبي (Pre-release) | 2026-12-17 09:05 |
-| [v2.96.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.96.0-test) | تجريبي (Pre-release) | 2026-12-17 08:49 |
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-17 15:33 · `07ff315` · docs: 2.99.2 result — build, security and every real-connection case passed (per-connection port, plain QUIC) [skip ci]
 - 2026-12-17 15:20 · `c88b075` · 2.99.2: Hysteria2 port range = random port per connection (udphop perConnRemote) instead of hopping mid-connection, which killed the connection every ~80 s on Vodafone; experimental setting to turn off Xray's Chrome-like QUIC (A/B for the ~3-minute stateless resets the server log traced to unknown connection IDs); Hysteria2 reconnects by itself when the speed limit or that setting changes while connected (the limit is fixed at connection start), and the start log line shows the effective limit; CI real-connection test covers per-connection port and plain QUIC — problems.md #55
+- 2026-12-17 15:15 · `c4647fa` · docs: hysteria-server log — every client-side stateless reset is followed 33-44 s later by the server idle-closing the old connection, so the server had NOT closed it: it got a packet with an unknown connection ID; candidates noted (Xray Chrome-parrot QUIC vs Vodafone) [skip ci]
+- 2026-12-17 15:10 · `a638638` · docs: without port hopping the 30 s timeout bursts are gone on Vodafone (hopping confirmed as the cause); new regular pattern: server stateless reset every ~182 s — asking for the hysteria-server log [skip ci]
+- 2026-12-17 14:33 · `7bf04b0` · docs: 2.99.1 on Vodafone — stateless resets gone, but QUIC still dies every ~80 s (hop interval 20-60 s + 30 s idle); suspected: each port hop breaks the flow on Vodafone's first-packet UDP classification; asking Ali to test without port hopping [skip ci]
+- 2026-12-17 13:55 · `50ad561` · docs: 2.99.1 result — real-connection CI: idle 40 s connection survives, download limit 1.01 Mbps, upload limit 1.01 Mbps (original 0.99/0.98) [skip ci]
+- 2026-12-17 13:41 · `15d6dae` · 2.99.1: Hysteria2 (Xray) parity with the original client — keepAlivePeriod 10 / maxIdleTimeout 30 (Xray sends no keepalive by default, so QUIC died after 30 s of silence and every open connection dropped at once), and force-brutal when an upload limit is set (the server answers Rx=0 and Xray's 'brutal' then falls back to BBR, ignoring the limit: fast.com uploaded 53.8 MB under a 0.5 Mbps cap). Real-connection CI test gains 'idle 40 s connection stays alive' and 'upload limit 1 Mbps' for both clients — problems.md #54
+- 2026-12-17 12:31 · `6b14f1e` · docs: 2.99.0 result — build, security and the gating real-connection test passed; APK 24.34 MB (was 33.39; 42.31 before the cleanup) [skip ci]
+- 2026-12-17 12:19 · `a80b2d2` · 2.99.0: Hysteria2 runs on the Xray engine only — libhysteria.so (9 MB) is no longer built or shipped (Ali approved after the 12:12 Vodafone bench: Xray 95% speed, 1.04x CPU, 'as good or better'). HysteriaBridge is now just shared helpers (validate, pin, Xray-aware Arabic error mapping); TunnelManager and the address-book SNI test use XrayHyBridge; engine setting, TunnelConfig.hyEngine and the double bench removed; no-pin methods now need a real certificate (Xray has no insecure mode). The real-connection CI test now gates the build — problems.md #53
+- 2026-12-17 11:43 · `ebc3ba7` · docs: 2.98.3 result — all real-connection CI cases pass and the failure reason now shows at the app's log level [skip ci]
+- 2026-12-17 11:30 · `31655e1` · 2.98.3: Xray logs the reason a Hysteria2 dial failed ('failed to process outbound traffic > ...') at Info level, and the engine ran at warning, so the failure message stayed 'Connection reset' — loglevel info + access none, routine [Info] lines kept out of the app log; CI real-connection test checks the reason line appears at the app's log level — problems.md #52
+- 2026-12-17 11:26 · `15c8582` · docs: second Vodafone bench (11:26) — original Hysteria2 0/2 again, Xray engine 1/2 (6.1 Mbps, 120 ms CPU/MB); day total original 1/6 vs Xray 2/6, possible Chrome-QUIC-fingerprint advantage noted as unconfirmed [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
