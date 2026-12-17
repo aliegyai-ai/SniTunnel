@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 09:31** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 09:40** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.98.0** (versionCode 129)، آخر تعديل 2026-12-17 09:30.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.97.0-test** — 2026-12-17 09:05.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.98.0-test** — 2026-12-17 09:38.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 83 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **52** (أعلى رقم مستخدم في كل الفروع: 51).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.98.0 (129) | 2026-12-17 09:30 | 2.98.0: version bump, docs, MSA fix for the previous commit (Xray pin… | +83 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50001379320) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.98.0 (129) | 2026-12-17 09:30 | 2.98.0: version bump, docs, MSA fix for the previous commit (Xray pin… | +83 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50001379320) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -38,6 +38,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.98.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.98.0-test) | تجريبي (Pre-release) | 2026-12-17 09:38 |
 | [v2.97.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.97.0-test) | تجريبي (Pre-release) | 2026-12-17 09:05 |
 | [v2.96.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.96.0-test) | تجريبي (Pre-release) | 2026-12-17 08:49 |
 | [v2.95.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.95.0-test) | تجريبي (Pre-release) | 2026-12-17 08:22 |
@@ -45,7 +46,6 @@
 | [v2.93.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.93.0-test) | تجريبي (Pre-release) | 2026-12-17 07:01 |
 | [v2.92.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.92.0-test) | تجريبي (Pre-release) | 2026-12-17 05:32 |
 | [v2.91.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.91.0-test) | تجريبي (Pre-release) | 2026-12-17 04:54 |
-| [v2.90.2-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.90.2-test) | تجريبي (Pre-release) | 2026-12-16 21:20 |
 
 ## آخر التعديلات على `phase-5-ui`
 
