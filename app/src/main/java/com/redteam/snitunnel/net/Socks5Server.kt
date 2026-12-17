@@ -25,7 +25,9 @@ class Socks5Server(
     private val ssh: SSHClient,
     private val listenPort: Int = 1080,
     private val remoteHost: String = "127.0.0.1",
-    private val remotePort: Int = 1080
+    private val remotePort: Int = 1080,
+    /** 2.94: «حد السرعة» ([SpeedLimit]) — الـ VPN بس */
+    private val limited: Boolean = false
 ) : SocksFrontend {
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
@@ -82,8 +84,8 @@ class Socks5Server(
             val sin: InputStream = channel.inputStream
             val sout: OutputStream = channel.outputStream
 
-            pool.execute { pipe(cin, sout) }
-            pipe(sin, cout)
+            pool.execute { pipe(cin, sout, if (limited) SpeedLimit.Dir.UP else null) }
+            pipe(sin, cout, if (limited) SpeedLimit.Dir.DOWN else null)
 
             try { channel.close() } catch (_: Exception) {}
             try { client.close() } catch (_: Exception) {}
@@ -92,12 +94,13 @@ class Socks5Server(
         }
     }
 
-    private fun pipe(input: InputStream, output: OutputStream) {
+    private fun pipe(input: InputStream, output: OutputStream, dir: SpeedLimit.Dir? = null) {
         val buf = ByteArray(16 * 1024)
         try {
             while (true) {
-                val n = input.read(buf)
+                val n = input.read(buf, 0, SpeedLimit.chunk(dir, buf.size))
                 if (n < 0) break
+                SpeedLimit.take(dir, n)
                 output.write(buf, 0, n)
                 output.flush()
             }

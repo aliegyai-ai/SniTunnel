@@ -67,7 +67,9 @@ class XrayBridge(
     /** Fragment: Xray بيقسّم الـ ClientHello (TLS بس) */
     private val fragment: Boolean = false,
     /** SNI بحروف مختلطة (أو لو مفعّل للكل من حيل TLS) */
-    private val sniMixed: Boolean = false
+    private val sniMixed: Boolean = false,
+    /** 2.94: النسخة بتاعة الـ VPN بس بتلتزم بـ «حد السرعة» ([SpeedLimit]) — الصيّاد وأدوات القياس لأ */
+    private val limited: Boolean = false
 ) {
     companion object {
         const val TAG = "XRAY"
@@ -228,9 +230,9 @@ class XrayBridge(
             }
             relayOk()
             r = up
-            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream()); runCatching { c.shutdownOutput() } },
+            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream(), if (limited) SpeedLimit.Dir.DOWN else null); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
-            pipe(c.getInputStream(), up.getOutputStream()); runCatching { up.shutdownOutput() }
+            pipe(c.getInputStream(), up.getOutputStream(), if (limited) SpeedLimit.Dir.UP else null); runCatching { up.shutdownOutput() }
             t.join()
         } catch (e: Exception) {
             AppLog.w(TAG, "وسيط: ${e.javaClass.simpleName}: ${e.message}")
@@ -239,11 +241,12 @@ class XrayBridge(
         }
     }
 
-    private fun pipe(i: java.io.InputStream, o: java.io.OutputStream) {
+    private fun pipe(i: java.io.InputStream, o: java.io.OutputStream, dir: SpeedLimit.Dir? = null) {
         val buf = ByteArray(32 * 1024)
         try {
             while (true) {
-                val n = i.read(buf); if (n < 0) break
+                val n = i.read(buf, 0, SpeedLimit.chunk(dir, buf.size)); if (n < 0) break
+                SpeedLimit.take(dir, n)
                 o.write(buf, 0, n); o.flush()
             }
         } catch (_: Exception) {}

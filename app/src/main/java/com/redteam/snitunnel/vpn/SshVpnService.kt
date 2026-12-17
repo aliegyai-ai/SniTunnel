@@ -212,6 +212,7 @@ class SshVpnService : VpnService() {
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
         val net = com.redteam.snitunnel.NetworkMemory.current(this).first
         memNet = net
+        com.redteam.snitunnel.net.SpeedLimit.apply(this, net)   // 2.94: حد السرعة للشبكة دي (قبل الاتصال — Hysteria بياخده في الإعداد)
         val others = if (!st.autoFallback) emptyList() else {
             val ids = store.profiles.value.filter { it.id != profile.id && it.protocol.implemented }.map { it.id }
             com.redteam.snitunnel.NetworkMemory.rank(this, ids, net)
@@ -228,7 +229,7 @@ class SshVpnService : VpnService() {
             }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
                 networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
-                workDir = cacheDir.absolutePath)
+                workDir = cacheDir.absolutePath, speedLimited = true)
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
@@ -270,7 +271,7 @@ class SshVpnService : VpnService() {
             val cfg = try { buildCfg(p) } catch (_: Exception) { continue }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
                 networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
-                workDir = cacheDir.absolutePath)
+                workDir = cacheDir.absolutePath, speedLimited = true)
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
@@ -425,6 +426,7 @@ class SshVpnService : VpnService() {
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "Network changed — reconnecting | تغيّرت الشبكة، جارٍ إعادة الاتصال")
                 memNet = newNet
+                com.redteam.snitunnel.net.SpeedLimit.apply(this, newNet)
                 val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
                 val cur = com.redteam.snitunnel.NetworkMemory.stat(this, memProfileId, newNet)
                 val best = com.redteam.snitunnel.NetworkMemory.best(this, store.profiles.value.map { it.id }, newNet)
@@ -651,7 +653,7 @@ class SshVpnService : VpnService() {
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
                 val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
                     networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
-                    workDir = cacheDir.absolutePath)
+                    workDir = cacheDir.absolutePath, speedLimited = true)
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return cfg }
                 tunnelManager = mgr

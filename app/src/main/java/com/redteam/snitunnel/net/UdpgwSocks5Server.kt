@@ -44,7 +44,9 @@ class UdpgwSocks5Server(
     /** لو شغال: أي UDP رايح لمنفذ 53 بيتعلّم بـ DNS flag، والسيرفر يحله بالـ resolver بتاعه */
     private val transparentDns: Boolean,
     /** Lite: نرمي UDP 443 (QUIC) فالتطبيقات ترجع لـ TCP الأخف على الأنبوبة */
-    private val blockQuic: Boolean = false
+    private val blockQuic: Boolean = false,
+    /** 2.94: «حد السرعة» ([SpeedLimit]) — الـ VPN بس (TCP؛ UDP عبر udpgw مش متحدّد) */
+    private val limited: Boolean = false
 ) : SocksFrontend {
 
     private companion object {
@@ -153,18 +155,19 @@ class UdpgwSocks5Server(
         }
         consecutiveFailures.set(0)
         reply(out, 0)
-        pool.execute { pipe(ins, ch.outputStream) }
-        pipe(ch.inputStream, out)
+        pool.execute { pipe(ins, ch.outputStream, if (limited) SpeedLimit.Dir.UP else null) }
+        pipe(ch.inputStream, out, if (limited) SpeedLimit.Dir.DOWN else null)
         try { ch.close() } catch (_: Exception) {}
         try { client.close() } catch (_: Exception) {}
     }
 
-    private fun pipe(input: InputStream, output: OutputStream) {
+    private fun pipe(input: InputStream, output: OutputStream, dir: SpeedLimit.Dir? = null) {
         val buf = ByteArray(16 * 1024)
         try {
             while (true) {
-                val n = input.read(buf)
+                val n = input.read(buf, 0, SpeedLimit.chunk(dir, buf.size))
                 if (n < 0) break
+                SpeedLimit.take(dir, n)
                 output.write(buf, 0, n)
                 output.flush()
             }

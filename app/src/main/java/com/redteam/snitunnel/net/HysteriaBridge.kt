@@ -28,7 +28,11 @@ class HysteriaBridge(
     private val pin: String,
     private val obfs: String = "",
     /** تنقّل المنافذ: "20000-40000" — العميل بيغيّر المنفذ كل 20-60 ثانية (والسيرفر بيحوّل المدى ده لـ 443) */
-    private val hop: String = ""
+    private val hop: String = "",
+    /** 2.94: «حد السرعة» (كيلوبت/ثانية، 0 = بلا حد) ← bandwidth في الإعداد. ⚠ Hysteria بيستخدم Brutal لما bandwidth
+     *  يتحدد (بيبعت بالسرعة دي بالظبط) — كويس طالما الحد أقل من سرعة الشبكة الفعلية، وده الغرض أصلاً. */
+    private val limitDownKbps: Int = 0,
+    private val limitUpKbps: Int = 0
 ) {
     companion object {
         private const val TAG = "HY2"
@@ -95,6 +99,14 @@ class HysteriaBridge(
             sb.append("obfs:\n  type: salamander\n  salamander:\n    password: ").append(q(obfs)).append('\n')
         }
         if (hop.isNotBlank()) sb.append("transport:\n  udp:\n    minHopInterval: 20s\n    maxHopInterval: 60s\n")
+        // واحد بس ينفع (الفاضي = BBR للاتجاه ده). ⚠ Hysteria بيرفض أقل من 65536 بايت/ث (حوالي 0.53 ميغابت) —
+        // فـ «0.5» بيتقرّب لـ 530 كيلوبت هنا (الفرق صغير، وإلا الاتصال كله هيفشل)
+        fun bw(k: Int) = "${maxOf(k, 530)} kbps"
+        if (limitDownKbps > 0 || limitUpKbps > 0) {
+            sb.append("bandwidth:\n")
+            if (limitUpKbps > 0) sb.append("  up: ").append(q(bw(limitUpKbps))).append('\n')
+            if (limitDownKbps > 0) sb.append("  down: ").append(q(bw(limitDownKbps))).append('\n')
+        }
         sb.append("socks5:\n  listen: ").append(q("127.0.0.1:$socksPort")).append('\n')
         return sb.toString()
     }

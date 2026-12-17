@@ -37,7 +37,9 @@ class TunnelManager(
     /** مجلد قابل للكتابة (config بتاع xray) */
     private val workDir: String = "",
     /** منفذ SOCKS المحلي — 1080 للاتصال، ومنفذ حر لكل اختبار */
-    val socksPort: Int = 1080
+    val socksPort: Int = 1080,
+    /** 2.94: الـ VPN بس بيلتزم بـ «حد السرعة» — الصيّاد والاختبارات وقياس المحرّكات لأ */
+    private val speedLimited: Boolean = false
 ) {
     /** تحذير من آخر اتصال (مثلاً فحص GooseRelay المسبق فشل) — بيتعرض لو الترافيك مامرّش */
     @Volatile var lastWarning: String? = null
@@ -169,7 +171,10 @@ class TunnelManager(
         val bridge = com.redteam.snitunnel.net.HysteriaBridge(
             nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
             server = cfg.hyServer, port = cfg.hyPort, password = cfg.hyPassword,
-            sni = cfg.hySni.ifBlank { "www.youtube.com" }, pin = cfg.hyPin, obfs = cfg.hyObfs, hop = cfg.hyHop
+            sni = cfg.hySni.ifBlank { "www.youtube.com" }, pin = cfg.hyPin, obfs = cfg.hyObfs, hop = cfg.hyHop,
+            // 2.94: «حد السرعة» — Hysteria2 بيطبّقه بنفسه (bandwidth) من أول الاتصال
+            limitDownKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedDownKbps() else 0,
+            limitUpKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedUpKbps() else 0
         )
         // UDP بيعدّي في SOCKS5 بتاع hysteria نفسه (UDP ASSOCIATE) — مفيش udpgw
         udpOverUdpgw = true
@@ -285,7 +290,7 @@ class TunnelManager(
                 enableKeepAlive(client)
 
                 // 4) SOCKS5 المحلي
-                val server = Socks5Server(client, socksPort)
+                val server = Socks5Server(client, socksPort, limited = speedLimited)
                 server.start()
 
                 ssh = client
@@ -350,7 +355,7 @@ class TunnelManager(
             client.timeout = 0
             enableKeepAlive(client)
 
-            val server = Socks5Server(client, socksPort)
+            val server = Socks5Server(client, socksPort, limited = speedLimited)
             server.start()
 
             ssh = client
@@ -426,8 +431,8 @@ class TunnelManager(
             val server: com.redteam.snitunnel.net.SocksFrontend = if (cfg.udpgwPort > 0) {
                 udpOverUdpgw = true
                 dnsViaUdpgw = cfg.udpgwDns
-                com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite)
-            } else Socks5Server(client, socksPort)
+                com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite, limited = speedLimited)
+            } else Socks5Server(client, socksPort, limited = speedLimited)
             server.start()
 
             ssh = client
@@ -452,8 +457,8 @@ class TunnelManager(
         if (cfg.udpgwPort > 0) {
             udpOverUdpgw = true
             dnsViaUdpgw = cfg.udpgwDns
-            com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite)
-        } else Socks5Server(client, socksPort)
+            com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite, limited = speedLimited)
+        } else Socks5Server(client, socksPort, limited = speedLimited)
 
     /**
      * SSH-DNSTT: dnstt-client بيفتح منفذ محلي، والـ SSH بيعدّي جوه استعلامات DNS.
@@ -480,7 +485,8 @@ class TunnelManager(
         AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} net=${cfg.stream.network} sec=${cfg.stream.security} mux=${cfg.vMux} fragment=${cfg.vFragment}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
             nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.xrayOuts, cfg.backupAddresses,
-            cfg.stream, socksPort, cfg.vMux, cfg.lite, multi = cfg.multiAddr, fragment = cfg.vFragment, sniMixed = cfg.vSniMixed
+            cfg.stream, socksPort, cfg.vMux, cfg.lite, multi = cfg.multiAddr, fragment = cfg.vFragment, sniMixed = cfg.vSniMixed,
+            limited = speedLimited
         )
         try {
             bridge.start()

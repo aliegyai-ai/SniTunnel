@@ -63,6 +63,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 SwitchRow("الاتصال عند تشغيل الهاتف", boot) { boot = it; s.connectOnBoot = it }
             }
 
+            SpeedLimitSection()
+
             SectionCard("الشبكة", Icons.Filled.Lan, info = "MTU: القيمة 1400 مناسبة لمعظم الشبكات. إذا توقفت بعض الصفحات عن التحميل فجرّب 1300.\n\n" +
                 "خادم DNS داخل النفق: «تلقائي» يختاره حسب البروتوكول. AdGuard يحجب الإعلانات.\n\n" +
                 "حظر IPv6: يمنع تسرّب الاتصالات خارج النفق عبر IPv6.\n\n" +
@@ -178,3 +180,44 @@ private fun TlsTricksSection() {
         SwitchRow("SNI بحروف مختلطة للجميع", mixedAll) { mixedAll = it; save() }
     }
 }
+
+/**
+ * 2.94 (طلب علي): حد سرعة الإنترنت لباقي التطبيقات — توفير الباقة + استهلاك هادي مايلفتش النظر.
+ * بيتطبّق فوراً (من غير قطع) على طرق Xray وSSH؛ Hysteria2 من أول اتصال جديد؛ AmneziaWG لأ.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedLimitSection() {
+    val ctx = LocalContext.current
+    val sl = com.redteam.snitunnel.net.SpeedLimit
+    var down by remember { mutableStateOf(sl.downKbps(ctx)) }
+    var up by remember { mutableStateOf(sl.upKbps(ctx)) }
+    var cellOnly by remember { mutableStateOf(sl.cellOnly(ctx)) }
+    val netKey = remember { com.redteam.snitunnel.NetworkMemory.current(ctx).first }
+    SectionCard("حد السرعة", Icons.Filled.Speed, info = "يحدّ سرعة الإنترنت التي يمر بها التطبيق إلى باقي تطبيقات الهاتف، للتطبيقات كلها معاً.\n\n" +
+        "لماذا: الفيديو (يوتيوب وفيسبوك) يخفض جودته تلقائياً حين تقل السرعة، فيستهلك باقة أقل، ويبقى الاستهلاك هادئاً. أما تنزيل ملف فحجمه لا يتغير، لكنه يأخذ وقتاً أطول.\n\n" +
+        "يعمل فوراً ومن دون قطع الاتصال مع طرق VLESS وTrojan وVMess وShadowsocks 2022 وReality وSSH. Hysteria2: من الاتصال التالي (وأقل حد له 0.53 ميغابت/ث). " +
+        "AmneziaWG وShadowsocks العادي وGooseRelay وDNSTT: لا يمكن تحديد سرعتها.\n\n" +
+        "الصيّاد وأدوات القياس لا يتأثرون بالحد.") {
+        Text("التنزيل (ميغابت/ث)", fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            sl.CHOICES_KBPS.forEach { k ->
+                FilterChip(selected = down == k, onClick = { down = k; sl.setDown(ctx, k) }, label = { Text(sl.chip(k)) })
+            }
+        }
+        Text("الرفع (ميغابت/ث)", fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            sl.CHOICES_KBPS.forEach { k ->
+                FilterChip(selected = up == k, onClick = { up = k; sl.setUp(ctx, k) }, label = { Text(sl.chip(k)) })
+            }
+        }
+        SwitchRow("على بيانات الجوال فقط", cellOnly) { cellOnly = it; sl.setCellOnly(ctx, it) }
+        val active = (down > 0 || up > 0) && (!cellOnly || netKey.startsWith("cell"))
+        Text(when {
+            down == 0 && up == 0 -> "بلا حد"
+            !active -> "غير مفعّل على هذه الشبكة (الواي فاي بلا حد)"
+            else -> "مفعّل الآن: ↓ ${sl.mbps(down)} · ↑ ${sl.mbps(up)}"
+        }, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
+    }
+}
+

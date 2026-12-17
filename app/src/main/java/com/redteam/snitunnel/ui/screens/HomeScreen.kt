@@ -337,6 +337,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 StatBox(formatBytes(stats.txBytes), "↑ رفع", Modifier.weight(1f).riseIn(3), small = true)
                 StatBox("${stats.reconnects}", "إعادة اتصال", Modifier.weight(1f).riseIn(4), small = true)
             }
+            // 2.94: «حد السرعة» شغّال؟ (بيتحدّث مع الأرقام كل ثانية)
+            com.redteam.snitunnel.net.SpeedLimit.homeLine().takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, fontSize = 12.sp, color = SigMuted, modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
 
         // ---- الصيّاد: سطر واحد ----

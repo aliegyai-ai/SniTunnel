@@ -1,0 +1,115 @@
+package com.redteam.snitunnel.net
+
+import android.content.Context
+import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.NetworkMemory
+import java.util.Locale
+
+/**
+ * 2.94 (طلب علي): حد سرعة الإنترنت اللي التطبيق بيدّيه لباقي تطبيقات الموبايل — عشان يوفّر الباقة (الفيديو بينزّل
+ * جودته لوحده لما السرعة تقل) وعشان فودافون ماتلاحظش استهلاك كبير. علي: «عاوز السرعة تبدأ من نص ميجا».
+ *
+ * - حد للتنزيل وحد للرفع (كيلوبت/ثانية): بلا حد / 0.5 / 1 / 2 / 5 / 10 / 20 ميغابت.
+ * - «على بيانات الجوال فقط» (الافتراضي): الواي فاي من غير حد.
+ * - الحد على كل التطبيقات مع بعض (دلو واحد للتنزيل وواحد للرفع، مشترك بين كل الاتصالات).
+ * - بيتطبّق فوراً من غير قطع على: وسيط Xray ([XrayBridge] — VLESS/Trojan/VMess/Shadowsocks 2022/Reality، بس النسخة
+ *   اللي الـ VPN شغّالها: الصيّاد وأدوات القياس مش متحدّدين) وSSH ([Socks5Server]/[UdpgwSocks5Server] — TCP).
+ *   Hysteria2: إعداد bandwidth بتاعه، من أول اتصال جديد. AmneziaWG وShadowsocks (sslocal) وGooseRelay وDNSTT:
+ *   مش بيعدّوا على كود التطبيق ← مفيش حد.
+ * - الخدمة بتنادي [apply] عند الاتصال وعند تغيّر الشبكة، والإعدادات بتناديها عند التغيير.
+ */
+object SpeedLimit {
+    private const val TAG = "SpeedLimit"
+    private const val PREF = "speed_limit"
+
+    /** كيلوبت/ثانية — 0 = بلا حد */
+    val CHOICES_KBPS = listOf(0, 500, 1000, 2000, 5000, 10000, 20000)
+
+    enum class Dir { DOWN, UP }
+
+    /** دلو توكنز بالدَّين: كل قراءة بتسحب، ولو الرصيد بقى سالب الخيط بينام لحد ما يتسدّد. انفجار 0.5 ثانية بالكتير. */
+    class Bucket {
+        @Volatile var bytesPerSec: Long = 0L
+        private var tokens = 0.0
+        private var last = System.nanoTime()
+
+        fun take(n: Int) {
+            val r = bytesPerSec
+            if (r <= 0 || n <= 0) return
+            val waitNs: Long
+            synchronized(this) {
+                val now = System.nanoTime()
+                val cap = maxOf(r * 0.5, 16_384.0)
+                tokens = minOf(tokens + (now - last) / 1e9 * r, cap)
+                last = now
+                tokens -= n
+                waitNs = if (tokens < 0) (-tokens / r * 1e9).toLong() else 0L
+            }
+            if (waitNs > 0) try {
+                Thread.sleep(waitNs / 1_000_000, (waitNs % 1_000_000).toInt())
+            } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+    }
+
+    val down = Bucket()
+    val up = Bucket()
+
+    fun take(dir: Dir?, n: Int) = when (dir) { Dir.DOWN -> down.take(n); Dir.UP -> up.take(n); null -> Unit }
+
+    /** حجم القراءة: أصغر لما فيه حد عشان التدفق يبقى ناعم (مش دفعات 32 كيلو كل نص ثانية) */
+    fun chunk(dir: Dir?, normal: Int): Int {
+        val r = when (dir) { Dir.DOWN -> down.bytesPerSec; Dir.UP -> up.bytesPerSec; null -> 0L }
+        return if (r in 1 until 1_000_000) minOf(normal, 8 * 1024) else normal
+    }
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    fun downKbps(ctx: Context) = sp(ctx).getInt("down", 0)
+    fun upKbps(ctx: Context) = sp(ctx).getInt("up", 0)
+    fun cellOnly(ctx: Context) = sp(ctx).getBoolean("cell_only", true)
+    fun setDown(ctx: Context, kbps: Int) { sp(ctx).edit().putInt("down", kbps).apply(); apply(ctx) }
+    fun setUp(ctx: Context, kbps: Int) { sp(ctx).edit().putInt("up", kbps).apply(); apply(ctx) }
+    fun setCellOnly(ctx: Context, v: Boolean) { sp(ctx).edit().putBoolean("cell_only", v).apply(); apply(ctx) }
+
+    /** الحد شغّال على الشبكة دي؟ */
+    fun activeOn(ctx: Context, netKey: String) = !cellOnly(ctx) || netKey.startsWith("cell")
+
+    /** يحسب الحد للشبكة الحالية ويطبّقه على الدلوين */
+    fun apply(ctx: Context, netKey: String? = null) {
+        val k = netKey ?: NetworkMemory.current(ctx).first
+        val on = activeOn(ctx, k)
+        val d = if (on) downKbps(ctx) else 0
+        val u = if (on) upKbps(ctx) else 0
+        val nd = d * 1000L / 8
+        val nu = u * 1000L / 8
+        if (nd != down.bytesPerSec || nu != up.bytesPerSec) {
+            down.bytesPerSec = nd; up.bytesPerSec = nu
+            AppLog.i(TAG, if (d == 0 && u == 0) "حد السرعة: بلا حد على هذه الشبكة"
+                else "حد السرعة: ↓ ${mbps(d)} · ↑ ${mbps(u)}")
+        }
+    }
+
+    /** الحد المطبَّق دلوقتي (كيلوبت) — 0 = بلا حد */
+    fun appliedDownKbps() = (down.bytesPerSec * 8 / 1000).toInt()
+    fun appliedUpKbps() = (up.bytesPerSec * 8 / 1000).toInt()
+
+    /** «0.5 ميغابت/ث» / «بلا حد» */
+    fun mbps(kbps: Int): String = when {
+        kbps <= 0 -> "بلا حد"
+        kbps % 1000 == 0 -> "${kbps / 1000} ميغابت/ث"
+        else -> String.format(Locale.US, "%.1f ميغابت/ث", kbps / 1000.0)
+    }
+
+    /** اسم الاختيار في الإعدادات: «بلا حد» / «0.5» / «2» */
+    fun chip(kbps: Int): String = when {
+        kbps <= 0 -> "بلا حد"
+        kbps % 1000 == 0 -> "${kbps / 1000}"
+        else -> String.format(Locale.US, "%.1f", kbps / 1000.0)
+    }
+
+    /** سطر للرئيسية لما الحد شغّال: «حد السرعة: ↓ 0.5 · ↑ 1 ميغابت/ث» — فاضي لو مفيش */
+    fun homeLine(): String {
+        val d = appliedDownKbps(); val u = appliedUpKbps()
+        if (d == 0 && u == 0) return ""
+        return "حد السرعة: ↓ ${if (d == 0) "بلا حد" else chip(d)} · ↑ ${if (u == 0) "بلا حد" else chip(u)} ميغابت/ث"
+    }
+}
