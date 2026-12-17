@@ -11,8 +11,9 @@ import java.util.concurrent.TimeUnit
 /**
  * Nmap جوه التطبيق (2.70) — مبني من المصدر الرسمي في GitHub Actions (arm64 بس) وملفاته في assets/nmap.
  *
- * من غير روت Nmap بيعمل «فحص اتصال TCP» عادي (-sT) ومعاه -sV وسكربت ssl-cert،
- * لكن مايقدرش يفحص UDP ولا traceroute (محتاجين raw sockets).
+ * من غير روت Nmap بيعمل «فحص اتصال TCP» عادي (-sT)، لكن مايقدرش يفحص UDP ولا traceroute (محتاجين raw sockets).
+ * 2.96 (تصغير الحجم): Nmap اتبنى من غير Lua ولا OpenSSL (مفيش سكربتات NSE ولا -sV) — كان بيستخدم سكربت واحد
+ * (ssl-cert) ومكانه [certIssuer] بقت بـ TLS بتاع أندرويد نفسه. الـ assets بقت nmap-services وnmap-protocols بس.
  * التطبيق مستثنى من الـ VPN، فـ Nmap بيطلع من الشبكة الحقيقية حتى والنفق شغّال.
  * لو Nmap مش موجود (موبايل 32 بت أو البناء فشل) أو وقع، كل اللي بيستخدمه بيرجع للفحص الداخلي.
  */
@@ -82,13 +83,28 @@ object NmapRunner {
         return r.associate { h -> h.addr to ports.associateWith { p -> h.ports.any { it.port == p && it.open } } }
     }
 
-    /** مين مصدر شهادة TLS على host:443 (سكربت ssl-cert) — null لو مافيش رد */
-    fun certIssuer(ctx: Context, host: String, sni: String): String? {
-        val r = run(ctx, listOf("-sT", "-p", "443", "--script", "ssl-cert", "--script-args", "tls.servername=$sni"),
-            listOf(host), 30) ?: return null
-        val out = r.firstOrNull()?.ports?.firstOrNull { it.port == 443 }?.scripts?.get("ssl-cert") ?: return null
-        return Regex("Issuer:\\s*(.+)").find(out)?.groupValues?.get(1)?.trim()
-    }
+    /**
+     * مين مصدر شهادة TLS على host:443 باسم [sni] — null لو مافيش رد. 2.96: بـ TLS بتاع أندرويد (من غير Nmap):
+     * بنقبل أي شهادة عشان نقراها بس (مفيش بيانات بتتبعت)، والناتج زي «CN=R3,O=Let's Encrypt,C=US».
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun certIssuer(ctx: Context, host: String, sni: String): String? = runCatching {
+        val trustAll = object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(c: Array<out java.security.cert.X509Certificate>?, a: String?) {}
+            override fun checkServerTrusted(c: Array<out java.security.cert.X509Certificate>?, a: String?) {}
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+        }
+        val sc = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), null) }
+        java.net.Socket().use { raw ->
+            raw.connect(java.net.InetSocketAddress(host, 443), 8000)
+            raw.soTimeout = 8000
+            (sc.socketFactory.createSocket(raw, sni, 443, false) as javax.net.ssl.SSLSocket).use { s ->
+                s.sslParameters = s.sslParameters.apply { serverNames = listOf(javax.net.ssl.SNIHostName(sni)) }
+                s.startHandshake()
+                (s.session.peerCertificates.firstOrNull() as? java.security.cert.X509Certificate)?.issuerX500Principal?.name
+            }
+        }
+    }.onFailure { AppLog.i(TAG, "لم تُقرأ شهادة $host باسم $sni: ${it.javaClass.simpleName}") }.getOrNull()
 
     internal fun parse(xml: String): List<Host> {
         if (xml.isBlank()) return emptyList()

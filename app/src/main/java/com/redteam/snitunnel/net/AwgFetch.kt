@@ -31,9 +31,7 @@ object AwgFetch {
             plProxy = if (book.isAuto(ssh.plProxy)) "$best:${ssh.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else ssh.plProxy,
             plHost = if (book.isAuto(ssh.plHost)) best else ssh.plHost)
         val key = PanelKey.get(ctx)
-        val sh = ServerShell(resolved, user.trim(), pass, key,
-            nativeLibDir = ctx.applicationInfo.nativeLibraryDir,
-            scannedResolvers = ResolverScanner.best(ctx))
+        val sh = ServerShell(resolved, user.trim(), pass, key)
         return try {
             sh.connect()
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

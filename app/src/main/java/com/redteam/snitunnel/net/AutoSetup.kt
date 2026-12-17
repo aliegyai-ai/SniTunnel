@@ -155,17 +155,6 @@ object AutoSetup {
                         pool += Candidate(CardGen.sshTemplate(cred, card, a, port, tls, h.payload), "", quickMs = if (i == 0) h.ms else null)
                 }
             }
-            if (f.dns && ProtocolType.SSH_DNSTT.implemented) CardGen.dnsTemplate(cred, card)?.let {
-                // قبل اختبار DNSTT: نلاقي أحسن resolvers على الشبكة دي (لو مافيش فحص حديث)
-                val r = if (!ResolverScanner.isFresh(ctx)) {
-                    onProgress(Progress(Stage.GEN, "Scanning DNS resolvers…", 0.4f))
-                    ResolverScanner.scan(ctx, it.dnsttNameserver)
-                } else ResolverScanner.saved(ctx)
-                val best = r.filter { x -> x.usable }.minByOrNull { x -> x.ms }
-                notes += "باحث الـ resolvers: ${r.count { x -> x.usable }} يعمل من ${r.size} على هذه الشبكة" +
-                    (best?.let { b -> " — الأسرع ${b.ip} (${b.ms}ms)." } ?: ".")
-                pool += Candidate(it, "")
-            }
         } else notes += "لا توجد بطاقة خادم — سأجرّب أنواع خوادمك المحفوظة فقط. شغّل make-card.sh على الخادم ليبني المولّد كل شيء من الصفر."
 
         // ٣ب) أنواع سيرفراتك المحفوظة (من غير سيرفرات Auto) — للعائلات اللي البطاقة ماغطّتهاش

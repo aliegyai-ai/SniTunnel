@@ -176,10 +176,6 @@ private fun buildMatrix(ctx: Context, store: ProfileStore): List<DiagItem> {
             protocol = ProtocolType.SSH_TLS_PAYLOAD, plHost = addr, plPort = 443, plSni = d,
             plPayload = "GET / HTTP/1.1[crlf]Host: $d[crlf]Upgrade: websocket[crlf][crlf]"), true)
     }
-    if (c.dnsttPubkey.isNotBlank() && ProtocolType.SSH_DNSTT.implemented) {
-        out += DiagItem("SSH-DNSTT · auto", base.copy(protocol = ProtocolType.SSH_DNSTT,
-            dnsttMode = "UDP", dnsttResolver = "auto", dnsttNameserver = c.dnsttNameserver.ifBlank { "t.$d" }), false)
-    }
     store.profiles.value.forEach { p ->
         out += DiagItem("Saved · ${p.name}", p, false)
     }

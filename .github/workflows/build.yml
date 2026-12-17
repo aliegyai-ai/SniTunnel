@@ -21,6 +21,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # 2.96: كل المحرّكات arm64 بس — التطبيق نفسه arm64 بس (abiFilters)، ونسخ armv7 كانت بتتبني وتترمي (وقت بناء على الفاضي)
       - name: Build libhev-socks5-tunnel.so
         run: |
           git clone --depth 1 --branch 2.21.0 --recurse-submodules --shallow-submodules https://github.com/heiher/hev-socks5-tunnel /tmp/hev   # نسخة مثبّتة — ماتتغيّرش لوحدها
@@ -28,11 +29,11 @@ jobs:
           "$ANDROID_NDK_LATEST_HOME/ndk-build" \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=./Android.mk \
-            APP_ABI="arm64-v8a armeabi-v7a" \
+            APP_ABI="arm64-v8a" \
             APP_PLATFORM=android-24 \
             APP_CFLAGS="-O3 -DPKGNAME=com/redteam/snitunnel/tun2socks -DCLSNAME=TProxyService" \
             -j"$(nproc)"
-          for abi in arm64-v8a armeabi-v7a; do
+          for abi in arm64-v8a; do
             mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
             cp "libs/$abi/libhev-socks5-tunnel.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/"
           done
@@ -43,7 +44,7 @@ jobs:
       # DNSTT اتشال من البناء (2.67.0): واقف على السيرفر، ومكتباته القديمة كان فيها 24 ثغرة (فحص Trivy).
       # لو رجع: الخطوة القديمة في تاريخ الملف، وProtocolType.SSH_DNSTT يرجع implemented = true.
 
-      - name: Build goose-client for android (arm64 + armv7)
+      - name: Build goose-client for android (arm64)
         run: |
           set -e
           git clone -q --depth 1 https://github.com/Kianmhz/GooseRelayVPN.git /tmp/goose
@@ -51,7 +52,7 @@ jobs:
           sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./cmd/client   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1
-          for abi in arm64-v8a armeabi-v7a; do
+          for abi in arm64-v8a; do
             if [ "$abi" = arm64-v8a ]; then
               export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
             else
@@ -67,7 +68,7 @@ jobs:
           go-version: 'stable'
           cache: false
 
-      - name: Build Xray-core for android (arm64 + armv7)
+      - name: Build Xray-core for android (arm64)
         run: |
           set -e
           git clone -q --depth 1 https://github.com/XTLS/Xray-core /tmp/xray
@@ -75,7 +76,7 @@ jobs:
           sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./main   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1
-          for abi in arm64-v8a armeabi-v7a; do
+          for abi in arm64-v8a; do
             if [ "$abi" = arm64-v8a ]; then
               export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
             else
@@ -86,7 +87,7 @@ jobs:
             cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libxray.so"
           done
 
-      - name: Build Hysteria2 client for android (arm64 + armv7)
+      - name: Build Hysteria2 client for android (arm64)
         run: |
           set -e
           git clone --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة — ماتتغيّرش لوحدها
@@ -94,7 +95,7 @@ jobs:
           sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1
-          for abi in arm64-v8a armeabi-v7a; do
+          for abi in arm64-v8a; do
             if [ "$abi" = arm64-v8a ]; then
               export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
             else
@@ -108,14 +109,14 @@ jobs:
 
       # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
       # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root
-      - name: Build AmneziaWG client (awgsocks) for android (arm64 + armv7)
+      - name: Build AmneziaWG client (awgsocks) for android (arm64)
         run: |
           set -e
           cd "$GITHUB_WORKSPACE/native/awgsocks"
           sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1 GOTOOLCHAIN=auto
-          for abi in arm64-v8a armeabi-v7a; do
+          for abi in arm64-v8a; do
             if [ "$abi" = arm64-v8a ]; then
               export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
             else

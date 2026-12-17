@@ -126,7 +126,6 @@ object ConfigBuilder {
         hostKeyFingerprint = p.hostKeyFingerprint.trim(),
         transport = when (p.protocol) {
             ProtocolType.SSH_WS -> TransportMode.WEBSOCKET_CDN
-            ProtocolType.SSH_DNSTT -> TransportMode.DNSTT
             else -> if (p.protocol.isSshFamily) TransportMode.HTTP_PAYLOAD else TransportMode.DIRECT_SNI
         },
         wsUrl = p.wsUrl,
@@ -143,10 +142,6 @@ object ConfigBuilder {
         plSni = p.plSni.trim(),
         plTlsVersion = p.plTlsVersion,
         plPayload = p.plPayload,
-        dnsttMode = p.dnsttMode,
-        dnsttResolver = p.dnsttResolver.trim(),
-        dnsttNameserver = p.dnsttNameserver.trim(),
-        dnsttPubkey = p.dnsttPubkey.trim(),
         plProxy = if (p.protocol.usesProxy) p.plProxy.trim() else "",
         plProxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
         plProxyPass = if (p.plProxyAuth) p.plProxyPass.trim() else "",

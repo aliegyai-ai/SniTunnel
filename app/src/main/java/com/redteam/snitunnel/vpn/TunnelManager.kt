@@ -8,7 +8,6 @@ import com.redteam.snitunnel.hint
 import com.redteam.snitunnel.net.PayloadSshBridge
 import com.redteam.snitunnel.net.Protector
 import com.redteam.snitunnel.net.SniSSLSocketFactory
-import com.redteam.snitunnel.net.ShadowsocksBridge
 import com.redteam.snitunnel.net.Socks5Server
 import com.redteam.snitunnel.net.WsSshBridge
 import net.schmizz.sshj.DefaultConfig
@@ -32,8 +31,6 @@ import java.security.Security
 class TunnelManager(
     private val protector: Protector,
     private val nativeLibDir: String = "",
-    /** سيرفرات DNS بتاعة الشبكة الحالية (لـ DNSTT) — بتتجاب وقت الاتصال */
-    private val networkDns: () -> List<String> = { emptyList() },
     /** مجلد قابل للكتابة (config بتاع xray) */
     private val workDir: String = "",
     /** منفذ SOCKS المحلي — 1080 للاتصال، ومنفذ حر لكل اختبار */
@@ -74,9 +71,7 @@ class TunnelManager(
     @Volatile var dnsViaUdpgw: Boolean = false
         private set
     @Volatile private var wsBridge: WsSshBridge? = null
-    @Volatile private var ssBridge: ShadowsocksBridge? = null
     @Volatile private var plBridge: PayloadSshBridge? = null
-    @Volatile private var dnsttBridge: com.redteam.snitunnel.net.DnsttBridge? = null
     @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
     @Volatile private var goose: com.redteam.snitunnel.net.GooseBridge? = null
     @Volatile private var hysteria: com.redteam.snitunnel.net.HysteriaBridge? = null
@@ -88,8 +83,6 @@ class TunnelManager(
     val usesXray: Boolean get() = xray != null
     /** GooseRelay: كل طلب بيلف على Google → Apps Script → السيرفر، فالفحوصات محتاجة مهلة أطول */
     val usesGoose: Boolean get() = goose != null
-    /** DNSTT بطيء بطبيعته — فحص الصحة محتاج مهلة أطول */
-    val usesDnstt: Boolean get() = dnsttBridge != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -105,11 +98,11 @@ class TunnelManager(
     fun connect(cfg: TunnelConfig) {
         com.redteam.snitunnel.net.NativeReaper.killOrphans(nativeLibDir)
         when (cfg.transport) {
-            TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD, TransportMode.DNSTT ->
+            TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD ->
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
                     "بصمة الخادم (host key) مطلوبة"
                 }
-            TransportMode.SHADOWSOCKS, TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
+            TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
             TransportMode.XRAY, TransportMode.GOOSE, TransportMode.HYSTERIA, TransportMode.AMNEZIAWG -> {}
         }
 
@@ -117,8 +110,6 @@ class TunnelManager(
             TransportMode.DIRECT_SNI -> connectDirectSni(cfg)
             TransportMode.WEBSOCKET_CDN -> connectWebSocketCdn(cfg)
             TransportMode.HTTP_PAYLOAD -> connectPayload(cfg)
-            TransportMode.DNSTT -> connectDnstt(cfg)
-            TransportMode.SHADOWSOCKS -> connectShadowsocks(cfg)
             TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
             TransportMode.SMART -> connectSmart(cfg)
             TransportMode.XRAY -> connectXray(cfg)
@@ -129,12 +120,7 @@ class TunnelManager(
     }
 
     /**
-     * Shadowsocks + تمويه TLS (v2ray-plugin، SNI قابل للتغيير):
-     * بنشغّل sslocal (+ v2ray-plugin كعملية فرعية منه) كمحرّك حقيقي، وبيفتح
-     * SOCKS5 محلي على نفس منفذ التطبيق — من غير SSH خالص في الوضع ده.
-     */
-    /**
-     * GooseRelay: goose-client بيفتح SOCKS5 على socksPort بنفسه (زي sslocal)،
+     * GooseRelay: goose-client بيفتح SOCKS5 على socksPort بنفسه،
      * وبيبعت كل حاجة HTTPS لـ Google → Apps Script → goose-server على السيرفر.
      * TCP بس (مفيش UDP) — الـ DNS بيتحل عن طريق mapdns بالاسم جوه النفق.
      */
@@ -212,33 +198,6 @@ class TunnelManager(
             AppLog.i(TAG, "نجح AmneziaWG خلال ${lastConnectMs}ms (مصافحة ${bridge.handshakeMs}ms)")
         } catch (e: Exception) {
             AppLog.e(TAG, "فشل AmneziaWG — ${bridge.diag()}", e)
-            try { bridge.stop() } catch (_: Exception) {}
-            throw e
-        }
-    }
-
-    private fun connectShadowsocks(cfg: TunnelConfig) {
-        val t0 = System.nanoTime()
-        AppLog.i(TAG, "وضع Shadowsocks → ${cfg.ssServer}:${cfg.ssPort} (SNI=${cfg.ssSni})")
-        val bridge = ShadowsocksBridge(
-            nativeLibDir = nativeLibDir,
-            localPort = socksPort,
-            serverIp = cfg.ssServer,
-            serverPort = cfg.ssPort,
-            password = cfg.ssPassword,
-            method = cfg.ssMethod,
-            sni = cfg.ssSni,
-            certRaw = cfg.ssCertRaw
-        )
-        try {
-            bridge.start()
-            ssBridge = bridge
-            activeSni = cfg.ssSni
-            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
-            AppLog.i(TAG, "نجح Shadowsocks خلال ${lastConnectMs}ms")
-        } catch (e: Exception) {
-            val took = (System.nanoTime() - t0) / 1_000_000
-            AppLog.e(TAG, "فشل وضع Shadowsocks بعد ${took}ms", e)
             try { bridge.stop() } catch (_: Exception) {}
             throw e
         }
@@ -514,56 +473,6 @@ class TunnelManager(
         }
     }
 
-    private fun connectDnstt(cfg: TunnelConfig) {
-        val t0 = System.nanoTime()
-        val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns(), cfg.dnsttScanned)
-        require(tries.isNotEmpty()) { "No resolver available | لا يوجد Resolver متاح. أدخل واحداً في الحقل." }
-        AppLog.i(TAG, "وضع DNSTT ns=${cfg.dnsttNameserver} — سأجرّب ${tries.size} resolver: " +
-            tries.joinToString { "${it.first} ${it.second}" })
-
-        var lastErr: Exception? = null
-        for ((i, t) in tries.withIndex()) {
-            val (mode, resolver) = t
-            AppLog.i(TAG, "محاولة ${i + 1}/${tries.size}: $mode $resolver")
-            val bridge = com.redteam.snitunnel.net.DnsttBridge(
-                nativeLibDir, mode, resolver, cfg.dnsttNameserver, cfg.dnsttPubkey
-            )
-            val client = newSshClient()
-            try {
-                val localPort = bridge.start()
-                // لو الـ resolver ده محجوب، مافيش رد خالص — 12 ثانية كفاية نعرف وننتقل للي بعده
-                client.connectTimeout = 12000
-                client.timeout = 12000
-                client.addHostKeyVerifier(cfg.hostKeyFingerprint)
-                client.connect("127.0.0.1", localPort)
-                client.timeout = 30000
-                client.authPassword(cfg.username, cfg.password)
-                val tAuth = (System.nanoTime() - t0) / 1_000_000
-                client.timeout = 0
-                enableKeepAlive(client, intervalSec = 20, maxMissed = 3)
-
-                val server = makeFrontend(client, cfg)
-                server.start()
-                ssh = client
-                socks = server
-                dnsttBridge = bridge
-                activeSni = "DNSTT $mode $resolver"
-                lastConnectMs = tAuth
-                AppLog.i(TAG, "نجح DNSTT عبر $mode $resolver — مصادقة حتى ${tAuth}ms")
-                return
-            } catch (e: Exception) {
-                AppLog.w(TAG, "DNSTT عبر $mode $resolver فشل — ${bridge.diag()}", e)
-                lastErr = e
-                try { client.disconnect() } catch (_: Exception) {}
-                try { bridge.stop() } catch (_: Exception) {}
-                // لو المشكلة في البيانات نفسها (باسورد/مفتاح) مالهاش لازمة نكمّل
-                if (e is net.schmizz.sshj.userauth.UserAuthException ||
-                    e is IllegalArgumentException) break
-            }
-        }
-        throw IOException("DNSTT فشل مع كل الـ resolvers (${tries.size}) — آخر سبب: ${lastErr?.describe() ?: "?"}", lastErr)
-    }
-
     /**
      * SSHClient بـ keep-alive حقيقي: لو السيرفر ماردّش على [maxMissed] نبضات ورا بعض،
      * الاتصال بيتقفل، والمراقب في الـ Service بيلاحظ ويعيد الاتصال لوحده
@@ -589,7 +498,6 @@ class TunnelManager(
         hysteria?.let { return it.isAlive() }
         awg?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
-        ssBridge?.let { return it.isAlive() }
         val c = ssh ?: return false
         return c.isConnected && c.isAuthenticated
     }
@@ -600,7 +508,6 @@ class TunnelManager(
         hysteria?.let { return "hysteria ${it.diag()}" }
         awg?.let { return "amneziawg ${it.diag()}" }
         xray?.let { return "vless ${it.diag()}" }
-        ssBridge?.let { return "shadowsocks alive=${it.isAlive()} lastError=${it.lastError}" }
         val c = ssh ?: return "ssh=null"
         val ws = wsBridge?.let { " ws[${it.diag()}]" } ?: ""
         val pl = plBridge?.let { " payload[${it.diag()}]" } ?: ""
@@ -611,11 +518,8 @@ class TunnelManager(
         try { socks?.stop() } catch (_: Exception) {}
         try { ssh?.disconnect() } catch (_: Exception) {}
         try { wsBridge?.stop() } catch (_: Exception) {}
-        try { ssBridge?.stop() } catch (_: Exception) {}
         try { plBridge?.stop() } catch (_: Exception) {}
         plBridge = null
-        try { dnsttBridge?.stop() } catch (_: Exception) {}
-        dnsttBridge = null
         try { xray?.stop() } catch (_: Exception) {}
         xray = null
         try { goose?.stop() } catch (_: Exception) {}
@@ -627,6 +531,5 @@ class TunnelManager(
         socks = null
         ssh = null
         wsBridge = null
-        ssBridge = null
     }
 }

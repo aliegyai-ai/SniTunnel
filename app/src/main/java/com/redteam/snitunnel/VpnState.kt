@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.update
 enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, SHADOWSOCKS, VLESS, TROJAN, SMART, XRAY, GOOSE, HYSTERIA, AMNEZIAWG }
+// 2.96: DNSTT وSHADOWSOCKS (sslocal + v2ray-plugin) اتشالوا — برامجهم اتشالت من البناء في 2.67 و2.59 وماكانوش بيتوصلوا
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, VLESS, TROJAN, SMART, XRAY, GOOSE, HYSTERIA, AMNEZIAWG }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -64,13 +65,6 @@ data class TunnelConfig(
     val vPayload: String = "",          // بيتبعت قبل اتصال Xray (اختياري)
     val smartVlessPath: String = "/vless",
     val smartTrojanPath: String = "/trojan",
-    // SSH-DNSTT
-    val dnsttMode: String = "UDP",
-    val dnsttResolver: String = "",
-    val dnsttNameserver: String = "",
-    val dnsttPubkey: String = "",
-    /** أحسن resolvers لقاها الباحث على الشبكة الحالية (بيتملا في buildCfg) */
-    val dnsttScanned: List<String> = emptyList(),
     // GooseRelay
     val gooseScriptIds: String = "",
     val gooseKey: String = "",
@@ -97,15 +91,7 @@ data class TunnelConfig(
     val plProxy: String = "",
     /** بيانات Proxy-Authorization (فاضية = من غير مصادقة) */
     val plProxyUser: String = "",
-    val plProxyPass: String = "",
-
-    // Shadowsocks + تمويه TLS (v2ray-plugin) — مستخدمة بس في وضع SHADOWSOCKS
-    val ssServer: String = "",
-    val ssPort: Int = 443,
-    val ssSni: String = "",
-    val ssPassword: String = "",
-    val ssMethod: String = "aes-256-gcm",
-    val ssCertRaw: String = ""
+    val plProxyPass: String = ""
 )
 
 /** إحصائيات الاستقرار — بتظهر في لوحة السجل */

@@ -125,7 +125,7 @@ object MyServer {
         var last = "تعذّر الاتصال بالخادم."
         var auth = false
         for ((label, p) in tries) {
-            val sh = ServerShell(p, user.trim(), pass, key, nativeLibDir = ctx.applicationInfo.nativeLibraryDir)
+            val sh = ServerShell(p, user.trim(), pass, key)
             try {
                 sh.connect()
                 AppLog.i(TAG, "دخلت الخادم عن طريق: $label (مفتاح=${sh.viaKey})")

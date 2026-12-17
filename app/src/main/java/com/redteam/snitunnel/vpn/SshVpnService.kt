@@ -178,22 +178,19 @@ class SshVpnService : VpnService() {
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
         val cfg0 = ConfigBuilder.build(profile) { id -> store.get(id) }
         val lm = com.redteam.snitunnel.AppSettings(this).liteMode
-        val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT),
+        val cfg = cfg0.copy(lite = lm == "always",
             multiAddr = com.redteam.snitunnel.AppSettings(this).multiAddress)
-        // "تلقائي": أحسن عناوين الدفتر للشبكة الحالية + أحسن resolvers لـ DNSTT
-        val withScan = if (profile.protocol.isDnstt) cfg.copy(dnsttScanned = com.redteam.snitunnel.net.ResolverScanner.best(this)) else cfg
-        return com.redteam.snitunnel.net.AddressBook.applyAuto(this, withScan)
+        // "تلقائي": أحسن عناوين الدفتر للشبكة الحالية
+        return com.redteam.snitunnel.net.AddressBook.applyAuto(this, cfg)
     }
 
     private fun logTarget(profile: ServerProfile, cfg: TunnelConfig) {
         val target = when (cfg.transport) {
             TransportMode.WEBSOCKET_CDN -> cfg.wsUrl
-            TransportMode.DNSTT -> "DNSTT ${cfg.dnsttMode} ${cfg.dnsttResolver} → ${cfg.dnsttNameserver} udpgw=${cfg.udpgwPort}"
             TransportMode.HTTP_PAYLOAD -> "${cfg.plHost}:${cfg.plPort}" +
                 (if (cfg.plProxy.isNotBlank()) " via proxy ${cfg.plProxy}" else "") +
                 " payload=${cfg.plUsePayload} udpgw=${cfg.udpgwPort}" +
                 " tls=${cfg.plTls}${if (cfg.plTls) " SNI=${cfg.plSni}" else ""}"
-            TransportMode.SHADOWSOCKS -> "${cfg.ssServer}:${cfg.ssPort} SNI=${cfg.ssSni}"
             TransportMode.VLESS, TransportMode.TROJAN -> "${cfg.vProto} ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} path=${cfg.vPath} tls=${cfg.vTls} mux=${cfg.vMux}"
             TransportMode.XRAY -> "XRAY ${cfg.vProto} ${cfg.vServer}:${cfg.vPort} tls=${cfg.vTls} mux=${cfg.vMux}" +
                 (if (cfg.sshFallback != null) " +ssh-fallback" else "")
@@ -228,7 +225,6 @@ class SshVpnService : VpnService() {
                 setState(VpnStatus.CONNECTING, "Trying ${p.name}… | تجربة خادم بديل")
             }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
                 workDir = cacheDir.absolutePath, speedLimited = true)
             try {
                 mgr.connect(cfg)
@@ -270,7 +266,6 @@ class SshVpnService : VpnService() {
             if (!shouldRun) throw InterruptedException()
             val cfg = try { buildCfg(p) } catch (_: Exception) { continue }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
                 workDir = cacheDir.absolutePath, speedLimited = true)
             try {
                 mgr.connect(cfg)
@@ -459,7 +454,6 @@ class SshVpnService : VpnService() {
             if (((tick % every == 0 && idleMs > (every - 5) * 1000L) || stuckProbe) && tm?.isConnected() == true) {
                 val ok = healthProbe(tm.socksPort, when {
                     tm.usesGoose -> 20_000
-                    tm.usesDnstt -> 25_000   // DNSTT بطيء — 10 ثواني كانت بتعمل إعادة اتصال على الفاضي
                     else -> 10_000
                 })
                 if (ok) { healthFails = 0; lastRxChangeAt = System.currentTimeMillis() }
@@ -652,7 +646,6 @@ class SshVpnService : VpnService() {
                 tunnelManager = null
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
                 val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                    networkDns = { com.redteam.snitunnel.net.NetDns.servers(this) },
                     workDir = cacheDir.absolutePath, speedLimited = true)
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return cfg }

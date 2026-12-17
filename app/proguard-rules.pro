@@ -22,7 +22,8 @@
 # BouncyCastle: الـ Provider بيحمّل الخوارزميات بأسماء الكلاسات (reflection)
 -keep class org.bouncycastle.jcajce.provider.** { *; }
 -keep class org.bouncycastle.jce.provider.** { *; }
--keep class org.bouncycastle.pqc.jcajce.provider.** { *; }
+# 2.96: مزوّد ما بعد الكمّي (BouncyCastlePQCProvider) اتشال من هنا — التطبيق وsshj 0.38 مابيستخدموهوش،
+# وR8 كان مجبر يسيب ~1550 كلاس منه. (لو رجعنا لخوارزمية kex ما بعد الكمّي في SSH رجّع القاعدة دي.)
 -dontwarn org.bouncycastle.**
 
 # SSHJ + EdDSA: بيدوّروا على الـ providers والخوارزميات بالاسم

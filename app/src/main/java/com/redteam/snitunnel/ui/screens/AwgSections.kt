@@ -240,7 +240,7 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
         if (!running && results.size > 1) {
             val best = results.filter { it.third.ok }.minByOrNull { it.third.handshakeMs ?: Long.MAX_VALUE }
             Hint(best?.let { "الأسرع على هذه الشبكة: ${it.first} — اضغط Use لاعتماده" }
-                ?: "لم تنجح أي حزمة — غالباً UDP محجوب على هذه الشبكة، جرّب Hysteria2 أو DNSTT.",
+                ?: "لم تنجح أي حزمة — غالباً UDP محجوب على هذه الشبكة، جرّب Hysteria2 أو طريقة عبر Cloudflare.",
                 error = best == null)
         }
     }
@@ -253,7 +253,7 @@ fun AwgFetchDialog(onDismiss: () -> Unit, onFetched: (ServerProfile, String, Boo
     val scope = rememberCoroutineScope()
     val store = remember { ProfileStore.get(ctx) }
     val all by store.profiles.collectAsState()
-    val ssh = all.filter { it.protocol.sshMode != null || it.protocol.isDnstt }
+    val ssh = all.filter { it.protocol.sshMode != null }
     var selId by remember { mutableStateOf(ssh.firstOrNull { it.id == store.activeId.value }?.id ?: ssh.firstOrNull()?.id) }
     var user by remember(selId) { mutableStateOf(selId?.let { AwgFetch.savedLogin(ctx, it).first } ?: "root") }
     var pass by remember(selId) { mutableStateOf(selId?.let { AwgFetch.savedLogin(ctx, it).second } ?: "") }
@@ -268,7 +268,7 @@ fun AwgFetchDialog(onDismiss: () -> Unit, onFetched: (ServerProfile, String, Boo
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("يتصل بالخادم عبر SSH من نفس طريق خادم SSH المختار، ويقرأ الملف ${AwgFetch.CLIENT_PATH}.",
                     fontSize = 13.sp)
-                if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
+                if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أولاً.", error = true)
                 else {
                     ComboField("عبر خادم SSH", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) },
                         { selId = it }, allowCustom = false)

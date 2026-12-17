@@ -34,9 +34,9 @@ class AppSettings(context: Context) {
         get() = sp.getStringSet("per_app_list", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("per_app_list", v).apply()
 
-    /** وضع Lite: off | dnstt (تلقائي مع DNSTT) | always */
+    /** وضع Lite: off | always. (2.96: «dnstt» — تلقائي مع DNSTT — بقى off لأن DNSTT اتشال) */
     var liteMode: String
-        get() = sp.getString("lite_mode", "dnstt") ?: "dnstt"
+        get() = (sp.getString("lite_mode", "off") ?: "off").let { if (it == "dnstt") "off" else it }
         set(v) = sp.edit().putString("lite_mode", v).apply()
 
     /** اتصال تلقائي بالسيرفر النشط بعد تشغيل الموبايل */

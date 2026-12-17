@@ -99,13 +99,12 @@ object ServerTester {
         val ctx = appContext ?: return TestResult(false, 0, listOf(TestStep(false, "App context unavailable")), "Error")
         val steps = mutableListOf<TestStep>()
         val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
-        val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }
-            .let { if (p.protocol.isDnstt) it.copy(dnsttScanned = ResolverScanner.best(ctx)) else it }) }
+        val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }) }
             catch (e: Exception) { return fail(steps, e) }
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
             protector = noProtect, nativeLibDir = nativeLibDir,
-            networkDns = { NetDns.servers(ctx) }, workDir = ctx.cacheDir.absolutePath, socksPort = port
+            workDir = ctx.cacheDir.absolutePath, socksPort = port
         )
         val t0 = System.nanoTime()
         try {
@@ -173,7 +172,7 @@ object ServerTester {
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
             protector = noProtect, nativeLibDir = nativeLibDir,
-            networkDns = { NetDns.servers(ctx) }, workDir = ctx.cacheDir.absolutePath, socksPort = port)
+            workDir = ctx.cacheDir.absolutePath, socksPort = port)
         var bytes = 0L; var sitesOk = 0; var tried = 0; var badPoints = 0
         val okHosts = HashSet<String>()
         val t0 = System.currentTimeMillis()
@@ -469,37 +468,6 @@ object ServerTester {
         } finally {
             bridge.stop()
         }
-    }
-
-    private fun testDnstt(p: ServerProfile): TestResult {
-        val t0 = System.nanoTime()
-        val tries = DnsttBridge.candidates(p.dnsttMode, p.dnsttResolver,
-            appContext?.let { NetDns.servers(it) } ?: emptyList())
-        val steps = mutableListOf<TestStep>()
-        // بنختبر لحد 3 resolvers بس عشان الاختبار مايطولش
-        for ((mode, resolver) in tries.take(3)) {
-            val bridge = DnsttBridge(nativeLibDir, mode, resolver, p.dnsttNameserver, p.dnsttPubkey)
-            try {
-                val port = try { bridge.start() } catch (e: Exception) {
-                    steps += TestStep(false, "dnstt-client: ${e.describe()}")
-                    return TestResult(false, 0, steps, "❌ ${steps.last().text}")
-                }
-                val (ok, text) = try {
-                    sshProbe("127.0.0.1", port, p.hostKeyFingerprint, timeoutMs = 12000)
-                } catch (e: Exception) {
-                    false to "لا يوجد رد عبر DNS (محجوب على الشبكة دي؟)"
-                }
-                steps += TestStep(ok, "$mode $resolver — $text")
-                if (ok) {
-                    val total = (System.nanoTime() - t0) / 1_000_000
-                    return TestResult(true, total, steps, "✅ ${total}ms (DNSTT $mode $resolver)")
-                }
-            } finally {
-                bridge.stop()
-            }
-        }
-        val total = (System.nanoTime() - t0) / 1_000_000
-        return TestResult(false, total, steps, "❌ لم يعمل DNSTT مع ${steps.size} resolver")
     }
 
     /**

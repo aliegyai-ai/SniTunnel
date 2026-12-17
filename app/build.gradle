@@ -11,8 +11,8 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 126
-        versionName "2.95.0"
+        versionCode 127
+        versionName "2.96.0"
         // arm64 بس: كل الموبايلات من 2017 وطالع. نسخة 32-bit كانت بتزوّد ~40 ميجا ومحدش بيستخدمها
         ndk {
             abiFilters 'arm64-v8a'
@@ -69,7 +69,11 @@ android {
                 'META-INF/BCKEY.SF', 'META-INF/BCKEY.DSA',
                 'module-info.class',
                 // جداول خوارزمية Picnic (تشفير تجريبي ما بعد الكمّي) — مش مستخدمة في SSH، ~1.2 ميجا
-                'org/bouncycastle/pqc/crypto/picnic/**'
+                'org/bouncycastle/pqc/crypto/picnic/**',
+                // 2.96: من BouncyCastle 1.8x الجداول نقلت لـ pqc/legacy — القاعدة القديمة ماكانتش بتمسكها فرجعت 1.2 ميجا
+                'org/bouncycastle/pqc/legacy/picnic/**',
+                // رسايل مراجعة سلسلة الشهادات (PKIXCertPathReviewer — مش مستخدم) بالألماني
+                'org/bouncycastle/**/CertPathReviewerMessages_de.properties'
             ]
             pickFirsts += ['META-INF/*']
         }

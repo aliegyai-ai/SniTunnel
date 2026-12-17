@@ -42,7 +42,6 @@ val LAB_TOOLS = listOf(
     LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, Color(0xFF34D399)),
     LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, Color(0xFFA78BFA)),
     LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, Color(0xFFE879F9)),
-    LabTool("lab/resolvers", "DNS Resolvers", "خوادم DNS التي تصل إلى DNSTT", Icons.Outlined.Dns, Color(0xFFF59E0B)),
 )
 
 @Composable
@@ -58,13 +57,10 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         }
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
-        // DNS Resolvers بيظهر بس لو في طريقة DNSTT (DNSTT واقف من 2.57)
-        val hasDnstt = profiles.any { it.protocol.isDnstt }
         val hasPayload = profiles.any { it.protocol.usesPayload }
         val hasAwg = profiles.any { it.protocol.isAwg }
         val all = (LAB_TOOLS + extraTools).filter { t ->
             when (t.route) {
-                "lab/resolvers" -> hasDnstt && com.redteam.snitunnel.profile.ProtocolType.SSH_DNSTT.implemented
                 "lab/payload" -> hasPayload
                 "lab/awg" -> hasAwg
                 else -> true

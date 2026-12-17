@@ -66,14 +66,15 @@ object HunterTools {
         val o = JSONObject().put("at", System.currentTimeMillis())
         m.forEach { (k, v) -> o.put(k, v.name) }
         val domain = domain(app)
-        if (cfHost != null && domain != null && NmapRunner.available(app)) {
+        // 2.96: قراية الشهادة بقت من غير Nmap (TLS بتاع أندرويد) — فبتشتغل حتى لو Nmap مش موجود
+        if (cfHost != null && domain != null) {
             val issuer = runCatching { NmapRunner.certIssuer(app, cfHost, domain) }.getOrNull()
             if (issuer != null) {
                 val known = KNOWN_CA.any { issuer.lowercase().contains(it) }
                 o.put("mitm", !known)
                 if (!known) AppLog.w(TAG, "شهادة غريبة على Cloudflare: $issuer — غالباً هناك من يفكّ TLS على هذه الشبكة")
             }
-            o.put("nmap", true)
+            if (NmapRunner.available(app)) o.put("nmap", true)
         }
         // 2.72 (#5): لو كل الفحوص فشلت (ولا واحد نجح) غالباً النت نفسه واقع — النتيجة مابتتحفظش عشان مانحكمش على الشبكة غلط
         val states = m.values.map { it.name }
@@ -284,7 +285,7 @@ object HunterTools {
             val resolved = ssh.copy(
                 plProxy = if (book.isAuto(ssh.plProxy)) "$best:${ssh.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else ssh.plProxy,
                 plHost = if (book.isAuto(ssh.plHost)) best else ssh.plHost)
-            val sh = ServerShell(resolved, user, pass, key, nativeLibDir = app.applicationInfo.nativeLibraryDir)
+            val sh = ServerShell(resolved, user, pass, key)
             try {
                 sh.connect()
                 if (!sh.restricted) readHealth(sh)?.let {
@@ -316,7 +317,7 @@ object HunterTools {
             val resolved = ssh.copy(
                 plProxy = if (book.isAuto(ssh.plProxy)) "$best:${ssh.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else ssh.plProxy,
                 plHost = if (book.isAuto(ssh.plHost)) best else ssh.plHost)
-            val sh = ServerShell(resolved, user, pass, key, nativeLibDir = app.applicationInfo.nativeLibraryDir)
+            val sh = ServerShell(resolved, user, pass, key)
             try {
                 sh.connect()
                 if (sh.restricted) null

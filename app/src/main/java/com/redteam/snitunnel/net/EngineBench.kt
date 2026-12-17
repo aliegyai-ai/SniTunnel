@@ -89,7 +89,7 @@ object EngineBench {
         val cfg = AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) })
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = ServerTester.nativeLibDir,
-            networkDns = { NetDns.servers(ctx) }, workDir = ctx.cacheDir.absolutePath, socksPort = port)
+            workDir = ctx.cacheDir.absolutePath, socksPort = port)
         val before = children(port).keys
         val t0 = System.nanoTime()
         try {

@@ -19,9 +19,6 @@ class ServerShell(
     private val p: ServerProfile, private val user: String, private val pass: String,
     /** مفتاح اللوحة (لو موجود بيتجرّب الأول) */
     private val key: java.security.KeyPair? = null,
-    /** لسيرفرات DNSTT: مكان dnstt-client وأحسن resolvers للشبكة */
-    private val nativeLibDir: String = "",
-    private val scannedResolvers: List<String> = emptyList(),
     /**
      * 2.70 (الصيّاد): بدل الجسر، بيدخل على host:port من جوه النفق الشغّال (SOCKS المحلي 127.0.0.1:1080).
      * بيستخدم من [p] بصمة السيرفر بس.
@@ -47,7 +44,7 @@ class ServerShell(
 
     data class Exec(val out: String, val code: Int?)
 
-    /** بيقفل الجسر المحلي (Payload أو DNSTT) */
+    /** بيقفل الجسر المحلي (Payload) */
     private var stopBridge: (() -> Unit)? = null
     private var client: SSHClient? = null
     var fingerprint: String? = null
@@ -64,20 +61,11 @@ class ServerShell(
     val connected get() = client?.let { it.isConnected && it.isAuthenticated } == true
 
     fun connect() {
-        require(viaSocks != null || p.protocol.sshMode != null || p.protocol.isDnstt) { "Choose an SSH server | اختر خادم SSH" }
+        require(viaSocks != null || p.protocol.sshMode != null) { "Choose an SSH server | اختر خادم SSH" }
         require(user.isNotBlank() && (pass.isNotBlank() || key != null)) { "SSH username/password missing | بيانات الدخول غير موجودة" }
         val port: Int
         if (viaSocks != null) {
             port = viaSocks.second
-        } else if (p.protocol.isDnstt) {
-            // عن طريق نفق DNS — بطيء بس بيشتغل لما Cloudflare يتقفل
-            var started: Pair<DnsttBridge, Int>? = null; var last: Exception? = null
-            for ((mode, res) in DnsttBridge.candidates(p.dnsttMode, p.dnsttResolver, emptyList(), scannedResolvers).take(4)) {
-                val d = DnsttBridge(nativeLibDir, mode, res, p.dnsttNameserver, p.dnsttPubkey)
-                try { started = d to d.start(); break } catch (e: Exception) { last = e }
-            }
-            val (d, pt) = started ?: throw (last ?: java.io.IOException("لم يعمل DNSTT"))
-            stopBridge = { d.stop() }; port = pt
         } else {
             val b = PayloadSshBridge(
                 host = p.plHost.trim(), port = p.plPort,
@@ -96,8 +84,8 @@ class ServerShell(
         val conf = DefaultConfig()
         conf.keepAliveProvider = net.schmizz.keepalive.KeepAliveProvider.KEEP_ALIVE
         val c = SSHClient(conf)
-        c.connectTimeout = if (p.protocol.isDnstt) 60000 else 20000
-        c.timeout = if (p.protocol.isDnstt) 90000 else 30000
+        c.connectTimeout = 20000
+        c.timeout = 30000
         val expected = p.hostKeyFingerprint.trim()
         c.addHostKeyVerifier(object : HostKeyVerifier {
             override fun verify(hostname: String?, port: Int, key: PublicKey): Boolean {

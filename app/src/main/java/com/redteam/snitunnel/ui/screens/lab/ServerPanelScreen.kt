@@ -43,8 +43,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val all by store.profiles.collectAsStateWithLifecycle()
-    // سيرفرات SSH عبر Cloudflare + سيرفرات DNSTT (لما Cloudflare يتقفل)
-    val ssh = all.filter { it.protocol.sshMode != null || it.protocol.isDnstt }
+    // سيرفرات SSH عبر Cloudflare (2.96: DNSTT اتشال)
+    val ssh = all.filter { it.protocol.sshMode != null }
     var selId by com.redteam.snitunnel.ui.components.rememberKept("ServerPanel.selId") { ssh.firstOrNull { it.id == store.activeId.value }?.id ?: ssh.firstOrNull()?.id }
     val p = ssh.firstOrNull { it.id == selId }
     val prefs = remember { ctx.getSharedPreferences("server_panel", android.content.Context.MODE_PRIVATE) }
@@ -89,9 +89,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 val resolved = prof.copy(
                     plProxy = if (book.isAuto(prof.plProxy)) "$best:${prof.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else prof.plProxy,
                     plHost = if (book.isAuto(prof.plHost)) best else prof.plHost)
-                val sh = ServerShell(resolved, user.trim(), pass, panelKey,
-                    nativeLibDir = ctx.applicationInfo.nativeLibraryDir,
-                    scannedResolvers = com.redteam.snitunnel.net.ResolverScanner.best(ctx))
+                val sh = ServerShell(resolved, user.trim(), pass, panelKey)
                 withContext(Dispatchers.IO) { sh.connect() }
                 prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
                 shell = sh
@@ -132,7 +130,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             SectionCard("اتصال", Icons.Filled.Dns, info = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare)، فيعمل حتى لو كان عنوان الخادم محجوباً.\n\n" +
                 "لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.\n\n" +
                 "الدخول بالمفتاح (موصى به): يمنع الخادم دخول root بكلمة المرور. أنشئ مفتاحاً للوحة مرة واحدة وأضِفه إلى الخادم بأمر جاهز.") {
-                if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أو DNSTT أولاً.", error = true)
+                if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أولاً.", error = true)
                 else {
                     ComboField("الخادم", selId ?: "", ssh.map { Opt(it.id, it.name, it.protocol.label) }, { selId = it }, allowCustom = false)
                     ComboField("مستخدم SSH", user, listOf(Opt("root", "root")), { user = it })

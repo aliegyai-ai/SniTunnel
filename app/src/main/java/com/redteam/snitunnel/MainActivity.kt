@@ -153,7 +153,6 @@ fun AppNav() {
                     { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) })
             }
             composable("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/resolvers") { com.redteam.snitunnel.ui.screens.lab.ResolverScreen(onBack = { nav.popBackStack() }) }
             composable("lab/book") { com.redteam.snitunnel.ui.screens.lab.AddressBookScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) }
             composable("lab/finder") {
                 com.redteam.snitunnel.ui.screens.lab.TabbedTool("باحث العناوين", listOf("جيران الناجحة", "فحص النطاقات"),

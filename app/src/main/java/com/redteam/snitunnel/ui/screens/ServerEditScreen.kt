@@ -187,7 +187,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             when (family) {
                 Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads },
                     onOpenLab = { showLab = true })
-                Family.DNSTT -> DnsttSections(p, creds) { p = it }
+                // 2.96: DNSTT اتشال (برنامجه اتشال من 2.67) — طريقة قديمة محفوظة بتظهر كده بس
+                Family.DNSTT -> Hint("DNSTT غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
                 Family.GOOSE -> GooseSections(p) { p = it }
                 Family.HYSTERIA -> HysteriaSections(p) { p = it }
                 Family.AMNEZIAWG -> AwgSections(p) { p = it }
@@ -386,41 +387,6 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
         supportingText = { Text("يمكن جلبه تلقائياً من شاشة Server Profiles", fontSize = 11.sp) })
 }
 
-// ───────────────────────── DNSTT ─────────────────────────
-
-@Composable
-private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onChange: (ServerProfile) -> Unit) {
-    SectionCard("الاتصال", Icons.Filled.Lan) {
-        val resolverOpts = listOf(
-            Opt("UDP|auto", "تلقائي", "DNS الشبكة، ثم البدائل تلقائياً"),
-            Opt("DoH|https://dns.google/dns-query", "Google DoH"),
-            Opt("DoH|https://cloudflare-dns.com/dns-query", "Cloudflare DoH"),
-            Opt("DoH|https://dns.quad9.net/dns-query", "Quad9 DoH"),
-            Opt("DoT|dns.google:853", "Google DoT"),
-            Opt("UDP|8.8.8.8:53", "Google UDP")
-        )
-        ComboField("Resolver", "${p.dnsttMode}|${p.dnsttResolver}", resolverOpts, { v ->
-            val (mode, r) = if ('|' in v) v.substringBefore('|') to v.substringAfter('|') else when {
-                v.startsWith("https://") -> "DoH" to v
-                v.endsWith(":853") -> "DoT" to v
-                else -> "UDP" to v
-            }
-            onChange(p.copy(dnsttMode = mode, dnsttResolver = r.trim()))
-        }, hint = "إذا فشل الخادم المختار، يجرّب التطبيق البدائل تلقائياً.")
-        val ns = (creds.map { it.dnsttNameserver } + creds.map { "t.${it.domain}" } + p.dnsttNameserver)
-            .filter { it.isNotBlank() && it != "t." }.distinct()
-        ComboField("خادم الأسماء", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
-        Hint("DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى. " +
-            "«Auto» يبدأ بأفضل resolvers وجدها باحث الـ resolvers على هذه الشبكة.")
-    }
-    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
-        UdpgwFields(p, onChange)
-        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) }, label = { Text("المفتاح العام") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-        SshCredentialFields(p, onChange)
-    }
-}
-
 // ───────────────────────── GooseRelay ─────────────────────────
 
 @Composable
@@ -475,7 +441,7 @@ private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit
         com.redteam.snitunnel.net.HysteriaBridge.validate(p.hyServer, p.hyPassword, p.hyPin, p.hyHop)?.let { Hint(it, error = true) }
         if (p.hyPin.isBlank()) Hint("بدون البصمة سيعمل الاتصال لكنه غير متحقَّق منه — أدخلها من hy2-setup.sh.", error = true)
         Hint("يتصل بخادمك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، ويعمل حين يُحجب TCP إلى الخادم — " +
-            "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم GooseRelay أو DNSTT.")
+            "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم GooseRelay.")
     }
     SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.hyObfs, { onChange(p.copy(hyObfs = it.trim())) },
@@ -748,9 +714,6 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
             Triple("Direct · Reality", "اتصال مباشر بـ IP الخادم — يتطلب أن يكون الـ IP غير محجوب") {
                 p.copy(protocol = ProtocolType.VLESS, vNetwork = "tcp", vSecurity = "reality", vPort = 443,
                     vSni = "www.microsoft.com", vFlow = "xtls-rprx-vision", vMux = false)
-            },
-            Triple("DNS · DNSTT", "عبر طلبات DNS — بطيء لكنه يعمل عند حجب كل شيء آخر") {
-                p.copy(protocol = ProtocolType.SSH_DNSTT)
             }
         )
         presets.forEach { (title, desc, make) ->
