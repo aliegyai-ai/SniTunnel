@@ -44,6 +44,8 @@ val BrandSurface = SigSurface
 val BrandSurfaceHigh = SigSurface2
 val BrandError = Color(0xFFFF6B5A)
 val BrandWarn = Color(0xFFF4C430)
+/** 2.95: «جارٍ الاتصال» (برتقالي — مختلف عن رادار الصيّاد الأخضر ونقطته الصفرا) */
+val SigConnect = Color(0xFFFF9F45)
 val BrandSuccess = SigLime
 
 val ReadexFont = FontFamily(

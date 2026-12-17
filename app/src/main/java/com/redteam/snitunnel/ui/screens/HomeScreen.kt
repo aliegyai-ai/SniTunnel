@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -54,6 +55,15 @@ import com.redteam.snitunnel.ui.theme.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings: () -> Unit = {}, onAdd: () -> Unit = onOpenServers,
@@ -122,24 +132,63 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
     val (netLabel, netStat, bestHere) = netInfo
     val hunting = hunt.running
+    // 2.95 (علي: «الصياد بيكون شغال وبدوس علي زر الاتصال… مببقاش عارف ولا باين اني ضغطت» — والتصميم اللي وافق عليه):
+    // حالة الاتصال بتسبق الصيّاد في الشاشة؛ والضغطة بتغيّر الشكل على طول (قبل ما الخدمة تبلّغ — [pendingAt])؛
+    // ودوسة عادية وهو بيتصل ماتلغيش (رسالة)، والإلغاء بدوسة مطوّلة (حلقة حمرا ثانية).
+    val view = androidx.compose.ui.platform.LocalView.current
+    val scope = rememberCoroutineScope()
+    var pendingAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(pendingAt) { if (pendingAt > 0) { delay(6000); pendingAt = 0L } }
+    LaunchedEffect(status) { if (status == VpnStatus.CONNECTING || status == VpnStatus.CONNECTED || status == VpnStatus.ERROR) pendingAt = 0L }
+    val connecting = !connected && (busy || pendingAt > 0)
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    val holding = connecting && holdProgress > 0f
+    var hintAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(hintAt) { if (hintAt > 0) { delay(3500); hintAt = 0L } }
     val orbBg by androidx.compose.animation.animateColorAsState(
-        when { connected -> SigLime; hunting || busy -> SigBg; else -> SigSurface }, tween(450), label = "orbBg")
+        when { connected -> SigLime; connecting -> Color(0xFF1A140C); hunting -> SigBg; else -> SigSurface }, tween(300), label = "orbBg")
     val orbFg by androidx.compose.animation.animateColorAsState(
-        when { connected -> SigOnLime; hunting || busy -> SigLime; status == VpnStatus.ERROR -> BrandError; else -> SigText }, tween(450), label = "orbFg")
-    val dotColor = when { connected -> SigLime; hunting || busy -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
+        when { connected -> SigOnLime; holding -> BrandError; connecting -> SigConnect; hunting -> SigLime; status == VpnStatus.ERROR -> BrandError; else -> SigText }, tween(300), label = "orbFg")
+    val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
     val headline = when {
         connected -> "متصل"
+        holding -> "جارٍ الإلغاء…"
+        connecting -> "جارٍ الاتصال…"
         hunting -> "الصيّاد يبحث…"
-        busy -> "جارٍ الاتصال…"
         status == VpnStatus.ERROR -> "الاتصال فشل"
         else -> "اضغط للاتصال"
     }
+    val headlineColor = when { connected -> SigLime; holding -> BrandError; connecting -> SigConnect; else -> SigText }
+    // وهو بيتصل: الطريقة (سطر مونو) + خطوة الخدمة
+    val liveNow by com.redteam.snitunnel.net.ComboLife.live.collectAsStateWithLifecycle()
+    val connectingWhat = if (!connecting) "" else liveNow.current.takeIf { it.isNotBlank() }
+        ?: active?.let { "${it.protocol.label} · ${it.displayAddress()}" }.orEmpty()
     // 2.87 (طلب علي): مفيش جملة تحت «اضغط للاتصال»؛ وهو متصل بيظهر العدّاد
     val detail = when {
         connected && stats.connectedSinceMs > 0 -> formatDuration(now - stats.connectedSinceMs)
+        holding -> "استمر في الضغط لإلغاء الاتصال، أو ارفع إصبعك للمتابعة"
+        connecting -> if (busy) message else ""
         hunting && !connected -> hunt.status
-        busy || status == VpnStatus.ERROR -> message
+        status == VpnStatus.ERROR -> message
         else -> ""
+    }
+
+    /** الضغطة العادية على الزرار */
+    fun orbTap() {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        when {
+            // 2.83: من غير طريقة: الزرار بيشغّل الصيّاد أو يوقفه
+            active == null -> {
+                if (hunting) com.redteam.snitunnel.net.ConnectionHunter.stop()
+                else {
+                    val key = com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)
+                    if (key != null) com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) else onOpenServers()
+                }
+            }
+            connected -> onDisconnect()
+            connecting -> hintAt = System.currentTimeMillis()   // ماتلغيش — الإلغاء بالضغط المطوّل
+            else -> { pendingAt = System.currentTimeMillis(); onConnect() }
+        }
     }
     var showMethods by remember { mutableStateOf(false) }
     val backupDue = remember(profiles.size) { backupReminder(ctx) != null }
@@ -196,11 +245,16 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         var open by rememberKept("Home.huntOpen") { false }
         SigCard(Modifier.fillMaxWidth(), onClick = { open = !open }) {
             Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(BrandWarn))
+                // 2.95: وهو بيتصل الصيّاد بيستنى (ConnectionHunter.yieldToConnect)، وبعد الاتصال بيكمّل في الخلفية
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (connecting) SigMuted.copy(alpha = 0.6f) else BrandWarn))
                 Spacer(Modifier.width(10.dp))
-                Text(if (hunt.waitUntil > now && hunt.waitWhy == "enough") "الصيّاد: يكفي" else "الصيّاد يبحث",
-                    fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                val right = if (hunt.waitUntil > now) {
+                Text(when {
+                    connecting -> "الصيّاد متوقف مؤقتاً حتى ينتهي الاتصال"
+                    hunt.waitUntil > now && hunt.waitWhy == "enough" -> "الصيّاد: يكفي"
+                    connected -> "الصيّاد يكمل في الخلفية"
+                    else -> "الصيّاد يبحث"
+                }, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                val right = if (connecting) "" else if (hunt.waitUntil > now) {
                     val left = ((hunt.waitUntil - now) / 1000).coerceAtLeast(0)
                     "التالية بعد " + "%d:%02d".format(java.util.Locale.US, left / 60, left % 60)
                 } else "جولة ${hunt.round} · ${hunt.tried} تجربة"
@@ -246,27 +300,51 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
         // ---- زرار الاتصال: رادار وقت الصيد، وبرواز متقطّع بيلف وهو متصل ----
         Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
-            if (hunting || busy) Radar(232.dp, running = true, rings = 2)
+            if (hunting && !connecting && !connected) Radar(232.dp, running = true, rings = 2)
+            if (connecting) ConnectingArc(232.dp)
+            if (holding) HoldRing(232.dp, holdProgress)
             if (connected) DashedOrbit(222.dp)
+            val orbLabel = when { connected -> "قطع الاتصال"; connecting -> "جارٍ الاتصال — اضغط مطوّلاً للإلغاء"; else -> "اتصال" }
             Surface(
-                onClick = {
-                    // 2.83: الزرار للاتصال وقطعه بس — الصيّاد بيكمّل في الخلفية (إيقافه من سطره)
-                    if (active == null) {
-                        if (hunting) com.redteam.snitunnel.net.ConnectionHunter.stop()
-                        else {
-                            val key = com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)
-                            if (key != null) com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) else onOpenServers()
-                        }
-                    }
-                    else if (connected || busy) onDisconnect() else onConnect()
-                },
                 shape = CircleShape,
                 color = orbBg,
                 border = if (connected) null else androidx.compose.foundation.BorderStroke(1.dp, SigLine),
-                modifier = Modifier.size(184.dp)
+                modifier = Modifier.size(184.dp).clip(CircleShape)
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = orbLabel
+                        onClick { orbTap(); true }
+                    }
+                    // 2.95: دوسة قصيرة = orbTap؛ ضغط مطوّل وهو بيتصل = حلقة حمرا ثانية ← إلغاء (لو رفع قبلها يكمّل)
+                    .pointerInput(connecting, connected, active?.id, hunting) {
+                        detectTapGestures(
+                            onPress = {
+                                if (!connecting) return@detectTapGestures
+                                val job = scope.launch {
+                                    delay(150)   // الدوسة القصيرة ماتبيّنش حلقة
+                                    val t0 = System.currentTimeMillis()
+                                    while (true) {
+                                        holdProgress = ((System.currentTimeMillis() - t0) / 1000f).coerceIn(0.01f, 1f)
+                                        if (holdProgress >= 1f) {
+                                            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                            pendingAt = 0L
+                                            onDisconnect()
+                                            break
+                                        }
+                                        delay(16)
+                                    }
+                                }
+                                tryAwaitRelease()
+                                job.cancel()
+                                holdProgress = 0f
+                            },
+                            onLongPress = { },   // الضغط المطوّل مايبقاش دوسة (الإلغاء بيتعمل فوق)
+                            onTap = { orbTap() }
+                        )
+                    }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = if (connected || busy) "قطع الاتصال" else "اتصال",
+                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = null,
                         tint = orbFg, modifier = Modifier.size(52.dp))
                 }
             }
@@ -274,13 +352,28 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
         Spacer(Modifier.height(24.dp))
         androidx.compose.animation.AnimatedContent(headline, label = "headline") { h ->
-            Text(h, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (connected) SigLime else SigText)
+            Text(h, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = headlineColor)
+        }
+        if (connectingWhat.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(connectingWhat, style = mono(connectingWhat), fontSize = 13.sp, color = SigMuted, maxLines = 1)
         }
         if (detail.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(detail, fontSize = 13.sp, color = SigMuted, maxLines = 2,
                 style = if (connected) MonoStyle else androidx.compose.ui.text.TextStyle.Default,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        // 2.95: دوسة عادية وهو بيتصل ← رسالة بدل الإلغاء
+        androidx.compose.animation.AnimatedVisibility(hintAt > 0 && connecting) {
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A2E22))
+                .border(1.dp, Color(0xFF3A402C), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Info, null, tint = SigConnect, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("ما زال الاتصال جارياً — اضغط مطوّلاً لإلغائه", fontSize = 14.sp, color = SigText)
+            }
         }
 
         Spacer(Modifier.height(24.dp))

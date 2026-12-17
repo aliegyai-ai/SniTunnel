@@ -126,6 +126,36 @@ fun Radar(size: Dp, running: Boolean, modifier: Modifier = Modifier, rings: Int 
     }
 }
 
+/** 2.95: قوس برتقالي بيلف حوالين زرار الاتصال وهو بيتصل (تصميم علي: «زر الاتصال والصيّاد شغّال») */
+@Composable
+fun ConnectingArc(size: Dp, modifier: Modifier = Modifier) {
+    val still = reducedMotion()
+    val t = rememberInfiniteTransition(label = "connecting")
+    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "c")
+    Canvas(modifier.size(size)) {
+        val w = 5.dp.toPx()
+        val inset = w / 2 + 6.dp.toPx()
+        val tl = Offset(inset, inset)
+        val box = androidx.compose.ui.geometry.Size(this.size.width - inset * 2, this.size.height - inset * 2)
+        drawArc(SigConnect.copy(alpha = 0.18f), 0f, 360f, false, tl, box, style = Stroke(w))
+        drawArc(SigConnect, (if (still) 0f else angle) - 90f, 92f, false, tl, box,
+            style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}
+
+/** 2.95: حلقة حمرا بتتملي مع الضغط المطوّل وهو بيتصل (إلغاء الاتصال) — [progress] من 0 لـ 1 */
+@Composable
+fun HoldRing(size: Dp, progress: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val w = 7.dp.toPx()
+        val inset = w / 2 + 16.dp.toPx()
+        val tl = Offset(inset, inset)
+        val box = androidx.compose.ui.geometry.Size(this.size.width - inset * 2, this.size.height - inset * 2)
+        drawArc(BrandError, -90f, 360f * progress.coerceIn(0f, 1f), false, tl, box,
+            style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}
+
 /** برواز متقطّع بيلف ببطء (حوالين زرار الاتصال وهو متصل) */
 @Composable
 fun DashedOrbit(size: Dp, modifier: Modifier = Modifier) {

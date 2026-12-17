@@ -499,6 +499,7 @@ object ConnectionHunter {
             suspend fun runList(list: List<Cand>): Boolean {
                 for (batch0 in list.chunked(parallel(netKey))) {
                     if (!currentCoroutineContext().isActive) return true
+                    yieldToConnect()
                     // 2.75.1: الطريق اتلقى في نص الجولة ← باقي نسخه (تمويه/عنوان تاني) مابتتجرّبش
                     // 2.83: والعنوان اللي لقى تركيبة شغّالة في نص الجولة ← باقي التركيبات عليه مابتتجرّبش
                     val batch = batch0.filter { !skipped(it, known, winHosts) }
@@ -1552,6 +1553,7 @@ object ConnectionHunter {
         val results = ArrayList<Pair<ServerProfile, Boolean>>()
         update { it.copy(status = "يتأكد من الطرق التي عملت سابقاً (0/${olds.size})…", liveCount = 0, checked = 0, liveRoutes = 0, checkedRoutes = 0) }
         for (batch in olds.chunked(if (gentle(netKey)) 2 else 3)) {
+            yieldToConnect()
             if (!currentCoroutineContext().isActive) return
             val rs = coroutineScope { batch.map { p -> async { p to runCatching { ServerTester.test(p) }.getOrNull() } }.awaitAll() }
             for ((p, r) in rs) {
@@ -1698,6 +1700,28 @@ object ConnectionHunter {
     fun isCfRoute(p: ServerProfile) = isCf(p) && !p.vServer.trim().let { AddressPool.v4(it) != null && !AddressPool.isCloudflare(it) }
 
     @Volatile private var cfOpenSignal = false
+
+    @Volatile private var connSeenAt = 0L
+
+    /**
+     * 2.95 (تصميم علي «زر الاتصال والصيّاد شغّال»): الـ VPN بيتصل دلوقتي ← الصيّاد يستنى قبل الدفعة الجاية عشان مايزاحمش
+     * الاتصال على النت (خصوصاً الداتا). 60 ثانية بالكتير من أول ما شاف «جارٍ الاتصال» — لو الخدمة فضلت تعيد المحاولة
+     * أكتر من كده (اتصال بيفشل) الصيّاد بيكمّل عادي.
+     */
+    private suspend fun yieldToConnect() {
+        fun connecting() = com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTING
+        if (!connecting()) { connSeenAt = 0L; return }
+        val t0 = System.currentTimeMillis()
+        if (connSeenAt == 0L) connSeenAt = t0
+        if (t0 - connSeenAt >= 60_000) return
+        val prev = _state.value.status
+        update { it.copy(status = "متوقف مؤقتاً حتى ينتهي الاتصال") }
+        AppLog.i("Hunter", "الـ VPN يتصل — الصيّاد متوقف مؤقتاً")
+        while (connecting() && System.currentTimeMillis() - connSeenAt < 60_000) delay(500)
+        if (!connecting()) connSeenAt = 0L
+        update { it.copy(status = prev) }
+        AppLog.i("Hunter", "الصيّاد يكمل بعد ${(System.currentTimeMillis() - t0) / 1000} ثانية")
+    }
 
     /**
      * 2.89: اتصال عبر Cloudflare نجح على الشبكة دي (الـ VPN أو تجربة من الصيّاد) ← حكم «Cloudflare مغلق» بيتشال فوراً،
