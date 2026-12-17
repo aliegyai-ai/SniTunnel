@@ -6,19 +6,19 @@
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.98.0** (versionCode 129)، آخر تعديل 2026-12-17 09:30.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.98.0** (versionCode 129)، آخر تعديل 2026-12-17 09:40.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.98.0-test** — 2026-12-17 09:38.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 83 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 84 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **52** (أعلى رقم مستخدم في كل الفروع: 51).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.98.0 (129) | 2026-12-17 09:30 | 2.98.0: version bump, docs, MSA fix for the previous commit (Xray pin… | +83 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50001379320) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.98.0 (129) | 2026-12-17 09:40 | docs: 2.98.0 result — all 11 Xray config shapes accepted by v26.11.9,… | +84 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50001379320) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-17 09:40 · `cdb10de` · docs: 2.98.0 result — all 11 Xray config shapes accepted by v26.11.9, APK 33.36 MB [skip ci]
 - 2026-12-17 09:30 · `78441d6` · 2.98.0: version bump, docs, MSA fix for the previous commit (Xray pinned + experimental Hysteria2-via-Xray engine) — problems.md #51
 - 2026-12-17 09:30 · `d5bc6b7` · 2.98.0: Xray pinned to v26.11.9 (was master) + CI test of every config shape the app writes (xray run -test on generated configs); experimental Hysteria2 engine via Xray (XrayHyBridge: hysteria outbound, h3 TLS with pinned cert, udphop + salamander finalmask, Brutal for speed limit) selectable in Settings, and the engine bench measures both engines side by side — problems.md #51
 - 2026-12-17 09:06 · `b0bc7bf` · docs: 2.97.0 size (33.59 MB) [skip ci]
@@ -60,7 +61,6 @@
 - 2026-12-17 06:52 · `cbab5f2` · 2.93.0: Xray relay never refuses without trying (benched targets go last instead of being skipped — 'no relay target' storm on Vodafone), relay stuck ≥20s → immediate health probe + reconnect, one relay summary line per 10s (xray 'failed to dial 127.0.0.1:<relay>' echoes counted, not logged), report shows last Cloudflare success — problems.md #48
 - 2026-12-17 05:21 · `40bc12d` · 2.92.0: «أسماء القاعدة في اليوم» setting (auto = unlimited on Wi-Fi / 600 on mobile data; 200/600/1000/unlimited), DB takes turns (5 rounds then 15-min break for later rings, resumes at once if they're done), DB line on two lines with today's count, LTR-isolated build date — problems.md #47
 - 2026-12-17 04:55 · `6c30597` · docs: 2.91.0 result — 60000 names, 36227 on Cloudflare (verified in the APK) [skip ci]
-- 2026-12-17 04:27 · `3f3dc59` · 2.91.0: Egyptian hosts DB + CrUX Egypt (≈198k sites Egyptians actually open in Chrome, any TLD, from zakird/crux-top-lists; adult filtered), weighted interleave across categories so every 40-name round is mixed; MAX_TOTAL 60k, MAX_DNS 100k, cache only if ≥15k — problems.md #46
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
