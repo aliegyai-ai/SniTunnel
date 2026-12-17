@@ -126,9 +126,10 @@ time.sleep(1.5)
 
 
 # ---------- العملاء ----------
-def xray_client(name, socks, port, hop="", obfs="", down=0, pin=PIN):
+def xray_client(name, socks, port, hop="", obfs="", down=0, pin=PIN, debug=True):
     c = G.hy(hop, obfs, 0, down, pin, address="127.0.0.1", port=port, auth=AUTH, interval="5-5", socks_port=socks)
-    c["log"]["loglevel"] = "debug"   # في الاختبار بس — عشان سبب أي فشل يبان (التطبيق warning)
+    if debug:
+        c["log"]["loglevel"] = "debug"   # في الاختبار بس — عشان سبب أي فشل يبان (التطبيق info)
     path = os.path.join(WORK, name + ".json")
     with open(path, "w") as f:
         json.dump(c, f, indent=2)
@@ -268,12 +269,14 @@ for kind in ("orig", "xray"):
     run_case("حد سرعة 1 Mbps", kind, socks, PLAIN, down=1000, brutal=True); socks += 1
 
 # البصمة الغلط لازم تترفض (الشهادة self-signed — البصمة هي الحماية الوحيدة)
-p = xray_client("xray-badpin", socks, PLAIN, pin=os.urandom(32).hex())
+# 2.98.3: بنفس مستوى سجل التطبيق (من غير debug) — عشان نتأكد إن سبب الفشل بيوصل لرسالة التطبيق
+p = xray_client("xray-badpin", socks, PLAIN, pin=os.urandom(32).hex(), debug=False)
 if wait_port(socks, p):
     code, _, _ = curl(socks, "http://www.gstatic.com/generate_204", 15)
     record("Xray · بصمة غلط", "لازم يرفض", code != "204", f"HTTP {code}" + (" (اترفض ✓)" if code != "204" else " — وصل! البصمة مش متطبّقة"))
-    if "unrecognized" in tail("xray-badpin", 30):
-        print("  سبب الرفض في سجل Xray: peer cert is unrecognized")
+    time.sleep(2)
+    why = [l.strip() for l in tail("xray-badpin", 30).splitlines() if "failed to process outbound traffic" in l]
+    record("Xray · بصمة غلط", "السبب ظاهر بمستوى سجل التطبيق", bool(why), (why[-1][-160:] if why else "مفيش سطر سبب"))
 else:
     record("Xray · بصمة غلط", "تشغيل", False, "SOCKS ما فتحش — " + tail("xray-badpin", 5).strip().replace("\n", " | "))
 stop(p)

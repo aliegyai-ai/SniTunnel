@@ -91,7 +91,8 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
           "streamSettings": st}
     inb = socks()
     inb["port"] = socks_port
-    return {"log": {"loglevel": "warning"}, "inbounds": [inb], "outbounds": [ob]}
+    # 2.98.3: info + access none زي التطبيق (سبب فشل الاتصال بالسيرفر بيتكتب بمستوى Info)
+    return {"log": {"loglevel": "info", "access": "none"}, "inbounds": [inb], "outbounds": [ob]}
 
 
 def main(out_dir):

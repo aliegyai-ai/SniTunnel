@@ -89,7 +89,10 @@ class XrayHyBridge(
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
         return JSONObject()
-            .put("log", JSONObject().put("loglevel", "warning"))
+            // 2.98.3: info مش warning — Xray بيكتب سبب فشل الاتصال بالسيرفر («failed to process outbound traffic > …»)
+            // بمستوى Info، فبـ warning السبب ماكانش بيظهر أبداً (الرسالة كانت «Connection reset» بس).
+            // access: none = من غير سطر لكل اتصال، وسطور Info العادية مابتدخلش السجل (الفلتر في start)
+            .put("log", JSONObject().put("loglevel", "info").put("access", "none"))
             .put("inbounds", JSONArray().put(inbound))
             .put("outbounds", JSONArray().put(outbound))
             .toString(2)
@@ -129,7 +132,9 @@ class XrayHyBridge(
             try {
                 BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
                     lines.forEach { line ->
-                        if (line.isNotBlank()) {
+                        // سطور [Info] العادية (طلب جديد، فحص المنفذ…) كتير — بتدخل السجل بس لو فيها فشل أو خطأ
+                        val routine = line.contains("[Info]") && !line.contains("fail", true) && !line.contains("error", true)
+                        if (line.isNotBlank() && !routine) {
                             AppLog.i(TAG, "xray: $line")
                             remember(line)
                             if ((line.contains("failed", true) || line.contains("[Error]")) && !line.contains("deprecated", true))
