@@ -10,6 +10,10 @@
   3) Tranco وUmbrella وMajestic (أشهر مليون موقع): المواقع اللي بتخلص بـ .eg، بترتيب شهرتها.
   4) 2.90.2: Common Crawl (خريطة روابط الويب — ملف ترتيب الدومينات، ~90 مليون دومين مترتبين بأهميتهم): كل دومين
      مصري ظهر في الويب (com.eg وx.eg المباشرة وغيرهم) — ده اللي بيكبّر com.eg (استعلامها في crt.sh بيقع بـ statement timeout).
+  5) 2.91 (علي اختار «2»): CrUX مصر — أشهر حوالي 200 ألف موقع بيفتحها المصريين فعلاً من Chrome (أي امتداد، مش .eg بس)،
+     من zakird/crux-top-lists (نسخة شهرية من بيانات Chrome UX Report الرسمية، مترتبة بشرايح: أول 1000، 5000، 10 آلاف،
+     50 ألف، 100 ألف، 500 ألف — جوه الشريحة عشوائي). مواقع الكبار بتتشال. الأسماء بتتخلط بالتناوب مع الأنواع التانية
+     (عشان كل جولة للصيّاد يبقى فيها تنويع).
 2.90 (أول بناء): crt.sh وقع (502) فطلعت 1026 اسم بس — من هنا: مصادر احتياطية + «good» في GITHUB_OUTPUT
 (القاعدة بتتحفظ في الكاش الشهري بس لو كبيرة كفاية، وإلا البناء الجاي بيحاول تاني).
 بعدين: كل اسم بيتسأل عنه DNS — اللي مابيردّش بيتشال، واللي عنوانه في نطاقات Cloudflare بيتعلّم (cf=1).
@@ -36,9 +40,9 @@ import zipfile
 from datetime import date
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "app/src/main/assets/eg_hosts.json.gz"
-MAX_TOTAL = 40000
-GOOD_MIN = 5000         # أقل من كده = مصادر وقعت ← ماتتحفظش في الكاش (البناء الجاي يحاول تاني)
-MAX_DNS = 90000         # حد الأسماء اللي بتتسأل DNS (بالأولوية)
+MAX_TOTAL = 60000
+GOOD_MIN = 15000        # أقل من كده = مصدر كبير وقع (CrUX مثلاً) ← ماتتحفظش في الكاش (البناء الجاي يحاول تاني)
+MAX_DNS = 100000        # حد الأسماء اللي بتتسأل DNS (بالأولوية)
 PER_DOMAIN = 8          # أسماء فرعية بالكتير لكل دومين مسجّل (تنويع)
 UA = {"User-Agent": "SniTunnel-eg-hosts/1.0 (+https://github.com/aliegyai-ai/SniTunnel)"}
 
@@ -66,7 +70,14 @@ CURATED = {
 CT_SUFFIXES = [("ct_gov", ["gov.eg"]), ("ct_edu", ["edu.eg", "sci.eg", "eun.eg"]),
                ("ct_com", ["com.eg"]), ("ct_org", ["org.eg", "net.eg", "info.eg", "name.eg", "tv.eg", "sport.eg"])]
 # (2.90.1 كان فيه «eg» كلها من crt.sh — بتقع بالوقت؛ x.eg المباشرة بقت من Common Crawl)
-ORDER = ["telecom", "bank", "gov", "edu", "news", "shop", "ct_gov", "ct_edu", "tranco", "popular", "ccrawl", "ct_com", "ct_org"]
+ORDER = ["telecom", "bank", "gov", "edu", "news", "shop", "crux_top", "ct_gov", "ct_edu", "tranco", "popular", "ccrawl",
+         "crux", "ct_com", "ct_org", "crux_tail"]
+# بعد اليدوية: الأنواع بتتخلط بالتناوب بالأوزان دي (كل لفّة: 3 من CrUX الأول، 1 حكومة، 1 تعليم، …) — مش نوع ورا نوع
+MIX = {"crux_top": 3, "ct_gov": 1, "ct_edu": 1, "tranco": 1, "popular": 1, "ccrawl": 2, "crux": 3, "ct_com": 1, "ct_org": 1,
+       "crux_tail": 1}
+CRUX_URL = "https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/country/eg/{ym}.csv.gz"
+ADULT = re.compile(r"porn|xxx|xnxx|xvideo|xhamster|hentai|onlyfans|nsfw|erotic|chaturbate|stripchat|camsoda|bongacams|"
+                   r"livejasmin|escort|sex|nude|naked|milf|fuck|bdsm|fetish|redtube|youporn|spankbang|eporner|brazzers|tube8|cam4")
 
 CF_V4 = [ipaddress.ip_network(n) for n in """173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18
     108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13
@@ -247,6 +258,39 @@ def tranco():
     return top_list("https://tranco-list.eu/top-1m.csv.zip", 1, True)
 
 
+def crux_eg():
+    """CrUX مصر: [(اسم، شريحة)] بالترتيب — أحدث شهر موجود (بيتنشر في الشهر اللي بعده)"""
+    y, m = date.today().year, date.today().month
+    for _ in range(8):
+        ym = f"{y}{m:02d}"
+        data = fetch(CRUX_URL.format(ym=ym), timeout=120, tries=2)
+        if data:
+            try:
+                txt = gzip.decompress(data).decode("utf-8", "replace")
+            except Exception as e:  # noqa: BLE001
+                log(f"  ! CrUX {ym}: {e}")
+                txt = ""
+            out, seen, adult = [], set(), 0
+            for line in txt.splitlines()[1:]:
+                origin, _, rk = line.strip().rpartition(",")
+                n = ok_name(origin.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0])
+                if not n or n in seen:
+                    continue
+                if ADULT.search(n):
+                    adult += 1
+                    continue
+                seen.add(n)
+                out.append((n, int(rk) if rk.isdigit() else 10 ** 6))
+            if out:
+                log(f"  CrUX مصر {ym}: {len(out)} موقع (اتشال {adult} للكبار)")
+                return out
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+    log("  ! CrUX مصر: مالقيتش ملف")
+    return []
+
+
 CC_DATA = "https://data.commoncrawl.org/"
 
 
@@ -417,9 +461,19 @@ def main():
     for c, lst in by_cat.items():
         add(c, lst)
     log(f"Common Crawl: {len(ccd)} دومين ← {len(cc_names)} اسم جديد")
+    log("CrUX مصر …")
+    crux = crux_eg()
+    crux_bucket = {}
+    for n, b in crux:
+        crux_bucket.setdefault(n, b)
+    add("crux_top", [n for n, b in crux if b <= 10000])
+    add("crux", [n for n, b in crux if 10000 < b <= 100000])
+    add("crux_tail", [n for n, b in crux if b > 100000])
 
     def rank(n):
-        return min(tranco_rank.get(n, 10 ** 7), 2 * 10 ** 6 + dom_rank.get(registered(n), 10 ** 7))
+        # شريحة CrUX الأول (اللي المصريين بيفتحوه أكتر)، وبعدين Tranco/Umbrella/Majestic، وبعدين أهمية الدومين في Common Crawl
+        return (crux_bucket.get(n, 10 ** 7),
+                min(tranco_rank.get(n, 10 ** 7), 2 * 10 ** 6 + dom_rank.get(registered(n), 10 ** 7)))
 
     # تنويع: PER_DOMAIN بالكتير لكل دومين مسجّل (اليدوية مستثناة)
     per = {}
@@ -442,7 +496,7 @@ def main():
 
     q1, q2 = resolver()
     res = {}
-    with cf_pool.ThreadPoolExecutor(max_workers=120) as ex:
+    with cf_pool.ThreadPoolExecutor(max_workers=150) as ex:
         for n, ips in zip(names, ex.map(q1, names)):
             res[n] = ips
     unknown = [n for n, v in res.items() if v is None]
@@ -469,7 +523,21 @@ def main():
         c = cats[n]
         return (ORDER.index(c) if c in ORDER else len(ORDER), 0 if is_cf(alive[n]) else 1, rank(n), first[n])
 
-    final = sorted(alive, key=sort_key)[:MAX_TOTAL]
+    ordered = sorted(alive, key=sort_key)
+    # اليدوية الأول بترتيبها، وبعدين الأنواع بالتناوب بأوزان MIX (جوه كل نوع: Cloudflare الأول وبعدين الأشهر)
+    final = [n for n in ordered if cats[n] in CURATED]
+    groups = {}
+    for n in ordered:
+        if cats[n] not in CURATED:
+            groups.setdefault(cats[n], []).append(n)
+    queues = [(c, groups[c]) for c in ORDER if c in groups] + [(c, l) for c, l in groups.items() if c not in ORDER]
+    pos = {c: 0 for c, _ in queues}
+    while len(final) < MAX_TOTAL and any(pos[c] < len(l) for c, l in queues):
+        for c, l in queues:
+            k = MIX.get(c, 1)
+            final.extend(l[pos[c]:pos[c] + k])
+            pos[c] += k
+    final = final[:MAX_TOTAL]
     cat_list = [c for c in ORDER if any(cats[n] == c for n in final)]
     idx = {c: i for i, c in enumerate(cat_list)}
     h = [[n, idx[cats[n]], 1 if is_cf(alive[n]) else 0] for n in final]
