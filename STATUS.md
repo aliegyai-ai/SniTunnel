@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 16:26** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 16:34** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.2** (versionCode 135)، آخر تعديل 2026-12-17 16:26.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.2** (versionCode 135)، آخر تعديل 2026-12-17 16:34.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.2-test** — 2026-12-17 15:32.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 105 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 106 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **56** (أعلى رقم مستخدم في كل الفروع: 55).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.2 (135) | 2026-12-17 16:26 | docs: fast.com confirms the Hysteria2 upload limit on the wire (500 K… | +105 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50062431874) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.2 (135) | 2026-12-17 16:34 | docs: per-connection random port — first QUIC connection lived 12.8 m… | +106 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50062431874) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-17 16:34 · `b15c655` · docs: per-connection random port — first QUIC connection lived 12.8 min, then stateless resets resumed; quic-go review (server DisablePathManager follows address changes; parrot CID rotation only once) leaves the cause open [skip ci]
 - 2026-12-17 16:26 · `8d9741c` · docs: fast.com confirms the Hysteria2 upload limit on the wire (500 Kbps); the app's upload counter overstates with UDP [skip ci]
 - 2026-12-17 16:22 · `bbb5515` · docs: plain QUIC failed 3/3 on Vodafone, Chrome-like QUIC connected right after — settled; per-connection random port connects fine (3/3), no reset in the first 3.4 min [skip ci]
 - 2026-12-17 16:07 · `6c02127` · docs: 2.99.2 first try — with Chrome-like QUIC off the Hysteria2 handshake got no answer on Vodafone (fallback AWG); with it on the 2.99.1 session lasted 1.4 h with resets every 2-5 min; Chrome-like QUIC likely what lets Xray through [skip ci]
@@ -60,7 +61,6 @@
 - 2026-12-17 13:55 · `50ad561` · docs: 2.99.1 result — real-connection CI: idle 40 s connection survives, download limit 1.01 Mbps, upload limit 1.01 Mbps (original 0.99/0.98) [skip ci]
 - 2026-12-17 13:41 · `15d6dae` · 2.99.1: Hysteria2 (Xray) parity with the original client — keepAlivePeriod 10 / maxIdleTimeout 30 (Xray sends no keepalive by default, so QUIC died after 30 s of silence and every open connection dropped at once), and force-brutal when an upload limit is set (the server answers Rx=0 and Xray's 'brutal' then falls back to BBR, ignoring the limit: fast.com uploaded 53.8 MB under a 0.5 Mbps cap). Real-connection CI test gains 'idle 40 s connection stays alive' and 'upload limit 1 Mbps' for both clients — problems.md #54
 - 2026-12-17 12:31 · `6b14f1e` · docs: 2.99.0 result — build, security and the gating real-connection test passed; APK 24.34 MB (was 33.39; 42.31 before the cleanup) [skip ci]
-- 2026-12-17 12:19 · `a80b2d2` · 2.99.0: Hysteria2 runs on the Xray engine only — libhysteria.so (9 MB) is no longer built or shipped (Ali approved after the 12:12 Vodafone bench: Xray 95% speed, 1.04x CPU, 'as good or better'). HysteriaBridge is now just shared helpers (validate, pin, Xray-aware Arabic error mapping); TunnelManager and the address-book SNI test use XrayHyBridge; engine setting, TunnelConfig.hyEngine and the double bench removed; no-pin methods now need a real certificate (Xray has no insecure mode). The real-connection CI test now gates the build — problems.md #53
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
