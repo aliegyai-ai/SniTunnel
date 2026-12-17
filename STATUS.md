@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 10:21** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 10:30** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.98.1** (versionCode 130)، آخر تعديل 2026-12-17 10:20.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.98.0-test** — 2026-12-17 09:38.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.98.1-test** — 2026-12-17 10:29.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 85 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **53** (أعلى رقم مستخدم في كل الفروع: 52).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.98.1 (130) | 2026-12-17 10:20 | 2.98.1: engine bench takes the native lib dir from the app (was empty… | +85 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50009071395) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.98.1 (130) | 2026-12-17 10:20 | 2.98.1: engine bench takes the native lib dir from the app (was empty… | +85 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50009071395) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -38,6 +38,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.98.1-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.98.1-test) | تجريبي (Pre-release) | 2026-12-17 10:29 |
 | [v2.98.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.98.0-test) | تجريبي (Pre-release) | 2026-12-17 09:38 |
 | [v2.97.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.97.0-test) | تجريبي (Pre-release) | 2026-12-17 09:05 |
 | [v2.96.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.96.0-test) | تجريبي (Pre-release) | 2026-12-17 08:49 |
@@ -45,11 +46,21 @@
 | [v2.94.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.94.0-test) | تجريبي (Pre-release) | 2026-12-17 08:06 |
 | [v2.93.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.93.0-test) | تجريبي (Pre-release) | 2026-12-17 07:01 |
 | [v2.92.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.92.0-test) | تجريبي (Pre-release) | 2026-12-17 05:32 |
-| [v2.91.0-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.91.0-test) | تجريبي (Pre-release) | 2026-12-17 04:54 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-17 10:20 · `ed9d9d7` · 2.98.1: engine bench takes the native lib dir from the app (was empty right after opening → every engine 'missing'); Xray Hysteria2 failure waits for Xray's own error line; full report stays under 19000 chars keeping the NEWEST log lines (paste cuts at 20000), log screen copies the selected filter; CI: real-connection test of Hysteria2 via Xray against the official Hysteria2 server (plain, salamander + port hopping via iptables, Brutal limit, wrong pin must fail), original client as baseline — problems.md #52
+- 2026-12-17 09:40 · `cdb10de` · docs: 2.98.0 result — all 11 Xray config shapes accepted by v26.11.9, APK 33.36 MB [skip ci]
+- 2026-12-17 09:30 · `78441d6` · 2.98.0: version bump, docs, MSA fix for the previous commit (Xray pinned + experimental Hysteria2-via-Xray engine) — problems.md #51
+- 2026-12-17 09:30 · `d5bc6b7` · 2.98.0: Xray pinned to v26.11.9 (was master) + CI test of every config shape the app writes (xray run -test on generated configs); experimental Hysteria2 engine via Xray (XrayHyBridge: hysteria outbound, h3 TLS with pinned cert, udphop + salamander finalmask, Brutal for speed limit) selectable in Settings, and the engine bench measures both engines side by side — problems.md #51
+- 2026-12-17 09:06 · `b0bc7bf` · docs: 2.97.0 size (33.59 MB) [skip ci]
+- 2026-12-17 08:57 · `a9135f6` · 2.97.0: GooseRelay removed (Ali: «شيله», −3.2 MB) — no libgooseclient build, GooseBridge/TransportMode.GOOSE/connectGoose/hunter candidates/edit screen gone; old Goose profiles still load and show as unsupported — problems.md #51
+- 2026-12-17 08:51 · `e461e0c` · docs: 2.96.0 size result (42.31 → 36.74 MB) and phase-2 findings (Xray unpinned master; Xray has Hysteria2 built in) [skip ci]
+- 2026-12-17 08:41 · `062e541` · 2.96.0: size & cleanup phase 1 — BouncyCastle picnic tables (new pqc/legacy path) excluded + PQC provider no longer force-kept; Nmap built without Lua/OpenSSL (cert issuer read via Android TLS instead of the ssl-cert NSE script); dead DNSTT and sslocal/v2ray-plugin Shadowsocks code removed (old profiles still load, shown as unsupported); engines built arm64-only in CI — problems.md #51
+- 2026-12-17 08:12 · `8701d6c` · 2.95.0: connect button while the hunter runs (Ali's approved design) — connecting state beats hunting (orange spinning arc, «جارٍ الاتصال…» + method, instant via pendingAt), haptic on tap, a tap while connecting shows a hint instead of cancelling, long-press 1s (red ring) cancels, hunter yields while the VPN connects (≤60s) — problems.md #50
+- 2026-12-17 07:57 · `397bdc2` · 2.94.0: speed limit for other apps (Settings › حد السرعة: down/up 0.5–20 Mbps or unlimited, mobile-data-only by default) — shared token buckets in the Xray relay and SSH SOCKS (live), Hysteria2 bandwidth on next connect; VPN only (hunter/tests unaffected); home shows the active limit — problems.md #49
+- 2026-12-17 06:52 · `cbab5f2` · 2.93.0: Xray relay never refuses without trying (benched targets go last instead of being skipped — 'no relay target' storm on Vodafone), relay stuck ≥20s → immediate health probe + reconnect, one relay summary line per 10s (xray 'failed to dial 127.0.0.1:<relay>' echoes counted, not logged), report shows last Cloudflare success — problems.md #48
+- 2026-12-17 05:21 · `40bc12d` · 2.92.0: «أسماء القاعدة في اليوم» setting (auto = unlimited on Wi-Fi / 600 on mobile data; 200/600/1000/unlimited), DB takes turns (5 rounds then 15-min break for later rings, resumes at once if they're done), DB line on two lines with today's count, LTR-isolated build date — problems.md #47
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
