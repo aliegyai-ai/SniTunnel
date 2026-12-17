@@ -75,10 +75,10 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
     if pinv: tls["pinnedPeerCertSha256"] = pinv
     st = {"network": "hysteria", "security": "tls", "tlsSettings": tls,
           "hysteriaSettings": {"version": 2, "auth": auth or rnd_pass()}}
-    udp = []
+    udp = []   # آخر قناع = الأقرب للشبكة (Xray بيعكس القايمة) ← udphop لازم يبقى الأخير
+    if obfs: udp.append({"type": "salamander", "settings": {"password": obfs}})
     if hop: udp.append({"type": "udphop", "settings": {"mode": "intervalLocal,intervalRemote", "interval": interval,
                                                         "remotePorts": "%d,%s" % (port, hop)}})
-    if obfs: udp.append({"type": "salamander", "settings": {"password": obfs}})
     fm = {}
     if udp: fm["udp"] = udp
     if up or down:

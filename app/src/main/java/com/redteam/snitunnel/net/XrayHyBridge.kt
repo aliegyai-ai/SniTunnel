@@ -65,13 +65,15 @@ class XrayHyBridge(
             .put("security", "tls")
             .put("tlsSettings", tls)
             .put("hysteriaSettings", JSONObject().put("version", 2).put("auth", password))
-        // ترتيب الأقنعة مهم: أول واحد هو الأقرب للشبكة — udphop بيفتح السوكيتات وبيغيّر المنفذ، وsalamander فوقه
+        // ترتيب الأقنعة مهم: **آخر واحد هو الأقرب للشبكة** (Xray بيعكس القايمة — finalmask.NewFinalMask) — udphop
+        // بيفتح السوكيتات وبيغيّر المنفذ فلازم يبقى الأخير، وsalamander قبله. 2.98.2: كانوا بالعكس، فـ salamander + تنقّل
+        // كان بيفشل فوراً بـ «incorrect index: 1 *udphop.Config» (اختبار CI الحقيقي كشفه — `xray run -test` مابيكشفوش)
         val udp = JSONArray()
+        if (obfs.isNotBlank()) udp.put(JSONObject().put("type", "salamander").put("settings", JSONObject().put("password", obfs)))
         if (hop.isNotBlank()) udp.put(JSONObject().put("type", "udphop").put("settings", JSONObject()
             .put("mode", "intervalLocal,intervalRemote")
             .put("interval", "20-60")
             .put("remotePorts", "$port," + hop.replace(" ", ""))))
-        if (obfs.isNotBlank()) udp.put(JSONObject().put("type", "salamander").put("settings", JSONObject().put("password", obfs)))
         val fm = JSONObject()
         if (udp.length() > 0) fm.put("udp", udp)
         // «حد السرعة» (2.94): Brutal بالسرعة دي — زي bandwidth في المحرّك الأصلي (أقل حد 65536 بايت/ث ← 530 كيلوبت)
