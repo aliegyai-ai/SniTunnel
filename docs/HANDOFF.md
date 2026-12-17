@@ -428,6 +428,7 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 
 ### 2.97.0 — GooseRelay اتشال (2026-12-17) — problems.md #51
 - **علي: «شيله».** `libgooseclient.so` (3.2 ميجا) مابقاش بيتبني (خطوته اتشالت من build.yml). اتشال: `GooseBridge.kt`، `TransportMode.GOOSE`، `TunnelManager.connectGoose`/`usesGoose`، حقول goose في TunnelConfig، `ConfigBuilder.goose()`، فحص الصحة كل 3 دقايق لـ Goose، ومرشّحين GooseRelay في الصيّاد (`ringPlan` و«آخر حل»)، وشاشة إعداده. **اتساب للتوافق:** `ProtocolType.GOOSE` (implemented = false) وحقول goose في `ServerProfile` — الطريقة القديمة بتظهر «GooseRelay غير مدعوم في هذه النسخة»، ومش ظاهر في «نوع الطريقة» للطرق الجديدة. (`goose-relay` على السيرفر لسه موجود — شيله قرار علي.)
+- **النتيجة (من الـ APK): 36.74 ← 33.59 ميجا.** (من أول التنظيف: 42.31 ← 33.59 = −8.7.)
 - **لسه مااتجرّبش ⚠.**
 
 ## 11) مقترحات لسه مااتوافقش عليها
