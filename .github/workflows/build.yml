@@ -54,7 +54,8 @@ jobs:
       - name: Build Xray-core for android (arm64)
         run: |
           set -e
-          git clone -q --depth 1 https://github.com/XTLS/Xray-core /tmp/xray
+          # 2.98: نسخة مثبّتة (كان بيبني من master — أي تغيير مكسّر عندهم كان بيوصل للموبايل). لما تغيّرها، خطوة الاختبار تحت بتتأكد.
+          git clone -q --depth 1 --branch v26.11.9 https://github.com/XTLS/Xray-core /tmp/xray
           cd /tmp/xray
           sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./main   # تحديث المكتبات الفرعية اللي فيها ثغرات
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -69,6 +70,20 @@ jobs:
             mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
             cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libxray.so"
           done
+
+      # 2.98: أشكال الإعداد اللي التطبيق بيكتبها (Xray العادي + Hysteria2 بمحرّك Xray) لازم نسخة Xray دي تقبلها
+      - name: Test Xray configs (the shapes the app writes)
+        run: |
+          set -e
+          cd /tmp/xray
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/xray-linux ./main
+          python3 "$GITHUB_WORKSPACE/.github/scripts/gen_xray_tests.py" /tmp/xray-tests
+          fail=0
+          for f in /tmp/xray-tests/*.json; do
+            if /tmp/xray-linux run -test -c "$f" > /tmp/xt.log 2>&1; then echo "✓ $(basename "$f")"
+            else echo "::error::Xray رفض $(basename "$f")"; cat /tmp/xt.log; fail=1; fi
+          done
+          exit $fail
 
       - name: Build Hysteria2 client for android (arm64)
         run: |

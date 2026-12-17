@@ -36,7 +36,8 @@ object ConfigBuilder {
         hySni = p.hySni.trim().ifBlank { "www.youtube.com" },
         hyPin = p.hyPin.trim(),
         hyObfs = p.hyObfs.trim(),
-        hyHop = p.hyHop.trim()
+        hyHop = p.hyHop.trim(),
+        hyEngine = com.redteam.snitunnel.net.HyEngine.mode
     )
 
     /** AmneziaWG: WireGuard مموّه على UDP — المحرّك بيفتح SOCKS5 (TCP+UDP) بنفسه */

@@ -11,6 +11,7 @@ class SniApp : Application() {
         super.onCreate()
         AppLog.init(this)
         com.redteam.snitunnel.net.TlsTricks.load(this)
+        com.redteam.snitunnel.net.HyEngine.load(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

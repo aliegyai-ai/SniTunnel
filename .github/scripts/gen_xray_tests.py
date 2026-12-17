@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""
+2.98: إعدادات Xray للاختبار في CI — نفس الأشكال اللي التطبيق بيكتبها (XrayBridge.buildConfig وXrayHyBridge.configJson).
+خطوة «Test Xray configs» في build.yml بتشغّل `xray run -test` على كل ملف بنفس نسخة Xray المثبّتة: لو نسخة جديدة شالت
+أو غيّرت حاجة بنستخدمها، البناء يقف قبل ما يوصل للموبايل. لو غيّرت شكل الإعداد في الكود، حدّث هنا.
+القيم (UUID، المفاتيح، كلمات السر) بتتولّد عشوائياً وقت التشغيل — مفيش أي قيمة متخزّنة في الريبو (الريبو عام).
+الاستخدام: gen_xray_tests.py <مجلد>
+"""
+import base64
+import json
+import os
+import sys
+import uuid
+
+OUT = sys.argv[1]
+os.makedirs(OUT, exist_ok=True)
+UUID = str(uuid.uuid4())
+RELAY, SOCKS = 41000, 1080
+DOC_IP = ".".join(["203", "0", "113", "10"])   # نطاق التوثيق (RFC 5737) — مش عنوان حقيقي
+
+
+def rnd_pass():
+    return base64.b64encode(os.urandom(12)).decode()
+
+
+def socks():
+    return {"tag": "socks-in", "listen": "127.0.0.1", "port": SOCKS, "protocol": "socks",
+            "settings": {"auth": "noauth", "udp": True, "ip": "127.0.0.1"}}
+
+
+def stream(net, sec, path="/p", host="example.com", sni="", alpn=None, xmode="auto", svc="grpc", fp="chrome",
+           pbk="", sid="", spx="/", frag=False):
+    s = {"network": net, "security": sec}
+    if net == "ws": s["wsSettings"] = {"path": path, "host": host}
+    if net == "httpupgrade": s["httpupgradeSettings"] = {"path": path, "host": host}
+    if net == "xhttp": s["xhttpSettings"] = {"path": path, "host": host, "mode": xmode}
+    if net == "grpc": s["grpcSettings"] = {"serviceName": svc, "authority": host}
+    sn = sni or host
+    if sec == "tls":
+        t = {"serverName": sn, "fingerprint": fp}
+        if alpn: t["alpn"] = alpn
+        s["tlsSettings"] = t
+    if sec == "reality":
+        s["realitySettings"] = {"serverName": sn, "fingerprint": fp, "publicKey": pbk, "shortId": sid, "spiderX": spx}
+    if frag: s["sockopt"] = {"dialerProxy": "frag"}
+    return s
+
+
+def out(proto, secret, st, flow="", mux=True, cipher="auto"):
+    se = {"address": "127.0.0.1", "port": RELAY}
+    if proto == "trojan": se["password"] = secret
+    elif proto == "shadowsocks": se.update({"method": "2022-blake3-aes-128-gcm", "password": secret, "uot": True, "UoTVersion": 2})
+    elif proto == "vmess": se.update({"id": secret, "security": cipher})
+    else:
+        se.update({"id": secret, "encryption": "none"})
+        if flow: se["flow"] = flow
+    o = {"tag": "proxy-" + proto, "protocol": proto, "settings": se, "streamSettings": st}
+    if mux: o["mux"] = {"enabled": True, "concurrency": 8}
+    return o
+
+
+def cfg(outs, extra=None, routing=None, observatory=None):
+    c = {"log": {"loglevel": "warning"}, "inbounds": [socks()], "outbounds": outs + (extra or [])}
+    if routing: c["routing"] = routing
+    if observatory: c["observatory"] = observatory
+    return c
+
+
+frag = {"tag": "frag", "protocol": "freedom",
+        "settings": {"fragment": {"packets": "tlshello", "length": "100-200", "interval": "10-20"}}}
+ss_key = base64.b64encode(os.urandom(16)).decode()
+pbk = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
+sid = os.urandom(8).hex()
+tro = rnd_pass()
+files = {
+    "vless-ws-tls": cfg([out("vless", UUID, stream("ws", "tls", alpn=["http/1.1"]))]),
+    "trojan-ws-tls-fragment": cfg([out("trojan", tro, stream("ws", "tls", alpn=["http/1.1"], frag=True))], [frag]),
+    "ss2022-ws-tls": cfg([out("shadowsocks", ss_key, stream("ws", "tls", path="/ss", alpn=["http/1.1"]), mux=False)]),
+    "vmess-httpupgrade-tls": cfg([out("vmess", UUID, stream("httpupgrade", "tls", alpn=["http/1.1"]))]),
+    "vless-xhttp-tls": cfg([out("vless", UUID, stream("xhttp", "tls", path="/xh", alpn=["h2", "http/1.1"], xmode="packet-up"), mux=False)]),
+    "vless-grpc-tls": cfg([out("vless", UUID, stream("grpc", "tls", alpn=["h2"]), mux=False)]),
+    "vless-reality-vision": cfg([out("vless", UUID, stream("tcp", "reality", sni="www.microsoft.com", pbk=pbk, sid=sid),
+                                     flow="xtls-rprx-vision", mux=False)]),
+    "auto-balancer-blockquic": cfg(
+        [out("vless", UUID, stream("ws", "tls", alpn=["http/1.1"])),
+         out("trojan", tro, stream("ws", "tls", path="/trojan", alpn=["http/1.1"]))],
+        [{"tag": "block", "protocol": "blackhole"}],
+        routing={"balancers": [{"tag": "auto", "selector": ["proxy-"], "strategy": {"type": "leastPing"}, "fallbackTag": "proxy-vless"}],
+                 "rules": [{"type": "field", "network": "udp", "port": "443", "outboundTag": "block"},
+                           {"type": "field", "inboundTag": ["socks-in"], "balancerTag": "auto"}]},
+        observatory={"subjectSelector": ["proxy-"], "probeURL": "http://www.gstatic.com/generate_204",
+                     "probeInterval": "30s", "enableConcurrency": True}),
+}
+pin = os.urandom(32).hex()
+
+
+def hy(hop, obfs, up, down, pinv=pin):
+    tls = {"serverName": "www.youtube.com", "alpn": ["h3"]}
+    if pinv: tls["pinnedPeerCertSha256"] = pinv
+    st = {"network": "hysteria", "security": "tls", "tlsSettings": tls,
+          "hysteriaSettings": {"version": 2, "auth": rnd_pass()}}
+    udp = []
+    if hop: udp.append({"type": "udphop", "settings": {"mode": "intervalLocal,intervalRemote", "interval": "20-60",
+                                                        "remotePorts": "443," + hop}})
+    if obfs: udp.append({"type": "salamander", "settings": {"password": obfs}})
+    fm = {}
+    if udp: fm["udp"] = udp
+    if up or down:
+        q = {"congestion": "brutal"}
+        if up: q["brutalUp"] = "%d kbps" % max(up, 530)
+        if down: q["brutalDown"] = "%d kbps" % max(down, 530)
+        fm["quicParams"] = q
+    if fm: st["finalmask"] = fm
+    ob = {"tag": "proxy", "protocol": "hysteria", "settings": {"version": 2, "address": DOC_IP, "port": 443},
+          "streamSettings": st}
+    return {"log": {"loglevel": "warning"}, "inbounds": [socks()], "outbounds": [ob]}
+
+
+files["hysteria-xray-hop-obfs-limit"] = hy("20000-40000", rnd_pass(), 500, 1000)
+files["hysteria-xray-plain"] = hy("", "", 0, 0)
+files["hysteria-xray-pin-colons"] = hy("", "", 0, 0, pinv=":".join(pin[i:i + 2] for i in range(0, 64, 2)).upper())
+for n, c in files.items():
+    with open(os.path.join(OUT, n + ".json"), "w") as f:
+        json.dump(c, f, indent=2)
+print(f"{len(files)} إعداد في {OUT}")

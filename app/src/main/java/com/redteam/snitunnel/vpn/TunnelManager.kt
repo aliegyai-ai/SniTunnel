@@ -74,11 +74,13 @@ class TunnelManager(
     @Volatile private var plBridge: PayloadSshBridge? = null
     @Volatile private var xray: com.redteam.snitunnel.net.XrayBridge? = null
     @Volatile private var hysteria: com.redteam.snitunnel.net.HysteriaBridge? = null
+    /** 2.98: Hysteria2 بمحرّك Xray (تجريبي) */
+    @Volatile private var hysteriaX: com.redteam.snitunnel.net.XrayHyBridge? = null
     @Volatile private var awg: com.redteam.snitunnel.net.AwgBridge? = null
     /** AmneziaWG: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه */
     val usesAwg: Boolean get() = awg != null
     /** Hysteria2: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه زي Xray */
-    val usesHysteria: Boolean get() = hysteria != null
+    val usesHysteria: Boolean get() = hysteria != null || hysteriaX != null
     val usesXray: Boolean get() = xray != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
@@ -117,6 +119,7 @@ class TunnelManager(
 
     /** Hysteria2: العميل بيتصل بالسيرفر على QUIC/UDP ويفتح SOCKS5 (TCP+UDP) على socksPort */
     private fun connectHysteria(cfg: TunnelConfig) {
+        if (cfg.hyEngine == com.redteam.snitunnel.net.HyEngine.XRAY) return connectHysteriaXray(cfg)
         val t0 = System.nanoTime()
         val bridge = com.redteam.snitunnel.net.HysteriaBridge(
             nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
@@ -138,6 +141,33 @@ class TunnelManager(
             AppLog.i(TAG, "نجح Hysteria2 خلال ${lastConnectMs}ms")
         } catch (e: Exception) {
             AppLog.e(TAG, "فشل Hysteria2 — ${bridge.diag()}", e)
+            try { bridge.stop() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    /** 2.98: Hysteria2 بمحرّك Xray (تجريبي — [com.redteam.snitunnel.net.XrayHyBridge]) — نفس الإعداد، محرّك تاني */
+    private fun connectHysteriaXray(cfg: TunnelConfig) {
+        val t0 = System.nanoTime()
+        val sni = cfg.hySni.ifBlank { "www.youtube.com" }
+        val bridge = com.redteam.snitunnel.net.XrayHyBridge(
+            nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
+            server = cfg.hyServer, port = cfg.hyPort, password = cfg.hyPassword,
+            sni = sni, pin = cfg.hyPin, obfs = cfg.hyObfs, hop = cfg.hyHop,
+            limitDownKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedDownKbps() else 0,
+            limitUpKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedUpKbps() else 0
+        )
+        udpOverUdpgw = true
+        dnsViaUdpgw = false
+        try {
+            bridge.start()
+            hysteriaX = bridge
+            activeSni = "Hysteria2 · Xray ($sni)"
+            lastAddresses = emptyList()
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            AppLog.i(TAG, "نجح Hysteria2 (محرّك Xray) خلال ${lastConnectMs}ms")
+        } catch (e: Exception) {
+            AppLog.e(TAG, "فشل Hysteria2 (محرّك Xray) — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
             throw e
         }
@@ -459,6 +489,7 @@ class TunnelManager(
 
     fun isConnected(): Boolean {
         hysteria?.let { return it.isAlive() }
+        hysteriaX?.let { return it.isAlive() }
         awg?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
         val c = ssh ?: return false
@@ -468,6 +499,7 @@ class TunnelManager(
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {
         hysteria?.let { return "hysteria ${it.diag()}" }
+        hysteriaX?.let { return "hysteria-xray ${it.diag()}" }
         awg?.let { return "amneziawg ${it.diag()}" }
         xray?.let { return "vless ${it.diag()}" }
         val c = ssh ?: return "ssh=null"
@@ -486,6 +518,8 @@ class TunnelManager(
         xray = null
         try { hysteria?.stop() } catch (_: Exception) {}
         hysteria = null
+        try { hysteriaX?.stop() } catch (_: Exception) {}
+        hysteriaX = null
         try { awg?.stop() } catch (_: Exception) {}
         awg = null
         socks = null

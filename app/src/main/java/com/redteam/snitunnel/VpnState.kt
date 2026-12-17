@@ -77,6 +77,8 @@ data class TunnelConfig(
     val hyObfs: String = "",
     /** تنقّل المنافذ: مدى منافذ UDP (مثلاً 20000-40000) — فاضي = منفذ واحد */
     val hyHop: String = "",
+    /** 2.98: محرّك Hysteria2 — "" الأصلي، "xray" تجريبي ([com.redteam.snitunnel.net.HyEngine]) */
+    val hyEngine: String = "",
     // AmneziaWG — ملف .conf كامل (من AwgConf.build)
     val awgConf: String = "",
     val awgEndpoint: String = "",
