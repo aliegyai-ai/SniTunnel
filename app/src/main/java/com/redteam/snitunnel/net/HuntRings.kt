@@ -23,8 +23,8 @@ import java.util.Locale
  * - Cloudflare: الموقع بيتجرّب كعنوان بس لو فعلاً على Cloudflare (DNS على الموبايل) — النتيجة بتتحفظ 7 أيام.
  * - 2.90 (طلب علي): «عناويني» ([MINE]) — عناوين بيضيفها علي من التطبيق، أول دايرة خالص. وأي دايرة تتقفل أو تتفتح
  *   من صفحة «عناوين البحث». و«القاعدة المصرية» ([DB]) — آلاف الأسماء المصرية (assets/eg_hosts.json.gz، بيتبني في CI
- *   بـ .github/scripts/build_eg_hosts.py): كل جولة عيّنة [DB_SAMPLE] اسم بالترتيب (الأهم الأول)، و[DB_ROUNDS_PER_DAY]
- *   جولات في اليوم بالكتير لكل شبكة عشان الدواير اللي بعدها تاخد دورها؛ واليوم اللي بعده بيكمّل من مكان ما وقف.
+ *   بـ .github/scripts/build_eg_hosts.py): كل جولة عيّنة [DB_SAMPLE] اسم بالترتيب (الأهم الأول)، و(2.92) دور [DB_TURN] جولات وحد يومي [dbLimit] (2.90: كان 5
+ *   جولات في اليوم وخلاص)، عشان الدواير اللي بعدها تاخد دورها؛ واليوم اللي بعده بيكمّل من مكان ما وقف.
  */
 object HuntRings {
     private const val TAG = "HuntRings"
@@ -55,7 +55,15 @@ object HuntRings {
     /** 2.90: القاعدة المصرية الكبيرة */
     const val DB = "eg_db"
     const val DB_SAMPLE = 40
-    const val DB_ROUNDS_PER_DAY = 5
+    /** 2.92: الدور: 5 جولات (200 اسم) وبعدين القاعدة بتسيب الدور للدواير اللي بعدها [DB_COOLDOWN_MS] — وترجع تكمّل
+     *  لحد الحد اليومي ([dbPerDay]). قبل كده (2.90/2.91) كان 5 جولات في اليوم وخلاص (200 اسم) — علي: «ليه كل يوم 200 بس». */
+    const val DB_TURN = 5
+    const val DB_COOLDOWN_MS = 15 * 60_000L
+    /** «أسماء في اليوم» من القاعدة: [DB_AUTO] = بلا حد على الواي فاي و[DB_AUTO_CELL] على داتا الموبايل */
+    const val DB_AUTO = 0
+    const val DB_UNLIMITED = -1
+    const val DB_AUTO_CELL = 600
+    val DB_PER_DAY_CHOICES = listOf(DB_AUTO, 200, 600, 1000, DB_UNLIMITED)
     /** بعد الدايرة دي في الترتيب */
     private const val DB_AFTER = "eg_gov"
 
@@ -176,17 +184,44 @@ object HuntRings {
         return d.hosts.drop(pos).take(DB_SAMPLE).map { it.host }
     }
 
-    /** الجولة على القاعدة خلصت: العيّنة الجاية. بيرجّع true لو الدايرة تخلص النهارده (حد الجولات أو لفّت القاعدة كلها) */
-    private fun dbAdvance(ctx: Context, netKey: String): Boolean {
-        val d = db(ctx) ?: return true
+    /** إعداد «أسماء في اليوم» ([DB_PER_DAY_CHOICES]) */
+    fun dbPerDay(ctx: Context): Int = sp(ctx).getInt("db_per_day", DB_AUTO)
+    fun setDbPerDay(ctx: Context, v: Int) = sp(ctx).edit().putInt("db_per_day", v).apply()
+
+    /** الحد الفعلي على الشبكة دي (أسماء). [Int.MAX_VALUE] = بلا حد (حد الاستهلاك اليومي 50 ميجا بس) */
+    fun dbLimit(ctx: Context, netKey: String): Int = when (val v = dbPerDay(ctx)) {
+        DB_AUTO -> if (netKey.startsWith("cell")) DB_AUTO_CELL else Int.MAX_VALUE
+        DB_UNLIMITED -> Int.MAX_VALUE
+        else -> v
+    }
+
+    /** أسماء القاعدة اللي اتجرّبت النهارده على الشبكة دي */
+    fun dbToday(ctx: Context, netKey: String): Int =
+        if (sp(ctx).getString("dbday_${netKey}_d", "") == today()) sp(ctx).getInt("dbday_$netKey", 0) * DB_SAMPLE else 0
+
+    private const val DB_GO = 0
+    private const val DB_TURN_OVER = 1
+    private const val DB_DAY_OVER = 2
+
+    /** الجولة على القاعدة خلصت: العيّنة الجاية. [DB_DAY_OVER] = الحد اليومي أو لفّت القاعدة كلها،
+     *  [DB_TURN_OVER] = خلص الدور (تسيب الدواير اللي بعدها تشتغل)، [DB_GO] = كمّل */
+    private fun dbAdvance(ctx: Context, netKey: String): Int {
+        val d = db(ctx) ?: return DB_DAY_OVER
         val pos = sp(ctx).getInt("dbpos_$netKey", 0) + DB_SAMPLE
         val dayKey = "dbday_$netKey"
         val day = today()
         val rounds = if (sp(ctx).getString("${dayKey}_d", "") == day) sp(ctx).getInt(dayKey, 0) + 1 else 1
         val wrapped = pos >= d.hosts.size
         sp(ctx).edit().putInt("dbpos_$netKey", if (wrapped) 0 else pos).putString("${dayKey}_d", day).putInt(dayKey, rounds).apply()
-        AppLog.i(TAG, "القاعدة المصرية على $netKey: ${minOf(pos, d.hosts.size)} من ${d.hosts.size} · جولة $rounds من $DB_ROUNDS_PER_DAY اليوم")
-        return wrapped || rounds >= DB_ROUNDS_PER_DAY
+        val limit = dbLimit(ctx, netKey)
+        val dayOver = wrapped || rounds.toLong() * DB_SAMPLE >= limit
+        AppLog.i(TAG, "القاعدة المصرية على $netKey: ${minOf(pos, d.hosts.size)} من ${d.hosts.size} · اليوم ${rounds * DB_SAMPLE}" +
+            (if (limit == Int.MAX_VALUE) " (بلا حد)" else " من $limit") + if (dayOver) " — انتهت لليوم" else if (rounds % DB_TURN == 0) " — الدور للدوائر التالية" else "")
+        return when {
+            dayOver -> DB_DAY_OVER
+            rounds % DB_TURN == 0 -> DB_TURN_OVER
+            else -> DB_GO
+        }
     }
 
     @Volatile private var dbCf: Set<String>? = null
@@ -254,7 +289,12 @@ object HuntRings {
     fun current(ctx: Context, netKey: String): Ring? {
         val ex = st(ctx, netKey).optJSONObject("ex") ?: JSONObject()
         val now = System.currentTimeMillis()
-        val r = all(ctx).firstOrNull { now - ex.optLong(it.id, 0) >= EXHAUST_MS } ?: return null
+        val rings = all(ctx)
+        val cooling = now - sp(ctx).getLong("dbcool_$netKey", 0) < DB_COOLDOWN_MS
+        // 2.92: القاعدة في استراحة الدور ← الدواير اللي بعدها الأول؛ ولو كلها خلصت، القاعدة تكمّل على طول (مفيش داعي نستنى)
+        val r = rings.firstOrNull { now - ex.optLong(it.id, 0) >= EXHAUST_MS && !(it.id == DB && cooling) }
+            ?: rings.firstOrNull { it.id == DB && now - ex.optLong(it.id, 0) >= EXHAUST_MS }
+            ?: return null
         return when {
             r.id == DB -> r.copy(hosts = dbSample(ctx, netKey))
             // «عناويني» كبيرة؟ دفعات (عشان فحص الـ DNS ومحاولات الجولة)
@@ -268,8 +308,12 @@ object HuntRings {
 
     @Synchronized
     fun exhaust(ctx: Context, netKey: String, id: String) {
-        // 2.90: القاعدة: العيّنة الجاية — ومابتخلصش النهارده غير بعد حد الجولات
-        if (id == DB && !dbAdvance(ctx, netKey)) return
+        // 2.90: القاعدة: العيّنة الجاية — ومابتخلصش النهارده غير بعد الحد اليومي (2.92: وكل 5 جولات تسيب الدور شوية)
+        if (id == DB) when (dbAdvance(ctx, netKey)) {
+            DB_GO -> return
+            DB_TURN_OVER -> { sp(ctx).edit().putLong("dbcool_$netKey", System.currentTimeMillis()).apply(); return }
+            else -> sp(ctx).edit().remove("dbcool_$netKey").apply()
+        }
         if (id == MINE) {
             val n = mine(ctx).size
             val pos = sp(ctx).getInt("minepos_$netKey", 0) + MINE_ROUND
