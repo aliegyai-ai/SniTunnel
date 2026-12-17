@@ -87,7 +87,7 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
     fm = {}
     if udp: fm["udp"] = udp
     # 2.99.1: keepalive زي الأصلي (10/30)، وforce-brutal لو فيه حد رفع (Xray مع brutal بيتجاهل الحد لو الخادم ردّ Rx=0)
-    q = {"keepAlivePeriod": 10, "maxIdleTimeout": 30}
+    q = {"keepAlivePeriod": 10, "maxIdleTimeout": 120}   # 2.99.6: 120 (أقصى قيمة) — نوم الهاتف (problems.md #59)
     if not parrot: q["disableChromeParrot"] = True   # 2.99.2: إعداد «QUIC بشكل Chrome» مقفول
     if up: q.update({"congestion": "force-brutal", "brutalUp": "%d kbps" % max(up, 530)})
     elif down: q["congestion"] = "brutal"

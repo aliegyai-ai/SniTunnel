@@ -81,7 +81,10 @@ class XrayHyBridge(
         // 2.99.1: نفس قيم Hysteria الأصلي — إشارة كل 10 ثواني، والاتصال يتقفل بعد 30 ثانية من غير رد. Xray من غير
         // keepAlivePeriod مابيبعتش إشارات خالص (الكود عنده متعلّق) ← الاتصال كان بيموت بعد 30 ثانية سكوت وكل اللي عليه يقع
         // («timeout: no recent network activity» — تقرير علي 13:21)
-        val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", 30)
+        // 2.99.6: المهلة 120 ثانية (أقصى قيمة يقبلها Xray والخادم الرسمي) بدل 30 — وقت ما الهاتف نايم المعالج واقف ومفيش
+        // إشارات، والخادم كان بيقفل الاتصال بعد 30 ثانية ← reset أول ما يصحى (problems.md #59). المهلة الفعلية = الأقل بين
+        // الطرفين، فلازم الخادم كمان يبقى 120 (`quic.maxIdleTimeout` — server/hy2-setup.sh)
+        val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", 120)
         // 2.99.2: تجربة — Xray افتراضياً بيقلّد QUIC بتاع Chrome (منه: معرّف اتصال صفري من ناحية الموبايل). إعداد [HyQuic]
         // بيقفله عشان نعرف هل هو سبب «stateless reset» كل حوالي 3 دقايق على فودافون (problems.md #55)
         if (!HyQuic.chromeParrot) qp.put("disableChromeParrot", true)

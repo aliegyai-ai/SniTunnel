@@ -18,6 +18,7 @@ salamander + مدى المنافذ (iptables بيحوّل 20000-20050 للسير
 """
 import json
 import os
+import signal
 import socket
 import struct
 import subprocess
@@ -97,12 +98,15 @@ der = subprocess.run(["openssl", "x509", "-in", cert, "-outform", "der"], check=
 PIN = hashlib.sha256(der).hexdigest()
 AUTH, OBFS = G.rnd_pass(), G.rnd_pass()
 PLAIN, MASKED = 8443, 8444
+IDLE30 = 8446   # 2.99.6: سيرفر بمهلة الخادم الافتراضية (30 ثانية) — للمقارنة في اختبار «نومة الهاتف»
 HOP, HOP_MASKED = "20000-20050", "20100-20150"   # الأول للسيرفر العادي (زي خادم علي)، والتاني لسيرفر salamander
 
 
-def server(name, port, obfs):
+def server(name, port, obfs, idle="120s"):
     y = (f"listen: :{port}\ntls:\n  cert: {cert}\n  key: {key}\n"
          f"auth:\n  type: password\n  password: {json.dumps(AUTH)}\n")
+    if idle:   # 2.99.6: زي server/hy2-setup.sh الجديد (quic.maxIdleTimeout 120s)
+        y += f"quic:\n  maxIdleTimeout: {idle}\n"
     if obfs:
         y += f"obfs:\n  type: salamander\n  salamander:\n    password: {json.dumps(obfs)}\n"
     path = os.path.join(WORK, name + ".yaml")
@@ -113,6 +117,7 @@ def server(name, port, obfs):
 
 server("server-plain", PLAIN, "")
 server("server-salamander", MASKED, OBFS)
+server("server-idle30", IDLE30, "", idle="")   # الافتراضي (30 ثانية) — زي الخادم قبل 2.99.6
 hop_ok = all(subprocess.run(["sudo", "-n", "iptables", "-t", "nat", "-A", "OUTPUT", "-o", "lo", "-p", "udp",
                              "--dport", rng.replace("-", ":"), "-j", "REDIRECT", "--to-ports", str(to)]).returncode == 0
              for rng, to in ((HOP, PLAIN), (HOP_MASKED, MASKED)))
@@ -418,6 +423,74 @@ for kind in ("orig", "xray"):
     if kind == "xray":
         # 2.99.2: إعداد «QUIC بشكل Chrome» مقفول — لازم يشتغل زي الافتراضي (والاتصال الساكت يفضل عايش)
         run_case("QUIC عادي (من غير شكل Chrome)", kind, socks, PLAIN, hop=HOP if hop_ok else "", idle=True, parrot=False); socks += 1
+
+
+# ---------- 2.99.6: نومة الهاتف ----------
+# الهاتف وهو نايم المعالج واقف: Xray مابيبعتش إشارات، وخادم Hysteria2 بمهلة 30 ثانية كان بيقفل الاتصال ← أول ما يصحى
+# «received a stateless reset» وكل الاتصالات اللي عليه بتقع (سجل خادم علي 20:03–20:09: الخادم قفل بعد 30 ثانية سكوت،
+# ومرة بعد 31 ثانية من اتصال جديد). هنا بنجمّد Xray (SIGSTOP) دقيقة والاتصال مفتوح — بمهلة 120 عند الطرفين لازم يكمّل.
+def freeze_echo(socks, proc, secs):
+    try:
+        t = socket.create_connection(("127.0.0.1", socks), 10)
+        t.settimeout(15)
+        t.sendall(b"\x05\x01\x00")
+        if t.recv(2) != b"\x05\x00":
+            return "رفض المصافحة"
+        t.sendall(b"\x05\x01\x00\x01" + socket.inet_aton("127.0.0.1") + struct.pack(">H", 9001))
+        r = t.recv(10)
+        if len(r) < 2 or r[1] != 0:
+            return "رفض الاتصال"
+        for i, msg in enumerate((b"before-sleep", b"after-sleep")):
+            if i:
+                os.kill(proc.pid, signal.SIGSTOP)
+                time.sleep(secs)
+                os.kill(proc.pid, signal.SIGCONT)
+            t.sendall(msg)
+            got = b""
+            while len(got) < len(msg):
+                d = t.recv(64)
+                if not d:
+                    return f"الاتصال اتقفل بعد نومة {secs} ثانية" if i else "الاتصال اتقفل"
+                got += d
+            if got != msg:
+                return "رد غلط"
+        t.close()
+        return ""
+    except OSError as e:
+        return f"{type(e).__name__}: {e}"
+
+
+def freeze_case(label, socks, port, counted, secs=60):
+    name = f"freeze-{socks}"
+    p = xray_client(name, socks, port)
+    client = ("Xray" if counted else "مقارنة") + f" · {label}"
+    try:
+        if not wait_port(socks, p):
+            record(client, "تشغيل", False, "SOCKS ما فتحش — " + tail(name, 5).strip().replace("\n", " | "))
+            return
+        code, _, _ = curl(socks, "http://www.gstatic.com/generate_204", 20)
+        if code != "204":
+            record(client, "طلب HTTP", False, f"HTTP {code}")
+            return
+        err = freeze_echo(socks, p, secs)
+        if counted:
+            record(client, f"اتصال مفتوح يكمّل بعد نومة {secs} ثانية", err == "", err or "رجع الرد بعد النومة")
+        else:
+            record(client, "المشكلة القديمة بتتكرر؟", True,
+                   ("اتكررت ✓ — " + err) if err else "⚠ ماتكررتش (الاتصال كمّل)", )
+    finally:
+        if counted and any(r[0] == client and r[2] == "✗" for r in rows):
+            print(f"::group::سجل {client}\n{tail(name, 25)}\n::endgroup::")
+        if p.poll() is None:
+            try:
+                os.kill(p.pid, signal.SIGCONT)
+            except OSError:
+                pass
+        stop(p)
+
+
+freeze_case("نومة الهاتف دقيقة (الخادم بمهلة 120 ثانية)", socks, PLAIN, True); socks += 1
+freeze_case("نومة دقيقة والخادم بالمهلة الافتراضية 30 ثانية (زي قبل 2.99.6)", socks, IDLE30, False); socks += 1
 
 
 # ---------- 2.99.4: رفع عبر TUN حقيقي (tun2socks) وقت «حد السرعة» ----------

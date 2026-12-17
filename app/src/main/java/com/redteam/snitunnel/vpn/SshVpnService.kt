@@ -420,9 +420,18 @@ class SshVpnService : VpnService() {
         var lastStuckProbeAt = 0L
         var activeCfg = cfg
         val drops = ArrayDeque<Long>()   // أوقات آخر وقعات — لكي مانعيدش كل 5 ثواني بلا نهاية
+        // 2.99.6: نوم الهاتف — المعالج بيقف (الشاشة مقفولة) فالإشارات اللي بتخلّي الاتصال عايش مابتتبعتش، وخادم Hysteria2
+        // بيقفل الاتصال بعد مهلته (كانت 30 ثانية) ← «received a stateless reset» أول ما الهاتف يصحى (problems.md #59).
+        // وقت النوم بيتحسب في elapsedRealtime ومابيتحسبش في uptimeMillis
+        var napUp = android.os.SystemClock.uptimeMillis()
+        var napEl = android.os.SystemClock.elapsedRealtime()
         while (shouldRun) {
             try { Thread.sleep(1000) } catch (_: InterruptedException) { return }
             if (!shouldRun) return
+            val up = android.os.SystemClock.uptimeMillis(); val el = android.os.SystemClock.elapsedRealtime()
+            val slept = (el - napEl) - (up - napUp)
+            if (slept >= 20_000) AppLog.i(TAG, "الهاتف كان نائماً ${slept / 1000} ثانية (المعالج متوقف — لا إشارات للخادم في هذه المدة)")
+            napUp = up; napEl = el
             sampleTraffic()
             updateNotification()
             tick++

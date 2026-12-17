@@ -96,7 +96,7 @@ jobs:
       # 2.99: **لو Xray فشل في أي اختبار البناء بيقف** (كان continue-on-error لما كان تجريبي) — Hysteria2 كله معتمد عليه دلوقتي.
       # الجدول في ملخّص الـ run (Summary).
       - name: Test Hysteria2 via Xray against the official server (real connection)
-        timeout-minutes: 12
+        timeout-minutes: 14
         run: |
           set -e
           git clone -q --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة
