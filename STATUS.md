@@ -50,6 +50,17 @@
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-17 09:30 · `78441d6` · 2.98.0: version bump, docs, MSA fix for the previous commit (Xray pinned + experimental Hysteria2-via-Xray engine) — problems.md #51
+- 2026-12-17 09:30 · `d5bc6b7` · 2.98.0: Xray pinned to v26.11.9 (was master) + CI test of every config shape the app writes (xray run -test on generated configs); experimental Hysteria2 engine via Xray (XrayHyBridge: hysteria outbound, h3 TLS with pinned cert, udphop + salamander finalmask, Brutal for speed limit) selectable in Settings, and the engine bench measures both engines side by side — problems.md #51
+- 2026-12-17 09:06 · `b0bc7bf` · docs: 2.97.0 size (33.59 MB) [skip ci]
+- 2026-12-17 08:57 · `a9135f6` · 2.97.0: GooseRelay removed (Ali: «شيله», −3.2 MB) — no libgooseclient build, GooseBridge/TransportMode.GOOSE/connectGoose/hunter candidates/edit screen gone; old Goose profiles still load and show as unsupported — problems.md #51
+- 2026-12-17 08:51 · `e461e0c` · docs: 2.96.0 size result (42.31 → 36.74 MB) and phase-2 findings (Xray unpinned master; Xray has Hysteria2 built in) [skip ci]
+- 2026-12-17 08:41 · `062e541` · 2.96.0: size & cleanup phase 1 — BouncyCastle picnic tables (new pqc/legacy path) excluded + PQC provider no longer force-kept; Nmap built without Lua/OpenSSL (cert issuer read via Android TLS instead of the ssl-cert NSE script); dead DNSTT and sslocal/v2ray-plugin Shadowsocks code removed (old profiles still load, shown as unsupported); engines built arm64-only in CI — problems.md #51
+- 2026-12-17 08:12 · `8701d6c` · 2.95.0: connect button while the hunter runs (Ali's approved design) — connecting state beats hunting (orange spinning arc, «جارٍ الاتصال…» + method, instant via pendingAt), haptic on tap, a tap while connecting shows a hint instead of cancelling, long-press 1s (red ring) cancels, hunter yields while the VPN connects (≤60s) — problems.md #50
+- 2026-12-17 07:57 · `397bdc2` · 2.94.0: speed limit for other apps (Settings › حد السرعة: down/up 0.5–20 Mbps or unlimited, mobile-data-only by default) — shared token buckets in the Xray relay and SSH SOCKS (live), Hysteria2 bandwidth on next connect; VPN only (hunter/tests unaffected); home shows the active limit — problems.md #49
+- 2026-12-17 06:52 · `cbab5f2` · 2.93.0: Xray relay never refuses without trying (benched targets go last instead of being skipped — 'no relay target' storm on Vodafone), relay stuck ≥20s → immediate health probe + reconnect, one relay summary line per 10s (xray 'failed to dial 127.0.0.1:<relay>' echoes counted, not logged), report shows last Cloudflare success — problems.md #48
+- 2026-12-17 05:21 · `40bc12d` · 2.92.0: «أسماء القاعدة في اليوم» setting (auto = unlimited on Wi-Fi / 600 on mobile data; 200/600/1000/unlimited), DB takes turns (5 rounds then 15-min break for later rings, resumes at once if they're done), DB line on two lines with today's count, LTR-isolated build date — problems.md #47
+- 2026-12-17 04:55 · `6c30597` · docs: 2.91.0 result — 60000 names, 36227 on Cloudflare (verified in the APK) [skip ci]
+- 2026-12-17 04:27 · `3f3dc59` · 2.91.0: Egyptian hosts DB + CrUX Egypt (≈198k sites Egyptians actually open in Chrome, any TLD, from zakird/crux-top-lists; adult filtered), weighted interleave across categories so every 40-name round is mixed; MAX_TOTAL 60k, MAX_DNS 100k, cache only if ≥15k — problems.md #46
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
