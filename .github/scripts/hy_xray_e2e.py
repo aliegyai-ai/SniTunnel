@@ -128,6 +128,7 @@ time.sleep(1.5)
 # ---------- العملاء ----------
 def xray_client(name, socks, port, hop="", obfs="", down=0, pin=PIN):
     c = G.hy(hop, obfs, 0, down, pin, address="127.0.0.1", port=port, auth=AUTH, interval="5-5", socks_port=socks)
+    c["log"]["loglevel"] = "debug"   # في الاختبار بس — عشان سبب أي فشل يبان (التطبيق warning)
     path = os.path.join(WORK, name + ".json")
     with open(path, "w") as f:
         json.dump(c, f, indent=2)
@@ -243,7 +244,13 @@ def run_case(label, kind, socks, port, hop="", obfs="", down=0, long_hop=False, 
                    f"HTTP {code} · {size / 1048576:.1f} ميجا · {mbps:.0f} Mbps")
     finally:
         if any(r[0] == client and r[2] == "✗" for r in rows):
-            print(f"::group::سجل {client}\n{tail(name, 30)}\n::endgroup::")
+            time.sleep(1.5)   # Xray بيكتب السبب بعد قفل الطلب بلحظة
+            try:
+                with open(log_path(name), errors="replace") as f:
+                    bad = [l for l in f if any(w in l.lower() for w in ("fail", "error", "drop", "closed"))]
+            except OSError:
+                bad = []
+            print(f"::group::سجل {client}\n--- سطور الأخطاء:\n{''.join(bad[-15:])}--- آخر السطور:\n{tail(name, 25)}\n::endgroup::")
         stop(p)
 
 
@@ -254,6 +261,8 @@ for kind in ("orig", "xray"):
         # زي خادم علي: 443 + مدى تنقّل، من غير salamander
         run_case("تنقّل المنافذ", kind, socks, PLAIN, hop=HOP, long_hop=True); socks += 1
         run_case("salamander + تنقّل", kind, socks, MASKED, hop=HOP_MASKED, obfs=OBFS, long_hop=True); socks += 1
+        # أول تشغيل: Xray فشل في salamander + تنقّل بس — نفصل الاتنين عشان نعرف مين السبب
+        run_case("salamander من غير تنقّل", kind, socks, MASKED, obfs=OBFS); socks += 1
     else:
         run_case("salamander", kind, socks, MASKED, obfs=OBFS); socks += 1
     run_case("حد سرعة 1 Mbps", kind, socks, PLAIN, down=1000, brutal=True); socks += 1
