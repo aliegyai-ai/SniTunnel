@@ -348,6 +348,11 @@ class SshVpnService : VpnService() {
                 // 3) config الخاص بـ hev-socks5-tunnel
                 val configPath = writeTproxyConfig(manager.socksPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)
 
+                // 2.99.5: جدول «الاسم ↔ العنوان الوهمي» (mapdns) بيتحفظ بين الجلسات (باتش hev 0002). من غيره كل جلسة
+                // بتوزّع 100.64.0.0… من الأول على أسماء تانية، فالتطبيق اللي فاكر عنوان قديم بيتوصّل لموقع غلط
+                // أو بيستنى لحد ما يفشل (problems.md #58)
+                useMapDnsFile()
+
                 // 4) تشغيل tun2socks — المكتبة بترفض تشتغل لو فيه نسخة قديمة لسه شغّالة
                 // (ممكن تحصل لو أندرويد عمل الخدمة من جديد والعملية لسه عايشة)، فنقفلها الأول
                 stopStaleTun2socks("قبل التشغيل")
@@ -951,6 +956,18 @@ class SshVpnService : VpnService() {
             return p to c
         }
         return null
+    }
+
+    /** 2.99.5: مكان ملف جدول الأسماء الوهمية لـ hev (بيقراه من البيئة وقت التشغيل) + سطر في السجل بعدد المحفوظ */
+    private fun useMapDnsFile() {
+        try {
+            val f = File(filesDir, "mapdns.txt")
+            android.system.Os.setenv("SNITUNNEL_MAPDNS_FILE", f.absolutePath, true)
+            val n = if (f.exists()) f.useLines { it.count() } else 0
+            AppLog.i(TAG, "جدول الأسماء الوهمية: $n اسم محفوظ من الجلسات السابقة")
+        } catch (e: Exception) {
+            AppLog.w(TAG, "تعذّر تجهيز ملف جدول الأسماء الوهمية: ${e.message}")
+        }
     }
 
     private fun writeTproxyConfig(socksPort: Int, udpgw: Boolean, mapDns: Boolean): String {

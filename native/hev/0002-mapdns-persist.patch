@@ -1,0 +1,230 @@
+diff --git a/src/hev-mapped-dns.c b/src/hev-mapped-dns.c
+index dd71b15..559c1a3 100644
+--- a/src/hev-mapped-dns.c
++++ b/src/hev-mapped-dns.c
+@@ -8,8 +8,10 @@
+  */
+ 
+ #include <stdint.h>
++#include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <unistd.h>
+ #include <hev-sys.h>
+ 
+ #include <hev-compiler.h>
+@@ -101,6 +103,159 @@ hev_mapped_dns_node_free (HevMappedDNSNode *node)
+     hev_free (node);
+ }
+ 
++/*
++ * SniTunnel: جدول «الاسم ↔ العنوان الوهمي» بيتحفظ في ملف (SNITUNNEL_MAPDNS_FILE) ويترجع أول كل جلسة. من غيره كل جلسة
++ * جديدة بتوزّع 100.64.0.0، 100.64.0.1… من الأول على أسماء تانية، فالتطبيق اللي فاكر عنوان من الجلسة اللي فاتت
++ * بيتوصّل لموقع غلط، أو العنوان بيتبعت للخادم زي ما هو ويفضل يستنى (problems.md #58).
++ * سطر لكل اسم: «<idx> <الاسم>». أول الجلسة الملف بيتقرا ويتكتب من جديد (مضغوط)، وبعدها كل اسم جديد بيتضاف في آخره.
++ */
++static FILE *snitunnel_mapdns_log;
++
++/* الأسماء اللي بتتحفظ بس: حروف وأرقام و . - _ (أي حاجة تانية ممكن تكسر شكل الملف) */
++static int
++snitunnel_name_ok (const char *name)
++{
++    const char *p;
++
++    if (!name[0])
++        return 0;
++    for (p = name; *p; p++) {
++        char c = *p;
++        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' ||
++              c == '-' || c == '_'))
++            return 0;
++    }
++    return (p - name) < HEV_MAPPED_DNS_NAME_MAX;
++}
++
++static void
++snitunnel_drop (HevMappedDNS *self, HevMappedDNSNode *node)
++{
++    hev_rbtree_erase (&self->tree, &node->tree);
++    hev_list_del (&self->list, &node->list);
++    self->records[node->idx] = NULL;
++    hev_mapped_dns_node_free (node);
++}
++
++/* يحط [name] على [idx] بالظبط (من الملف) — اللي كان على نفس العنوان أو نفس الاسم بيتشال */
++static void
++snitunnel_set (HevMappedDNS *self, int idx, const char *name)
++{
++    HevRBTreeNode **new, *parent;
++    HevMappedDNSNode *node;
++
++    node = self->records[idx];
++    if (node) {
++        if (strcmp (node->name, name) == 0) {
++            hev_list_del (&self->list, &node->list);
++            hev_list_add_tail (&self->list, &node->list);
++            return;
++        }
++        snitunnel_drop (self, node);
++    }
++
++    for (;;) {
++        new = &self->tree.root;
++        parent = NULL;
++        node = NULL;
++        while (*new) {
++            int res;
++
++            node = container_of (*new, HevMappedDNSNode, tree);
++            res = strcmp (node->name, name);
++            if (res == 0)
++                break;
++            parent = *new;
++            new = (res < 0) ? &((*new)->left) : &((*new)->right);
++            node = NULL;
++        }
++        if (!node)
++            break;
++        snitunnel_drop (self, node); /* نفس الاسم على عنوان تاني */
++    }
++
++    node = hev_mapped_dns_node_alloc (name);
++    if (!node)
++        return;
++
++    hev_rbtree_node_link (&node->tree, parent, new);
++    hev_rbtree_insert_color (&self->tree, &node->tree);
++    hev_list_add_tail (&self->list, &node->list);
++    self->records[idx] = node;
++    node->idx = idx;
++    if (self->use <= idx)
++        self->use = idx + 1;
++}
++
++static void
++snitunnel_load (HevMappedDNS *self)
++{
++    const char *path = getenv ("SNITUNNEL_MAPDNS_FILE");
++    char line[HEV_MAPPED_DNS_NAME_MAX + 32];
++    char tmp[4096];
++    HevListNode *n;
++    FILE *fp;
++    int count = 0;
++
++    if (!path || !path[0])
++        return;
++
++    fp = fopen (path, "r");
++    if (fp) {
++        while (fgets (line, sizeof (line), fp)) {
++            char *sp, *nl;
++            long idx;
++
++            nl = strchr (line, '\n');
++            if (!nl)
++                continue; /* سطر ناقص (الكتابة اتقطعت) أو طويل */
++            *nl = '\0';
++            idx = strtol (line, &sp, 10);
++            if (sp == line || *sp != ' ' || idx < 0 || idx >= self->max)
++                continue;
++            sp++;
++            if (!snitunnel_name_ok (sp))
++                continue;
++            snitunnel_set (self, (int)idx, sp);
++        }
++        fclose (fp);
++    }
++
++    /* نكتبه من جديد بالترتيب (الأقدم الأول) — الملف مايكبرش مع الوقت */
++    if (snprintf (tmp, sizeof (tmp), "%s.tmp", path) >= (int)sizeof (tmp))
++        return;
++    fp = fopen (tmp, "w");
++    if (fp) {
++        for (n = hev_list_first (&self->list); n; n = hev_list_node_next (n)) {
++            HevMappedDNSNode *t = container_of (n, HevMappedDNSNode, list);
++            fprintf (fp, "%d %s\n", t->idx, t->name);
++            count++;
++        }
++        if (fclose (fp) == 0)
++            rename (tmp, path);
++        else
++            unlink (tmp);
++    }
++
++    snitunnel_mapdns_log = fopen (path, "a");
++    LOG_I ("%p mapped dns: %d names restored", self, count);
++}
++
++static void
++snitunnel_append (int idx, const char *name)
++{
++    if (!snitunnel_mapdns_log || !snitunnel_name_ok (name))
++        return;
++    fprintf (snitunnel_mapdns_log, "%d %s\n", idx, name);
++    fflush (snitunnel_mapdns_log);
++}
++
++int
++hev_mapped_dns_is_fake (HevMappedDNS *self, int ip)
++{
++    return ((ip & self->mask) == self->net) && ((ip & ~self->mask) < self->max);
++}
++
+ static int
+ hev_mapped_dns_find (HevMappedDNS *self, const char *name)
+ {
+@@ -151,6 +306,7 @@ hev_mapped_dns_find (HevMappedDNS *self, const char *name)
+ 
+     self->records[idx] = node;
+     node->idx = idx;
++    snitunnel_append (idx, name);
+ 
+     return node->idx;
+ }
+@@ -351,6 +507,8 @@ hev_mapped_dns_construct (HevMappedDNS *self, int net, int mask, int max)
+     self->net = net;
+     self->mask = mask;
+ 
++    snitunnel_load (self);
++
+     return 0;
+ }
+ 
+@@ -362,6 +520,11 @@ hev_mapped_dns_destruct (HevObject *base)
+ 
+     LOG_D ("%p mapped dns destruct", self);
+ 
++    if (snitunnel_mapdns_log) {
++        fclose (snitunnel_mapdns_log);
++        snitunnel_mapdns_log = NULL;
++    }
++
+     n = hev_list_first (&self->list);
+     while (n) {
+         HevMappedDNSNode *t;
+diff --git a/src/hev-mapped-dns.h b/src/hev-mapped-dns.h
+index 727709e..41dae72 100644
+--- a/src/hev-mapped-dns.h
++++ b/src/hev-mapped-dns.h
+@@ -57,6 +57,8 @@ void hev_mapped_dns_put (HevMappedDNS *self);
+ int hev_mapped_dns_handle (HevMappedDNS *self, void *req, int qlen, void *res,
+                            int slen);
+ const char *hev_mapped_dns_lookup (HevMappedDNS *self, int ip);
++/* SniTunnel: العنوان من مدى العناوين الوهمية اللي بتتوزّع؟ */
++int hev_mapped_dns_is_fake (HevMappedDNS *self, int ip);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/misc/hev-utils.c b/src/misc/hev-utils.c
+index 1af09d9..3884d24 100644
+--- a/src/misc/hev-utils.c
++++ b/src/misc/hev-utils.c
+@@ -137,6 +137,8 @@ hev_socks5_addr_from_lwip (HevSocks5Addr *addr, const ip_addr_t *ip, u16_t port)
+             name = hev_mapped_dns_lookup (dns, ntohl (ip_2_ip4 (ip)->addr));
+         if (name)
+             hev_socks5_addr_from_name (addr, name, htons (port));
++        else if (dns && hev_mapped_dns_is_fake (dns, ntohl (ip_2_ip4 (ip)->addr)))
++            return -1; /* SniTunnel: عنوان وهمي مالوش اسم ← يترفض على طول (مش يتبعت للخادم ويستنى) */
+         else
+             hev_socks5_addr_from_ipv4 (addr, ip, htons (port));
+         return 0;

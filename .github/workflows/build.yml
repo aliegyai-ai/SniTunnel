@@ -28,7 +28,8 @@ jobs:
           cd /tmp/hev
           # 2.99.3: باتش صغير بتاعنا — مخزن الإرسال لكل اتصال SOCKS بيتضبط من التطبيق (TProxySetSndBuf) وقت «حد السرعة»
           # (من غيره أندرويد بيكبّره لحد 4 ميجا، فالتطبيقات بترفع في المخزن بسرعة كاملة). لو اتغيّرت نسخة hev وفشل، حدّث الباتش.
-          git apply --verbose "$GITHUB_WORKSPACE/native/hev/0001-sndbuf.patch"
+          # 2.99.5: وباتش 0002 — جدول الأسماء الوهمية (mapdns) بيتحفظ بين الجلسات، والعنوان الوهمي اللي مالوش اسم بيترفض على طول
+          for p in "$GITHUB_WORKSPACE"/native/hev/*.patch; do git apply --verbose "$p"; done
           "$ANDROID_NDK_LATEST_HOME/ndk-build" \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=./Android.mk \
@@ -107,6 +108,11 @@ jobs:
           cp -r /tmp/hev /tmp/hev-linux
           make -C /tmp/hev-linux -j"$(nproc)" > /tmp/hev-linux-build.log 2>&1 || { tail -40 /tmp/hev-linux-build.log; exit 1; }
           python3 -u "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e /tmp/hev-linux/bin/hev-socks5-tunnel
+
+      # 2.99.5: جدول الأسماء الوهمية بين جلستين tun2socks على TUN حقيقي (problems.md #58) — hev من الخطوة اللي فاتت
+      - name: Test tun2socks fake-DNS table across sessions (real TUN)
+        timeout-minutes: 3
+        run: python3 -u "$GITHUB_WORKSPACE/.github/scripts/hev_mapdns_test.py" /tmp/hev-linux/bin/hev-socks5-tunnel /tmp/hev-mapdns
 
       # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
       # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root
