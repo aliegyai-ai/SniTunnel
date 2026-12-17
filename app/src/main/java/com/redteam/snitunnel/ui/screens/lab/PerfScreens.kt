@@ -357,7 +357,7 @@ fun EngineBenchScreen(onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(5, 10, 25).forEach { n -> FilterChip(selected = size == n, enabled = !running, onClick = { size = n }, label = { Text("$n ميغابايت") }) }
             }
-            Text("الاستهلاك حتى ${com.redteam.snitunnel.net.EngineBench.estimateMb(selected.size + all.count { it.id in selected && it.protocol.isHysteria }, rounds, size)} ميغابايت تقريباً " +
+            Text("الاستهلاك حتى ${com.redteam.snitunnel.net.EngineBench.estimateMb(selected.size, rounds, size)} ميغابايت تقريباً " +
                 "(كل تحميل يتوقف بعد 10 ثوانٍ).", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(enabled = !running && !hunting && selected.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {

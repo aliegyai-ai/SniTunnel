@@ -85,35 +85,19 @@ jobs:
           done
           exit $fail
 
-      - name: Build Hysteria2 client for android (arm64)
-        run: |
-          set -e
-          git clone --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة — ماتتغيّرش لوحدها
-          cd /tmp/hysteria/app
-          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # تحديث المكتبات الفرعية اللي فيها ثغرات
-          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export GOOS=android CGO_ENABLED=1
-          for abi in arm64-v8a; do
-            if [ "$abi" = arm64-v8a ]; then
-              export GOARCH=arm64; unset GOARM; export CC="$NDK_BIN/aarch64-linux-android24-clang"
-            else
-              export GOARCH=arm GOARM=7; export CC="$NDK_BIN/armv7a-linux-androideabi24-clang"
-            fi
-            # -checklinkname=0: مكتبة anet بتستخدم go:linkname (زي سكريبت البناء الرسمي)
-            go build -trimpath -ldflags "-s -w -buildid= -checklinkname=0" -o out-bin ./
-            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
-            cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libhysteria.so"
-          done
-
-      # 2.98.1: اتصال حقيقي — Hysteria2 بمحرّك Xray (نفس إعداد التطبيق) ضد سيرفر Hysteria2 الرسمي، والعميل الأصلي للمقارنة:
+      # 2.99 (علي: «موافق»): عميل Hysteria2 الأصلي (libhysteria.so — 9 ميجا) اتشال من التطبيق — Hysteria2 بقى بمحرّك Xray
+      # بس (XrayHyBridge). الكود الرسمي بيتجاب هنا للاختبار بس: السيرفر الرسمي (نفس نسخة خادم علي) + العميل الأصلي كمرجع.
+      # 2.98.1: اتصال حقيقي — Hysteria2 بمحرّك Xray (نفس إعداد التطبيق) ضد سيرفر Hysteria2 الرسمي:
       # طلب HTTP · DNS على UDP · تحميل · salamander + تنقّل المنافذ (iptables) · حد السرعة · بصمة غلط لازم تترفض.
-      # المحرّك لسه تجريبي، فلو الاختبار فشل البناء بيكمّل — والجدول في ملخّص الـ run (Summary).
+      # 2.99: **لو Xray فشل في أي اختبار البناء بيقف** (كان continue-on-error لما كان تجريبي) — Hysteria2 كله معتمد عليه دلوقتي.
+      # الجدول في ملخّص الـ run (Summary).
       - name: Test Hysteria2 via Xray against the official server (real connection)
-        continue-on-error: true
         timeout-minutes: 10
         run: |
           set -e
+          git clone -q --depth 1 --branch app/v2.14.0 https://github.com/apernet/hysteria /tmp/hysteria   # نسخة مثبّتة
           cd /tmp/hysteria/app
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # زي ما كان بيتبني قبل كده (نفس الظروف اللي الاختبار اتأكد فيها)
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/hy-linux ./
           python3 -u "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e
 

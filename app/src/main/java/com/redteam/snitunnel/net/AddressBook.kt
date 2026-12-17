@@ -501,11 +501,12 @@ object AddressBook {
      */
     fun hySni(ctx: Context, cfg: HyCfg, name: String): AddressProbe.SniResult {
         val port = try { java.net.ServerSocket(0).use { it.localPort } } catch (_: Exception) { 18500 + (name.hashCode() and 0xff) }
-        val b = HysteriaBridge(ctx.applicationInfo.nativeLibraryDir, ctx.cacheDir.absolutePath, port,
+        // 2.99: بمحرّك Xray (الأصلي اتشال) — start بيعمل طلب حقيقي عبر النفق، فالنجاح هنا معناه إن الاسم عدّى فعلاً
+        val b = XrayHyBridge(ctx.applicationInfo.nativeLibraryDir, ctx.cacheDir.absolutePath, port,
             cfg.server, cfg.port, cfg.password, name, cfg.pin, cfg.obfs)
         val t0 = System.currentTimeMillis()
         return try {
-            b.start(12000)
+            b.start(readyTimeoutMs = 8000, verifyTimeoutMs = 12000)
             AddressProbe.SniResult("ok", System.currentTimeMillis() - t0, "عدّى على Hysteria2 (UDP) ووصل لخادمك")
         } catch (e: Exception) {
             val msg = (b.lastError ?: e.message ?: "").lowercase()

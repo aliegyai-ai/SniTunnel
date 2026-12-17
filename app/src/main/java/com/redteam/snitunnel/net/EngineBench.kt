@@ -59,18 +59,15 @@ object EngineBench {
             val direct = runCatching { download(java.net.Proxy.NO_PROXY, mb).let { it.first * 8 / 1e6 / it.second } }.getOrNull()
             val samples = LinkedHashMap<String, MutableList<Sample?>>()
             val notes = HashMap<String, String>()
-            // 2.98: كل طريقة Hysteria2 بتتقاس مرتين: بالمحرّك الأصلي وبمحرّك Xray (للمقارنة — قبل ما نشيل الأصلي)
-            val items = profiles.flatMap { p ->
-                if (p.protocol.isHysteria) listOf(Item(p.id, p, "Hysteria2 (الأصلي)", HyEngine.ORIGINAL), Item(p.id + "#x", p, "Hysteria2 (Xray)", HyEngine.XRAY))
-                else listOf(Item(p.id, p, p.protocol.label, null))
-            }
+            // 2.99: Hysteria2 بيتقاس مرة واحدة (محرّك Xray بس — المقارنة بالأصلي خلصت في 2.98)
+            val items = profiles.map { p -> Item(p.id, p, p.protocol.label) }
             items.forEach { samples[it.key] = ArrayList() }
             for (r in 0 until rounds) {
                 val order = if (r % 2 == 0) items else items.reversed()
                 for (it0 in order) {
                     if (!currentCoroutineContext().isActive) return@withContext null
                     step("الجولة ${r + 1} من $rounds · ${it0.p.name} · ${it0.proto}")
-                    val s = runCatching { one(ctx, it0.p, mb, charging, it0.engine) }.getOrElse { e -> notes[it0.key] = e.describe(); null }
+                    val s = runCatching { one(ctx, it0.p, mb, charging) }.getOrElse { e -> notes[it0.key] = e.describe(); null }
                     samples.getValue(it0.key).add(s)
                 }
             }
@@ -84,20 +81,19 @@ object EngineBench {
                     ok.mapNotNull { it.peakMb }.maxOrNull(), med { it.extraMa })
             }
             val rep = Report(System.currentTimeMillis(), net, direct, charging, rows,
-                verdict(rows, direct) + hyCompare(rows).let { if (it.isBlank()) "" else "\n$it" })
+                verdict(rows, direct))
             save(ctx, rep)
             AppLog.i(TAG, text(rep))
             rep
         }
 
-    /** طريقة واحدة في القياس — [engine] لطرق Hysteria2 بس (null = زي ما هي) */
-    private data class Item(val key: String, val p: ServerProfile, val proto: String, val engine: String?)
+    /** طريقة واحدة في القياس */
+    private data class Item(val key: String, val p: ServerProfile, val proto: String)
 
     /** تجربة واحدة: يفتح النفق، يقيس، يقفل */
-    private fun one(ctx: Context, p: ServerProfile, mb: Int, charging: Boolean, engine: String? = null): Sample {
+    private fun one(ctx: Context, p: ServerProfile, mb: Int, charging: Boolean): Sample {
         val store = ProfileStore.get(ctx)
         val cfg = AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) })
-            .let { c -> if (engine != null) c.copy(hyEngine = engine) else c }
         val port = java.net.ServerSocket(0).use { it.localPort }
         // 2.98.1: مكان المكوّنات من التطبيق نفسه — ServerTester.nativeLibDir بيبقى فاضي لو القياس اشتغل أول حاجة بعد فتح التطبيق
         // (كل الطرق كانت بتفشل بـ «libX.so missing» لحد ما تتصل مرة)
@@ -235,30 +231,6 @@ object EngineBench {
         val waste = (cpuRatio != null && cpuRatio > 1.5) || (speedRatio != null && speedRatio < 0.7)
         return if (waste) "يوجد هدر في AmneziaWG ($line) — محرّك Rust قد يفيد (الخطوة 3)."
         else "لا يوجد هدر واضح في AmneziaWG ($line) — يبقى بـ Go."
-    }
-
-    /**
-     * 2.98: Hysteria2 بمحرّك Xray قصاد الأصلي على نفس الطريقة — المعيار: سرعته 90% أو أكتر من الأصلي ومعالجه لكل ميجا
-     * مش أكتر من 1.3 مرة ← «زيه أو أحسن» (نشيل الأصلي بموافقة علي). فاضي لو مفيش الاتنين.
-     */
-    fun hyCompare(rows: List<Row>): String {
-        val pairs = rows.filter { it.id.endsWith("#x") && it.ok > 0 }.mapNotNull { x ->
-            rows.firstOrNull { it.id == x.id.removeSuffix("#x") && it.ok > 0 }?.let { o -> o to x }
-        }
-        if (pairs.isEmpty()) {
-            val xFail = rows.firstOrNull { it.id.endsWith("#x") && it.ok == 0 }
-            return if (xFail != null) "Hysteria2 بمحرّك Xray: فشل — ${xFail.note.ifBlank { "بدون رسالة" }}" else ""
-        }
-        val (o, x) = pairs.first()
-        val speed = if (o.mbps != null && x.mbps != null && o.mbps > 0) x.mbps / o.mbps else null
-        val cpu = if (o.cpuMsPerMb != null && x.cpuMsPerMb != null && o.cpuMsPerMb > 0) x.cpuMsPerMb / o.cpuMsPerMb else null
-        val line = buildString {
-            speed?.let { append("سرعته ${(it * 100).toInt()}% من الأصلي") }
-            cpu?.let { if (isNotEmpty()) append(" · "); append("معالجه لكل ميغابايت ${f2(it)}×") }
-            if (o.rssMb != null && x.rssMb != null) { if (isNotEmpty()) append(" · "); append("ذاكرة ${f1(x.rssMb)} مقابل ${f1(o.rssMb)} ميغابايت") }
-        }
-        val good = (speed == null || speed >= 0.9) && (cpu == null || cpu <= 1.3)
-        return "Hysteria2 بمحرّك Xray: $line — " + if (good) "مثل الأصلي أو أفضل ✓" else "أقل من الأصلي ✗"
     }
 
     private fun f1(v: Double?) = v?.let { String.format(Locale.US, "%.1f", it) } ?: "—"

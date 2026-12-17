@@ -1,6 +1,5 @@
 package com.redteam.snitunnel.net
 
-import android.content.Context
 import com.redteam.snitunnel.AppLog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,16 +11,17 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * 2.98 — المرحلة 2 من تصغير الحجم (علي وافق على التعديل): **Hysteria2 بمحرّك Xray** بدل libhysteria.so.
- * Xray (من v25.x، ومثبّت على v26.11.9 في build.yml) فيه عميل Hysteria2 جوّاه: `proxy/hysteria` (البروتوكول) +
+ * **Hysteria2 بمحرّك Xray** — المحرّك الوحيد لـ Hysteria2 من 2.99 (libhysteria.so اتشال — 9 ميجا).
+ * Xray (مثبّت على v26.11.9 في build.yml) فيه عميل Hysteria2: `proxy/hysteria` (البروتوكول) +
  * `transport/internet/hysteria` (QUIC/HTTP3 + المصادقة + Brutal/BBR) + `finalmask` للتمويه (salamander) وتنقّل
- * المنافذ (udphop). لو اشتغل زي المحرّك الأصلي أو أحسن (قياس المحرّكات بيقارنهم) نشيل libhysteria.so (~9 ميجا).
+ * المنافذ (udphop). 2.98 جرّبناه جنب الأصلي؛ في قياس المحرّكات على موبايل علي (2026-12-17، فودافون) طلع «مثل الأصلي
+ * أو أفضل ✓» (سرعة 95%، معالج 1.04×، ذاكرة +5 ميجا)، ونجح في اختبار الاتصال الحقيقي في CI
+ * (`.github/scripts/hy_xray_e2e.py`) ضد سيرفر Hysteria2 الرسمي ← علي وافق على شيل الأصلي.
  *
- * لحد ما علي يقرر: ده **محرّك تجريبي اختياري** ([HyEngine] — الإعدادات ← الاتصال ← «محرّك Hysteria2»)،
- * والأصلي هو الافتراضي.
- *
- * نفس شكل [HysteriaBridge] من برّه: بيفتح SOCKS5 (TCP + UDP) على [socksPort] وhev-socks5-tunnel بيتوصل بيه.
- * الفرق: Xray بيفتح SOCKS على طول قبل ما يتصل بالسيرفر — فبعد ما يفتح بنتأكد بطلب حقيقي عبره ([verify]).
+ * بيفتح SOCKS5 (TCP + UDP) على [socksPort] وhev-socks5-tunnel بيتوصل بيه. Xray بيفتح SOCKS على طول قبل ما يتصل
+ * بالسيرفر — فبعد ما يفتح بنتأكد بطلب حقيقي عبره ([verify]).
+ * الأمان: الشهادة على خادم علي self-signed، فبنثبّت بصمتها (pinnedPeerCertSha256) — Xray مافيهوش allowInsecure،
+ * فالطريقة من غير بصمة بتتحقق من الشهادة بالطريقة العادية (لازم تبقى شهادة رسمية).
  */
 class XrayHyBridge(
     private val nativeLibDir: String,
@@ -40,7 +40,7 @@ class XrayHyBridge(
     private val limitUpKbps: Int = 0
 ) {
     companion object {
-        private const val TAG = "HY2X"
+        private const val TAG = "HY2"
     }
 
     @Volatile private var process: Process? = null
@@ -106,9 +106,8 @@ class XrayHyBridge(
         val bin = File(nativeLibDir, "libxray.so")
         require(bin.exists()) { "libxray.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         HysteriaBridge.validate(server, password, pin, hop)?.let { throw IllegalArgumentException(it) }
-        require(HysteriaBridge.normalizePin(pin).length == 64) {
-            "محرّك Xray لـ Hysteria2 يحتاج بصمة شهادة الخادم (SHA256). أدخلها في إعداد الطريقة، أو اختر المحرّك الأصلي من الإعدادات."
-        }
+        // 2.99: من غير بصمة = تحقق عادي من الشهادة (Xray مافيهوش «من غير تحقق» زي الأصلي)
+        if (pin.isBlank()) AppLog.w(TAG, "بدون بصمة شهادة — سيُتحقَّق من شهادة الخادم بالطريقة العادية (تنجح مع شهادة رسمية فقط). أدخل البصمة من hy2-setup.sh")
         val dir = File(workDir.ifBlank { nativeLibDir }, "hysteria-x").apply { mkdirs() }
         val cfgFile = File(dir, "xray-hy-$socksPort.json")
         cfgFile.writeText(configJson())
@@ -155,18 +154,18 @@ class XrayHyBridge(
         if (!up) {
             val why = awaitError() ?: tailText().ifBlank { "بدون رسالة" }
             stop()
-            throw IOException(if (!proc.isAlive) "Xray (Hysteria2) توقف — $why" else "Xray (Hysteria2) لم يستجب — $why")
+            throw IOException((if (!proc.isAlive) "Hysteria2 (Xray) توقف — " else "Hysteria2 (Xray) لم يستجب — ") + HysteriaBridge.explain(why))
         }
         // Xray بيفتح SOCKS قبل ما يكلّم السيرفر — طلب حقيقي هو اللي بيقول إن Hysteria2 اتصل فعلاً
         try {
             val ms = verify(verifyTimeoutMs)
-            AppLog.i(TAG, "Hysteria2 (Xray) جاهز — أول طلب عبره ${ms}ms")
+            AppLog.i(TAG, "Hysteria2 جاهز — أول طلب عبره ${ms}ms")
         } catch (e: Exception) {
             // Xray بيكتب سبب الفشل بعد ما يقفل الطلب بلحظة — نستنى السطر بدل ما نكتفي بـ «Connection reset»
             val why = awaitError()?.let { x -> if (e.message.isNullOrBlank()) x else "$x (${e.message})" } ?: e.message ?: "?"
             AppLog.w(TAG, "فشل أول طلب عبر Xray: ${e.javaClass.simpleName}: ${e.message} — آخر سطور Xray: ${tailText().ifBlank { "لا شيء" }}")
             stop()
-            throw IOException("Hysteria2 (Xray) لم يصل للخادم — $why", e)
+            throw IOException("Hysteria2 لم يصل للخادم — " + HysteriaBridge.explain(why), e)
         }
     }
 
@@ -209,21 +208,4 @@ class XrayHyBridge(
             if (p.isAlive) p.destroyForcibly()
         } catch (_: Exception) {}
     }
-}
-
-/**
- * 2.98: أنهي محرّك بيشغّل طرق Hysteria2 — "" = الأصلي (libhysteria.so، الافتراضي)، "xray" = Xray (تجريبي).
- * إعداد واحد للتطبيق كله (الاتصال والصيّاد والاختبارات) — [com.redteam.snitunnel.vpn.ConfigBuilder] بيقراه.
- * قياس المحرّكات بيجرّب الاتنين دايماً بغض النظر عن الإعداد.
- */
-object HyEngine {
-    const val ORIGINAL = ""
-    const val XRAY = "xray"
-    @Volatile var mode: String = ORIGINAL
-        private set
-
-    private fun sp(ctx: Context) = ctx.getSharedPreferences("hy_engine", Context.MODE_PRIVATE)
-    fun load(ctx: Context) { mode = sp(ctx).getString("mode", ORIGINAL) ?: ORIGINAL }
-    fun set(ctx: Context, v: String) { mode = v; sp(ctx).edit().putString("mode", v).apply(); AppLog.i("HY2X", "محرّك Hysteria2: ${label(v)}") }
-    fun label(v: String) = if (v == XRAY) "Xray (تجريبي)" else "الأصلي"
 }

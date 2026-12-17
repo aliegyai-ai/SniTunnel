@@ -52,8 +52,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             SectionCard("الاتصال", Icons.Filled.Bolt, info = "التبديل التلقائي: إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية.\n\n" +
                 "الصيد التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد 50 ميغابايت في اليوم لكل شبكة).\n\n" +
                 "متعدد العناوين: يوزّع اتصالات VLESS وTrojan وVMess على 3 عناوين Cloudflare بدل عنوان واحد، ويستبعد العنوان المتعطّل تلقائياً. جرّبه وقارن السرعة.\n\n" +
-                "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.\n\n" +
-                "محرّك Hysteria2: «الأصلي» هو برنامج Hysteria2 الرسمي، و«Xray (تجريبي)» يشغّل نفس الطريقة من داخل Xray. قارن بين المحرّكين في «قياس المحرّكات» (يجرّب الاثنين). محرّك Xray يحتاج بصمة شهادة الخادم في إعداد الطريقة.") {
+                "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.") {
                 var fb by remember { mutableStateOf(s.autoFallback) }
                 SwitchRow("التبديل التلقائي", fb) { fb = it; s.autoFallback = it }
                 var hunt by remember { mutableStateOf(s.autoHunt) }
@@ -62,16 +61,6 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 SwitchRow("متعدد العناوين · تجريبي", multi) { multi = it; s.multiAddress = it }
                 var boot by remember { mutableStateOf(s.connectOnBoot) }
                 SwitchRow("الاتصال عند تشغيل الهاتف", boot) { boot = it; s.connectOnBoot = it }
-                // 2.98: محرّك Hysteria2 (تجريبي — لو Xray طلع زي الأصلي أو أحسن، الأصلي هيتشال ويوفّر ~9 ميجا)
-                val hyCtx = LocalContext.current
-                var hyEng by remember { mutableStateOf(com.redteam.snitunnel.net.HyEngine.mode) }
-                Text("محرّك Hysteria2", fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(com.redteam.snitunnel.net.HyEngine.ORIGINAL, com.redteam.snitunnel.net.HyEngine.XRAY).forEach { v ->
-                        FilterChip(selected = hyEng == v, onClick = { hyEng = v; com.redteam.snitunnel.net.HyEngine.set(hyCtx, v) },
-                            label = { Text(com.redteam.snitunnel.net.HyEngine.label(v)) })
-                    }
-                }
             }
 
             SpeedLimitSection()

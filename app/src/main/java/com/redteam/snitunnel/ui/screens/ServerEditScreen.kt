@@ -412,7 +412,8 @@ private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit
             placeholder = { Text("20000-40000") },
             supportingText = { Text("إن مُلئ: يتغيّر المنفذ كل 20-60 ثانية — فإن حُجب منفذ يستمر الاتصال. HOP=… من hy2-setup.sh") })
         com.redteam.snitunnel.net.HysteriaBridge.validate(p.hyServer, p.hyPassword, p.hyPin, p.hyHop)?.let { Hint(it, error = true) }
-        if (p.hyPin.isBlank()) Hint("بدون البصمة سيعمل الاتصال لكنه غير متحقَّق منه — أدخلها من hy2-setup.sh.", error = true)
+        // 2.99: محرّك Xray مافيهوش «من غير تحقق» — من غير بصمة بيتحقق من الشهادة بالطريقة العادية
+        if (p.hyPin.isBlank()) Hint("بدون البصمة لن يعمل الاتصال إلا إذا كانت شهادة الخادم رسمية — أدخلها من hy2-setup.sh.", error = true)
         Hint("يتصل بخادمك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، ويعمل حين يُحجب TCP إلى الخادم — " +
             "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم طريقة عبر Cloudflare.")
     }
