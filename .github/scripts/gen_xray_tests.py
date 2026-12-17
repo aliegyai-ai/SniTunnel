@@ -81,12 +81,13 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
                                                         "remotePorts": "%d,%s" % (port, hop)}})
     fm = {}
     if udp: fm["udp"] = udp
-    if up or down:
-        q = {"congestion": "brutal"}
-        if up: q["brutalUp"] = "%d kbps" % max(up, 530)
-        if down: q["brutalDown"] = "%d kbps" % max(down, 530)
-        fm["quicParams"] = q
-    if fm: st["finalmask"] = fm
+    # 2.99.1: keepalive زي الأصلي (10/30)، وforce-brutal لو فيه حد رفع (Xray مع brutal بيتجاهل الحد لو الخادم ردّ Rx=0)
+    q = {"keepAlivePeriod": 10, "maxIdleTimeout": 30}
+    if up: q.update({"congestion": "force-brutal", "brutalUp": "%d kbps" % max(up, 530)})
+    elif down: q["congestion"] = "brutal"
+    if down: q["brutalDown"] = "%d kbps" % max(down, 530)
+    fm["quicParams"] = q
+    st["finalmask"] = fm
     ob = {"tag": "proxy", "protocol": "hysteria", "settings": {"version": 2, "address": address, "port": port},
           "streamSettings": st}
     inb = socks()
@@ -122,6 +123,7 @@ def main(out_dir):
     }
     pin = os.urandom(32).hex()
     files["hysteria-xray-hop-obfs-limit"] = hy("20000-40000", rnd_pass(), 500, 1000, pin)
+    files["hysteria-xray-down-limit-only"] = hy("", "", 0, 1000, pin)
     files["hysteria-xray-plain"] = hy("", "", 0, 0, pin)
     files["hysteria-xray-pin-colons"] = hy("", "", 0, 0, ":".join(pin[i:i + 2] for i in range(0, 64, 2)).upper())
     for n, c in files.items():

@@ -76,12 +76,18 @@ class XrayHyBridge(
             .put("remotePorts", "$port," + hop.replace(" ", ""))))
         val fm = JSONObject()
         if (udp.length() > 0) fm.put("udp", udp)
-        // «حد السرعة» (2.94): Brutal بالسرعة دي — زي bandwidth في المحرّك الأصلي (أقل حد 65536 بايت/ث ← 530 كيلوبت)
-        if (limitDownKbps > 0 || limitUpKbps > 0) fm.put("quicParams", JSONObject().put("congestion", "brutal").apply {
-            if (limitUpKbps > 0) put("brutalUp", "${maxOf(limitUpKbps, 530)} kbps")
-            if (limitDownKbps > 0) put("brutalDown", "${maxOf(limitDownKbps, 530)} kbps")
-        })
-        if (fm.length() > 0) stream.put("finalmask", fm)
+        // 2.99.1: نفس قيم Hysteria الأصلي — إشارة كل 10 ثواني، والاتصال يتقفل بعد 30 ثانية من غير رد. Xray من غير
+        // keepAlivePeriod مابيبعتش إشارات خالص (الكود عنده متعلّق) ← الاتصال كان بيموت بعد 30 ثانية سكوت وكل اللي عليه يقع
+        // («timeout: no recent network activity» — تقرير علي 13:21)
+        val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", 30)
+        // «حد السرعة»: Brutal بالسرعة دي — زي bandwidth في المحرّك الأصلي (أقل حد 65536 بايت/ث ← 530 كيلوبت).
+        // 2.99.1: لو فيه حد رفع ← force-brutal. خادم علي مش محدد سرعة استقبال (بيرد Rx=0)، والأصلي في الحالة دي بيلتزم بحد
+        // التطبيق، لكن Xray مع «brutal» بيرجع لـ BBR ويرفع بأقصى سرعة (fast.com رفع 53.8 ميجا والحد نص ميجا)
+        if (limitUpKbps > 0) qp.put("congestion", "force-brutal").put("brutalUp", "${maxOf(limitUpKbps, 530)} kbps")
+        else if (limitDownKbps > 0) qp.put("congestion", "brutal")
+        if (limitDownKbps > 0) qp.put("brutalDown", "${maxOf(limitDownKbps, 530)} kbps")
+        fm.put("quicParams", qp)
+        stream.put("finalmask", fm)
         val outbound = JSONObject().put("tag", "proxy").put("protocol", "hysteria")
             .put("settings", JSONObject().put("version", 2).put("address", server).put("port", port))
             .put("streamSettings", stream)

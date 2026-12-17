@@ -119,15 +119,51 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_POST(self):   # 2.99.1: اختبار حد الرفع — بيقرا الملف كله وبعدين يرد
+        left = int(self.headers.get("Content-Length", 0))
+        while left > 0:
+            chunk = self.rfile.read(min(65536, left))
+            if not chunk:
+                break
+            left -= len(chunk)
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
 
 httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 9000), functools.partial(Quiet, directory=WWW))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+
+def echo_server():
+    """2.99.1: اختبار السكوت — سيرفر صدى على 9001 (اللي يوصله يرجع زي ما هو)"""
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 9001))
+    srv.listen(16)
+
+    def one(c):
+        with c:
+            while True:
+                d = c.recv(4096)
+                if not d:
+                    return
+                c.sendall(d)
+    while True:
+        c, _ = srv.accept()
+        threading.Thread(target=one, args=(c,), daemon=True).start()
+
+
+threading.Thread(target=echo_server, daemon=True).start()
+UP_MB = 3
+with open(os.path.join(WORK, "up.bin"), "wb") as f:
+    f.write(os.urandom(UP_MB * 1024 * 1024))
 time.sleep(1.5)
 
 
 # ---------- العملاء ----------
-def xray_client(name, socks, port, hop="", obfs="", down=0, pin=PIN, debug=True):
-    c = G.hy(hop, obfs, 0, down, pin, address="127.0.0.1", port=port, auth=AUTH, interval="5-5", socks_port=socks)
+def xray_client(name, socks, port, hop="", obfs="", down=0, up=0, pin=PIN, debug=True):
+    c = G.hy(hop, obfs, up, down, pin, address="127.0.0.1", port=port, auth=AUTH, interval="5-5", socks_port=socks)
     if debug:
         c["log"]["loglevel"] = "debug"   # في الاختبار بس — عشان سبب أي فشل يبان (التطبيق info)
     path = os.path.join(WORK, name + ".json")
@@ -136,7 +172,7 @@ def xray_client(name, socks, port, hop="", obfs="", down=0, pin=PIN, debug=True)
     return start(name, [XRAY, "run", "-c", path])
 
 
-def orig_client(name, socks, port, hop="", obfs="", down=0):
+def orig_client(name, socks, port, hop="", obfs="", down=0, up=0):
     ports = f"{port},{hop}" if hop else str(port)
     pin = ":".join(PIN[i:i + 2] for i in range(0, 64, 2)).upper()
     y = (f'server: {json.dumps("127.0.0.1:" + ports)}\nauth: {json.dumps(AUTH)}\n'
@@ -145,8 +181,12 @@ def orig_client(name, socks, port, hop="", obfs="", down=0):
         y += f"obfs:\n  type: salamander\n  salamander:\n    password: {json.dumps(obfs)}\n"
     if hop:
         y += "transport:\n  udp:\n    minHopInterval: 5s\n    maxHopInterval: 5s\n"
-    if down:
-        y += f'bandwidth:\n  down: "{max(down, 530)} kbps"\n'
+    if down or up:
+        y += "bandwidth:\n"
+        if up:
+            y += f'  up: "{max(up, 530)} kbps"\n'
+        if down:
+            y += f'  down: "{max(down, 530)} kbps"\n'
     y += f'socks5:\n  listen: "127.0.0.1:{socks}"\n'
     path = os.path.join(WORK, name + ".yaml")
     with open(path, "w") as f:
@@ -215,9 +255,53 @@ def record(client, test, ok, detail):
         xray_fail += 1
 
 
-def run_case(label, kind, socks, port, hop="", obfs="", down=0, long_hop=False, brutal=False):
+def upload(socks, secs):
+    """رفع UP_MB ميجا (POST) — السرعة الفعلية = الحجم ÷ الوقت الكلي (السيرفر بيرد بعد ما يستلم كله)"""
+    r = subprocess.run(["curl", "-s", "-o", "/dev/null", "--max-time", str(secs), "--socks5-hostname", f"127.0.0.1:{socks}",
+                        "-H", "Expect:", "--data-binary", "@" + os.path.join(WORK, "up.bin"),
+                        "-w", "%{http_code} %{size_upload} %{time_total}", "http://127.0.0.1:9000/up"],
+                       capture_output=True, text=True)
+    try:
+        code, size, t = r.stdout.split()
+        return code, int(float(size)), (float(size) * 8 / 1e6 / float(t)) if float(t) > 0 else 0.0
+    except ValueError:
+        return "000", 0, 0.0
+
+
+def idle_echo(socks, quiet=40):
+    """2.99.1: اتصال TCP عبر SOCKS، رسالة، سكوت [quiet] ثانية، رسالة تانية — لازم الاتنين يرجعوا.
+    من غير keepalive، Xray كان بيقفل اتصال QUIC بعد 30 ثانية سكوت وكل اللي عليه يقع (تقرير علي 13:21)"""
+    try:
+        t = socket.create_connection(("127.0.0.1", socks), 10)
+        t.settimeout(15)
+        t.sendall(b"\x05\x01\x00")
+        if t.recv(2) != b"\x05\x00":
+            return "رفض المصافحة"
+        t.sendall(b"\x05\x01\x00\x01" + socket.inet_aton("127.0.0.1") + struct.pack(">H", 9001))
+        r = t.recv(10)
+        if len(r) < 2 or r[1] != 0:
+            return "رفض الاتصال"
+        for i, msg in enumerate((b"ping-1", b"ping-2")):
+            if i:
+                time.sleep(quiet)
+            t.sendall(msg)
+            got = b""
+            while len(got) < len(msg):
+                d = t.recv(64)
+                if not d:
+                    return f"الاتصال اتقفل بعد {quiet} ثانية سكوت" if i else "الاتصال اتقفل"
+                got += d
+            if got != msg:
+                return "رد غلط"
+        t.close()
+        return ""
+    except OSError as e:
+        return f"{type(e).__name__}: {e}"
+
+
+def run_case(label, kind, socks, port, hop="", obfs="", down=0, up=0, long_hop=False, brutal=False, idle=False):
     name = f"{kind}-{socks}"
-    p = (xray_client if kind == "xray" else orig_client)(name, socks, port, hop, obfs, down)
+    p = (xray_client if kind == "xray" else orig_client)(name, socks, port, hop, obfs, down, up)
     client = ("Xray" if kind == "xray" else "الأصلي") + f" · {label}"
     try:
         if not wait_port(socks, p):
@@ -233,8 +317,14 @@ def run_case(label, kind, socks, port, hop="", obfs="", down=0, long_hop=False, 
             code, size, mbps = curl(socks, "http://127.0.0.1:9000/small", 90)
             want = down / 1000
             # لازم يكمّل، ومايعدّيش الحد بكتير (لو عدّاه يبقى الحد مش متطبّق)
-            record(client, f"حد السرعة {want:g} Mbps", code == "200" and size == SMALL_MB * 1048576 and mbps <= want * 1.6,
+            record(client, f"حد التنزيل {want:g} Mbps", code == "200" and size == SMALL_MB * 1048576 and mbps <= want * 1.6,
                    f"{mbps:.2f} Mbps (المطلوب حوالي {want:g})")
+            if up:
+                # 2.99.1: حد الرفع — Xray كان بيتجاهله لما الخادم يرد Rx=0 (fast.com رفع 53.8 ميجا والحد نص ميجا)
+                code, size, mbps = upload(socks, 90)
+                wu = up / 1000
+                record(client, f"حد الرفع {wu:g} Mbps", code == "200" and size == UP_MB * 1048576 and mbps <= wu * 1.6,
+                       f"{mbps:.2f} Mbps (المطلوب حوالي {wu:g})")
         elif long_hop:
             code, size, mbps = curl(socks, "http://127.0.0.1:9000/hop", 90, ("--limit-rate", "1M"))
             record(client, f"تحميل {HOP_MB} ميجا على 16 ثانية (حوالي 3 تنقّلات)", code == "200" and size == HOP_MB * 1048576,
@@ -243,6 +333,9 @@ def run_case(label, kind, socks, port, hop="", obfs="", down=0, long_hop=False, 
             code, size, mbps = curl(socks, "http://127.0.0.1:9000/blob", 60)
             record(client, f"تحميل {BLOB_MB} ميجا", code == "200" and size == BLOB_MB * 1048576,
                    f"HTTP {code} · {size / 1048576:.1f} ميجا · {mbps:.0f} Mbps")
+        if idle:
+            err = idle_echo(socks)
+            record(client, "اتصال ساكت 40 ثانية يفضل شغّال", err == "", err or "رجع الرد بعد السكوت")
     finally:
         if any(r[0] == client and r[2] == "✗" for r in rows):
             time.sleep(1.5)   # Xray بيكتب السبب بعد قفل الطلب بلحظة
@@ -257,7 +350,7 @@ def run_case(label, kind, socks, port, hop="", obfs="", down=0, long_hop=False, 
 
 socks = 21080
 for kind in ("orig", "xray"):
-    run_case("بسيط", kind, socks, PLAIN); socks += 1
+    run_case("بسيط", kind, socks, PLAIN, idle=True); socks += 1
     if hop_ok:
         # زي خادم علي: 443 + مدى تنقّل، من غير salamander
         run_case("تنقّل المنافذ", kind, socks, PLAIN, hop=HOP, long_hop=True); socks += 1
@@ -266,7 +359,7 @@ for kind in ("orig", "xray"):
         run_case("salamander من غير تنقّل", kind, socks, MASKED, obfs=OBFS); socks += 1
     else:
         run_case("salamander", kind, socks, MASKED, obfs=OBFS); socks += 1
-    run_case("حد سرعة 1 Mbps", kind, socks, PLAIN, down=1000, brutal=True); socks += 1
+    run_case("حد سرعة 1 Mbps", kind, socks, PLAIN, down=1000, up=1000, brutal=True); socks += 1
 
 # البصمة الغلط لازم تترفض (الشهادة self-signed — البصمة هي الحماية الوحيدة)
 # 2.98.3: بنفس مستوى سجل التطبيق (من غير debug) — عشان نتأكد إن سبب الفشل بيوصل لرسالة التطبيق
