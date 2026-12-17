@@ -254,7 +254,7 @@ object EngineBench {
             if (o.rssMb != null && x.rssMb != null) { if (isNotEmpty()) append(" · "); append("ذاكرة ${f1(x.rssMb)} مقابل ${f1(o.rssMb)} ميغابايت") }
         }
         val good = (speed == null || speed >= 0.9) && (cpu == null || cpu <= 1.3)
-        return "Hysteria2 بمحرّك Xray: $line — " + if (good) "زي الأصلي أو أحسن ✓" else "أقل من الأصلي ✗"
+        return "Hysteria2 بمحرّك Xray: $line — " + if (good) "مثل الأصلي أو أفضل ✓" else "أقل من الأصلي ✗"
     }
 
     private fun f1(v: Double?) = v?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
