@@ -110,7 +110,16 @@ object FullReport {
                 hunt.recent.forEach { a -> appendLine("  ${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}") }
                 if (hunt.preCheck.isNotBlank()) appendLine(hunt.preCheck)
                 // 2.89: قفلات/فتحات Cloudflare على الشبكة دي (آخر 24 ساعة)
-                com.redteam.snitunnel.net.ConnectionHunter.cfFlips(ctx, netKey).takeIf { it.isNotBlank() }?.let { appendLine("Cloudflare (قفل ✗ / فتح ✓): $it") }
+                // 2.93: + «آخر نجاح» — السطر كان بيبيّن القفل بس (الفتح بيتسجّل بس لو كان فيه حكم قفل شغّال وقتها)
+                run {
+                    val flips = com.redteam.snitunnel.net.ConnectionHunter.cfFlips(ctx, netKey)
+                    val okAt = com.redteam.snitunnel.net.ConnectionHunter.cfLastOk(ctx, netKey)
+                    val okTxt = if (okAt <= 0) "" else java.text.SimpleDateFormat(
+                        if (System.currentTimeMillis() - okAt < 24 * 3600_000L) "HH:mm" else "MM-dd HH:mm", java.util.Locale.US
+                    ).format(java.util.Date(okAt))
+                    if (flips.isNotBlank() || okTxt.isNotEmpty())
+                        appendLine("Cloudflare (قفل ✗ / فتح ✓): ${flips.ifBlank { "—" }}" + if (okTxt.isNotEmpty()) " · آخر نجاح: $okTxt" else "")
+                }
                 if (hunt.tools.isNotBlank()) appendLine(hunt.tools)
             }
             // 2.71: حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · اتخطّت)

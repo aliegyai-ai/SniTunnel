@@ -575,6 +575,9 @@ class TunnelManager(
         (ka as? net.schmizz.keepalive.KeepAliveRunner)?.maxAliveCount = maxMissed
     }
 
+    /** 2.93: وسيط Xray بيفشل في كل اتصال من قد إيه (0 = شغّال أو مش Xray) */
+    fun relayStuckMs(): Long = xray?.relayStuckMs() ?: 0L
+
     fun isConnected(): Boolean {
         goose?.let { return it.isAlive() }
         hysteria?.let { return it.isAlive() }

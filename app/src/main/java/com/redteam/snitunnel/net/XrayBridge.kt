@@ -114,28 +114,75 @@ class XrayBridge(
         AppLog.i(TAG, "وسيط محلي 127.0.0.1:$relayPort → ${ips.joinToString()} :$port")
     }
 
-    /** يوصّل لعنوان بالدور، ولو فشل يعلّمه سيّئ دقيقة ويجرّب اللي بعده */
+    /**
+     * يوصّل لعنوان بالدور، ولو فشل يعلّمه سيّئ دقيقة ويجرّب اللي بعده.
+     * 2.93 (problems.md #48): المستبعد بيتأخّر لآخر القايمة بس — **لو كل العناوين مستبعدة بتتجرّب برضه**. قبل كده لو
+     * العنوانين فشلوا مع بعض (لحظة ضعف في الشبكة) الوسيط كان بيرفض كل اتصال دقيقة كاملة من غير ما يجرّب
+     * («no relay target» — تقرير فودافون 2026-12-17 06:28: فيسبوك وواتساب واقفين والحالة «متصل»).
+     */
     private fun connectTarget(): Socket {
         val n = relayTargets.size
         val start = rr.getAndIncrement()
+        val now = System.currentTimeMillis()
+        val order = (0 until n).map { relayTargets[(start + it).mod(n)] }
+        val (fresh, benched) = order.partition { n == 1 || (badUntil[it] ?: 0) <= now }
         var last: Exception? = null
-        for (k in 0 until n) {
-            val t = relayTargets[(start + k).mod(n)]
-            if (n > 1 && (badUntil[t] ?: 0) > System.currentTimeMillis()) continue
+        for (t in fresh + benched.sortedBy { badUntil[it] ?: 0 }) {
             val r = Socket()
             try {
                 r.tcpNoDelay = true
-                r.connect(t, 8000)
+                r.connect(t, if (t in fresh) 8000 else 5000)
                 failStreak.set(0)
+                badUntil.remove(t)
                 return r
             } catch (e: Exception) {
                 runCatching { r.close() }
-                if (n > 1) { badUntil[t] = System.currentTimeMillis() + 60_000; AppLog.w(TAG, "عنوان ${t.address.hostAddress} فشل — مستبعد دقيقة") }
+                if (n > 1 && t in fresh) { badUntil[t] = System.currentTimeMillis() + 60_000; AppLog.w(TAG, "عنوان ${t.address.hostAddress} فشل — مؤخَّر دقيقة") }
                 last = e
             }
         }
         if (failStreak.incrementAndGet() >= 3) repick()
         throw last ?: java.io.IOException("no relay target")
+    }
+
+    // ── 2.93: حالة الوسيط — للاكتشاف السريع ولسجل مختصر (بدل سطر لكل اتصال فاشل) ──
+    private val relayFails = java.util.concurrent.atomic.AtomicInteger(0)
+    private val xrayDialFails = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var lastRelayErr = ""
+    @Volatile private var failingSince = 0L
+    @Volatile private var lastSummaryAt = 0L
+
+    /** الوسيط بيفشل في كل اتصال من قد إيه (0 = آخر اتصال نجح) — الخدمة بتعمل فحص صحة لو وصل 20 ثانية */
+    fun relayStuckMs(): Long = failingSince.let { if (it == 0L) 0L else System.currentTimeMillis() - it }
+
+    private fun relayOk() {
+        val since = failingSince
+        if (since != 0L || relayFails.get() > 0) {
+            val gone = if (since == 0L) 0L else (System.currentTimeMillis() - since) / 1000
+            failingSince = 0L
+            summary(" — ثم عاد يعمل" + if (gone > 0) " (بعد $gone ثانية)" else "", force = true)
+        }
+    }
+
+    private fun relayFail(msg: String) {
+        relayFails.incrementAndGet()
+        lastRelayErr = msg
+        if (failingSince == 0L) failingSince = System.currentTimeMillis()
+        summary("", force = false)
+    }
+
+    /** سطر واحد كل 10 ثواني بالكتير: «فشل N اتصالاً … — آخر خطأ» (أول فشل بيتسجّل على طول) */
+    private fun summary(tail: String, force: Boolean) {
+        val now = System.currentTimeMillis()
+        synchronized(relayFails) {
+            if (!force && now - lastSummaryAt < 10_000) return
+            lastSummaryAt = now
+        }
+        val r = relayFails.getAndSet(0)
+        val x = xrayDialFails.getAndSet(0)
+        if (r == 0 && x == 0 && tail.isEmpty()) return
+        AppLog.w(TAG, "وسيط: فشل $r اتصالاً" + (if (x > 0) " ($x محاولة من xray)" else "") +
+            (if (lastRelayErr.isNotEmpty()) " — آخر خطأ: $lastRelayErr" else "") + tail)
     }
 
     // 2.71: لو الوسيط فشل 3 مرات متتالية (العنوان وقع بعد ما الاتصال اشتغل)، بيدوّر على عنوان تاني شغّال ويتنقل له
@@ -176,7 +223,10 @@ class XrayBridge(
         var r: Socket? = null
         try {
             c.tcpNoDelay = true
-            val up = connectTarget()
+            val up = try { connectTarget() } catch (e: Exception) {
+                relayFail("${e.javaClass.simpleName}: ${e.message}"); runCatching { c.close() }; return
+            }
+            relayOk()
             r = up
             val t = Thread({ pipe(up.getInputStream(), c.getOutputStream()); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
@@ -364,7 +414,9 @@ class XrayBridge(
                 BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
                     lines.forEach { line ->
                         if (line.isNotBlank()) {
-                            AppLog.i(TAG, "xray: $line")
+                            // 2.93: «failed to dial to 127.0.0.1:<الوسيط>» = صدى لفشل الوسيط نفسه — بيتعدّ في سطر الوسيط المختصر بدل سطر لكل واحد
+                            if (relayPort != 0 && line.contains("failed to dial to 127.0.0.1:$relayPort")) xrayDialFails.incrementAndGet()
+                            else AppLog.i(TAG, "xray: $line")
                             if (line.contains("failed", true) || line.contains("error", true)) lastError = line
                         }
                     }

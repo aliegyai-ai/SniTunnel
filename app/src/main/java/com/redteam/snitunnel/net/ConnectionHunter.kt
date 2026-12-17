@@ -1716,6 +1716,9 @@ object ConnectionHunter {
 
     private fun cfOkAt(app: Context, netKey: String) = sp(app).getLong("cfok_$netKey", 0L)
 
+    /** 2.93: آخر مرة اتصال عبر Cloudflare نجح على الشبكة دي (للتقرير) — 0 = مفيش */
+    fun cfLastOk(ctx: Context, netKey: String): Long = cfOkAt(ctx, netKey)
+
     /** تسجيل قفلة/فتحة Cloudflare بالوقت (آخر 20) — عشان نعرف النمط (لحظي؟ بعد فحص كتير؟ ساعات معيّنة؟) */
     private fun flip(app: Context, netKey: String, open: Boolean) {
         val arr = runCatching { JSONArray(sp(app).getString("cfflips_$netKey", "[]")) }.getOrDefault(JSONArray())

@@ -396,6 +396,7 @@ class SshVpnService : VpnService() {
         var lastRxSeen = VpnStateHolder.stats.value.rxBytes
         var lastRxChangeAt = System.currentTimeMillis()
         var healthFails = 0
+        var lastStuckProbeAt = 0L
         var activeCfg = cfg
         val drops = ArrayDeque<Long>()   // أوقات آخر وقعات — لكي مانعيدش كل 5 ثواني بلا نهاية
         while (shouldRun) {
@@ -445,7 +446,15 @@ class SshVpnService : VpnService() {
             // (وقوع البرنامج نفسه بيتلاحظ كل 5 ثواني تحت)
             val tm = tunnelManager
             val every = if (tm?.usesGoose == true) 180 else 30
-            if (tick % every == 0 && idleMs > (every - 5) * 1000L && tm?.isConnected() == true) {
+            // 2.93 (problems.md #48): وسيط Xray بيفشل في كل اتصال من 20 ثانية ← فحص صحة على طول، ولو فشل إعادة اتصال
+            // من غير ما نستنى السكون (البيانات اللي لسه ماشية على اتصالات قديمة كانت بتأخّر الاكتشاف)
+            val stuck = tm?.relayStuckMs() ?: 0L
+            val stuckProbe = stuck >= 20_000 && System.currentTimeMillis() - lastStuckProbeAt >= 20_000
+            if (stuckProbe) {
+                lastStuckProbeAt = System.currentTimeMillis()
+                AppLog.w(TAG, "الوسيط يفشل في كل اتصال منذ ${stuck / 1000} ثانية — فحص صحة الآن")
+            }
+            if (((tick % every == 0 && idleMs > (every - 5) * 1000L) || stuckProbe) && tm?.isConnected() == true) {
                 val ok = healthProbe(tm.socksPort, when {
                     tm.usesGoose -> 20_000
                     tm.usesDnstt -> 25_000   // DNSTT بطيء — 10 ثواني كانت بتعمل إعادة اتصال على الفاضي
@@ -453,7 +462,7 @@ class SshVpnService : VpnService() {
                 })
                 if (ok) { healthFails = 0; lastRxChangeAt = System.currentTimeMillis() }
                 else {
-                    healthFails++
+                    healthFails = if (stuckProbe) 2 else healthFails + 1
                     AppLog.w(TAG, "فحص الصحة فشل ($healthFails/2) — الاتصال قد يكون ميتاً")
                     if (healthFails >= 2) {
                         AppLog.w(TAG, "الاتصال ميت رغم أنه يبدو متصلاً — إعادة اتصال")
@@ -468,6 +477,9 @@ class SshVpnService : VpnService() {
                     }
                 }
             }
+            // 2.93: «آخر نجاح عبر Cloudflare» في التقرير — كل 5 دقايق والبيانات ماشية على طريقة عبر Cloudflare
+            if (tick % 300 == 0 && idleMs < 60_000 && tm?.isConnected() == true)
+                curCombo?.let { p -> if (com.redteam.snitunnel.net.ConnectionHunter.isCfRoute(p)) runCatching { com.redteam.snitunnel.net.ConnectionHunter.cfWorks(this, memNet) } }
             if (tick % 60 == 0) checkDataPlan()
             if (tick % 5 == 0) { maybeStandby(); maybeRecordTried() }
             // 2.80: «النجاح القصير نجاح» — التركيبة بتنقطع بعد وقت معروف، فبنجدّد الاتصال قبله.
