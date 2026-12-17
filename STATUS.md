@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 17:02** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 17:06** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.2** (versionCode 135)، آخر تعديل 2026-12-17 17:02.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.2** (versionCode 135)، آخر تعديل 2026-12-17 17:05.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.2-test** — 2026-12-17 15:32.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 107 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 108 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **56** (أعلى رقم مستخدم في كل الفروع: 55).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.2 (135) | 2026-12-17 17:02 | docs: AmneziaWG on Vodafone 18.6 min clean; reminder that the speed l… | +107 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50062431874) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.2 (135) | 2026-12-17 17:05 | docs: Ali's decision — on Vodafone Hysteria2 (Xray, Chrome-like QUIC,… | +108 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50062431874) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-17 17:05 · `3fbe01a` · docs: Ali's decision — on Vodafone Hysteria2 (Xray, Chrome-like QUIC, per-connection port range) is the main method; AmneziaWG sometimes shows connected with no internet [skip ci]
 - 2026-12-17 17:02 · `ef37301` · docs: AmneziaWG on Vodafone 18.6 min clean; reminder that the speed limit does not apply to AmneziaWG (known since 2.94) [skip ci]
 - 2026-12-17 16:34 · `b15c655` · docs: per-connection random port — first QUIC connection lived 12.8 min, then stateless resets resumed; quic-go review (server DisablePathManager follows address changes; parrot CID rotation only once) leaves the cause open [skip ci]
 - 2026-12-17 16:26 · `8d9741c` · docs: fast.com confirms the Hysteria2 upload limit on the wire (500 Kbps); the app's upload counter overstates with UDP [skip ci]
@@ -60,7 +61,6 @@
 - 2026-12-17 15:10 · `a638638` · docs: without port hopping the 30 s timeout bursts are gone on Vodafone (hopping confirmed as the cause); new regular pattern: server stateless reset every ~182 s — asking for the hysteria-server log [skip ci]
 - 2026-12-17 14:33 · `7bf04b0` · docs: 2.99.1 on Vodafone — stateless resets gone, but QUIC still dies every ~80 s (hop interval 20-60 s + 30 s idle); suspected: each port hop breaks the flow on Vodafone's first-packet UDP classification; asking Ali to test without port hopping [skip ci]
 - 2026-12-17 13:55 · `50ad561` · docs: 2.99.1 result — real-connection CI: idle 40 s connection survives, download limit 1.01 Mbps, upload limit 1.01 Mbps (original 0.99/0.98) [skip ci]
-- 2026-12-17 13:41 · `15d6dae` · 2.99.1: Hysteria2 (Xray) parity with the original client — keepAlivePeriod 10 / maxIdleTimeout 30 (Xray sends no keepalive by default, so QUIC died after 30 s of silence and every open connection dropped at once), and force-brutal when an upload limit is set (the server answers Rx=0 and Xray's 'brutal' then falls back to BBR, ignoring the limit: fast.com uploaded 53.8 MB under a 0.5 Mbps cap). Real-connection CI test gains 'idle 40 s connection stays alive' and 'upload limit 1 Mbps' for both clients — problems.md #54
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
