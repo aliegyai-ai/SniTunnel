@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-17 11:10** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-17 11:22** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.98.2** (versionCode 131)، آخر تعديل 2026-12-17 11:10.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.98.2** (versionCode 131)، آخر تعديل 2026-12-17 11:22.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.98.2-test** — 2026-12-17 11:08.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 89 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 90 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **53** (أعلى رقم مستخدم في كل الفروع: 52).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.98.2 (131) | 2026-12-17 11:10 | docs: 2.98.2 result — Xray Hysteria2 engine passes every real-connect… | +89 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50015502863) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.98.2 (131) | 2026-12-17 11:22 | docs: first on-phone bench of 2.98.2 (Vodafone data) — Xray Hysteria2… | +90 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50015502863) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-17 11:22 · `9d24fc7` · docs: first on-phone bench of 2.98.2 (Vodafone data) — Xray Hysteria2 engine reached the real server 1/2 while the original and AmneziaWG failed 2/2 and the direct download failed (bad network, no comparison) [skip ci]
 - 2026-12-17 11:10 · `387cbec` · docs: 2.98.2 result — Xray Hysteria2 engine passes every real-connection CI case (plain, hopping, salamander+hopping, salamander, Brutal, DNS over UDP; wrong pin rejected), APK 33.39 MB [skip ci]
 - 2026-12-17 10:58 · `ad61b14` · 2.98.2: Xray reverses finalmask.udp (last = closest to the network), so udphop must be LAST — salamander + port hopping on the Xray Hysteria2 engine failed with 'incorrect index: 1 *udphop.Config' (found by the real-connection CI test; xray run -test accepts the wrong order). Fixed in XrayHyBridge and the test generator — problems.md #52
 - 2026-12-17 10:44 · `c654e42` · 2.98.1: Hysteria2 real-connection test, run 2 result — Xray passes plain, port hopping (like the real server), Brutal limit, DNS over UDP, wrong pin rejected; fails only salamander + hopping (closes instantly, nothing sent). Run 3: Xray debug log in the test + salamander-without-hopping case to isolate — problems.md #52
@@ -60,7 +61,6 @@
 - 2026-12-17 09:06 · `b0bc7bf` · docs: 2.97.0 size (33.59 MB) [skip ci]
 - 2026-12-17 08:57 · `a9135f6` · 2.97.0: GooseRelay removed (Ali: «شيله», −3.2 MB) — no libgooseclient build, GooseBridge/TransportMode.GOOSE/connectGoose/hunter candidates/edit screen gone; old Goose profiles still load and show as unsupported — problems.md #51
 - 2026-12-17 08:51 · `e461e0c` · docs: 2.96.0 size result (42.31 → 36.74 MB) and phase-2 findings (Xray unpinned master; Xray has Hysteria2 built in) [skip ci]
-- 2026-12-17 08:41 · `062e541` · 2.96.0: size & cleanup phase 1 — BouncyCastle picnic tables (new pqc/legacy path) excluded + PQC provider no longer force-kept; Nmap built without Lua/OpenSSL (cert issuer read via Android TLS instead of the ssl-cert NSE script); dead DNSTT and sslocal/v2ray-plugin Shadowsocks code removed (old profiles still load, shown as unsupported); engines built arm64-only in CI — problems.md #51
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
