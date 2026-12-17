@@ -105,6 +105,18 @@ jobs:
             cp out-bin "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libhysteria.so"
           done
 
+      # 2.98.1: اتصال حقيقي — Hysteria2 بمحرّك Xray (نفس إعداد التطبيق) ضد سيرفر Hysteria2 الرسمي، والعميل الأصلي للمقارنة:
+      # طلب HTTP · DNS على UDP · تحميل · salamander + تنقّل المنافذ (iptables) · حد السرعة · بصمة غلط لازم تترفض.
+      # المحرّك لسه تجريبي، فلو الاختبار فشل البناء بيكمّل — والجدول في ملخّص الـ run (Summary).
+      - name: Test Hysteria2 via Xray against the official server (real connection)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          set -e
+          cd /tmp/hysteria/app
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -checklinkname=0" -o /tmp/hy-linux ./
+          python3 "$GITHUB_WORKSPACE/.github/scripts/hy_xray_e2e.py" /tmp/xray-linux /tmp/hy-linux /tmp/hy-e2e
+
       # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
       # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root
       - name: Build AmneziaWG client (awgsocks) for android (arm64)

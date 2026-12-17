@@ -22,6 +22,8 @@ import java.util.Locale
  */
 object FullReport {
     private const val PREF = "full_report"
+    /** 2.98.1: أقل من 20000 (حد اللصق) بهامش — الإخفاء ([server-ip] بدل العنوان) ممكن يطوّل النص شوية */
+    const val MAX_CHARS = 19000
 
     /** آخر تقرير لدكتور الشبكة (بيتحفظ من شاشة Network Doctor) */
     fun saveDoctor(ctx: Context, text: String) =
@@ -168,10 +170,13 @@ object FullReport {
             }
             if (withLogs) {
                 appendLine()
-                appendLine("--- السجل (آخر 200 سطر) ---")
-                append(AppLog.dump(onlyProblems = false, maxLines = 200))
+                appendLine("--- السجل (أحدث السطور، حتى 200) ---")
             }
         }
-        return mask(ctx, raw)
+        val head = mask(ctx, raw)
+        if (!withLogs) return head
+        // 2.98.1: اللصق في المحادثة بيقطع عند 20000 حرف — فالتقرير كله بيفضل تحت MAX_CHARS، والسجل هو اللي بيتقصّ من أقدمه
+        // (التقرير قبل كده كان بيتقطع من آخره، فأحدث السطور — اللي فيها سبب المشكلة — كانت بتروح)
+        return head + mask(ctx, AppLog.dump(onlyProblems = false, maxLines = 200, maxChars = (MAX_CHARS - head.length).coerceAtLeast(3000)))
     }
 }

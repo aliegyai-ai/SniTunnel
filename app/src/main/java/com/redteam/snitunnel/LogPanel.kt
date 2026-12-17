@@ -108,7 +108,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                 com.redteam.snitunnel.ui.screens.SegmentedTabs(listOf("الكل", "تحذيرات", "أخطاء"), level) { level = it }
                 // ---- فلتر: الفئة (أكتر الفئات ظهوراً) ----
                 val tags = remember(entries) {
-                    entries.groupingBy { it.tag }.eachCount().entries.sortedByDescending { it.value }.take(8).map { it.key }
+                    entries.groupingBy { it.tag }.eachCount().entries.sortedByDescending { it.value }.map { it.key }  // 2.98.1: كل الفئات (الصف بيتمرّر) — HY2X كانت بتستخبى
                 }
                 if (tags.size > 1) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,10 +156,12 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
 
                 // ---- أزرار ----
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { copyLog(ctx, onlyProblems) }, modifier = Modifier.weight(1f)) {
+                    // 2.98.1: النسخ والمشاركة بالفلتر المختار (المستوى + الفئة) — عشان تبعت سطور HY2X لوحدها مثلاً
+                    val keep: (LogEntry) -> Boolean = { e -> (level != 2 || e.level == LogLevel.ERROR) && (tag == null || e.tag == tag) }
+                    OutlinedButton(onClick = { copyLog(ctx, onlyProblems, keep) }, modifier = Modifier.weight(1f)) {
                         Text("نسخ")
                     }
-                    OutlinedButton(onClick = { shareLog(ctx, onlyProblems) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { shareLog(ctx, onlyProblems, keep) }, modifier = Modifier.weight(1f)) {
                         Text("مشاركة")
                     }
                     OutlinedButton(onClick = {
@@ -182,17 +184,21 @@ private fun StatLine(label: String, value: String) {
 
 private val TIME_FMT = SimpleDateFormat("HH:mm:ss", Locale.US)
 
-private fun copyLog(ctx: Context, onlyProblems: Boolean) {
+/** 2.98.1: الأحدث بيفضل لو النص طويل (اللصق بيقطع عند 20000 حرف)، والعناوين والأسرار مخفية زي التقرير الشامل */
+private fun logText(ctx: Context, onlyProblems: Boolean, keep: (LogEntry) -> Boolean, maxLines: Int = 600) =
+    FullReport.mask(ctx, AppLog.dump(onlyProblems, maxLines = maxLines, maxChars = FullReport.MAX_CHARS, keep = keep))
+
+private fun copyLog(ctx: Context, onlyProblems: Boolean, keep: (LogEntry) -> Boolean) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("SniTunnel log", AppLog.dump(onlyProblems)))
+    cm.setPrimaryClip(ClipData.newPlainText("SniTunnel log", logText(ctx, onlyProblems, keep)))
     Toast.makeText(ctx, "نُسخ السجل", Toast.LENGTH_SHORT).show()
 }
 
-private fun shareLog(ctx: Context, onlyProblems: Boolean) {
+private fun shareLog(ctx: Context, onlyProblems: Boolean, keep: (LogEntry) -> Boolean) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, "SniTunnel log")
-        putExtra(Intent.EXTRA_TEXT, AppLog.dump(onlyProblems, maxLines = 300))
+        putExtra(Intent.EXTRA_TEXT, logText(ctx, onlyProblems, keep, maxLines = 300))
     }
     ctx.startActivity(Intent.createChooser(send, "مشاركة السجل").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

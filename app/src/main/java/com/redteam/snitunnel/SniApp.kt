@@ -12,6 +12,8 @@ class SniApp : Application() {
         AppLog.init(this)
         com.redteam.snitunnel.net.TlsTricks.load(this)
         com.redteam.snitunnel.net.HyEngine.load(this)
+        // 2.98.1: مكان المكوّنات من أول لحظة — أي أداة (القياس، الاختبار، الصيّاد) تلاقيه حتى لو ماحدش فتح شاشة بتضبطه
+        com.redteam.snitunnel.net.ServerTester.nativeLibDir = applicationInfo.nativeLibraryDir
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

@@ -130,7 +130,8 @@ class XrayHyBridge(
                         if (line.isNotBlank()) {
                             AppLog.i(TAG, "xray: $line")
                             remember(line)
-                            if (line.contains("failed", true) || line.contains("error", true)) lastError = line.take(300)
+                            if ((line.contains("failed", true) || line.contains("[Error]")) && !line.contains("deprecated", true))
+                                lastError = errText(line)
                         }
                     }
                 }
@@ -145,7 +146,7 @@ class XrayHyBridge(
             catch (_: Exception) { Thread.sleep(150) }
         }
         if (!up) {
-            val why = lastError ?: tailText().ifBlank { "بدون رسالة" }
+            val why = awaitError() ?: tailText().ifBlank { "بدون رسالة" }
             stop()
             throw IOException(if (!proc.isAlive) "Xray (Hysteria2) توقف — $why" else "Xray (Hysteria2) لم يستجب — $why")
         }
@@ -154,10 +155,25 @@ class XrayHyBridge(
             val ms = verify(verifyTimeoutMs)
             AppLog.i(TAG, "Hysteria2 (Xray) جاهز — أول طلب عبره ${ms}ms")
         } catch (e: Exception) {
-            val why = lastError ?: e.message ?: "?"
+            // Xray بيكتب سبب الفشل بعد ما يقفل الطلب بلحظة — نستنى السطر بدل ما نكتفي بـ «Connection reset»
+            val why = awaitError()?.let { x -> if (e.message.isNullOrBlank()) x else "$x (${e.message})" } ?: e.message ?: "?"
+            AppLog.w(TAG, "فشل أول طلب عبر Xray: ${e.javaClass.simpleName}: ${e.message} — آخر سطور Xray: ${tailText().ifBlank { "لا شيء" }}")
             stop()
             throw IOException("Hysteria2 (Xray) لم يصل للخادم — $why", e)
         }
+    }
+
+    /** 2.98.1: من غير التاريخ ورقم الطلب، والآخر هو المهم (السبب الحقيقي في آخر السلسلة «… > … > السبب») */
+    private fun errText(line: String): String {
+        val t = line.replace(Regex("^\\d{4}/\\d{2}/\\d{2} [\\d:.]+ "), "").replace(Regex("^\\[(Warning|Error|Info)] (\\[\\d+] )?"), "")
+        return if (t.length <= 300) t else "…" + t.takeLast(300)
+    }
+
+    /** 2.98.1: سطر الخطأ بتاع Xray بيوصل متأخر شوية عن قفل الطلب — نستنى لحد [ms] */
+    private fun awaitError(ms: Long = 2000): String? {
+        val until = System.currentTimeMillis() + ms
+        while (lastError == null && System.currentTimeMillis() < until) Thread.sleep(100)
+        return lastError
     }
 
     /** طلب HTTP صغير عبر SOCKS — بيرجّع الوقت بالملّي */

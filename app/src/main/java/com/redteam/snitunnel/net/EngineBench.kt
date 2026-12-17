@@ -99,7 +99,11 @@ object EngineBench {
         val cfg = AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) })
             .let { c -> if (engine != null) c.copy(hyEngine = engine) else c }
         val port = java.net.ServerSocket(0).use { it.localPort }
-        val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = ServerTester.nativeLibDir,
+        // 2.98.1: مكان المكوّنات من التطبيق نفسه — ServerTester.nativeLibDir بيبقى فاضي لو القياس اشتغل أول حاجة بعد فتح التطبيق
+        // (كل الطرق كانت بتفشل بـ «libX.so missing» لحد ما تتصل مرة)
+        val libDir = ctx.applicationInfo.nativeLibraryDir
+        ServerTester.nativeLibDir = libDir
+        val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = libDir,
             workDir = ctx.cacheDir.absolutePath, socksPort = port)
         val before = children(port).keys
         val t0 = System.nanoTime()

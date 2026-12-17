@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""
+2.98.1: اختبار اتصال حقيقي لـ Hysteria2 بمحرّك Xray — مش مجرد «الإعداد مقبول».
+
+بيشغّل سيرفر Hysteria2 الرسمي (نفس نسخة المحرّك الأصلي) على جهاز البناء بشهادة self-signed جديدة، وبيوصّل بيه:
+  - Xray بنفس الإعداد اللي التطبيق بيكتبه (gen_xray_tests.hy = XrayHyBridge.configJson)
+  - والعميل الأصلي (hysteria) بنفس إعداد HysteriaBridge.configYaml — كمرجع للمقارنة
+وبيجرّب: طلب HTTP (زي verify في التطبيق) · DNS على UDP عبر SOCKS (زي hev-socks5-tunnel) · تحميل 20 ميجا ·
+salamander + تنقّل المنافذ (iptables بيحوّل 20000-20050 للسيرفر، والتنقّل كل 5 ثواني عشان التحميل يعدّي على كذا تنقّل) ·
+حد السرعة (Brutal) · وبصمة غلط لازم تترفض.
+
+كل القيم (كلمات السر، الشهادة) بتتولّد وقت التشغيل — مفيش أي قيمة في الريبو.
+الاستخدام: hy_xray_e2e.py <xray-linux> <hysteria-linux> <مجلد شغل>
+"""
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+import hashlib
+import functools
+import http.server
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_xray_tests as G  # noqa: E402
+
+XRAY, HY, WORK = sys.argv[1:4]
+os.makedirs(WORK, exist_ok=True)
+WWW = os.path.join(WORK, "www")
+os.makedirs(WWW, exist_ok=True)
+BLOB_MB, SMALL_MB, HOP_MB = 20, 2, 16
+for name, mb in (("blob", BLOB_MB), ("small", SMALL_MB), ("hop", HOP_MB)):
+    with open(os.path.join(WWW, name), "wb") as f:
+        f.write(os.urandom(mb * 1024 * 1024))
+
+procs = []
+rows = []        # (العميل, الاختبار, النتيجة, تفاصيل)
+xray_fail = 0
+
+
+def log_path(name):
+    return os.path.join(WORK, name + ".log")
+
+
+def start(name, argv, env=None):
+    p = subprocess.Popen(argv, stdout=open(log_path(name), "w"), stderr=subprocess.STDOUT,
+                         env={**os.environ, **env} if env else None)
+    procs.append(p)
+    return p
+
+
+def stop(p):
+    if p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def tail(name, n=15):
+    try:
+        with open(log_path(name), errors="replace") as f:
+            return "".join(f.readlines()[-n:])
+    except OSError:
+        return ""
+
+
+def wait_port(port, p, secs=15):
+    end = time.time() + secs
+    while time.time() < end:
+        if p.poll() is not None:
+            return False
+        try:
+            socket.create_connection(("127.0.0.1", port), 0.3).close()
+            return True
+        except OSError:
+            time.sleep(0.2)
+    return False
+
+
+# ---------- الشهادة والسيرفرات ----------
+cert, key = os.path.join(WORK, "cert.pem"), os.path.join(WORK, "key.pem")
+subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                "-keyout", key, "-out", cert, "-days", "2", "-subj", "/CN=bing.com",
+                "-addext", "subjectAltName=DNS:bing.com"], check=True, capture_output=True)
+der = subprocess.run(["openssl", "x509", "-in", cert, "-outform", "der"], check=True, capture_output=True).stdout
+PIN = hashlib.sha256(der).hexdigest()
+AUTH, OBFS = G.rnd_pass(), G.rnd_pass()
+PLAIN, MASKED = 8443, 8444
+HOP = "20000-20050"
+
+
+def server(name, port, obfs):
+    y = (f"listen: :{port}\ntls:\n  cert: {cert}\n  key: {key}\n"
+         f"auth:\n  type: password\n  password: {json.dumps(AUTH)}\n")
+    if obfs:
+        y += f"obfs:\n  type: salamander\n  salamander:\n    password: {json.dumps(obfs)}\n"
+    path = os.path.join(WORK, name + ".yaml")
+    with open(path, "w") as f:
+        f.write(y)
+    return start(name, [HY, "server", "-c", path])
+
+
+server("server-plain", PLAIN, "")
+server("server-salamander", MASKED, OBFS)
+hop_ok = subprocess.run(["sudo", "-n", "iptables", "-t", "nat", "-A", "OUTPUT", "-o", "lo", "-p", "udp",
+                         "--dport", HOP.replace("-", ":"), "-j", "REDIRECT", "--to-ports", str(MASKED)]).returncode == 0
+if not hop_ok:
+    print("::warning::iptables مش متاح — اختبار تنقّل المنافذ هيتخطّى")
+
+# سيرفر ملفات محلي (السيرفر بيوصله مباشرة — التحميل مابيعتمدش على النت)
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 9000), functools.partial(Quiet, directory=WWW))
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+time.sleep(1.5)
+
+
+# ---------- العملاء ----------
+def xray_client(name, socks, port, hop="", obfs="", down=0, pin=PIN):
+    c = G.hy(hop, obfs, 0, down, pin, address="127.0.0.1", port=port, auth=AUTH, interval="5-5", socks_port=socks)
+    path = os.path.join(WORK, name + ".json")
+    with open(path, "w") as f:
+        json.dump(c, f, indent=2)
+    return start(name, [XRAY, "run", "-c", path])
+
+
+def orig_client(name, socks, port, hop="", obfs="", down=0):
+    ports = f"{port},{hop}" if hop else str(port)
+    pin = ":".join(PIN[i:i + 2] for i in range(0, 64, 2)).upper()
+    y = (f'server: {json.dumps("127.0.0.1:" + ports)}\nauth: {json.dumps(AUTH)}\n'
+         f'tls:\n  sni: "www.youtube.com"\n  insecure: true\n  pinSHA256: {json.dumps(pin)}\n')
+    if obfs:
+        y += f"obfs:\n  type: salamander\n  salamander:\n    password: {json.dumps(obfs)}\n"
+    if hop:
+        y += "transport:\n  udp:\n    minHopInterval: 5s\n    maxHopInterval: 5s\n"
+    if down:
+        y += f'bandwidth:\n  down: "{max(down, 530)} kbps"\n'
+    y += f'socks5:\n  listen: "127.0.0.1:{socks}"\n'
+    path = os.path.join(WORK, name + ".yaml")
+    with open(path, "w") as f:
+        f.write(y)
+    return start(name, [HY, "client", "-c", path], {"HYSTERIA_UDPHOP_DEBUG": "1"} if hop else None)
+
+
+# ---------- الاختبارات ----------
+def curl(socks, url, secs, extra=()):
+    r = subprocess.run(["curl", "-s", "-o", "/dev/null", "--max-time", str(secs), "--socks5-hostname",
+                        f"127.0.0.1:{socks}", "-w", "%{http_code} %{size_download} %{speed_download}", *extra, url],
+                       capture_output=True, text=True)
+    try:
+        code, size, speed = r.stdout.split()
+        return code, int(float(size)), float(speed) * 8 / 1e6
+    except ValueError:
+        return "000", 0, 0.0
+
+
+def dns_udp(socks, server_ip="1.1.1.1", name="www.google.com"):
+    """SOCKS5 UDP ASSOCIATE + سؤال DNS — زي ما hev-socks5-tunnel بيبعت DNS في التطبيق"""
+    t = socket.create_connection(("127.0.0.1", socks), 10)
+    t.settimeout(10)
+    try:
+        t.sendall(b"\x05\x01\x00")
+        if t.recv(2) != b"\x05\x00":
+            return "رفض المصافحة"
+        t.sendall(b"\x05\x03\x00\x01" + socket.inet_aton("0.0.0.0") + struct.pack(">H", 0))
+        r = t.recv(64)
+        if len(r) < 10 or r[1] != 0:
+            return f"رفض UDP ASSOCIATE ({r[1] if len(r) > 1 else '?'})"
+        addr = socket.inet_ntoa(r[4:8]) if r[3] == 1 else "127.0.0.1"
+        if addr == "0.0.0.0":
+            addr = "127.0.0.1"
+        uport = struct.unpack(">H", r[-2:])[0]
+        qid = os.urandom(2)
+        q = qid + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + \
+            b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\x00\x00\x01\x00\x01"
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        u.settimeout(8)
+        try:
+            for _ in range(2):
+                u.sendto(b"\x00\x00\x00\x01" + socket.inet_aton(server_ip) + struct.pack(">H", 53) + q, (addr, uport))
+                try:
+                    data, _ = u.recvfrom(4096)
+                except socket.timeout:
+                    continue
+                resp = data[10:]
+                if resp[:2] == qid and struct.unpack(">H", resp[6:8])[0] > 0:
+                    return ""
+                return "رد غير صحيح"
+            return "لا رد"
+        finally:
+            u.close()
+    except OSError as e:
+        return f"{type(e).__name__}: {e}"
+    finally:
+        t.close()
+
+
+def record(client, test, ok, detail):
+    global xray_fail
+    rows.append((client, test, "✓" if ok else "✗", detail))
+    print(("✓ " if ok else "✗ ") + f"{client} · {test} · {detail}")
+    if not ok and client.startswith("Xray"):
+        xray_fail += 1
+
+
+def run_case(label, kind, socks, port, hop="", obfs="", down=0, long_hop=False, brutal=False):
+    name = f"{kind}-{socks}"
+    p = (xray_client if kind == "xray" else orig_client)(name, socks, port, hop, obfs, down)
+    client = ("Xray" if kind == "xray" else "الأصلي") + f" · {label}"
+    try:
+        if not wait_port(socks, p):
+            record(client, "تشغيل", False, "SOCKS ما فتحش — " + tail(name, 5).strip().replace("\n", " | "))
+            return
+        code, _, _ = curl(socks, "http://www.gstatic.com/generate_204", 20)
+        record(client, "طلب HTTP (زي التطبيق)", code == "204", f"HTTP {code}")
+        if code != "204":
+            return
+        err = dns_udp(socks)
+        record(client, "DNS على UDP", err == "", err or "رد صحيح")
+        if brutal:
+            code, size, mbps = curl(socks, "http://127.0.0.1:9000/small", 90)
+            want = down / 1000
+            # لازم يكمّل، ومايعدّيش الحد بكتير (لو عدّاه يبقى الحد مش متطبّق)
+            record(client, f"حد السرعة {want:g} Mbps", code == "200" and size == SMALL_MB * 1048576 and mbps <= want * 1.6,
+                   f"{mbps:.2f} Mbps (المطلوب حوالي {want:g})")
+        elif long_hop:
+            code, size, mbps = curl(socks, "http://127.0.0.1:9000/hop", 90, ("--limit-rate", "1M"))
+            record(client, f"تحميل {HOP_MB} ميجا على 16 ثانية (حوالي 3 تنقّلات)", code == "200" and size == HOP_MB * 1048576,
+                   f"HTTP {code} · {size / 1048576:.1f} ميجا")
+        else:
+            code, size, mbps = curl(socks, "http://127.0.0.1:9000/blob", 60)
+            record(client, f"تحميل {BLOB_MB} ميجا", code == "200" and size == BLOB_MB * 1048576,
+                   f"HTTP {code} · {size / 1048576:.1f} ميجا · {mbps:.0f} Mbps")
+    finally:
+        if any(r[0] == client and r[2] == "✗" for r in rows):
+            print(f"::group::سجل {client}\n{tail(name, 30)}\n::endgroup::")
+        stop(p)
+
+
+socks = 21080
+for kind in ("orig", "xray"):
+    run_case("بسيط", kind, socks, PLAIN); socks += 1
+    if hop_ok:
+        run_case("salamander + تنقّل", kind, socks, MASKED, hop=HOP, obfs=OBFS, long_hop=True); socks += 1
+    else:
+        run_case("salamander", kind, socks, MASKED, obfs=OBFS); socks += 1
+    run_case("حد سرعة 1 Mbps", kind, socks, PLAIN, down=1000, brutal=True); socks += 1
+
+# البصمة الغلط لازم تترفض (الشهادة self-signed — البصمة هي الحماية الوحيدة)
+p = xray_client("xray-badpin", socks, PLAIN, pin=os.urandom(32).hex())
+if wait_port(socks, p):
+    code, _, _ = curl(socks, "http://www.gstatic.com/generate_204", 15)
+    record("Xray · بصمة غلط", "لازم يرفض", code != "204", f"HTTP {code}" + (" (اترفض ✓)" if code != "204" else " — وصل! البصمة مش متطبّقة"))
+    if "unrecognized" in tail("xray-badpin", 30):
+        print("  سبب الرفض في سجل Xray: peer cert is unrecognized")
+else:
+    record("Xray · بصمة غلط", "تشغيل", False, "SOCKS ما فتحش — " + tail("xray-badpin", 5).strip().replace("\n", " | "))
+stop(p)
+
+for p in procs:
+    stop(p)
+httpd.shutdown()
+print("::group::سجلات السيرفرين (آخر سطور)\n" + tail("server-plain", 20) + "\n---\n" + tail("server-salamander", 20) + "\n::endgroup::")
+
+md = ["### Hysteria2: Xray مقابل الأصلي (اتصال حقيقي بسيرفر Hysteria2 الرسمي)", "",
+      "| العميل | الاختبار | | التفاصيل |", "|---|---|---|---|"]
+md += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
+summary = os.environ.get("GITHUB_STEP_SUMMARY")
+if summary:
+    with open(summary, "a") as f:
+        f.write("\n".join(md) + "\n")
+print("\n".join(md))
+print(f"\nفشل Xray في {xray_fail} اختبار" if xray_fail else "\nXray نجح في كل الاختبارات")
+sys.exit(1 if xray_fail else 0)

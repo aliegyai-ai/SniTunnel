@@ -57,7 +57,7 @@ fun ReportScreen(onBack: () -> Unit) {
         Text("🔒 بلا عنوان الخادم ولا كلمات المرور ولا المفاتيح", fontSize = 12.sp, color = SigLime)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(withLogs, { withLogs = it })
-            Text("ضمّ السجل (آخر 200 سطر)", fontSize = 13.sp)
+            Text("ضمّ السجل (أحدث السطور)", fontSize = 13.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { copy() }, enabled = text != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {

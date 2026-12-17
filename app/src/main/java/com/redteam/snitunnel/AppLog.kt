@@ -87,8 +87,13 @@ object AppLog {
         return "$ts ${e.level.letter}/${e.tag}: ${e.msg}"
     }
 
-    /** نص كامل للنسخ/المشاركة: رأس فيه معلومات الجهاز والإحصائيات + السطور */
-    fun dump(onlyProblems: Boolean = false, maxLines: Int = MAX_ENTRIES): String {
+    /**
+     * نص كامل للنسخ/المشاركة: رأس فيه معلومات الجهاز والإحصائيات + السطور.
+     * 2.98.1: [maxChars] — النص اللي بيتلصق في المحادثة بيتقطع عند 20000 حرف (التقرير اتقطع وراحت أحدث السطور)،
+     * فبنشيل الأقدم لحد ما النص يدخل في الحد، والأحدث يفضل. [keep] = فلتر إضافي (الفئة/المستوى اللي مختارهم في شاشة السجل).
+     */
+    fun dump(onlyProblems: Boolean = false, maxLines: Int = MAX_ENTRIES, maxChars: Int = Int.MAX_VALUE,
+             keep: (LogEntry) -> Boolean = { true }): String {
         val ctx = appCtx
         val ver = try {
             ctx?.packageManager?.getPackageInfo(ctx.packageName, 0)?.versionName
@@ -100,11 +105,22 @@ object AppLog {
             appendLine(VpnStateHolder.stats.value.summary(now))
             appendLine("—".repeat(32))
         }
-        val lines = _entries.value
-            .filter { !onlyProblems || it.level != LogLevel.INFO }
+        val picked = _entries.value
+            .filter { (!onlyProblems || it.level != LogLevel.INFO) && keep(it) }
             .takeLast(maxLines)
-            .joinToString("\n") { formatLine(it, withDate = true) }
-        return head + lines
+            .map { formatLine(it, withDate = true) }
+        if (maxChars == Int.MAX_VALUE) return head + picked.joinToString("\n")
+        // من الأحدث للأقدم لحد ما الحد يخلص (100 حرف محجوزين لسطر «حُذف …»)
+        var budget = maxChars - head.length - 100
+        val out = ArrayDeque<String>()
+        for (l in picked.asReversed()) {
+            if (l.length + 1 > budget) break
+            budget -= l.length + 1
+            out.addFirst(l)
+        }
+        val dropped = picked.size - out.size
+        val note = if (dropped > 0) "… (حُذفت أقدم $dropped من السطور حتى لا يُقطع النص عند لصقه)\n" else ""
+        return head + note + out.joinToString("\n")
     }
 
     // ---------- تخزين ----------
