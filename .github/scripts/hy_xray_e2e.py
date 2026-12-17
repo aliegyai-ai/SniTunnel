@@ -156,6 +156,12 @@ def echo_server():
 
 
 threading.Thread(target=echo_server, daemon=True).start()
+
+# 2.99.3: صدى UDP على 127.0.0.1:443 (محتاج root) — عشان نتأكد إن QUIC (UDP 443) بيتمنع وقت «حد السرعة» وبيعدّي من غيره
+UDP443_OK = subprocess.Popen(["sudo", "-n", "python3", "-c",
+    "import socket\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\ns.bind(('127.0.0.1',443))\n"
+    "while True:\n d,a=s.recvfrom(4096)\n s.sendto(d,a)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+procs.append(UDP443_OK)
 UP_MB = 3
 with open(os.path.join(WORK, "up.bin"), "wb") as f:
     f.write(os.urandom(UP_MB * 1024 * 1024))
@@ -248,6 +254,41 @@ def dns_udp(socks, server_ip="1.1.1.1", name="www.google.com"):
         t.close()
 
 
+def udp_echo(socks, ip="127.0.0.1", port=443):
+    """SOCKS5 UDP لـ ip:port والصدى يرجع؟ True/False (None لو المصافحة نفسها فشلت)"""
+    try:
+        t = socket.create_connection(("127.0.0.1", socks), 10)
+        t.settimeout(10)
+        t.sendall(b"\x05\x01\x00")
+        if t.recv(2) != b"\x05\x00":
+            return None
+        t.sendall(b"\x05\x03\x00\x01" + socket.inet_aton("0.0.0.0") + struct.pack(">H", 0))
+        r = t.recv(64)
+        if len(r) < 10 or r[1] != 0:
+            return None
+        addr = socket.inet_ntoa(r[4:8]) if r[3] == 1 else "127.0.0.1"
+        if addr == "0.0.0.0":
+            addr = "127.0.0.1"
+        uport = struct.unpack(">H", r[-2:])[0]
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        u.settimeout(3)
+        payload = os.urandom(32)
+        try:
+            for _ in range(2):
+                u.sendto(b"\x00\x00\x00\x01" + socket.inet_aton(ip) + struct.pack(">H", port) + payload, (addr, uport))
+                try:
+                    data, _ = u.recvfrom(4096)
+                except socket.timeout:
+                    continue
+                return data[10:] == payload
+            return False
+        finally:
+            u.close()
+            t.close()
+    except OSError:
+        return None
+
+
 def record(client, test, ok, detail):
     global xray_fail
     rows.append((client, test, "✓" if ok else "✗", detail))
@@ -315,6 +356,13 @@ def run_case(label, kind, socks, port, hop="", obfs="", down=0, up=0, long_hop=F
             return
         err = dns_udp(socks)
         record(client, "DNS على UDP", err == "", err or "رد صحيح")
+        # 2.99.3: QUIC (UDP 443) — بيعدّي من غير حد، وممنوع وقت الحد (Xray بس؛ الأصلي مرجع ومالوش المنع ده)
+        if kind == "xray" and UDP443_OK.poll() is None and (brutal or (not hop and not obfs and not down and not up)):
+            got = udp_echo(socks)
+            if brutal:
+                record(client, "QUIC (UDP 443) ممنوع وقت الحد", got is False, "اتمنع ✓" if got is False else f"عدّى! ({got})")
+            else:
+                record(client, "UDP 443 بيعدّي من غير حد", got is True, "رجع الصدى" if got else f"مارجعش ({got})")
         if brutal:
             code, size, mbps = curl(socks, "http://127.0.0.1:9000/small", 90)
             want = down / 1000

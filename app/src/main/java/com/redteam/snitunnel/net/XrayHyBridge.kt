@@ -96,17 +96,24 @@ class XrayHyBridge(
         val outbound = JSONObject().put("tag", "proxy").put("protocol", "hysteria")
             .put("settings", JSONObject().put("version", 2).put("address", server).put("port", port))
             .put("streamSettings", stream)
+        // 2.99.3: وقت «حد السرعة» QUIC (UDP 443) من التطبيقات ممنوع — المتصفح بيرجع لـ TCP اللي الحد بيظبطه بدقة
+        // (QUIC مالوش ضغط عكسي، فكان بيبعت بسرعة كاملة والزيادة بتقع جوه النفق، والعدّاد وfast.com بيحسبوها)
+        val blockQuic = limitDownKbps > 0 || limitUpKbps > 0
         val inbound = JSONObject().put("tag", "socks-in").put("listen", "127.0.0.1").put("port", socksPort)
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
-        return JSONObject()
+        val root = JSONObject()
             // 2.98.3: info مش warning — Xray بيكتب سبب فشل الاتصال بالسيرفر («failed to process outbound traffic > …»)
             // بمستوى Info، فبـ warning السبب ماكانش بيظهر أبداً (الرسالة كانت «Connection reset» بس).
             // access: none = من غير سطر لكل اتصال، وسطور Info العادية مابتدخلش السجل (الفلتر في start)
             .put("log", JSONObject().put("loglevel", "info").put("access", "none"))
             .put("inbounds", JSONArray().put(inbound))
-            .put("outbounds", JSONArray().put(outbound))
-            .toString(2)
+            .put("outbounds", JSONArray().put(outbound).apply {
+                if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
+            })
+        if (blockQuic) root.put("routing", JSONObject().put("rules", JSONArray().put(JSONObject()
+            .put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))))
+        return root.toString(2)
     }
 
     private fun portFree(): Boolean = try {
@@ -228,7 +235,7 @@ class XrayHyBridge(
 /**
  * 2.99.2 (علي: «موافق»): إعداد تجريبي — اتصال QUIC بتاع Hysteria2 «بشكل Chrome» (افتراضي Xray) ولا عادي.
  * الهدف: نعرف هل تقليد Chrome هو سبب «stateless reset» اللي بييجي كل حوالي 3 دقايق على فودافون. لو اتغيّر وهو متصل
- * بـ Hysteria2، الخدمة بتعيد الاتصال لوحدها ([com.redteam.snitunnel.vpn.SshVpnService.reconfigureHysteria]).
+ * بـ Hysteria2، الخدمة بتعيد الاتصال لوحدها ([com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel]).
  */
 object HyQuic {
     @Volatile var chromeParrot: Boolean = true
@@ -241,6 +248,6 @@ object HyQuic {
         chromeParrot = v
         sp(ctx).edit().putBoolean("chrome", v).apply()
         AppLog.i("HY2", "اتصال Hysteria2: " + if (v) "QUIC بشكل Chrome" else "QUIC عادي (تجربة)")
-        com.redteam.snitunnel.vpn.SshVpnService.reconfigureHysteria(ctx)
+        com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = true)
     }
 }

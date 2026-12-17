@@ -25,7 +25,10 @@ class AwgBridge(
     /** ملف .conf كامل (من AwgConf.build) */
     private val conf: String,
     private val endpoint: String,
-    private val handshakeTimeoutSec: Int = 12
+    private val handshakeTimeoutSec: Int = 12,
+    /** 2.99.3: «حد السرعة» جوه المحرّك (كيلوبت/ث، 0 = بلا حد) — awgsocks -down/-up، ووقت الحد QUIC ممنوع (-noquic) */
+    private val limitDownKbps: Int = 0,
+    private val limitUpKbps: Int = 0
 ) {
     companion object {
         private const val TAG = "AWG"
@@ -125,9 +128,13 @@ class AwgBridge(
         readyOk = false
 
         val cfgFile = writeConf(workDir.ifBlank { nativeLibDir }, "client_$socksPort", conf)
-        AppLog.i(TAG, "تشغيل AmneziaWG → $endpoint على 127.0.0.1:$socksPort")
-        val pb = ProcessBuilder(bin.absolutePath, "-c", cfgFile.absolutePath,
+        val limited = limitDownKbps > 0 || limitUpKbps > 0
+        AppLog.i(TAG, "تشغيل AmneziaWG → $endpoint على 127.0.0.1:$socksPort" +
+            (if (limited) " (حد السرعة ↓ ${SpeedLimit.mbps(limitDownKbps)} ↑ ${SpeedLimit.mbps(limitUpKbps)}، QUIC ممنوع)" else ""))
+        val args = mutableListOf(bin.absolutePath, "-c", cfgFile.absolutePath,
             "-listen", "127.0.0.1:$socksPort", "-timeout", handshakeTimeoutSec.toString())
+        if (limited) args += listOf("-down", limitDownKbps.toString(), "-up", limitUpKbps.toString(), "-noquic")
+        val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
         pb.directory(cfgFile.parentFile)
         val proc = pb.start()

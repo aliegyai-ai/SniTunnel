@@ -37,6 +37,7 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
+	"golang.org/x/time/rate"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 )
 
@@ -420,8 +421,9 @@ func (s *socks) handle(c net.Conn) {
 		reply(c, 0, netip.AddrPort{})
 		c.SetDeadline(time.Time{})
 		done := make(chan struct{}, 2)
-		go func() { io.Copy(rc, br); rc.CloseWrite(); done <- struct{}{} }()
-		go func() { io.Copy(c, rc); done <- struct{}{} }()
+		// 2.99.3: «حد السرعة» — القراية نفسها بتستنى، فالضغط بيرجع للتطبيق (TCP) على طول
+		go func() { io.Copy(rc, limited(br, upLim)); rc.CloseWrite(); done <- struct{}{} }()
+		go func() { io.Copy(c, limited(rc, downLim)); done <- struct{}{} }()
 		<-done
 		<-done
 	case 3: // UDP ASSOCIATE
@@ -470,6 +472,7 @@ func (s *socks) udpAssociate(ctrl net.Conn, br *bufio.Reader) {
 			if cl == nil {
 				continue
 			}
+			waitLim(downLim, n)
 			pkt := appendAddr([]byte{0, 0, 0}, ua.AddrPort())
 			pkt = append(pkt, buf[:n]...)
 			local.WriteToUDP(pkt, cl)
@@ -516,6 +519,10 @@ func (s *socks) udpAssociate(ctrl net.Conn, br *bufio.Reader) {
 			if err != nil {
 				continue
 			}
+			if noQuic && port == 443 { // 2.99.3: وقت الحد QUIC ممنوع — المتصفح يرجع لـ TCP اللي الحد بيظبطه بدقة
+				continue
+			}
+			waitLim(upLim, len(r.b))
 			ip, err := s.resolve(host)
 			if err != nil {
 				continue
@@ -530,6 +537,57 @@ func (s *socks) udpAssociate(ctrl net.Conn, br *bufio.Reader) {
 
 	// الارتباط بيعيش طول ما اتصال التحكم TCP مفتوح
 	io.Copy(io.Discard, br)
+}
+
+// ───────────────────────── حد السرعة (2.99.3) ─────────────────────────
+//
+// -down / -up بالكيلوبت/ث (0 = بلا حد) — زي «حد السرعة» في التطبيق (Hysteria2 بيعمله بـ Brutal). TCP: القراية بتستنى
+// الحد، فالتطبيق بيبطّأ من أول لحظة. UDP: كل حزمة بتستنى دورها (الزيادة بتقع في مخزن النظام). -noquic: وقت الحد UDP 443
+// (QUIC) بيتمنع، فالمتصفحات بترجع لـ TCP.
+
+var upLim, downLim *rate.Limiter
+var noQuic bool
+
+const limBurst = 64 * 1024
+
+func newLimiter(kbps int) *rate.Limiter {
+	if kbps <= 0 {
+		return nil
+	}
+	return rate.NewLimiter(rate.Limit(kbps*1000/8), limBurst)
+}
+
+type limReader struct {
+	r io.Reader
+	l *rate.Limiter
+}
+
+func (lr limReader) Read(p []byte) (int, error) {
+	if len(p) > limBurst/2 {
+		p = p[:limBurst/2]
+	}
+	n, err := lr.r.Read(p)
+	if n > 0 {
+		lr.l.WaitN(context.Background(), n)
+	}
+	return n, err
+}
+
+func limited(r io.Reader, l *rate.Limiter) io.Reader {
+	if l == nil {
+		return r
+	}
+	return limReader{r, l}
+}
+
+func waitLim(l *rate.Limiter, n int) {
+	if l == nil || n <= 0 {
+		return
+	}
+	if n > limBurst {
+		n = limBurst
+	}
+	l.WaitN(context.Background(), n)
 }
 
 type sliceReader struct{ b []byte }
@@ -551,7 +609,11 @@ func main() {
 	test := flag.Bool("test", false, "اختبار المصافحة وبس")
 	timeout := flag.Int("timeout", 12, "مهلة المصافحة بالثواني")
 	verbose := flag.Bool("v", false, "سجل تفصيلي")
+	down := flag.Int("down", 0, "حد التنزيل بالكيلوبت/ث (0 = بلا حد)")
+	up := flag.Int("up", 0, "حد الرفع بالكيلوبت/ث (0 = بلا حد)")
+	noq := flag.Bool("noquic", false, "منع QUIC (UDP 443) — وقت حد السرعة")
 	flag.Parse()
+	downLim, upLim, noQuic = newLimiter(*down), newLimiter(*up), *noq
 	if *cfgPath == "" {
 		fatal("مفيش ملف إعداد (-c)")
 	}
@@ -576,7 +638,7 @@ func main() {
 	if err := dev.Up(); err != nil {
 		fatal("تشغيل المحرّك: %v", err)
 	}
-	fmt.Printf("INFO endpoint=%s mtu=%d\n", cfg.endpoint, cfg.mtu)
+	fmt.Printf("INFO endpoint=%s mtu=%d limit_down_kbps=%d limit_up_kbps=%d noquic=%v\n", cfg.endpoint, cfg.mtu, *down, *up, *noq)
 
 	hs, ok := waitHandshake(dev, tnet, cfg.dns[0], time.Duration(*timeout)*time.Second)
 	if !ok {

@@ -62,6 +62,16 @@ object SpeedLimit {
         return if (r in 1 until 1_000_000) minOf(normal, 8 * 1024) else normal
     }
 
+    /**
+     * 2.99.3: مخزن الإرسال لكل اتصال وقت حد الرفع (النواة بتضاعفه ← 64 كيلو). أندرويد من غيره بيكبّر المخزن لحد 4 ميجا،
+     * فالتطبيقات بترفع بسرعة كاملة في المخزن، وfast.com والعدّاد بيحسبوها مرفوعة (30-40 ميجا والحد نص ميجا)، والزيادة
+     * بتطلع بالحد بعدها بدقايق وبتزاحم أي حاجة تانية. بيتطبّق على: tun2socks (hev — كل الطرق) ووسيط Xray.
+     */
+    const val SNDBUF_BYTES = 32 * 1024
+
+    /** فيه حد شغّال دلوقتي؟ (بيتحسب عند [apply]) */
+    fun isActive() = down.bytesPerSec > 0 || up.bytesPerSec > 0
+
     private fun sp(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     fun downKbps(ctx: Context) = sp(ctx).getInt("down", 0)
     fun upKbps(ctx: Context) = sp(ctx).getInt("up", 0)
@@ -76,7 +86,8 @@ object SpeedLimit {
      * (fast.com رفع 32 ميجا في اتصال اتعمل قبل ما الحد يتغيّر — problems.md #55)
      */
     private fun changed(ctx: Context) {
-        if (apply(ctx)) com.redteam.snitunnel.vpn.SshVpnService.reconfigureHysteria(ctx)
+        // 2.99.3: أي طريقة — منع QUIC ومخزن Xray وحد AmneziaWG بيتحددوا وقت بداية الاتصال
+        if (apply(ctx)) com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = false)
     }
 
     /** الحد شغّال على الشبكة دي؟ */
@@ -90,6 +101,8 @@ object SpeedLimit {
         val u = if (on) upKbps(ctx) else 0
         val nd = d * 1000L / 8
         val nu = u * 1000L / 8
+        // 2.99.3: مخزن tun2socks للاتصالات الجديدة (بيتطبّق على أي طريقة، من غير إعادة اتصال)
+        try { com.redteam.snitunnel.tun2socks.TProxyService.TProxySetSndBuf(if (u > 0) SNDBUF_BYTES else 0) } catch (_: Throwable) {}
         if (nd != down.bytesPerSec || nu != up.bytesPerSec) {
             down.bytesPerSec = nd; up.bytesPerSec = nu
             AppLog.i(TAG, if (d == 0 && u == 0) "حد السرعة: بلا حد على هذه الشبكة"

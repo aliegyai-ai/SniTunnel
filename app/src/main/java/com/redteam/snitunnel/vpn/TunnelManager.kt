@@ -76,6 +76,8 @@ class TunnelManager(
     /** Hysteria2 — من 2.99 بمحرّك Xray بس (libhysteria.so اتشال) */
     @Volatile private var hysteriaX: com.redteam.snitunnel.net.XrayHyBridge? = null
     @Volatile private var awg: com.redteam.snitunnel.net.AwgBridge? = null
+    /** 2.99.3: «حد السرعة» شغّال على الاتصال ده؟ ← QUIC (UDP 443) من التطبيقات بيتمنع (Xray وSSH؛ Hysteria2 وAmneziaWG جوه الجسر) */
+    private val limitOn: Boolean get() = speedLimited && com.redteam.snitunnel.net.SpeedLimit.isActive()
     /** AmneziaWG: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه */
     val usesAwg: Boolean get() = awg != null
     /** Hysteria2: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه زي Xray */
@@ -152,7 +154,10 @@ class TunnelManager(
         val t0 = System.nanoTime()
         val bridge = com.redteam.snitunnel.net.AwgBridge(
             nativeLibDir = nativeLibDir, workDir = workDir, socksPort = socksPort,
-            conf = cfg.awgConf, endpoint = cfg.awgEndpoint
+            conf = cfg.awgConf, endpoint = cfg.awgEndpoint,
+            // 2.99.3: «حد السرعة» جوه المحرّك (كان مابيتطبّقش على AmneziaWG خالص)
+            limitDownKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedDownKbps() else 0,
+            limitUpKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedUpKbps() else 0
         )
         // UDP بيعدّي في SOCKS5 بتاع المحرّك نفسه (UDP ASSOCIATE) — مفيش udpgw
         udpOverUdpgw = true
@@ -358,7 +363,7 @@ class TunnelManager(
             val server: com.redteam.snitunnel.net.SocksFrontend = if (cfg.udpgwPort > 0) {
                 udpOverUdpgw = true
                 dnsViaUdpgw = cfg.udpgwDns
-                com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite, limited = speedLimited)
+                com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite || limitOn, limited = speedLimited)
             } else Socks5Server(client, socksPort, limited = speedLimited)
             server.start()
 
@@ -384,7 +389,7 @@ class TunnelManager(
         if (cfg.udpgwPort > 0) {
             udpOverUdpgw = true
             dnsViaUdpgw = cfg.udpgwDns
-            com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite, limited = speedLimited)
+            com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite || limitOn, limited = speedLimited)
         } else Socks5Server(client, socksPort, limited = speedLimited)
 
     /**
@@ -412,7 +417,7 @@ class TunnelManager(
         AppLog.i(TAG, "وضع Xray ${cfg.vProto} → ${cfg.vServer}:${cfg.vPort} host=${cfg.vHost} net=${cfg.stream.network} sec=${cfg.stream.security} mux=${cfg.vMux} fragment=${cfg.vFragment}")
         val bridge = com.redteam.snitunnel.net.XrayBridge(
             nativeLibDir, workDir, cfg.vServer, cfg.vPort, cfg.xrayOuts, cfg.backupAddresses,
-            cfg.stream, socksPort, cfg.vMux, cfg.lite, multi = cfg.multiAddr, fragment = cfg.vFragment, sniMixed = cfg.vSniMixed,
+            cfg.stream, socksPort, cfg.vMux, cfg.lite || limitOn, multi = cfg.multiAddr, fragment = cfg.vFragment, sniMixed = cfg.vSniMixed,
             limited = speedLimited
         )
         try {

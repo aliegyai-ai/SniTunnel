@@ -328,8 +328,20 @@ class XrayBridge(
         val muxOk = mux && o.proto != "shadowsocks" && o.flow.isBlank() && stream.network !in setOf("grpc", "xhttp")
         if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
         if (fragOn) (ob.getJSONObject("streamSettings")).put("sockopt", JSONObject().put("dialerProxy", FRAG_TAG))
+        if (smallSndBuf) ob.getJSONObject("streamSettings").let { st ->
+            st.put("sockopt", (st.optJSONObject("sockopt") ?: JSONObject()).put("customSockopt", sndBufOpt()))
+        }
         return ob
     }
+
+    /**
+     * 2.99.3: وقت حد الرفع — مخزن إرسال صغير لاتصالات Xray للوسيط. من غيره أندرويد بيكبّر المخزن لحد 4 ميجا لكل اتصال،
+     * فالتطبيقات بترفع بسرعة كاملة في المخزن (fast.com والعدّاد بيقولوا 30-40 ميجا والحد نص ميجا) والوسيط بيطلّعها بالحد.
+     * SOL_SOCKET=1 وSO_SNDBUF=7 (لينكس وأندرويد)؛ النواة بتضاعف القيمة.
+     */
+    private val smallSndBuf get() = limited && SpeedLimit.appliedUpKbps() > 0
+    private fun sndBufOpt() = JSONArray().put(JSONObject().put("network", "tcp").put("level", "1").put("opt", "7")
+        .put("value", SpeedLimit.SNDBUF_BYTES.toString()).put("type", "int"))
 
     /** يطلّع الـ config كنص بعد ما تتحدد منفذ الوسيط (للتست) */
     internal fun configForTest(relay: Int): String { relayPort = relay; return buildConfig() }
@@ -347,7 +359,8 @@ class XrayBridge(
             // مخرج التقسيم: كل مخارج البروكسي بتطلع من خلاله (dialerProxy) فأول رسالة TLS تتقسم
             if (fragOn) put(JSONObject().put("tag", FRAG_TAG).put("protocol", "freedom")
                 .put("settings", JSONObject().put("fragment", JSONObject()
-                    .put("packets", TlsTricks.fragPackets).put("length", TlsTricks.fragLength).put("interval", TlsTricks.fragInterval))))
+                    .put("packets", TlsTricks.fragPackets).put("length", TlsTricks.fragLength).put("interval", TlsTricks.fragInterval)))
+                .apply { if (smallSndBuf) put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt", sndBufOpt()))) })
         }
         val root = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))

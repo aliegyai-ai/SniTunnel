@@ -94,7 +94,11 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
     inb = socks()
     inb["port"] = socks_port
     # 2.98.3: info + access none زي التطبيق (سبب فشل الاتصال بالسيرفر بيتكتب بمستوى Info)
-    return {"log": {"loglevel": "info", "access": "none"}, "inbounds": [inb], "outbounds": [ob]}
+    c = {"log": {"loglevel": "info", "access": "none"}, "inbounds": [inb], "outbounds": [ob]}
+    if up or down:   # 2.99.3: وقت الحد QUIC (UDP 443) من التطبيقات ممنوع
+        c["outbounds"].append({"tag": "block", "protocol": "blackhole"})
+        c["routing"] = {"rules": [{"type": "field", "network": "udp", "port": "443", "outboundTag": "block"}]}
+    return c
 
 
 def main(out_dir):
@@ -103,8 +107,14 @@ def main(out_dir):
     pbk = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
     sid = os.urandom(8).hex()
     tro = rnd_pass()
+    # 2.99.3: وقت حد الرفع — مخزن إرسال صغير لاتصالات Xray للوسيط (XrayBridge.sndBufOpt) + منع QUIC
+    limited_ws = stream("ws", "tls", alpn=["http/1.1"])
+    limited_ws["sockopt"] = {"customSockopt": [{"network": "tcp", "level": "1", "opt": "7", "value": "32768", "type": "int"}]}
     files = {
         "vless-ws-tls": cfg([out("vless", UUID, stream("ws", "tls", alpn=["http/1.1"]))]),
+        "vless-ws-tls-speed-limit": cfg([out("vless", UUID, limited_ws)], [{"tag": "block", "protocol": "blackhole"}],
+                                        routing={"rules": [{"type": "field", "network": "udp", "port": "443",
+                                                            "outboundTag": "block"}]}),
         "trojan-ws-tls-fragment": cfg([out("trojan", tro, stream("ws", "tls", alpn=["http/1.1"], frag=True))], [frag]),
         "ss2022-ws-tls": cfg([out("shadowsocks", ss_key, stream("ws", "tls", path="/ss", alpn=["http/1.1"]), mux=False)]),
         "vmess-httpupgrade-tls": cfg([out("vmess", UUID, stream("httpupgrade", "tls", alpn=["http/1.1"]))]),

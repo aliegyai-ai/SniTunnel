@@ -26,6 +26,9 @@ jobs:
         run: |
           git clone --depth 1 --branch 2.21.0 --recurse-submodules --shallow-submodules https://github.com/heiher/hev-socks5-tunnel /tmp/hev   # نسخة مثبّتة — ماتتغيّرش لوحدها
           cd /tmp/hev
+          # 2.99.3: باتش صغير بتاعنا — مخزن الإرسال لكل اتصال SOCKS بيتضبط من التطبيق (TProxySetSndBuf) وقت «حد السرعة»
+          # (من غيره أندرويد بيكبّره لحد 4 ميجا، فالتطبيقات بترفع في المخزن بسرعة كاملة). لو اتغيّرت نسخة hev وفشل، حدّث الباتش.
+          git apply --verbose "$GITHUB_WORKSPACE/native/hev/0001-sndbuf.patch"
           "$ANDROID_NDK_LATEST_HOME/ndk-build" \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=./Android.mk \

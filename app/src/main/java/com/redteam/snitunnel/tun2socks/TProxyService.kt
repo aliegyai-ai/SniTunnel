@@ -19,4 +19,7 @@ object TProxyService {
 
     /** [tx_packets, tx_bytes, rx_packets, rx_bytes] */
     external fun TProxyGetStats(): LongArray?
+
+    /** 2.99.3 (باتش في hev — native/hev/0001-sndbuf.patch): مخزن الإرسال لكل اتصال SOCKS جديد؛ 0 = زي ما هو */
+    external fun TProxySetSndBuf(bytes: Int)
 }
