@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 08:24** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 08:35** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.10** (versionCode 143)، آخر تعديل 2026-12-18 08:23.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.10** (versionCode 143)، آخر تعديل 2026-12-18 08:34.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.10-test** — 2026-12-18 08:09.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 137 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 138 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **63** (أعلى رقم مستخدم في كل الفروع: 62).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.10 (143) | 2026-12-18 08:23 | docs: عناوين Cloudflare بتتقفل بالوقت على فودافون (#62) [skip ci] | +137 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50236372238) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.10 (143) | 2026-12-18 08:34 | docs: speedtest اتقفل بعد fast.com — حد يومي لكل نطاق (#62) [skip ci] | +138 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50236372238) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-18 08:34 · `4536506` · docs: speedtest اتقفل بعد fast.com — حد يومي لكل نطاق (#62) [skip ci]
 - 2026-12-18 08:23 · `1815356` · docs: عناوين Cloudflare بتتقفل بالوقت على فودافون (#62) [skip ci]
 - 2026-12-18 08:14 · `0d3b611` · docs: HTTP/3 عبر Cloudflare اتصلت على فودافون (تصحيح #61) [skip ci]
 - 2026-12-18 08:10 · `1aa40f5` · docs: نتيجة بناء 2.99.10 [skip ci]
@@ -60,7 +61,6 @@
 - 2026-12-18 06:30 · `d704ff3` · 2.99.8: تصليح البناء (bin في startXray) + خادم اختبار h3 يسمح بـ 127.0.0.1 (finalRules)
 - 2026-12-18 06:16 · `a6865a9` · 2.99.8: VLESS · XHTTP · HTTP/3 عبر Cloudflare (QUIC بشكل Chrome) + اختبار اتصال حقيقي على h3 في CI — problems #61
 - 2026-12-18 06:09 · `bcb8d13` · docs: Cloudflare check via Ali's connector — HTTP/3 already on for the zone (default), nothing changed [skip ci]
-- 2026-12-18 06:00 · `6ed21a0` · docs: research for a Cloudflare-fronted fallback — Xray XHTTP over HTTP/3 uses the same Chrome-shaped QUIC as Hysteria2, works client<->CDN on h3 with h2/h1.1 to the origin (no server change); needs the zone's HTTP/3 toggle and a relay-free UDP path in XrayBridge; not approved for implementation yet [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
