@@ -79,6 +79,11 @@ object CfSaver {
     private val busy = AtomicBoolean(false)
     @Volatile private var lastEval = 0L
     @Volatile private var lastSave = 0L
+    /** 2.99.13: حد التنزيل التلقائي (كيلوبت) — [CfPolicy.adaptiveKbps] */
+    @Volatile var adaptive = CfPolicy.CEIL_KBPS; private set
+    @Volatile private var lastPlan = 0L
+    /** 2.99.13: المسار الجاي اتفحص بدري — (العنوان، الوقت) */
+    @Volatile private var warm: Pair<String, Long>? = null
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
@@ -155,8 +160,35 @@ object CfSaver {
 
     private fun setCurrent(ip: String) { currentIp = ip; currentSince = System.currentTimeMillis(); lane(net, ip) }
 
-    /** نقطة توسعة للحد التلقائي (2.99.13) */
-    private fun onEngaged(ctx: Context) { SpeedLimit.apply(ctx, net) }
+    private fun onEngaged(ctx: Context) { warm = null; plan(System.currentTimeMillis(), force = true); SpeedLimit.apply(ctx, net) }
+
+    /** حالة كل مسارات الطريقة الحالية للتخطيط — المقفول والمستهلك: باقي قد إيه ويرجع */
+    private fun planLanes(now: Long): List<CfPolicy.Lane> {
+        val s = st(net); val c = cool()
+        return names.keys.filter { !CfIps.isDead(it) || s.lanes[it]?.cooling == true }.map { ip ->
+            val l = s.lanes[ip]
+            when {
+                l == null -> CfPolicy.Lane(0.0)
+                l.cooling -> CfPolicy.Lane(frac(l), coolingFor = (c - (now - l.blockedAt)).coerceAtLeast(0))
+                l.spentAt > 0 -> CfPolicy.Lane(frac(l), coolingFor = (c - (now - l.spentAt)).coerceAtLeast(0))
+                else -> CfPolicy.Lane(frac(l))
+            }
+        }
+    }
+
+    /** 2.99.13: يحسب الحد التلقائي كل 30 ثانية — ولو اتغيّر أكتر من 10% يطبّقه */
+    private fun plan(now: Long, force: Boolean = false) {
+        if (!force && now - lastPlan < 30_000) return
+        lastPlan = now
+        val k = CfPolicy.adaptiveKbps(planLanes(now), quota(), cool(), learned = st(net).let { s -> synchronized(s) { s.blocks.isNotEmpty() } })
+        val old = adaptive
+        adaptive = k
+        if (force) return
+        if (kotlin.math.abs(k - old) * 10 > old) {
+            app?.let { SpeedLimit.apply(it, net) }
+            AppLog.i(TAG, "الحد التلقائي: ↓ ${SpeedLimit.chip(k)} ميغابت/ث (كان ${SpeedLimit.chip(old)}) — ليكفي الاحتياطي حتى تعود المسارات")
+        }
+    }
 
     fun disengage(token: Int) {
         if (!engaged || token != session) return
@@ -166,7 +198,10 @@ object CfSaver {
     }
 
     /** حد السرعة اللي الوضع بيفرضه دلوقتي (كيلوبت) — 0 = مفيش */
-    fun capDownKbps() = if (!engaged) 0 else if (exhausted) CfPolicy.LAST_KBPS else CfPolicy.CEIL_KBPS
+    fun capDownKbps() = if (!engaged) 0 else if (exhausted) CfPolicy.LAST_KBPS else adaptive
+    /** 2.99.13: سرعة الاتصال التقيل (بعد 2 ميجا) — 0 = من غير تنظيم */
+    fun bulkKbps() = if (!engaged || isExperiment()) 0 else CfPolicy.bulkKbps(capDownKbps())
+    private fun isExperiment() = st(net).lanes[currentIp]?.experiment == true
     fun capUpKbps() = if (!engaged) 0 else CfPolicy.UP_KBPS
 
     /** مسارات تانية لسه فيها حصة (مش الحالي، مش مستهلكة، مش مقفولة، مش مستبعدة) — الأقل استهلاكاً الأول */
@@ -193,21 +228,51 @@ object CfSaver {
         if (now - lastEval > 2_000) { lastEval = now; evaluate(now) }
     }
 
-    /** القرارات: نقل إجباري عند 80% — وأي مسار تاني وصل 85% بتتقفل اتصالاته */
+    /**
+     * القرارات: نقل إجباري عند 80%، وتوزيع بالتساوي (2.99.13)، وتجهيز المسار الجاي بدري، والحد التلقائي —
+     * وأي مسار تاني وصل 85% بتتقفل اتصالاته
+     */
     private fun evaluate(now: Long) {
         if (busy.get()) return
         val cur = st(net).lanes[currentIp] ?: return
         if (cur.experiment) return
+        plan(now)
         st(net).lanes.forEach { (ip, l) ->
             if (ip != currentIp && !l.cooling && l.used > 0 && frac(l) >= CfPolicy.HARD_FRAC + 0.05 && now - l.lastUse < 10_000)
                 mover?.let { m -> async { m.drop(ip); AppLog.i(TAG, "${label(ip)} قرّب من حصته — أُغلقت اتصالاته المتبقية") } }
         }
         val cf = frac(cur)
-        if (exhausted || cf < CfPolicy.HARD_FRAC) return
+        if (cf < CfPolicy.HARD_FRAC) { evaluateSoft(now, cur); return }
+        if (exhausted) return
         val left = available()
         if (left.isEmpty()) { markExhausted(); return }
         val bestOther = st(net).lanes[left.first()]?.let { frac(it) } ?: 0.0
         if (CfPolicy.move(cf, bestOther, now - currentSince) == CfPolicy.Move.HARD) async { moveFrom(currentIp, left, hard = true) }
+    }
+
+    /** الأجزاء اللي بتشتغل قبل الـ 80% (2.99.13) */
+    private fun evaluateSoft(now: Long, cur: LaneSt) {
+        val cf = frac(cur)
+        if (exhausted || cf >= CfPolicy.HARD_FRAC) return
+        val left = available()
+        if (left.isEmpty()) return
+        val bestOther = st(net).lanes[left.first()]?.let { frac(it) } ?: 0.0
+        val mv = CfPolicy.move(cf, bestOther, now - currentSince)
+        if (mv == CfPolicy.Move.LEVEL) {
+            async { moveFrom(currentIp, left, hard = false) }
+            return
+        }
+        // تجهيز المسار الجاي: عند 60%، أو لما التوزيع قرّب (الحالي سابق بـ 20% ونص مدة الإقامة عدّت)
+        val nearLevel = cf >= bestOther + CfPolicy.LEVEL_STEP * 0.8 && now - currentSince >= CfPolicy.MIN_DWELL_MS / 2
+        val w = warm
+        if ((cf >= CfPolicy.PREWARM_FRAC || nearLevel) && (w == null || now - w.second > 3 * CfPolicy.MIN || w.first !in left)) {
+            val m = mover ?: return
+            async {
+                val pick = m.probe(left.take(4))
+                warm = pick?.let { it to System.currentTimeMillis() }
+                if (pick != null) AppLog.i(TAG, "المسار التالي جاهز: ${label(pick)}")
+            }
+        }
     }
 
     private fun async(f: () -> Unit) {
@@ -219,8 +284,12 @@ object CfSaver {
     private fun moveFrom(old: String, left: List<String>, hard: Boolean) {
         val m = mover ?: return
         val l = lane(net, old)
-        AppLog.i(TAG, "${label(old)} وصل ${mb(l.used)} من ${mb(quota())} ميغابايت — جارٍ الانتقال (${left.size} مسار متاح)")
-        val pick = m.probe(left)
+        AppLog.i(TAG, "${label(old)} وصل ${mb(l.used)} من ${mb(quota())} ميغابايت — " +
+            (if (hard) "جارٍ الانتقال" else "توزيع الاستهلاك") + " (${left.size} مسار متاح)")
+        // المسار المجهّز بدري (لو لسه طازة ومتاح) بيوفّر الفحص ← النقل في لحظة
+        val w = warm
+        val pick = if (w != null && System.currentTimeMillis() - w.second < 3 * CfPolicy.MIN && w.first in left) w.first else m.probe(left.take(6))
+        warm = null
         if (pick == null) {
             AppLog.w(TAG, "لا يصل أي من ${left.size} مسار متاح إلى الخادم الآن")
             markExhausted(); return

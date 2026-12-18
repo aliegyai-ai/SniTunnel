@@ -128,9 +128,10 @@ object CfPolicy {
     /**
      * حد التنزيل التلقائي (كيلوبت): الباقي في المسارات الجاهزة + اللي هيرجع خلال مدة قفل واحدة، موزّع على مدة القفل دي.
      * كده الاحتياطي **مايخلصش** طول ما الاستهلاك تحت الحد. بين [FLOOR_KBPS] و[CEIL_KBPS].
+     * [learned] = اتلاحظ حد واحد على الأقل — قبل كده الحصة تخمين، فمفيش تقييد على تخمين (السقف).
      */
-    fun adaptiveKbps(lanes: List<Lane>, quota: Long, coolMs: Long): Int {
-        if (lanes.isEmpty()) return CEIL_KBPS
+    fun adaptiveKbps(lanes: List<Lane>, quota: Long, coolMs: Long, learned: Boolean = true): Int {
+        if (lanes.isEmpty() || !learned) return CEIL_KBPS
         val usable = quota * HARD_FRAC
         val ready = lanes.filter { it.coolingFor == null }.sumOf { ((1 - it.frac / HARD_FRAC).coerceIn(0.0, 1.0)) * usable }
         val regen = lanes.filter { it.coolingFor != null && it.coolingFor <= coolMs }.size * usable

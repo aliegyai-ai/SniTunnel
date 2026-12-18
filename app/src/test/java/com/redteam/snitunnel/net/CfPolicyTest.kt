@@ -102,6 +102,11 @@ class CfPolicyTest {
         assertTrue("k=$k", k in 900..960)
     }
 
+    @Test fun adaptiveNoThrottleOnGuesses() {
+        // قبل أول حد مُلاحَظ: الحصة تخمين ← السقف
+        assertEquals(CfPolicy.CEIL_KBPS, CfPolicy.adaptiveKbps(listOf(Lane(0.79)), 20 * MB, 2 * HOUR, learned = false))
+    }
+
     @Test fun adaptiveCountsRecoveringLanes() {
         val q = 500 * MB
         val noRegen = CfPolicy.adaptiveKbps(listOf(Lane(0.0), Lane(0.8, coolingFor = 5 * HOUR)), q, 2 * HOUR)

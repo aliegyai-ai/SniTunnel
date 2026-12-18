@@ -253,7 +253,9 @@ class XrayBridge(
             upstreams += up
             // 2.99.11: عدّاد وضع التوفير لكل عنوان (نسخة الـ VPN بس)
             val cnt = if (limited) up.inetAddress?.hostAddress else null
-            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream(), if (limited) SpeedLimit.Dir.DOWN else null, cnt); runCatching { c.shutdownOutput() } },
+            // 2.99.13: أولوية التفاعلي — الاتصال اللي يعدّي 2 ميجا (فيديو/تحميل) بياخد نص حد وضع التوفير
+            val pacer = if (cnt != null && saverOn) BulkPacer() else null
+            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream(), if (limited) SpeedLimit.Dir.DOWN else null, cnt, pacer); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
             pipe(c.getInputStream(), up.getOutputStream(), if (limited) SpeedLimit.Dir.UP else null, cnt); runCatching { up.shutdownOutput() }
             t.join()
@@ -265,16 +267,40 @@ class XrayBridge(
         }
     }
 
-    private fun pipe(i: java.io.InputStream, o: java.io.OutputStream, dir: SpeedLimit.Dir? = null, cnt: String? = null) {
+    private fun pipe(i: java.io.InputStream, o: java.io.OutputStream, dir: SpeedLimit.Dir? = null, cnt: String? = null,
+                     pacer: BulkPacer? = null) {
         val buf = ByteArray(32 * 1024)
         try {
             while (true) {
                 val n = i.read(buf, 0, SpeedLimit.chunk(dir, buf.size)); if (n < 0) break
                 if (cnt != null && saverOn) CfSaver.add(cnt, n)
+                pacer?.after(n)
                 SpeedLimit.take(dir, n)
                 o.write(buf, 0, n); o.flush()
             }
         } catch (_: Exception) {}
+    }
+
+    /**
+     * 2.99.13 — تنظيم سرعة اتصال واحد بعد ما يعدّي [CfPolicy.BULK_AFTER] على [CfSaver.bulkKbps] (problems.md #64).
+     * الحد العام ([SpeedLimit]) مشترك؛ ده فوقه لكل اتصال، فالرسايل والتصفح يفضلوا سريعين والفيديو ياخد الباقي.
+     * من غير Mux في وضع التوفير، كل اتصال تطبيق = اتصال وسيط لوحده، فالقياس صح.
+     */
+    private class BulkPacer {
+        private var total = 0L
+        private var t0 = 0L
+        private var b0 = 0L
+        fun after(n: Int) {
+            total += n
+            if (total < CfPolicy.BULK_AFTER) return
+            val k = CfSaver.bulkKbps()
+            val now = System.nanoTime()
+            if (k <= 0) { t0 = 0; return }
+            if (t0 == 0L || now - t0 > 10_000_000_000L) { t0 = now; b0 = total; return }   // نافذة 10 ثواني
+            val should = (total - b0) * 8.0 / (k * 1000.0) * 1e9
+            val ahead = should - (now - t0)
+            if (ahead > 5e6) runCatching { Thread.sleep((ahead / 1e6).toLong().coerceAtMost(2_000)) }
+        }
     }
 
     fun diag(): String =
@@ -368,7 +394,9 @@ class XrayBridge(
         val ob = JSONObject().put("tag", o.tag).put("protocol", o.proto)
             .put("settings", settings).put("streamSettings", streamSettings(o))
         // Mux مايشتغلش مع flow (Vision) وبيتعارض مع gRPC/XHTTP اللي بيعملوا multiplexing لوحدهم
-        val muxOk = mux && o.proto != "shadowsocks" && o.flow.isBlank() && stream.network !in setOf("grpc", "xhttp")
+        // 2.99.13: من غير Mux في وضع التوفير — كل اتصال تطبيق لوحده، فالتوزيع بين المسارات بيحصل من غير قطع
+        // (الجديد على المسار الجديد والقديم بيخلص لوحده)، وأولوية التفاعلي بتقيس كل اتصال لوحده (problems.md #64)
+        val muxOk = mux && !saverOn && o.proto != "shadowsocks" && o.flow.isBlank() && stream.network !in setOf("grpc", "xhttp")
         if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
         if (fragOn) (ob.getJSONObject("streamSettings")).put("sockopt", JSONObject().put("dialerProxy", FRAG_TAG))
         if (smallSndBuf) ob.getJSONObject("streamSettings").let { st ->
