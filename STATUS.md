@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 04:57** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 05:10** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.6** (versionCode 139)، آخر تعديل 2026-12-18 04:56.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.7** (versionCode 140)، آخر تعديل 2026-12-18 05:10.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.6-test** — 2026-12-17 22:06.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 122 commit ووراه بـ 0.
-- **رقم المشكلة الجاي في `docs/problems.md`:** **60** (أعلى رقم مستخدم في كل الفروع: 59).
+  - `phase-5-ui` قدّام main بـ 123 commit ووراه بـ 0.
+- **رقم المشكلة الجاي في `docs/problems.md`:** **61** (أعلى رقم مستخدم في كل الفروع: 60).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.6 (139) | 2026-12-18 04:56 | docs: phone-sleep cause confirmed on 2.99.6 — every stateless reset (… | +122 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50143880734) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.7 (140) | 2026-12-18 05:10 | 2.99.7: Hysteria2 keeps a 120 s idle timeout with the Chrome-like QUI… | +123 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50215095567) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,18 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-18 04:56 · `4631784` · docs: phone-sleep cause confirmed on 2.99.6 — every stateless reset (9/9) came right after a sleep of >= 53 s; sleeps 23–165 s (median ~92); effective timeout still 30 s because of the Chrome shape [skip ci]
-- 2026-12-17 22:09 · `dfa76b1` · docs: server idle timeout 120 s confirmed active on Ali's server [skip ci]
-- 2026-12-17 22:06 · `9c0b4fc` · docs: split CI first run — 10 min 20 s push to publish (test 10:01, build 6:36 in parallel) [skip ci]
-- 2026-12-17 21:55 · `295e02d` · ci: split the build — 'build' (engines + APK, no publishing) and 'test' (Xray configs, Hysteria2 real connection, tun2socks on a real TUN; builds its own linux Xray and hev) run in parallel, 'publish' runs after both, 'security' after build. Same gate: any failed test, nothing is published. Last full run was ~17 min in sequence (Hysteria2 tests 6.3 + Gradle 5.9 + Xray 1.4 …). Docs: 2.99.6 result (plain-QUIC sleep test passes at 120 s, Chrome shape cut as expected), Ali's decision
-- 2026-12-17 21:35 · `2604fd2` · 2.99.6: fix the phone-sleep CI test — the first build stopped because the Chrome-like QUIC shape (default, needed on Vodafone) pins max_idle_timeout to 30 s like Chrome whatever the config says (apernet/quic-go chrome_parrot.go), so the effective timeout stayed 30 s against a 120 s server. Counted case is now plain QUIC (120 s on both sides must survive a 60 s freeze); the Chrome-shape case is recorded for information. Docs record the finding — problems.md #59
-- 2026-12-17 21:20 · `e46f556` · 2.99.6: Hysteria2 idle timeout 120 s (the maximum Xray and the official server accept) instead of 30 — while the phone sleeps the CPU is stopped and no keepalives go out, so the server closed the connection after 30 s and the phone got 'received a stateless reset' on wake (server log 20:03–20:09: closed after 30 s of silence, once 31 s after a fresh connection; push connections like mtalk.google.com died with it). Effective timeout is the lower of the two sides, so server/hy2-setup.sh now writes quic.maxIdleTimeout 120s (Ali applies it on his server). New log line when the phone slept >= 20 s (elapsedRealtime vs uptimeMillis). CI: main test servers use 120 s like the new setup script, a 4th server keeps the 30 s default; Xray is frozen (SIGSTOP) 60 s with an open echo connection — must survive at 120 s, recorded for comparison at 30 s — problems.md #59
-- 2026-12-17 21:09 · `c956d00` · docs: 2.99.5 on Ali's phone — 26 fake-DNS names restored after a manual reconnect, no 100.64 dial errors (short session), speed-limit minute lines still match; stateless resets (#55) still there [skip ci]
-- 2026-12-17 20:35 · `87a36b8` · docs: 2.99.5 result — both hev patches applied cleanly; two-session TUN test passed (old address reaches the same name, new names get new addresses, unnamed fake address reset in <0.1 s), old problem reproduced without the file; upload TUN test still passes [skip ci]
-- 2026-12-17 20:17 · `946da2a` · 2.99.5: tun2socks fake-DNS table (hev mapdns) kept across sessions — each new session handed out 100.64.0.0, 100.64.0.1… again to other names, so an app holding an address from the previous session reached a different site, or the bare address went to the server and timed out (Ali's report: dial tcp4 100.64.0.60:443). hev patch 0002: table saved to SNITUNNEL_MAPDNS_FILE (compacted at start, new names appended and flushed), safe names only; a fake address with no name is refused at once (reset) instead of being forwarded. App sets the file before starting tun2socks and logs how many names were restored. build.yml applies all native/hev patches; new CI step runs two hev sessions on a real TUN (old address must reach the same name, new names must not reuse old addresses, unnamed fake address refused fast) plus the no-file comparison — problems.md #58
-- 2026-12-17 20:00 · `100f04e` · docs: 2.99.4 on Ali's phone (Vodafone, Hysteria2, 0.5/0.5) — counter 8.4 MB vs 8.5 MB really sent over mobile data in 3 min, upload held at the limit, fast.com 3.2 Mbps / 8 MB instead of 36 / 30; side note on a fake-DNS address reaching Xray in an older session [skip ci]
-- 2026-12-17 19:51 · `4964f2e` · docs: 2.99.4 result — TUN upload test with Android buffers: counter 3.9 MB vs 1.9 MB really sent with the fix, 50.8 vs 1.8 MB without it (2.99.3 setup); all Xray checks passed [skip ci]
-- 2026-12-17 19:34 · `78788ef` · 2.99.4: speed limit — small receive buffer on every local SOCKS entry while an upload limit is on. Android gives each new TCP connection a ~6 MB receive buffer, so after 2.99.3 shrank hev's send buffer the upload piled up in the SOCKS side instead (counter +32 MB in 25 s under a 0.5 Mbps cap). Reproduced on the build machine with real hev + TUN + 8 parallel uploads + Android TCP buffer sizes: counter 120 MB (before 2.99.3) / 55 MB (2.99.3) / 3.9 MB (this fix), really sent 1 MB in all three. SO_RCVBUF 32K on the listener (inherited by accepted sockets): Xray SOCKS inbound (Hysteria2 + Xray) via customSockopt + explicit policy bufferSize 4 KB, Xray relay socket, SSH SOCKS servers, awgsocks. Per-minute log line: tunnel counter vs bytes really sent over mobile data (TrafficStats). hev patch reads SNITUNNEL_SNDBUF for the Linux test. CI: upload through a real TUN with Linux hev, Android TCP buffers and a Hysteria ACL sink; counter minus real must be <= 6 MB, the 2.99.3 setup is recorded for comparison — problems.md #57
+- 2026-12-18 05:10 · `eb5a974` · 2.99.7: Hysteria2 keeps a 120 s idle timeout with the Chrome-like QUIC shape — patch on apernet/quic-go (native/xray/0001-quic-chrome-idle.patch, applied by .github/scripts/patch-xray-quic.sh with go mod edit -replace in both Xray builds): with ChromeParrot a caller-requested timeout above 30 s is kept, everything else stays Chrome's and the varint stays 4 bytes. On 2.99.6 every stateless reset (9/9) followed a phone sleep of 53–165 s. New setting 'longer timeout while the phone sleeps' (on by default; off = exactly Chrome's 30 s). Log: Xray 'closed pipe' / local 'broken pipe' lines are counted, not written (were ~1/3 of the report), count shown in the minute line. CI: phone-sleep test now runs with the Chrome shape + 120 s (must survive) and Chrome shape + 30 s for information — problems.md #59, #60
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
