@@ -573,6 +573,7 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 - **الصيّاد (`ConnectionHunter.isH3`):** منفذ 443 بس (Cloudflare بيسمع QUIC عليه بس) — في `plan` و`ringPlan` و`mutate`؛ من غير حيل TLS؛ بتتعدّ ضمن طرق UDP (`isUdp`) ولو UDP مقفول على الشبكة بتستنى زي Hysteria2.
 - **الإعدادات:** شرح «ⓘ»: إعدادا شكل Chrome والمهلة بيتطبّقوا على الطريقة دي كمان.
 - **CI:** `gen_xray_tests.xh3()` (= XrayBridge في وضع HTTP/3) + 3 أشكال `xray run -test` (عادي، بحد رفع، مهلة 30 + QUIC عادي)؛ واختبار اتصال حقيقي في `hy_xray_e2e.py`: خادم Xray بيسمع XHTTP على h3 (نفس الشهادة، بصمة في الاختبار بس) ← 3 حالات: شكل Chrome (طلب HTTP + DNS على UDP + تحميل 20 ميجا)، حد رفع 1 Mbps (force-brutal)، QUIC عادي.
+- **النتيجة (d704ff3) ✅:** أول بناء (a6865a9) وقع في خطوتين: `bin` ماكانش متعرّف في `startXray` بعد التقسيم، وخادم الاختبار (Xray 26) بيمنع 127.0.0.1 في freedom افتراضياً (`finalRules` — الطلب والـ DNS نجحوا والتحميل اتحجب) ← اتصلّحوا. بعدها: الأشكال الـ 3 مقبولة من Xray، والاتصال الحقيقي على h3 نجح كله — شكل Chrome: طلب HTTP + DNS على UDP + تحميل 20 ميجا (1881 Mbps)؛ حد رفع 1 Mbps بـ force-brutal ← 1.00 Mbps؛ QUIC عادي: تحميل 1807 Mbps. اتنشرت v2.99.8-test (23.23 ميجا)، وفي الـ APK: نصوص الطريقة الجديدة، و`libxray.so` فيه `quic-go-patched`.
 - **مش متجرّب:** Cloudflare نفسه (على موبايل علي بس)، ومهلة QUIC عند Cloudflare (ممكن تبقى أقل من 120 — وقتها النوم الطويل هيعمل reset زي الأول).
 - **لسه مااتجرّبش على الموبايل ⚠.**
 
