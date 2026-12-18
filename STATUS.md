@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 06:42** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 06:53** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.8** (versionCode 141)، آخر تعديل 2026-12-18 06:41.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.8** (versionCode 141)، آخر تعديل 2026-12-18 06:53.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.8-test** — 2026-12-18 06:40.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 130 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 131 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **62** (أعلى رقم مستخدم في كل الفروع: 61).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.8 (141) | 2026-12-18 06:41 | docs: نتيجة بناء 2.99.8 [skip ci] | +130 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50225173147) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.8 (141) | 2026-12-18 06:53 | docs: تقرير فودافون على 2.99.8 (HTTP/3 فشل — فلتر الاسم على UDP، Hyst… | +131 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50225173147) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-18 06:53 · `217b81d` · docs: تقرير فودافون على 2.99.8 (HTTP/3 فشل — فلتر الاسم على UDP، Hysteria2 67 دقيقة من غير reset) [skip ci]
 - 2026-12-18 06:41 · `c851bf4` · docs: نتيجة بناء 2.99.8 [skip ci]
 - 2026-12-18 06:30 · `d704ff3` · 2.99.8: تصليح البناء (bin في startXray) + خادم اختبار h3 يسمح بـ 127.0.0.1 (finalRules)
 - 2026-12-18 06:16 · `a6865a9` · 2.99.8: VLESS · XHTTP · HTTP/3 عبر Cloudflare (QUIC بشكل Chrome) + اختبار اتصال حقيقي على h3 في CI — problems #61
@@ -60,7 +61,6 @@
 - 2026-12-18 04:56 · `4631784` · docs: phone-sleep cause confirmed on 2.99.6 — every stateless reset (9/9) came right after a sleep of >= 53 s; sleeps 23–165 s (median ~92); effective timeout still 30 s because of the Chrome shape [skip ci]
 - 2026-12-17 22:09 · `dfa76b1` · docs: server idle timeout 120 s confirmed active on Ali's server [skip ci]
 - 2026-12-17 22:06 · `9c0b4fc` · docs: split CI first run — 10 min 20 s push to publish (test 10:01, build 6:36 in parallel) [skip ci]
-- 2026-12-17 21:55 · `295e02d` · ci: split the build — 'build' (engines + APK, no publishing) and 'test' (Xray configs, Hysteria2 real connection, tun2socks on a real TUN; builds its own linux Xray and hev) run in parallel, 'publish' runs after both, 'security' after build. Same gate: any failed test, nothing is published. Last full run was ~17 min in sequence (Hysteria2 tests 6.3 + Gradle 5.9 + Xray 1.4 …). Docs: 2.99.6 result (plain-QUIC sleep test passes at 120 s, Chrome shape cut as expected), Ali's decision
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
