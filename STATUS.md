@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 07:31** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 07:59** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.9** (versionCode 142)، آخر تعديل 2026-12-18 07:31.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.10** (versionCode 143)، آخر تعديل 2026-12-18 07:59.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.9-test** — 2026-12-18 07:30.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 133 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 134 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **63** (أعلى رقم مستخدم في كل الفروع: 62).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.9 (142) | 2026-12-18 07:31 | docs: نتيجة بناء 2.99.9 [skip ci] | +133 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50231464272) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.10 (143) | 2026-12-18 07:59 | 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة + البداية بآخر عنوان نجح — … | +134 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50236372238) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,18 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-18 07:31 · `295a747` · docs: نتيجة بناء 2.99.9 [skip ci]
-- 2026-12-18 07:20 · `a11035c` · 2.99.9: تشخيص Cloudflare (TCP، TLS باسمنا مقابل اسم الموقع، القناة، الاستمرار) — problems #62
-- 2026-12-18 06:53 · `217b81d` · docs: تقرير فودافون على 2.99.8 (HTTP/3 فشل — فلتر الاسم على UDP، Hysteria2 67 دقيقة من غير reset) [skip ci]
-- 2026-12-18 06:41 · `c851bf4` · docs: نتيجة بناء 2.99.8 [skip ci]
-- 2026-12-18 06:30 · `d704ff3` · 2.99.8: تصليح البناء (bin في startXray) + خادم اختبار h3 يسمح بـ 127.0.0.1 (finalRules)
-- 2026-12-18 06:16 · `a6865a9` · 2.99.8: VLESS · XHTTP · HTTP/3 عبر Cloudflare (QUIC بشكل Chrome) + اختبار اتصال حقيقي على h3 في CI — problems #61
-- 2026-12-18 06:09 · `bcb8d13` · docs: Cloudflare check via Ali's connector — HTTP/3 already on for the zone (default), nothing changed [skip ci]
-- 2026-12-18 06:00 · `6ed21a0` · docs: research for a Cloudflare-fronted fallback — Xray XHTTP over HTTP/3 uses the same Chrome-shaped QUIC as Hysteria2, works client<->CDN on h3 with h2/h1.1 to the origin (no server change); needs the zone's HTTP/3 toggle and a relay-free UDP path in XrayBridge; not approved for implementation yet [skip ci]
-- 2026-12-18 05:52 · `876fdb7` · docs: 2.99.7 first phone report — Vodafone accepts the Chrome shape with a 120 s idle timeout (connected in 900 ms), 14.5 min without stateless resets, log noise gone; no phone sleep in that session yet [skip ci]
-- 2026-12-18 05:21 · `eeef3c1` · docs: 2.99.7 result — quic-go patch applied in both Xray builds, libxray.so uses the patched module, Chrome shape + 120 s survives a 60 s freeze, Chrome shape + 30 s is cut as expected [skip ci]
-- 2026-12-18 05:10 · `eb5a974` · 2.99.7: Hysteria2 keeps a 120 s idle timeout with the Chrome-like QUIC shape — patch on apernet/quic-go (native/xray/0001-quic-chrome-idle.patch, applied by .github/scripts/patch-xray-quic.sh with go mod edit -replace in both Xray builds): with ChromeParrot a caller-requested timeout above 30 s is kept, everything else stays Chrome's and the varint stays 4 bytes. On 2.99.6 every stateless reset (9/9) followed a phone sleep of 53–165 s. New setting 'longer timeout while the phone sleeps' (on by default; off = exactly Chrome's 30 s). Log: Xray 'closed pipe' / local 'broken pipe' lines are counted, not written (were ~1/3 of the report), count shown in the minute line. CI: phone-sleep test now runs with the Chrome shape + 120 s (must survive) and Chrome shape + 30 s for information — problems.md #59, #60
-- 2026-12-18 04:56 · `4631784` · docs: phone-sleep cause confirmed on 2.99.6 — every stateless reset (9/9) came right after a sleep of >= 53 s; sleeps 23–165 s (median ~92); effective timeout still 30 s because of the Chrome shape [skip ci]
+- 2026-12-18 07:59 · `d47b78b` · 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة + البداية بآخر عنوان نجح — problems #62
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
@@ -109,6 +98,7 @@
 - #56 «حد السرعة»: الرفع بيبان أكبر بكتير من الحد (fast.com والعدّاد)، وAmneziaWG مالوش حد (2.99.3 — 2026-12-17)
 - #59 Hysteria2: «received a stateless reset» بعد ما الهاتف ينام — الخادم بيقفل الاتصال بعد 30 ثانية من غير إشارات (2.99.6 — 2026-12-17)
 - #61 لو فودافون قفل عنوان الخادم، Hysteria2 (أحسن طريقة دلوقتي) بيقع ومفيش بديل بنفس الشكل (2.99.8 — 2026-12-18)
+- #62 طرق Cloudflare على TCP (البديل المجاني الوحيد لو عنوان الخادم اتقفل) متقطّعة وبطيئة على فودافون — ومش معروف بتقع فين (2.99.9 — 2026-12-18)
 
 ---
 قواعد تحديث التوثيق: `docs/HANDOFF.md` ← قسم «0) ابدأ من هنا». السكربت: `.github/scripts/update_status.py`.
