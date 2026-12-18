@@ -143,7 +143,8 @@ class XrayBridge(
         val start = rr.getAndIncrement()
         val now = System.currentTimeMillis()
         val order = (0 until n).map { relayTargets[(start + it).mod(n)] }
-        val (fresh, benched) = order.partition { n == 1 || (badUntil[it] ?: 0) <= now }
+        // 2.99.16: عنوان موقعه مقفول في وضع التوفير بيتأخّر لآخر القايمة (كان بيتجرّب كل دقيقة ويأخّر فتح المواقع)
+        val (fresh, benched) = order.partition { n == 1 || ((badUntil[it] ?: 0) <= now && !(saverOn && it.address?.hostAddress?.let { ip -> CfSaver.blocked(ip) } == true)) }
         var last: Exception? = null
         for (t in fresh + benched.sortedBy { badUntil[it] ?: 0 }) {
             val r = Socket()
@@ -501,7 +502,7 @@ class XrayBridge(
                 .distinct().take(3)
         } else listOf(ipv)
         connectedIp = ips.joinToString("+")
-        if (limited && stream.security != "reality") engageSaver(ips.first())
+        if (limited && stream.security != "reality") engageSaver(ips)
         startRelay(ips)
         startXray(readyTimeoutMs)
     }
@@ -510,14 +511,17 @@ class XrayBridge(
      * 2.99.11 — وضع التوفير (problems.md #63): لو العنوان من Cloudflare وعلى الداتا، [CfSaver] بيعدّ استهلاك كل عنوان
      * وبيطلب التنقّل عند 80% من الحصة. قبل [startRelay] عشان حد الرفع يبقى محسوب في مخزن المدخل.
      */
-    private fun engageSaver(first: String) {
-        val names = LinkedHashMap<String, String>()
+    private fun engageSaver(ips: List<String>) {
+        val first = ips.first()
+        // 2.99.16: عنوان ← كل الأسماء اللي بيجي منها (اسمين بيشتركوا في عنوان = موقع واحد عند وضع التوفير)
+        val names = LinkedHashMap<String, MutableSet<String>>()
         (listOf(address) + extraAddresses).map { e -> e.trim().let { if (it.count { ch -> ch == ':' } == 1) it.substringBefore(':') else it } }
             .filter { it.isNotBlank() }.distinct().forEach { h ->
                 runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }
-                    .getOrDefault(emptyList()).forEach { names.putIfAbsent(it, h) }
+                    .getOrDefault(emptyList()).forEach { names.getOrPut(it) { mutableSetOf() } += h }
             }
-        names.putIfAbsent(first, first)
+        ips.forEach { names.getOrPut(it) { mutableSetOf() } }
+        names.getOrPut(first) { mutableSetOf() }
         saverToken = CfSaver.engage(first, names, saverMover)
     }
 
@@ -529,21 +533,22 @@ class XrayBridge(
             return (if (pr != null) AddressPool.fastest(cands, port, 6000, pr) else AddressPool.fastest(cands, port))?.substringBeforeLast(':')
         }
 
-        override fun moveTo(ip: String, old: String, dropOld: Boolean) {
-            val t = InetSocketAddress(InetAddress.getByName(ip), port)
-            relayTargets = listOf(t)
-            relayTarget = t
+        override fun moveTo(ips: List<String>, old: Collection<String>, dropOld: Boolean) {
+            if (ips.isEmpty()) return
+            val ts = ips.map { InetSocketAddress(InetAddress.getByName(it), port) }
+            relayTargets = ts
+            relayTarget = ts.first()
             badUntil.clear(); rr.set(0); failStreak.set(0)
-            connectedIp = ip
+            connectedIp = ips.joinToString("+")
             val n = if (dropOld) closeTo(old) else 0
-            AppLog.i(TAG, "وضع التوفير: الاتصالات الجديدة إلى $ip بدل $old" + if (dropOld) " (أُغلق $n اتصال قديم)" else "")
+            AppLog.i(TAG, "وضع التوفير: الاتصالات الجديدة إلى ${ips.joinToString("+")} بدل ${old.joinToString("+")}" + if (dropOld) " (أُغلق $n اتصال قديم)" else "")
         }
 
-        override fun drop(ip: String) { closeTo(ip) }
+        override fun drop(ips: Collection<String>) { closeTo(ips) }
     }
 
-    private fun closeTo(ip: String): Int {
-        val olds = upstreams.filter { it.inetAddress?.hostAddress == ip }
+    private fun closeTo(ips: Collection<String>): Int {
+        val olds = upstreams.filter { it.inetAddress?.hostAddress in ips }
         olds.forEach { runCatching { it.close() } }
         return olds.size
     }

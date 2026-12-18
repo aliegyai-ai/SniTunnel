@@ -159,6 +159,38 @@ object CfPolicy {
     /** سرعة الاتصال «التقيل» (فيديو/تحميل) بعد [BULK_AFTER] */
     fun bulkKbps(capKbps: Int) = maxOf(BULK_MIN_KBPS, capKbps / 2)
 
+    /**
+     * 2.99.16 — «المسار» = الموقع مش العنوان (problems.md #65): تجربة 18/12 قفلت عنوانين speedtest **في نفس اللحظة**
+     * بعد 63 و31 ميجا (الوسيط كان بيوزّع عليهم مع بعض) — فودافون بيعدّ المجموع.
+     * التجميع: العناوين اللي جاية من نفس الاسم مسار واحد، والأسماء اللي بتشترك في عنوان مسار واحد (اتحاد مجموعات).
+     * [ipNames] = عنوان ← الأسماء اللي بيجي منها. بيرجّع عنوان ← مفتاح المسار (أصغر اسم في المجموعة أبجدياً).
+     */
+    fun groupSites(ipNames: Map<String, Set<String>>): Map<String, String> {
+        val parent = HashMap<String, String>()
+        fun find(x: String): String { var r = x; while (parent[r] != null && parent[r] != r) r = parent[r]!!; parent[x] = r; return r }
+        fun union(a: String, b: String) { val ra = find(a); val rb = find(b); if (ra != rb) { if (ra < rb) parent[rb] = ra else parent[ra] = rb } }
+        ipNames.forEach { (ip, ns) ->
+            val keys = ns.filter { it.isNotBlank() }.ifEmpty { setOf(ip) }.map { "n:$it" }
+            keys.forEach { parent.putIfAbsent(it, it) }
+            keys.zipWithNext().forEach { (a, b) -> union(a, b) }
+        }
+        val members = HashMap<String, MutableSet<String>>()
+        parent.keys.forEach { members.getOrPut(find(it)) { sortedSetOf() } += it.removePrefix("n:") }
+        val key = members.mapValues { (_, v) -> v.min() }
+        return ipNames.mapValues { (ip, ns) -> key.getValue(find("n:" + (ns.firstOrNull { it.isNotBlank() } ?: ip))) }
+    }
+
+    /** دمج القفلات اللي حصلت مع بعض (خلال [windowMs]) — قفلة واحدة لموقع واحد: مجموع الحجم وأطول وقت */
+    fun mergeBlocks(blocks: List<Block>, windowMs: Long = 3 * MIN): List<Block> {
+        val out = mutableListOf<Block>()
+        blocks.sortedBy { it.at }.forEach { b ->
+            val last = out.lastOrNull()
+            if (last != null && b.at - last.at <= windowMs) out[out.size - 1] = Block(last.bytes + b.bytes, maxOf(last.activeMs, b.activeMs), last.at)
+            else out += b
+        }
+        return out
+    }
+
     /** «2.5 ساعة» / «40 دقيقة» */
     fun dur(ms: Long): String = when {
         ms >= HOUR -> { val h = ms / HOUR.toDouble(); if (h >= 10) "${h.toInt()} ساعة" else String.format(java.util.Locale.US, "%.1f ساعة", h) }

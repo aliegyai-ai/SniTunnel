@@ -16,23 +16,26 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * وضع «توفير» تلقائي على طرق Cloudflare — problems.md #63 (2.99.11)، #64 (2.99.12+).
+ * وضع «توفير» تلقائي على طرق Cloudflare — problems.md #63 (2.99.11)، #64 (2.99.12–2.99.15)، #65 (2.99.16).
  *
- * طرق Cloudflare على داتا فودافون = احتياطي محدود **بيتجدّد**: كل عنوان («مسار») ليه حد مجهول، ولما يخلص بيتقفل
- * (مهلة TCP) مدة وبعدين يرجع. الحسابات كلها في [CfPolicy] (كود صافي مختبَر)، والملف ده بيربطها بالتطبيق:
+ * طرق Cloudflare على داتا فودافون = احتياطي محدود **بيتجدّد**: كل **موقع** («مسار») ليه حد مجهول، ولما يخلص كل
+ * عناوينه بتتقفل (مهلة TCP) مدة وبعدين ترجع. الحسابات كلها في [CfPolicy] (كود صافي مختبَر)، والملف ده بيربطها بالتطبيق:
  *
- * 1. **نموذج المسار:** جاهز ← شغّال ← مستهلك (نقلنا منه قبل الحد) / مقفول (اتقفل فعلاً) ← رجع.
+ * 1. **المسار = الموقع** (2.99.16): العناوين اللي جاية من نفس الاسم، والأسماء اللي بتشترك في عنوان، عدّاد واحد
+ *    ([CfPolicy.groupSites]) — تجربة 18/12 قفلت عنواني speedtest في نفس اللحظة بعد 63 و31 ميجا (المجموع 94).
+ * 2. **حالة المسار:** جاهز ← شغّال ← مستهلك (نقلنا منه قبل الحد) / مقفول (اتقفل فعلاً) ← رجع.
  *    مع كل قفلة بيتسجّل الاستهلاك والوقت ([Block])، ومع كل رجوع مدة القفل ([Cool]).
- * 2. **فحص الرجوع:** المقفول بيتفحص بمحاولة TCP واحدة (حجمها تقريباً صفر) بعد 15 دقيقة، و30، وبعدين كل ساعة.
- *    التطبيق مستثنى من الـ VPN، فالفحص بيخرج على الشبكة مباشرة. أول ما ينجح، العدّاد يرجع صفر والعنوان يرجع للخدمة.
- * 3. **العدّاد بيرجع صفر** لما المسار يرجع من القفل، أو يفضل مااستُعملش مدة قفل كاملة (مش آخر اليوم زي 2.99.11).
+ * 3. **فحص الرجوع:** تأكيد بعد دقيقتين، وبعدين محاولة TCP واحدة (حجمها تقريباً صفر) بعد 15 دقيقة و30 وكل ساعة.
+ *    التطبيق مستثنى من الـ VPN، فالفحص بيخرج على الشبكة مباشرة. أول ما ينجح، العدّاد يرجع صفر والمسار يرجع للخدمة.
+ * 4. **العدّاد بيرجع صفر** لما المسار يرجع من القفل، أو يفضل مااستُعملش مدة قفل كاملة.
  *
  * بيشتغل لوحده مع وسيط Xray (نسخة الـ VPN) لما العنوان من Cloudflare والشبكة داتا — مش واي فاي ولا HTTP/3 ولا Reality.
  */
 object CfSaver {
     private const val TAG = "CfSaver"
     private const val PREF = "cf_saver"
-    private const val KEY = "j2"   // 2.99.12: شكل جديد — «j» بتاع 2.99.11 بيتساب
+    private const val KEY = "j3"        // 2.99.16: المسار = الموقع
+    private const val OLD_KEY = "j2"    // 2.99.12–2.99.15: المسار = العنوان ← بيتحوّل مرة واحدة
     private const val MAX_LANES = 40
     private const val MAX_OBS = 12
     /** فحص تأكيد بعد القفل — مهلة واحدة ممكن تكون إشارة ضعيفة مش حد */
@@ -52,14 +55,24 @@ object CfSaver {
     ) {
         val cooling get() = blockedAt > 0
         fun reset() { used = 0; activeMs = 0; spentAt = 0; blockedAt = 0; learn = false; probes = 0; nextProbe = 0; lastFailProbe = 0; experiment = false; confirmed = false }
+        /** دمج مسارين اتضح إنهم موقع واحد */
+        fun absorb(o: LaneSt) {
+            used += o.used; activeMs = maxOf(activeMs, o.activeMs); lastUse = maxOf(lastUse, o.lastUse); spentAt = maxOf(spentAt, o.spentAt)
+            if (o.blockedAt > 0 && (blockedAt == 0L || o.blockedAt < blockedAt)) { blockedAt = o.blockedAt; nextProbe = o.nextProbe; probes = o.probes; confirmed = o.confirmed }
+            learn = learn || o.learn; lastFailProbe = maxOf(lastFailProbe, o.lastFailProbe); experiment = experiment || o.experiment
+        }
     }
     class NetSt {
+        /** مفتاح المسار (الموقع) ← حالته */
         val lanes = ConcurrentHashMap<String, LaneSt>()
+        /** 2.99.16: عنوان ← مفتاح المسار (محفوظ عشان القفل والفحص يعرفوا موقع العنوان حتى من غير اتصال) */
+        val ipSite = ConcurrentHashMap<String, String>()
         val blocks = mutableListOf<Block>()
         val cools = mutableListOf<Cool>()
         var notified = false
         /** 2.99.14: نتيجة آخر تجربة قياس */
         var lastExp = ""
+        fun ipsOf(site: String) = ipSite.filter { it.value == site }.keys.ifEmpty { setOf(site) }
     }
     private val nets = ConcurrentHashMap<String, NetSt>()
     @Volatile private var app: Context? = null
@@ -68,18 +81,19 @@ object CfSaver {
     interface Mover {
         /** واحد من [cands] بيوصل للخادم بالطريقة دي؟ يرجّع الأسرع — أو null */
         fun probe(cands: List<String>): String?
-        /** الاتصالات الجديدة تروح [ip]. [dropOld] = يقفل اتصالات [old] فوراً (Xray بيعيد فتحها على الجديد) */
-        fun moveTo(ip: String, old: String, dropOld: Boolean)
-        /** يقفل كل اتصالات [ip] */
-        fun drop(ip: String)
+        /** الاتصالات الجديدة تروح [ips] (الأول هو الأسرع). [dropOld] = يقفل اتصالات [old] فوراً (Xray بيعيد فتحها على الجديد) */
+        fun moveTo(ips: List<String>, old: Collection<String>, dropOld: Boolean)
+        /** يقفل كل اتصالات [ips] */
+        fun drop(ips: Collection<String>)
     }
     @Volatile var engaged = false; private set
     @Volatile private var net = ""
-    @Volatile var currentIp = ""; private set
+    /** مفتاح المسار الحالي */
+    @Volatile var current = ""; private set
     @Volatile private var currentSince = 0L
     @Volatile var exhausted = false; private set
-    /** عناوين Cloudflare اللي الطريقة الحالية تقدر تستخدمها (من الدفتر) ← الاسم */
-    private val names = ConcurrentHashMap<String, String>()
+    /** عناوين Cloudflare اللي الطريقة الحالية تقدر تستخدمها ← مفتاح المسار */
+    private val methodIps = ConcurrentHashMap<String, String>()
     @Volatile private var mover: Mover? = null
     @Volatile private var session = 0
     private val busy = AtomicBoolean(false)
@@ -117,6 +131,7 @@ object CfSaver {
         return netCache
     }
     private fun st(n: String) = nets.getOrPut(n) { NetSt() }
+    private fun siteOf(n: String, ip: String) = methodIps[ip]?.takeIf { n == net } ?: st(n).ipSite[ip] ?: ip
 
     // ── اللي اتعلّمناه ──
     fun quota(n: String = net): Long = st(n).let { s -> synchronized(s) { CfPolicy.quota(s.blocks.toList()) } }
@@ -136,19 +151,31 @@ object CfSaver {
         }
     }
 
-    /** العناوين المستهلكة أو المقفولة على الشبكة الحالية — [CfIps] بيأخّرها (ولو مفيش غيرها بتتجرّب) */
+    /** العناوين اللي مسارها مستهلك أو مقفول على الشبكة الحالية — [CfIps] بيأخّرها (ولو مفيش غيرها بتتجرّب) */
     fun spentNow(): Set<String> {
         val c = app ?: return emptySet()
         if (!enabled(c)) return emptySet()
         val n = netNow(); if (!n.startsWith("cell")) return emptySet()
         maintain(n)
-        return st(n).lanes.filter { (_, l) -> l.cooling || l.spentAt > 0 }.keys
+        val s = st(n)
+        val bad = s.lanes.filter { (_, l) -> l.cooling || l.spentAt > 0 }.keys
+        if (bad.isEmpty()) return emptySet()
+        return (s.ipSite.filter { it.value in bad }.keys + methodIps.filter { it.value in bad }.keys + bad).toSet()
     }
 
-    private fun lane(n: String, ip: String) = st(n).lanes.getOrPut(ip) { LaneSt(name = names[ip] ?: "") }
+    /** 2.99.16: الوسيط بيسأل قبل ما يتصل بعنوان — مساره مقفول دلوقتي؟ (يتأخّر لآخر القايمة بدل محاولة كل دقيقة) */
+    fun blocked(ip: String): Boolean {
+        if (!engaged) return false
+        return st(net).lanes[siteOf(net, ip)]?.cooling == true
+    }
 
-    /** الوسيط بيناديها بعد ما يختار أول عنوان. بترجع رقم الجلسة (0 = الوضع مااشتغلش) — بيدّيه لـ [disengage] */
-    fun engage(firstIp: String, candidates: Map<String, String>, m: Mover): Int {
+    private fun lane(n: String, site: String) = st(n).lanes.getOrPut(site) { LaneSt(name = site) }
+
+    /**
+     * الوسيط بيناديها بعد ما يختار أول عنوان. [candidates] = عنوان ← الأسماء اللي بيجي منها (من الدفتر).
+     * بترجع رقم الجلسة (0 = الوضع مااشتغلش) — بيدّيه لـ [disengage].
+     */
+    fun engage(firstIp: String, candidates: Map<String, Set<String>>, m: Mover): Int {
         val ctx = app ?: return 0
         val n = netNow()
         if (!enabled(ctx) || !n.startsWith("cell") || !AddressPool.isCloudflare(firstIp)) {
@@ -156,27 +183,46 @@ object CfSaver {
             return 0
         }
         net = n; mover = m
-        names.clear(); names.putAll(candidates.filterKeys { AddressPool.isCloudflare(it) })
-        names.forEach { (ip, nm) -> st(n).lanes[ip]?.let { if (nm != ip) it.name = nm } }
+        val s = st(n)
+        // العناوين: الجديدة من الدفتر + اللي اتعرفت قبل كده (عشان الأسماء المشتركة في عنوان تتجمّع صح)
+        val cf = candidates.filterKeys { AddressPool.isCloudflare(it) }
+        val all = HashMap<String, MutableSet<String>>()
+        s.ipSite.forEach { (ip, site) -> all.getOrPut(ip) { mutableSetOf() } += site }
+        cf.forEach { (ip, ns) -> all.getOrPut(ip) { mutableSetOf() } += ns.filter { it != ip } }
+        val g = CfPolicy.groupSites(all)
+        // مسارات اتضح إنها موقع واحد ← دمج
+        g.forEach { (ip, site) ->
+            val old = s.ipSite[ip]
+            if (old != null && old != site) s.lanes.remove(old)?.let { ol -> lane(n, site).absorb(ol); AppLog.i(TAG, "دمج المسار $old في $site (يشتركان في عنوان)") }
+            s.ipSite[ip] = site
+        }
+        methodIps.clear(); cf.keys.forEach { methodIps[it] = g[it] ?: it }
+        if (!methodIps.containsKey(firstIp)) methodIps[firstIp] = s.ipSite[firstIp] ?: firstIp
         maintain(n)
-        setCurrent(firstIp)
-        exhausted = available().isEmpty() && frac(lane(n, firstIp)) >= CfPolicy.HARD_FRAC
+        setCurrent(methodIps.getValue(firstIp))
+        exhausted = available().isEmpty() && frac(lane(n, current)) >= CfPolicy.HARD_FRAC
         engaged = true
         onEngaged(ctx)
-        AppLog.i(TAG, "وضع التوفير يعمل: ${label(firstIp)} — ${mb(lane(n, firstIp).used)}/${mb(quota())} ميغابايت · " +
-            "${available().size} مسار متاح غيره · مدة القفل ${CfPolicy.dur(cool())}")
+        AppLog.i(TAG, "وضع التوفير يعمل: ${label(current)} — ${mb(lane(n, current).used)}/${mb(quota())} ميغابايت · " +
+            "${available().size} مسار متاح غيره (${methodSites().size} موقع، ${methodIps.size} عنوان) · مدة القفل ${CfPolicy.dur(cool())}")
         return ++session
     }
 
-    private fun setCurrent(ip: String) { currentIp = ip; currentSince = System.currentTimeMillis(); lane(net, ip) }
+    private fun methodSites() = methodIps.values.toSet()
+    private fun methodIpsOf(site: String) = methodIps.filter { it.value == site }.keys.toList()
+
+    private fun setCurrent(site: String) { current = site; currentSince = System.currentTimeMillis(); lane(net, site) }
 
     private fun onEngaged(ctx: Context) { warm = null; plan(System.currentTimeMillis(), force = true); SpeedLimit.apply(ctx, net) }
+
+    /** المسار «مستبعد» لو كل عناوينه مستبعدة في [CfIps] */
+    private fun siteDead(site: String) = methodIpsOf(site).let { it.isNotEmpty() && it.all { ip -> CfIps.isDead(ip) } }
 
     /** حالة كل مسارات الطريقة الحالية للتخطيط — المقفول والمستهلك: باقي قد إيه ويرجع */
     private fun planLanes(now: Long): List<CfPolicy.Lane> {
         val s = st(net); val c = cool()
-        return names.keys.filter { !CfIps.isDead(it) || s.lanes[it]?.cooling == true }.map { ip ->
-            val l = s.lanes[ip]
+        return methodSites().filter { !siteDead(it) || s.lanes[it]?.cooling == true }.map { site ->
+            val l = s.lanes[site]
             when {
                 l == null -> CfPolicy.Lane(0.0)
                 l.cooling -> CfPolicy.Lane(frac(l), coolingFor = (c - (now - l.blockedAt)).coerceAtLeast(0))
@@ -226,24 +272,24 @@ object CfSaver {
     fun capDownKbps() = if (!engaged || isExperiment()) 0 else if (exhausted) CfPolicy.LAST_KBPS else adaptive
     /** 2.99.13: سرعة الاتصال التقيل (بعد 2 ميجا) — 0 = من غير تنظيم */
     fun bulkKbps() = if (!engaged || isExperiment()) 0 else CfPolicy.bulkKbps(capDownKbps())
-    private fun isExperiment() = st(net).lanes[currentIp]?.experiment == true
+    private fun isExperiment() = st(net).lanes[current]?.experiment == true
     fun capUpKbps() = if (!engaged) 0 else CfPolicy.UP_KBPS
 
     /** مسارات تانية لسه فيها حصة (مش الحالي، مش مستهلكة، مش مقفولة، مش مستبعدة) — الأقل استهلاكاً الأول */
     fun available(): List<String> {
         if (net.isEmpty()) return emptyList()
         val s = st(net)
-        return names.keys.filter { ip ->
-            if (ip == currentIp || CfIps.isDead(ip)) return@filter false
-            val l = s.lanes[ip] ?: return@filter true
+        return methodSites().filter { site ->
+            if (site == current || siteDead(site)) return@filter false
+            val l = s.lanes[site] ?: return@filter true
             !l.cooling && l.spentAt == 0L && frac(l) < CfPolicy.HARD_FRAC
-        }.sortedBy { ip -> s.lanes[ip]?.let { frac(it) } ?: 0.0 }
+        }.sortedBy { site -> s.lanes[site]?.let { frac(it) } ?: 0.0 }
     }
 
     /** الوسيط بيناديها مع كل قراءة (الاتجاهين) */
     fun add(ip: String, n: Int) {
         if (!engaged || n <= 0) return
-        val l = lane(net, ip)
+        val l = lane(net, siteOf(net, ip))
         val now = System.currentTimeMillis()
         synchronized(l) {
             if (l.lastUse > 0 && now - l.lastUse < 30_000) l.activeMs += now - l.lastUse
@@ -260,12 +306,12 @@ object CfSaver {
      */
     private fun evaluate(now: Long) {
         if (busy.get()) return
-        val cur = st(net).lanes[currentIp] ?: return
+        val cur = st(net).lanes[current] ?: return
         plan(now)
         if (cur.experiment) return
-        st(net).lanes.forEach { (ip, l) ->
-            if (ip != currentIp && !l.cooling && l.used > 0 && frac(l) >= CfPolicy.HARD_FRAC + 0.05 && now - l.lastUse < 10_000)
-                mover?.let { m -> async { m.drop(ip); AppLog.i(TAG, "${label(ip)} قرّب من حصته — أُغلقت اتصالاته المتبقية") } }
+        st(net).lanes.forEach { (site, l) ->
+            if (site != current && !l.cooling && l.used > 0 && frac(l) >= CfPolicy.HARD_FRAC + 0.05 && now - l.lastUse < 10_000)
+                mover?.let { m -> async { m.drop(methodIpsOf(site)); AppLog.i(TAG, "${label(site)} قرّب من حصته — أُغلقت اتصالاته المتبقية") } }
         }
         val cf = frac(cur)
         if (cf < CfPolicy.HARD_FRAC) { evaluateSoft(now, cur); return }
@@ -273,7 +319,7 @@ object CfSaver {
         val left = available()
         if (left.isEmpty()) { markExhausted(); return }
         val bestOther = st(net).lanes[left.first()]?.let { frac(it) } ?: 0.0
-        if (CfPolicy.move(cf, bestOther, now - currentSince) == CfPolicy.Move.HARD) async { moveFrom(currentIp, left, hard = true) }
+        if (CfPolicy.move(cf, bestOther, now - currentSince) == CfPolicy.Move.HARD) async { moveFrom(current, left, hard = true) }
     }
 
     /** الأجزاء اللي بتشتغل قبل الـ 80% (2.99.13) */
@@ -285,21 +331,24 @@ object CfSaver {
         val bestOther = st(net).lanes[left.first()]?.let { frac(it) } ?: 0.0
         val mv = CfPolicy.move(cf, bestOther, now - currentSince)
         if (mv == CfPolicy.Move.LEVEL) {
-            async { moveFrom(currentIp, left, hard = false) }
+            async { moveFrom(current, left, hard = false) }
             return
         }
         // تجهيز المسار الجاي: عند 60%، أو لما التوزيع قرّب (الحالي سابق بـ 20% ونص مدة الإقامة عدّت)
         val nearLevel = cf >= bestOther + CfPolicy.LEVEL_STEP * 0.8 && now - currentSince >= CfPolicy.MIN_DWELL_MS / 2
         val w = warm
-        if ((cf >= CfPolicy.PREWARM_FRAC || nearLevel) && (w == null || now - w.second > 3 * CfPolicy.MIN || w.first !in left)) {
+        if ((cf >= CfPolicy.PREWARM_FRAC || nearLevel) && (w == null || now - w.second > 3 * CfPolicy.MIN || siteOf(net, w.first) !in left)) {
             val m = mover ?: return
             async {
-                val pick = m.probe(left.take(4))
+                val pick = m.probe(candIps(left.take(3)))
                 warm = pick?.let { it to System.currentTimeMillis() }
-                if (pick != null) AppLog.i(TAG, "المسار التالي جاهز: ${label(pick)}")
+                if (pick != null) AppLog.i(TAG, "المسار التالي جاهز: ${label(siteOf(net, pick))}")
             }
         }
     }
+
+    /** عناوين المسارات دي اللي مش مستبعدة، بالترتيب */
+    private fun candIps(sites: List<String>) = sites.flatMap { site -> methodIpsOf(site).filter { !CfIps.isDead(it) }.ifEmpty { methodIpsOf(site) } }
 
     private fun async(f: () -> Unit) {
         if (!busy.compareAndSet(false, true)) return
@@ -314,29 +363,35 @@ object CfSaver {
             (if (hard) "جارٍ الانتقال" else "توزيع الاستهلاك") + " (${left.size} مسار متاح)")
         // المسار المجهّز بدري (لو لسه طازة ومتاح) بيوفّر الفحص ← النقل في لحظة
         val w = warm
-        val pick = if (w != null && System.currentTimeMillis() - w.second < 3 * CfPolicy.MIN && w.first in left) w.first else m.probe(left.take(6))
+        val pick = if (w != null && System.currentTimeMillis() - w.second < 3 * CfPolicy.MIN && siteOf(net, w.first) in left) w.first
+            else m.probe(candIps(left.take(4)))
         warm = null
         if (pick == null) {
             AppLog.w(TAG, "لا يصل أي من ${left.size} مسار متاح إلى الخادم الآن")
             markExhausted(); return
         }
+        val site = siteOf(net, pick)
         if (hard) l.spentAt = System.currentTimeMillis()
-        m.moveTo(pick, old, dropOld = hard)
-        setCurrent(pick)
+        // كل عناوين الموقع الجديد الشغّالة (الأسرع الأول) — نفس الحصة، فتوزيعها مابيضرّش
+        val ips = listOf(pick) + methodIpsOf(site).filter { it != pick && !CfIps.isDead(it) }
+        m.moveTo(ips, methodIpsOf(old), dropOld = hard)
+        setCurrent(site)
         exhausted = false
         st(net).notified = false
         app?.let { SpeedLimit.apply(it, net) }
-        AppLog.i(TAG, "✅ مسار جديد: ${label(pick)} — ${mb(lane(net, pick).used)}/${mb(quota())} ميغابايت")
+        AppLog.i(TAG, "✅ مسار جديد: ${label(site)} — ${mb(lane(net, site).used)}/${mb(quota())} ميغابايت")
         save(force = true)
     }
 
     /** الوسيط اتنقل لوحده (عنوان وقع) */
     fun switchedTo(ip: String) {
         if (!engaged) return
-        setCurrent(ip)
+        val site = siteOf(net, ip)
+        if (site == current) return
+        setCurrent(site)
         exhausted = false
         app?.let { SpeedLimit.apply(it, net) }
-        AppLog.i(TAG, "مسار جديد (بعد عطل): ${label(ip)} — ${mb(lane(net, ip).used)}/${mb(quota())} ميغابايت")
+        AppLog.i(TAG, "مسار جديد (بعد عطل): ${label(site)} — ${mb(lane(net, site).used)}/${mb(quota())} ميغابايت")
     }
 
     private fun markExhausted() {
@@ -344,31 +399,39 @@ object CfSaver {
         exhausted = true
         save(force = true)
         app?.let { SpeedLimit.apply(it, net) }
-        AppLog.w(TAG, "كل مسارات Cloudflare على هذه الشبكة استُهلكت الآن — البقاء على ${label(currentIp)} بسرعة ↓ ${SpeedLimit.chip(CfPolicy.LAST_KBPS)} ميغابت/ث")
+        AppLog.w(TAG, "كل مسارات Cloudflare على هذه الشبكة استُهلكت الآن — البقاء على ${label(current)} بسرعة ↓ ${SpeedLimit.chip(CfPolicy.LAST_KBPS)} ميغابت/ث")
         val s = st(net)
         if (!s.notified) { s.notified = true; notifyExhausted() }
     }
 
     /**
-     * من [CfIps.bad] (أول مهلة TCP): العنوان اتقفل. لو استهلكنا عليه ≥ 1 ميجا، ده على الأرجح الحد ← نتعلّم منه.
-     * في الحالتين بيبدأ فحص الرجوع.
+     * من [CfIps.bad] (أول مهلة TCP على عنوان): موقعه اتقفل. لو استهلكنا عليه ≥ 1 ميجا، ده على الأرجح الحد ← نتعلّم منه.
+     * في الحالتين بيبدأ فحص الرجوع، والوسيط بيوقف يجرّب عناوينه ([blocked]).
      */
     fun onTimeout(ip: String) {
         val n = netNow(); if (!n.startsWith("cell")) return
         val s = st(n)
-        val l = s.lanes.getOrPut(ip) { LaneSt(name = names[ip] ?: "") }
+        val site = siteOf(n, ip)
+        val l = lane(n, site)
         if (l.cooling) return
         val now = System.currentTimeMillis()
         l.blockedAt = now; l.probes = 0; l.nextProbe = now + CONFIRM_MS; l.lastFailProbe = 0; l.confirmed = false
         l.learn = l.used >= CfPolicy.LEARN_MIN_BYTES
+        val nIps = s.ipsOf(site).size
         if (l.learn) {
             synchronized(s) { s.blocks += Block(l.used, l.activeMs, now); while (s.blocks.size > MAX_OBS) s.blocks.removeAt(0) }
-            AppLog.w(TAG, "${label(ip)} أُغلق بعد ${mb(l.used)} ميغابايت و${CfPolicy.dur(l.activeMs)} استعمال${if (l.experiment) " (تجربة القياس)" else ""} — " +
-                "الحصة الآن ${mb(quota(n))} ميغابايت لكل مسار · نوع الحد: ${trigger(n).ar} · فحص تأكيد بعد دقيقتين")
-        } else AppLog.i(TAG, "${label(ip)} مغلق (استهلاك قليل — ليس الحصة غالباً) — فحص تأكيد بعد دقيقتين")
-        if (l.experiment) onExperimentBlocked(ip)
+            AppLog.w(TAG, "${label(site)} أُغلق بعد ${mb(l.used)} ميغابايت و${CfPolicy.dur(l.activeMs)} استعمال${if (l.experiment) " (تجربة القياس)" else ""}" +
+                (if (nIps > 1) " ($nIps عنوان معاً)" else "") +
+                " — الحصة الآن ${mb(quota(n))} ميغابايت لكل مسار · نوع الحد: ${trigger(n).ar} · فحص تأكيد بعد دقيقتين")
+        } else AppLog.i(TAG, "${label(site)} مغلق (استهلاك قليل — ليس الحصة غالباً) — فحص تأكيد بعد دقيقتين")
+        if (l.experiment) onExperimentBlocked(site)
         prune(s)
         save(force = true)
+        // الوسيط: الاتصالات الجديدة تبعد عن الموقع ده لو فيه غيره في القايمة (من غير ما يستنى يفشل كل دقيقة)
+        if (engaged && n == net && site == current && !l.experiment) {
+            val left = available()
+            if (left.isNotEmpty()) async { moveFrom(site, left, hard = true) }
+        }
     }
 
     // ── 2.99.14: تجربة قياس الحد ──
@@ -379,13 +442,13 @@ object CfSaver {
      */
     fun startExperiment(): String? {
         if (!engaged) return "التجربة تعمل وأنت متصل بطريقة Cloudflare على بيانات الجوال."
-        val l = st(net).lanes[currentIp] ?: return "لا يوجد مسار حالي."
+        val l = st(net).lanes[current] ?: return "لا يوجد مسار حالي."
         if (l.experiment) return null
         if (l.cooling) return "المسار الحالي مغلق بالفعل."
         l.experiment = true; expStart = System.currentTimeMillis()
-        st(net).lastExp = "بدأت ${hhmm(expStart)} على ${label(currentIp)} (من ${mb(l.used)} ميغابايت)"
+        st(net).lastExp = "بدأت ${hhmm(expStart)} على ${label(current)} (من ${mb(l.used)} ميغابايت)"
         app?.let { SpeedLimit.apply(it, net) }
-        AppLog.i(TAG, "🧪 بدأت تجربة قياس الحد على ${label(currentIp)} — بلا حد سرعة من وضع التوفير وبلا انتقال حتى يُغلق المسار")
+        AppLog.i(TAG, "🧪 بدأت تجربة قياس الحد على ${label(current)} — بلا حد سرعة من وضع التوفير وبلا انتقال حتى يُغلق المسار")
         save(force = true)
         return null
     }
@@ -403,17 +466,17 @@ object CfSaver {
     fun experimentRunning() = engaged && isExperiment()
 
     private fun checkExperiment(now: Long) {
-        val l = st(net).lanes[currentIp] ?: return
+        val l = st(net).lanes[current] ?: return
         if (!l.experiment) return
         if (l.used >= 500 * MB) stopExperiment("وصلت 500 ميغابايت")
         else if (expStart > 0 && now - expStart >= 90 * CfPolicy.MIN) stopExperiment("مرّت 90 دقيقة")
     }
 
-    private fun onExperimentBlocked(ip: String) {
+    private fun onExperimentBlocked(site: String) {
         val s = st(netNow())
-        val l = s.lanes[ip] ?: return
+        val l = s.lanes[site] ?: return
         l.experiment = false
-        s.lastExp = "${label(ip)} أُغلق بعد ${mb(l.used)} ميغابايت و${CfPolicy.dur(l.activeMs)} استعمال (الساعة ${hhmm(System.currentTimeMillis())}) — فحص الرجوع سيقيس مدة القفل"
+        s.lastExp = "${label(site)} أُغلق بعد ${mb(l.used)} ميغابايت و${CfPolicy.dur(l.activeMs)} استعمال (الساعة ${hhmm(System.currentTimeMillis())}) — فحص الرجوع سيقيس مدة القفل"
         app?.let { SpeedLimit.apply(it, net) }
         notify("وضع التوفير: انتهت تجربة القياس", s.lastExp, 4713)
     }
@@ -445,17 +508,19 @@ object CfSaver {
         val due = s.lanes.entries.filter { it.value.cooling && it.value.nextProbe <= now }.sortedBy { it.value.nextProbe }.take(4)
         if (due.isEmpty()) return
         var changed = false
-        for ((ip, l) in due) {
-            val ok = tcpProbe(ip)
+        for ((site, l) in due) {
+            val ips = s.ipsOf(site)
+            // عنوان واحد كفاية (الموقع كله بيتقفل ويرجع مع بعض) — لو فشل نجرّب التاني قبل ما نحكم
+            val ok = ips.take(2).any { tcpProbe(it) }
             val t = System.currentTimeMillis()
             if (netNow() != n) break   // الشبكة اتغيّرت وسط الفحص — النتيجة مش للشبكة دي
             if (ok && !l.confirmed) {
                 // رجع في فحص التأكيد ← إغلاق عابر: مايتحسبش حد
                 if (l.learn) synchronized(s) { s.blocks.removeAll { it.at == l.blockedAt } }
-                AppLog.i(TAG, "${label(ip)} عاد خلال دقيقتين — إغلاق عابر (إشارة أو شبكة)، لم يُحسب حداً")
+                AppLog.i(TAG, "${label(site)} عاد خلال دقيقتين — إغلاق عابر (إشارة أو شبكة)، لم يُحسب حداً")
                 val keepUsed = l.used; val keepActive = l.activeMs; val exp = l.experiment
                 l.reset(); l.used = keepUsed; l.activeMs = keepActive; l.experiment = exp
-                CfIps.ok(ip)
+                ips.forEach { CfIps.ok(it) }
                 changed = true
                 continue
             }
@@ -471,11 +536,11 @@ object CfSaver {
                     s.cools += Cool(lowMs = (if (l.lastFailProbe > 0) l.lastFailProbe else l.blockedAt) - l.blockedAt, highMs = away)
                     while (s.cools.size > MAX_OBS) s.cools.removeAt(0)
                 }
-                AppLog.i(TAG, "✅ ${label(ip)} رجع بعد ${CfPolicy.dur(away)}" + if (l.learn) " — مدة القفل المُقدّرة الآن ${CfPolicy.dur(cool(n))}" else "")
+                AppLog.i(TAG, "✅ ${label(site)} رجع بعد ${CfPolicy.dur(away)}" + if (l.learn) " — مدة القفل المُقدّرة الآن ${CfPolicy.dur(cool(n))}" else "")
                 l.reset()
-                CfIps.ok(ip)
+                ips.forEach { CfIps.ok(it) }
                 s.notified = false
-                if (engaged && exhausted && n == net && names.containsKey(ip)) { exhausted = false; SpeedLimit.apply(c, net) }
+                if (engaged && exhausted && n == net && site in methodSites()) { exhausted = false; SpeedLimit.apply(c, net) }
             } else {
                 l.lastFailProbe = t; l.probes++
                 l.nextProbe = t + CfPolicy.probeDelay(l.probes)
@@ -491,12 +556,12 @@ object CfSaver {
     }.getOrDefault(false)
 
     // ── العرض ──
-    private fun label(ip: String): String {
-        val nm = names[ip]?.takeIf { it != ip } ?: nets[net]?.lanes?.get(ip)?.name?.takeIf { it.isNotBlank() && it != ip }
-        return nm?.let { "$it ($ip)" } ?: ip
+    /** «www.speedtest.net (2 عنوان)» */
+    private fun label(site: String): String {
+        val k = st(net).ipsOf(site).size
+        return if (k > 1) "$site ($k عنوان)" else site
     }
-    private fun shortName(ip: String) = (names[ip]?.takeIf { it != ip } ?: st(net).lanes[ip]?.name?.takeIf { it.isNotBlank() })
-        ?.removePrefix("www.")?.substringBefore('.') ?: ip
+    private fun shortName(site: String) = if (site.any { it.isLetter() }) site.removePrefix("www.").substringBefore('.') else site
     fun mb(b: Long): String = if (b < 10 * MB) String.format(Locale.US, "%.1f", b / MB.toDouble()) else "${b / MB}"
 
     /** 2.99.14: «يكفي 2.5 ساعة» / «مستدام» / null لو مفيش بيانات كفاية */
@@ -508,11 +573,11 @@ object CfSaver {
         return "يكفي ${CfPolicy.dur(eta)} بهذا الاستهلاك"
     }
 
-    /** سطر للرئيسية وهو متصل: «توفير · speedtest · 12/20 ميغابايت · 4 مسارات متاحة» — فاضي لو الوضع مش شغّال */
+    /** سطر للرئيسية وهو متصل: «توفير · speedtest · 12/66 ميغابايت · 4 مسارات متاحة» — فاضي لو الوضع مش شغّال */
     fun homeLine(): String {
-        if (!engaged || currentIp.isEmpty()) return ""
+        if (!engaged || current.isEmpty()) return ""
         val left = available().size
-        return "توفير · ${shortName(currentIp)} · ${mb(lane(net, currentIp).used)}/${mb(quota())} ميغابايت · " +
+        return "توفير · ${shortName(current)} · ${mb(lane(net, current).used)}/${mb(quota())} ميغابايت · " +
             (if (exhausted) "انتهت المسارات مؤقتاً" else "$left ${if (left == 1) "مسار" else "مسارات"} متاحة") +
             (etaText()?.let { " · $it" } ?: "")
     }
@@ -532,20 +597,21 @@ object CfSaver {
         val s = nets[n] ?: NetSt()
         val now = System.currentTimeMillis()
         val q = quota(n); val tq = timeQuota(n); val co = cool(n)
-        val ips = if (engaged) names.keys.toList() else s.lanes.keys.toList()
-        val lanes = ips.map { ip ->
-            val l = s.lanes[ip] ?: LaneSt()
+        val sites = if (engaged) methodSites().toList() else s.lanes.keys.toList()
+        val lanes = sites.map { site ->
+            val l = s.lanes[site] ?: LaneSt(name = site)
             val f = CfPolicy.frac(l.used, l.activeMs, q, tq)
+            val ips = if (engaged) methodIpsOf(site) else s.ipsOf(site).toList()
             val (state, detail) = when {
                 l.experiment -> State.EXPERIMENT to "بلا حد حتى يُغلق"
                 l.cooling -> State.COOLING to ("منذ ${CfPolicy.dur(now - l.blockedAt)} · الفحص التالي بعد ${CfPolicy.dur((l.nextProbe - now).coerceAtLeast(0))}" +
                     " · يعود بعد نحو ${CfPolicy.dur((co - (now - l.blockedAt)).coerceAtLeast(CfPolicy.MIN))}")
-                engaged && ip == currentIp -> State.CURRENT to "منذ ${CfPolicy.dur(now - currentSince)}"
+                engaged && site == current -> State.CURRENT to "منذ ${CfPolicy.dur(now - currentSince)}"
                 l.spentAt > 0 -> State.SPENT to "يعود بعد نحو ${CfPolicy.dur((co - (now - l.spentAt)).coerceAtLeast(CfPolicy.MIN))}"
-                CfIps.isDead(ip) -> State.COOLING to "مستبعد على هذه الشبكة"
+                ips.isNotEmpty() && ips.all { CfIps.isDead(it) } -> State.COOLING to "مستبعد على هذه الشبكة"
                 else -> State.READY to if (l.lastUse > 0) "آخر استعمال منذ ${CfPolicy.dur(now - l.lastUse)}" else "لم يُستعمل"
             }
-            LaneView(ip, names[ip]?.takeIf { it != ip } ?: l.name.ifBlank { ip }, mb(l.used), f, state, detail)
+            LaneView(ips.joinToString(", "), site, mb(l.used), f, state, (if (ips.size > 1) "${ips.size} عنوان · " else "") + detail)
         }.sortedWith(compareBy({ it.state.ordinal }, { -it.frac }))
         val bl = synchronized(s) { s.blocks.size }; val cl = synchronized(s) { s.cools.isNotEmpty() }
         return View(enabled(c), engaged, n, mb(q), tq?.let { CfPolicy.dur(it) }, trigger(n).ar, CfPolicy.dur(co), cl, bl,
@@ -557,23 +623,24 @@ object CfSaver {
         val c = app ?: return null
         val n = netNow()
         val s = nets[n]
-        val head = (if (enabled(c)) "مفعّل" else "متوقف من الإعدادات") + (if (engaged) " · يعمل الآن على ${label(currentIp)}" else "")
+        val head = (if (enabled(c)) "مفعّل" else "متوقف من الإعدادات") + (if (engaged) " · يعمل الآن على ${label(current)}" else "")
         if (s == null) return "$head · لا بيانات على هذه الشبكة بعد"
         val bl = synchronized(s) { s.blocks.toList() }; val co = synchronized(s) { s.cools.toList() }
         val lines = mutableListOf(head)
-        lines += "الحصة لكل مسار: ${mb(quota(n))} ميغابايت" + (timeQuota(n)?.let { " أو ${CfPolicy.dur(it)} استعمال" } ?: "") +
+        lines += "الحصة لكل مسار (موقع): ${mb(quota(n))} ميغابايت" + (timeQuota(n)?.let { " أو ${CfPolicy.dur(it)} استعمال" } ?: "") +
             " · نوع الحد: ${trigger(n).ar} · مدة القفل: ${CfPolicy.dur(cool(n))}" + if (co.isEmpty()) " (افتراضية)" else ""
         lines += if (bl.isEmpty()) "الحدود المُلاحَظة: لا شيء بعد"
             else "الحدود المُلاحَظة (${bl.size}): " + bl.takeLast(6).joinToString(" · ") { "${mb(it.bytes)} ميغابايت/${CfPolicy.dur(it.activeMs)}" }
         if (engaged) lines += "الآن: الحد ↓ ${SpeedLimit.chip(capDownKbps())} ميغابت/ث · الاستهلاك الفعلي ${SpeedLimit.chip(useKbps.toInt())} · " +
-            "المستدام ${SpeedLimit.chip(CfPolicy.sustainableKbps(names.size, quota(n), cool(n)))}" + (etaText()?.let { " · $it" } ?: "")
+            "المستدام ${SpeedLimit.chip(CfPolicy.sustainableKbps(methodSites().size, quota(n), cool(n)))}" + (etaText()?.let { " · $it" } ?: "")
         if (s.lastExp.isNotBlank()) lines += "تجربة القياس: ${s.lastExp}"
         if (co.isNotEmpty()) lines += "مدد القفل المُلاحَظة (${co.size}): " + co.takeLast(6).joinToString(" · ") { "${CfPolicy.dur(it.lowMs)}–${CfPolicy.dur(it.highMs)}" }
         val now = System.currentTimeMillis()
         val ls = s.lanes.entries.filter { it.value.used > 0 || it.value.cooling || it.value.spentAt > 0 }
             .sortedByDescending { it.value.lastUse.coerceAtLeast(it.value.blockedAt) }.take(10)
-        if (ls.isNotEmpty()) lines += "المسارات: " + ls.joinToString(" · ") { (ip, l) ->
-            "${label(ip)} ${mb(l.used)}" + when {
+        if (ls.isNotEmpty()) lines += "المسارات: " + ls.joinToString(" · ") { (site, l) ->
+            val ips = s.ipsOf(site)
+            "$site [${ips.joinToString("+")}] ${mb(l.used)}" + when {
                 l.cooling -> " ✗ مغلق منذ ${CfPolicy.dur(now - l.blockedAt)} (فحص ${l.probes})"
                 l.spentAt > 0 -> " ⏸ مستهلك"
                 else -> ""
@@ -583,8 +650,8 @@ object CfSaver {
     }
 
     private fun notifyExhausted() = notify("وضع التوفير: انتهت مسارات Cloudflare مؤقتاً",
-        "استُهلكت حصة كل عناوين Cloudflare المتاحة على هذه الشبكة الآن. الاتصال مستمر على آخر عنوان بسرعة " +
-            "${SpeedLimit.chip(CfPolicy.LAST_KBPS)} ميغابت/ث، والعناوين تعود تلقائياً بعد نحو ${CfPolicy.dur(cool())}.", 4712)
+        "استُهلكت حصة كل مواقع Cloudflare المتاحة على هذه الشبكة الآن. الاتصال مستمر على آخر موقع بسرعة " +
+            "${SpeedLimit.chip(CfPolicy.LAST_KBPS)} ميغابت/ث، والمواقع تعود تلقائياً بعد نحو ${CfPolicy.dur(cool())}.", 4712)
 
     private fun notify(title: String, text: String, id: Int) {
         val c = app ?: return
@@ -603,21 +670,54 @@ object CfSaver {
     }
 
     // ── الحفظ ──
+    private fun laneFrom(x: JSONObject) = LaneSt(x.optString("n"), x.optLong("u"), x.optLong("a"), x.optLong("lu"), x.optLong("sp"),
+        x.optLong("bl"), x.optBoolean("le"), x.optInt("pr"), x.optLong("np"), x.optLong("lf"), x.optBoolean("ex"), x.optBoolean("cf"))
+
     private fun load(ctx: Context) {
-        val o = JSONObject(sp(ctx).getString(KEY, "{}") ?: "{}")
+        val raw = sp(ctx).getString(KEY, null)
+        if (raw == null) { migrate(ctx); return }
+        val o = JSONObject(raw)
         o.keys().forEach { n ->
             val j = o.getJSONObject(n); val s = NetSt()
-            j.optJSONObject("lanes")?.let { ls -> ls.keys().forEach { ip ->
-                val x = ls.getJSONObject(ip)
-                s.lanes[ip] = LaneSt(x.optString("n"), x.optLong("u"), x.optLong("a"), x.optLong("lu"), x.optLong("sp"),
-                    x.optLong("bl"), x.optBoolean("le"), x.optInt("pr"), x.optLong("np"), x.optLong("lf"), x.optBoolean("ex"), x.optBoolean("cf"))
-            } }
+            j.optJSONObject("lanes")?.let { ls -> ls.keys().forEach { k -> s.lanes[k] = laneFrom(ls.getJSONObject(k)) } }
+            j.optJSONObject("ips")?.let { m -> m.keys().forEach { ip -> s.ipSite[ip] = m.optString(ip) } }
             j.optJSONArray("blocks")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { s.blocks += Block(it.getLong(0), it.getLong(1), it.getLong(2)) } }
             j.optJSONArray("cools")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { s.cools += Cool(it.getLong(0), it.getLong(1)) } }
             s.notified = j.optBoolean("nt")
             s.lastExp = j.optString("le")
             nets[n] = s
         }
+    }
+
+    /**
+     * 2.99.16: بيانات 2.99.12–2.99.15 (مسار لكل عنوان) ← مسار لكل موقع: العناوين بتتجمّع باسمها المحفوظ، والقفلات اللي
+     * حصلت مع بعض (خلال 3 دقايق) بتبقى قفلة واحدة — تجربة 18/12: 63 + 31 = 94 ميجا.
+     */
+    private fun migrate(ctx: Context) {
+        val raw = sp(ctx).getString(OLD_KEY, null) ?: return
+        val o = JSONObject(raw)
+        o.keys().forEach { n ->
+            val j = o.getJSONObject(n); val s = NetSt()
+            val byIp = HashMap<String, LaneSt>()
+            j.optJSONObject("lanes")?.let { ls -> ls.keys().forEach { ip -> byIp[ip] = laneFrom(ls.getJSONObject(ip)) } }
+            val g = CfPolicy.groupSites(byIp.mapValues { (ip, l) -> setOf(l.name.ifBlank { ip }) })
+            byIp.forEach { (ip, l) ->
+                val site = g[ip] ?: ip
+                s.ipSite[ip] = site
+                val cur = s.lanes[site]
+                if (cur == null) s.lanes[site] = l.also { it.name = site } else cur.absorb(l)
+            }
+            val bl = mutableListOf<Block>()
+            j.optJSONArray("blocks")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { bl += Block(it.getLong(0), it.getLong(1), it.getLong(2)) } }
+            s.blocks += CfPolicy.mergeBlocks(bl)
+            j.optJSONArray("cools")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { s.cools += Cool(it.getLong(0), it.getLong(1)) } }
+            s.notified = j.optBoolean("nt")
+            s.lastExp = j.optString("le")
+            nets[n] = s
+            if (bl.size != s.blocks.size) AppLog.i(TAG, "تحويل بيانات وضع التوفير: ${byIp.size} عنوان ← ${s.lanes.size} موقع · ${bl.size} قفلة ← ${s.blocks.size}")
+        }
+        lastSave = 0
+        save(force = true)
     }
 
     private fun save(force: Boolean) {
@@ -629,12 +729,13 @@ object CfSaver {
             val o = JSONObject()
             nets.forEach { (n, s) ->
                 val ls = JSONObject()
-                s.lanes.forEach { (ip, l) ->
-                    ls.put(ip, JSONObject().put("n", l.name).put("u", l.used).put("a", l.activeMs).put("lu", l.lastUse).put("sp", l.spentAt)
+                s.lanes.forEach { (k, l) ->
+                    ls.put(k, JSONObject().put("n", l.name).put("u", l.used).put("a", l.activeMs).put("lu", l.lastUse).put("sp", l.spentAt)
                         .put("bl", l.blockedAt).put("le", l.learn).put("pr", l.probes).put("np", l.nextProbe).put("lf", l.lastFailProbe).put("ex", l.experiment).put("cf", l.confirmed))
                 }
+                val ips = JSONObject(); s.ipSite.forEach { (ip, site) -> ips.put(ip, site) }
                 val (bl, co) = synchronized(s) { s.blocks.toList() to s.cools.toList() }
-                o.put(n, JSONObject().put("lanes", ls)
+                o.put(n, JSONObject().put("lanes", ls).put("ips", ips)
                     .put("blocks", JSONArray(bl.map { JSONArray(listOf(it.bytes, it.activeMs, it.at)) }))
                     .put("cools", JSONArray(co.map { JSONArray(listOf(it.lowMs, it.highMs)) }))
                     .put("nt", s.notified).put("le", s.lastExp))

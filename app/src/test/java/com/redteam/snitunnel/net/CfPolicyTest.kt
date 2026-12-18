@@ -133,6 +133,32 @@ class CfPolicyTest {
         assertEquals(0L, CfPolicy.quantile(emptyList(), 0.5))
     }
 
+    @Test fun groupSitesBySameName() {
+        // عنوانين لنفس الاسم = مسار واحد
+        val g = CfPolicy.groupSites(mapOf("a1" to setOf("www.speedtest.net"), "a2" to setOf("www.speedtest.net"), "b1" to setOf("nagwa.com")))
+        assertEquals(g["a1"], g["a2"])
+        assertEquals("www.speedtest.net", g["a1"])
+        assertEquals("nagwa.com", g["b1"])
+    }
+
+    @Test fun groupSitesBySharedIp() {
+        // اسمين بيشتركوا في عنوان = مسار واحد، والمفتاح أصغر اسم أبجدياً
+        val g = CfPolicy.groupSites(mapOf("x" to setOf("m.presidency.eg", "media.nagwa.com"), "y" to setOf("media.nagwa.com"), "z" to setOf("m.presidency.eg")))
+        assertEquals(setOf("m.presidency.eg"), g.values.toSet())
+    }
+
+    @Test fun groupSitesUnnamedIpIsItsOwnSite() {
+        assertEquals("1.2.3.4", CfPolicy.groupSites(mapOf("1.2.3.4" to emptySet()))["1.2.3.4"])
+    }
+
+    @Test fun mergeSimultaneousBlocks() {
+        // تجربة 18/12: 63 و31 ميجا في نفس اللحظة ← قفلة واحدة 94
+        val m = CfPolicy.mergeBlocks(listOf(Block(63 * MB, 19 * MIN, 1000), Block(31 * MB, 19 * MIN, 1500), Block(40 * MB, 5 * MIN, 1000 + 60 * MIN)))
+        assertEquals(2, m.size)
+        assertEquals(94 * MB, m[0].bytes)
+        assertEquals((94 * MB * 0.7).toLong().coerceAtMost((40 * MB * 0.7).toLong()), CfPolicy.quota(m))
+    }
+
     @Test fun durFormat() {
         assertEquals("40 دقيقة", CfPolicy.dur(40 * MIN))
         assertEquals("2.5 ساعة", CfPolicy.dur((2.5 * HOUR).toLong()))
