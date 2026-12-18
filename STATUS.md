@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 20:06** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 20:12** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.13** (versionCode 146)، آخر تعديل 2026-12-18 20:00.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.14** (versionCode 147)، آخر تعديل 2026-12-18 20:11.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.11-test** — 2026-12-18 09:03.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.13-test** — 2026-12-18 20:11.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 143 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 144 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **65** (أعلى رقم مستخدم في كل الفروع: 64).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.13 (146) | 2026-12-18 20:00 | 2.99.13: تصليح بناء 2.99.12 — نص الإعدادات على ثوابت CfPolicy | +143 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50355643802) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.14 (147) | 2026-12-18 20:11 | 2.99.14: وضع التوفير بيوضّح — «يكفي كام ساعة» + شاشة مسارات Cloudflar… | +144 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50357671252) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -38,6 +38,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.13-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.13-test) | تجريبي (Pre-release) | 2026-12-18 20:11 |
 | [v2.99.11-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.11-test) | تجريبي (Pre-release) | 2026-12-18 09:03 |
 | [v2.99.10-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.10-test) | تجريبي (Pre-release) | 2026-12-18 08:09 |
 | [v2.99.9-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.9-test) | تجريبي (Pre-release) | 2026-12-18 07:30 |
@@ -45,22 +46,10 @@
 | [v2.99.7-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.7-test) | تجريبي (Pre-release) | 2026-12-18 05:20 |
 | [v2.99.6-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.6-test) | تجريبي (Pre-release) | 2026-12-17 22:06 |
 | [v2.99.5-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.5-test) | تجريبي (Pre-release) | 2026-12-17 20:33 |
-| [v2.99.4-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.4-test) | تجريبي (Pre-release) | 2026-12-17 19:50 |
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-18 20:00 · `32e0049` · 2.99.13: تصليح بناء 2.99.12 — نص الإعدادات على ثوابت CfPolicy
-- 2026-12-18 19:58 · `f342144` · 2.99.13: وضع التوفير بيوزّع — توزيع بالتساوي + حد تلقائي بعد التعلّم + أولوية التفاعلي + Mux مقفول + تجهيز المسار الجاي — problems #64
-- 2026-12-18 19:55 · `c37cb94` · 2.99.12: وضع التوفير بيتعلّم — نموذج المسار + فحص الرجوع + اختبارات CfPolicy في CI + تلميح Hysteria2/AmneziaWG — problems #64
-- 2026-12-18 09:04 · `7482f76` · docs: نتيجة بناء 2.99.11 [skip ci]
-- 2026-12-18 08:53 · `afd8d0f` · 2.99.11: وضع «توفير» تلقائي على طرق Cloudflare — حد سرعة + عدّاد لكل عنوان + تنقّل قبل ما الحصة تخلص — problems #63
-- 2026-12-18 08:34 · `4536506` · docs: speedtest اتقفل بعد fast.com — حد يومي لكل نطاق (#62) [skip ci]
-- 2026-12-18 08:23 · `1815356` · docs: عناوين Cloudflare بتتقفل بالوقت على فودافون (#62) [skip ci]
-- 2026-12-18 08:14 · `0d3b611` · docs: HTTP/3 عبر Cloudflare اتصلت على فودافون (تصحيح #61) [skip ci]
-- 2026-12-18 08:10 · `1aa40f5` · docs: نتيجة بناء 2.99.10 [skip ci]
-- 2026-12-18 07:59 · `d47b78b` · 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة + البداية بآخر عنوان نجح — problems #62
-- 2026-12-18 07:31 · `295a747` · docs: نتيجة بناء 2.99.9 [skip ci]
-- 2026-12-18 07:20 · `a11035c` · 2.99.9: تشخيص Cloudflare (TCP، TLS باسمنا مقابل اسم الموقع، القناة، الاستمرار) — problems #62
+- 2026-12-18 20:11 · `46f87e5` · 2.99.14: وضع التوفير بيوضّح — «يكفي كام ساعة» + شاشة مسارات Cloudflare + تجربة قياس الحد + فحص تأكيد للإغلاق العابر — problems #64
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
