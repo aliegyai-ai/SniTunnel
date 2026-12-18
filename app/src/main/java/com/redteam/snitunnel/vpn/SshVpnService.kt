@@ -253,6 +253,11 @@ class SshVpnService : VpnService() {
                 memProfileId = p.id
                 fallbackName = if (i > 0) p.name else null
                 curCombo = p
+                // 2.99.12 (problems.md #64): Hysteria2 فشل وAmneziaWG نجح على نفس الخادم ← UDP مش مقفول كله والعنوان شغّال
+                if (i > 0 && profile.protocol.isHysteria && p.protocol.isAwg && p.serverIp.isNotBlank() && p.serverIp == profile.serverIp)
+                    AppLog.w(TAG, "ملاحظة: AmneziaWG وصل إلى الخادم نفسه عبر UDP، إذن العنوان يعمل وUDP غير محجوب كله على هذه الشبكة — " +
+                        "سبب فشل Hysteria2 غالباً حجب منفذه (UDP ${profile.port} أو مدى المنافذ) على هذه الشبكة الآن، أو توقّف خدمة hysteria-server " +
+                        "(تحقّق من «المختبر ← لوحة الخادم» وأنت متصل)")
                 return mgr to cfg
             } catch (e: InterruptedException) {
                 throw e

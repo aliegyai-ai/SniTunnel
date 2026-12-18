@@ -490,30 +490,34 @@ class XrayBridge(
                     .getOrDefault(emptyList()).forEach { names.putIfAbsent(it, h) }
             }
         names.putIfAbsent(first, first)
-        saverToken = CfSaver.engage(first, names) { old -> saverRotate(old, names.keys) }
+        saverToken = CfSaver.engage(first, names, saverMover)
     }
 
-    /** ينقل الوسيط لعنوان تاني فيه حصة — بيتأكد إنه بيوصل للخادم **قبل** ما يسيب القديم */
-    private fun saverRotate(old: String, all: Collection<String>): Boolean {
-        val left = CfSaver.available().filter { it in all }
-        if (left.isEmpty()) return false
-        val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
-        val pick = (if (probe != null) AddressPool.fastest(left, port, 6000, probe) else AddressPool.fastest(left, port))
-            ?.substringBeforeLast(':') ?: run {
-                AppLog.w(TAG, "وضع التوفير: لا يصل أي من ${left.size} مسار متاح إلى الخادم الآن")
-                return false
-            }
-        val t = InetSocketAddress(InetAddress.getByName(pick), port)
-        relayTargets = listOf(t)
-        relayTarget = t
-        badUntil.clear(); rr.set(0); failStreak.set(0)
-        connectedIp = pick
-        CfSaver.switchedTo(pick)
-        // اتصالات المسار القديم: نقفلها ← Xray بيعيد فتحها عبر الوسيط على العنوان الجديد
-        val olds = upstreams.filter { it.inetAddress?.hostAddress == old }
+    /** 2.99.12: إيدين [CfSaver] في الوسيط — فحص عنوان بالطريقة، ونقل الاتصالات الجديدة، وقفل اتصالات عنوان */
+    private val saverMover = object : CfSaver.Mover {
+        override fun probe(cands: List<String>): String? {
+            if (cands.isEmpty()) return null
+            val pr = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
+            return (if (pr != null) AddressPool.fastest(cands, port, 6000, pr) else AddressPool.fastest(cands, port))?.substringBeforeLast(':')
+        }
+
+        override fun moveTo(ip: String, old: String, dropOld: Boolean) {
+            val t = InetSocketAddress(InetAddress.getByName(ip), port)
+            relayTargets = listOf(t)
+            relayTarget = t
+            badUntil.clear(); rr.set(0); failStreak.set(0)
+            connectedIp = ip
+            val n = if (dropOld) closeTo(old) else 0
+            AppLog.i(TAG, "وضع التوفير: الاتصالات الجديدة إلى $ip بدل $old" + if (dropOld) " (أُغلق $n اتصال قديم)" else "")
+        }
+
+        override fun drop(ip: String) { closeTo(ip) }
+    }
+
+    private fun closeTo(ip: String): Int {
+        val olds = upstreams.filter { it.inetAddress?.hostAddress == ip }
         olds.forEach { runCatching { it.close() } }
-        AppLog.i(TAG, "وضع التوفير: نُقل الوسيط من $old إلى $pick (أُغلق ${olds.size} اتصال قديم)")
-        return true
+        return olds.size
     }
 
     /**

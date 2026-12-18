@@ -1,0 +1,166 @@
+package com.redteam.snitunnel.net
+
+import kotlin.math.sqrt
+
+/**
+ * 2.99.12–2.99.14 — حسابات وضع التوفير على طرق Cloudflare (problems.md #63، #64).
+ * **كود صافي** (من غير أندرويد) عشان يتختبر في CI (`app/src/test/.../CfPolicyTest.kt`) — [CfSaver] هو اللي بيربطه بالتطبيق.
+ *
+ * النموذج: كل عنوان Cloudflare («مسار») على داتا فودافون ليه حد مجهول؛ لما يخلص بيتقفل (مهلة TCP) مدة ما وبعدين يرجع.
+ * يعني الاحتياطي **بيتجدّد** زي بطارية بتشحن. الكود ده بيتعلّم الحد ومدة القفل من اللي حصل فعلاً، وبيوزّع الاستهلاك.
+ */
+object CfPolicy {
+    const val MB = 1024L * 1024
+    const val MIN = 60_000L
+    const val HOUR = 3_600_000L
+
+    const val DEFAULT_QUOTA = 20 * MB
+    const val MIN_QUOTA = 3 * MB
+    /** أقل استهلاك على عنوان عشان قفلته تتحسب «حد» (أقل من كده غالباً حجب عادي مش حصة) */
+    const val LEARN_MIN_BYTES = 1 * MB
+    /** مدة القفل الافتراضية لحد ما نتعلّم — اللي اتلاحظ يوم 2026-12-18: اتقفل قبل 08:23 ورجع قبل 10:38 */
+    const val DEFAULT_COOL_MS = 2 * HOUR
+    const val MIN_COOL_MS = 15 * MIN
+    const val MAX_COOL_MS = 24 * HOUR
+    /** الحصة الآمنة = 70% من التقدير الحذر للحد */
+    const val SAFETY = 0.7
+    /** التنقّل الإجباري (قبل الحد) */
+    const val HARD_FRAC = 0.8
+    /** توزيع الاستهلاك بالتساوي: ننقل لو الحالي سابق أقل مسار بـ 25% وقعدنا عليه 15 دقيقة على الأقل */
+    const val LEVEL_STEP = 0.25
+    const val MIN_DWELL_MS = 15 * MIN
+    /** تجهيز المسار الجاي بدري */
+    const val PREWARM_FRAC = 0.6
+    /** حد السرعة التلقائي (كيلوبت) */
+    const val FLOOR_KBPS = 400
+    const val CEIL_KBPS = 1000
+    const val LAST_KBPS = 500
+    const val UP_KBPS = 500
+    /** أولوية التفاعلي: أي اتصال يعدّي 2 ميجا بياخد نص الحد بس */
+    const val BULK_AFTER = 2 * MB
+    const val BULK_MIN_KBPS = 150
+
+    /** قفلة اتلاحظت: الاستهلاك والوقت الفعلي اللي العنوان شال فيه بيانات لحد ما اتقفل */
+    data class Block(val bytes: Long, val activeMs: Long, val at: Long)
+    /** قفلة ورجوع: بين آخر فحص فشل [lowMs] وأول فحص نجح [highMs] (من وقت القفل) */
+    data class Cool(val lowMs: Long, val highMs: Long) { val mid get() = (lowMs + highMs) / 2 }
+
+    enum class Trigger(val ar: String) { UNKNOWN("غير معروف بعد"), BYTES("بالحجم"), TIME("بالوقت"), MIXED("غير واضح") }
+
+    /** كمية بالاستيفاء الخطي (q من 0 لـ 1) */
+    fun quantile(xs: List<Long>, q: Double): Long {
+        if (xs.isEmpty()) return 0
+        val s = xs.sorted()
+        val pos = q.coerceIn(0.0, 1.0) * (s.size - 1)
+        val lo = pos.toInt(); val hi = minOf(lo + 1, s.size - 1)
+        return (s[lo] + (s[hi] - s[lo]) * (pos - lo)).toLong()
+    }
+
+    /** معامل الاختلاف (الانحراف ÷ المتوسط) — الصغير = ثابت */
+    fun cv(xs: List<Long>): Double {
+        if (xs.size < 2) return Double.NaN
+        val m = xs.average(); if (m <= 0) return Double.NaN
+        val v = xs.sumOf { (it - m) * (it - m) } / (xs.size - 1)
+        return sqrt(v) / m
+    }
+
+    /** تقدير حذر: أقل قيمة لحد 4 ملاحظات، وبعد كده أقل 20% (عشان قفلة صدفة ماتبوّظش الحساب) */
+    private fun cautious(xs: List<Long>) = if (xs.size < 5) xs.min() else quantile(xs, 0.2)
+
+    /** الحد بالحجم: إيه اللي بيتكرّر — الحجم ولا الوقت؟ (محتاج 3 قفلات) */
+    fun trigger(blocks: List<Block>): Trigger {
+        if (blocks.size < 3) return Trigger.UNKNOWN
+        val cb = cv(blocks.map { it.bytes }); val ct = cv(blocks.map { it.activeMs })
+        if (cb.isNaN() || ct.isNaN()) return Trigger.UNKNOWN
+        if (minOf(cb, ct) > 0.5) return Trigger.MIXED
+        return when {
+            cb <= ct * 0.7 -> Trigger.BYTES
+            ct <= cb * 0.7 -> Trigger.TIME
+            else -> Trigger.MIXED
+        }
+    }
+
+    fun quota(blocks: List<Block>): Long {
+        val xs = blocks.map { it.bytes }.filter { it >= LEARN_MIN_BYTES }
+        if (xs.isEmpty()) return DEFAULT_QUOTA
+        return maxOf(MIN_QUOTA, (cautious(xs) * SAFETY).toLong())
+    }
+
+    /** الحد بالوقت (لو الحد طلع بالوقت بس) — null غير كده */
+    fun timeQuotaMs(blocks: List<Block>): Long? {
+        if (trigger(blocks) != Trigger.TIME) return null
+        return maxOf(5 * MIN, (cautious(blocks.map { it.activeMs }) * SAFETY).toLong())
+    }
+
+    /** مدة القفل: أعلى 80% من منتصف فترات الرجوع (حذرة من الناحية التانية: ماننتظرش أقل من اللازم في التخطيط) */
+    fun cooldown(cools: List<Cool>): Long {
+        if (cools.isEmpty()) return DEFAULT_COOL_MS
+        val mids = cools.map { it.mid }
+        val v = if (mids.size < 3) mids.max() else quantile(mids, 0.8)
+        return v.coerceIn(MIN_COOL_MS, MAX_COOL_MS)
+    }
+
+    /** فحص الرجوع: بعد 15 دقيقة، وبعدين 30، وبعدين كل ساعة */
+    fun probeDelay(attempt: Int): Long = when (attempt) { 0 -> 15 * MIN; 1 -> 30 * MIN; else -> 60 * MIN }
+
+    /** نسبة استهلاك المسار من حصته — بالحجم، أو بالوقت لو الحد طلع بالوقت (الأعلى فيهم) */
+    fun frac(bytes: Long, activeMs: Long, quota: Long, timeQuota: Long?): Double {
+        val b = bytes.toDouble() / quota.coerceAtLeast(1)
+        val t = timeQuota?.let { activeMs.toDouble() / it.coerceAtLeast(1) } ?: 0.0
+        return maxOf(b, t)
+    }
+
+    enum class Move { NONE, LEVEL, HARD }
+
+    /**
+     * محتاجين ننقل؟ HARD عند 80% (قبل الحد). LEVEL (توزيع بالتساوي) لو فيه مسار تاني أقل بـ 25% وقعدنا 15 دقيقة —
+     * عشان كل المسارات تستهلك بنفس المعدل، ولو الحد بنافذة زمنية ممكن ماحدش فيهم يتقفل أصلاً.
+     */
+    fun move(curFrac: Double, bestOtherFrac: Double?, dwellMs: Long): Move = when {
+        curFrac >= HARD_FRAC && bestOtherFrac != null && bestOtherFrac < HARD_FRAC -> Move.HARD
+        bestOtherFrac != null && dwellMs >= MIN_DWELL_MS && curFrac >= bestOtherFrac + LEVEL_STEP -> Move.LEVEL
+        else -> Move.NONE
+    }
+
+    /** حالة مسار للتخطيط */
+    data class Lane(val frac: Double, val coolingFor: Long? = null)
+
+    /**
+     * حد التنزيل التلقائي (كيلوبت): الباقي في المسارات الجاهزة + اللي هيرجع خلال مدة قفل واحدة، موزّع على مدة القفل دي.
+     * كده الاحتياطي **مايخلصش** طول ما الاستهلاك تحت الحد. بين [FLOOR_KBPS] و[CEIL_KBPS].
+     */
+    fun adaptiveKbps(lanes: List<Lane>, quota: Long, coolMs: Long): Int {
+        if (lanes.isEmpty()) return CEIL_KBPS
+        val usable = quota * HARD_FRAC
+        val ready = lanes.filter { it.coolingFor == null }.sumOf { ((1 - it.frac / HARD_FRAC).coerceIn(0.0, 1.0)) * usable }
+        val regen = lanes.filter { it.coolingFor != null && it.coolingFor <= coolMs }.size * usable
+        val bytesPerSec = (ready + regen) / (coolMs / 1000.0)
+        return (bytesPerSec * 8 / 1000).toInt().coerceIn(FLOOR_KBPS, CEIL_KBPS)
+    }
+
+    /** السرعة المستدامة (كيلوبت) = كل الحصص ÷ مدة القفل — لو الاستهلاك تحتها، الاحتياطي مابيخلصش */
+    fun sustainableKbps(lanes: Int, quota: Long, coolMs: Long): Int =
+        (lanes * quota * HARD_FRAC * 8 / 1000.0 / (coolMs / 1000.0)).toInt()
+
+    /**
+     * الاحتياطي يكفي قد إيه بمعدل الاستهلاك الفعلي [useKbps] (مش الحد) — null = مستدام (مابيخلصش).
+     * الباقي ÷ (الاستهلاك − التجدّد).
+     */
+    fun etaMs(lanes: List<Lane>, quota: Long, coolMs: Long, useKbps: Double): Long? {
+        val sustain = sustainableKbps(lanes.size, quota, coolMs)
+        if (useKbps <= sustain || useKbps <= 0) return null
+        val usable = quota * HARD_FRAC
+        val ready = lanes.filter { it.coolingFor == null }.sumOf { ((1 - it.frac / HARD_FRAC).coerceIn(0.0, 1.0)) * usable }
+        val netBytesPerSec = (useKbps - sustain) * 1000 / 8
+        return (ready / netBytesPerSec * 1000).toLong()
+    }
+
+    /** سرعة الاتصال «التقيل» (فيديو/تحميل) بعد [BULK_AFTER] */
+    fun bulkKbps(capKbps: Int) = maxOf(BULK_MIN_KBPS, capKbps / 2)
+
+    /** «2.5 ساعة» / «40 دقيقة» */
+    fun dur(ms: Long): String = when {
+        ms >= HOUR -> { val h = ms / HOUR.toDouble(); if (h >= 10) "${h.toInt()} ساعة" else String.format(java.util.Locale.US, "%.1f ساعة", h) }
+        else -> "${(ms / MIN).coerceAtLeast(1)} دقيقة"
+    }
+}

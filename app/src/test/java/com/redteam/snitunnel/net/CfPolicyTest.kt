@@ -1,0 +1,135 @@
+package com.redteam.snitunnel.net
+
+import com.redteam.snitunnel.net.CfPolicy.Block
+import com.redteam.snitunnel.net.CfPolicy.Cool
+import com.redteam.snitunnel.net.CfPolicy.HOUR
+import com.redteam.snitunnel.net.CfPolicy.Lane
+import com.redteam.snitunnel.net.CfPolicy.MB
+import com.redteam.snitunnel.net.CfPolicy.MIN
+import com.redteam.snitunnel.net.CfPolicy.Move
+import com.redteam.snitunnel.net.CfPolicy.Trigger
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 2.99.12: حسابات وضع التوفير (problems.md #64) — بتشتغل في CI قبل بناء الـ APK */
+class CfPolicyTest {
+    private fun b(mb: Long, min: Long) = Block(mb * MB, min * MIN, 0)
+
+    @Test fun quotaDefaultsWithoutData() {
+        assertEquals(CfPolicy.DEFAULT_QUOTA, CfPolicy.quota(emptyList()))
+    }
+
+    @Test fun quotaIgnoresTinyBlocks() {
+        // قفلة بعد نص ميجا = حجب عادي مش حصة
+        assertEquals(CfPolicy.DEFAULT_QUOTA, CfPolicy.quota(listOf(Block(MB / 2, MIN, 0))))
+    }
+
+    @Test fun quotaUsesMinimumForFewSamples() {
+        assertEquals((30 * MB * 0.7).toLong(), CfPolicy.quota(listOf(b(50, 10), b(30, 10), b(40, 10))))
+    }
+
+    @Test fun quotaRobustToOneFluke() {
+        // قفلة واحدة صدفة (4 ميجا) وسط 9 قفلات حوالي 50 — التقدير مايقعش للـ 4
+        val xs = listOf(b(4, 5)) + (1..9).map { b(48L + it, 10) }
+        val q = CfPolicy.quota(xs)
+        assertTrue("q=${q / MB}", q > 20 * MB)
+    }
+
+    @Test fun quotaHasFloor() {
+        assertEquals(CfPolicy.MIN_QUOTA, CfPolicy.quota(listOf(b(2, 1))))
+    }
+
+    @Test fun triggerDetectsBytes() {
+        // الحجم ثابت والوقت متغيّر
+        assertEquals(Trigger.BYTES, CfPolicy.trigger(listOf(b(50, 5), b(52, 40), b(49, 90), b(51, 20))))
+    }
+
+    @Test fun triggerDetectsTime() {
+        assertEquals(Trigger.TIME, CfPolicy.trigger(listOf(b(10, 30), b(80, 31), b(40, 29), b(25, 30))))
+    }
+
+    @Test fun triggerNeedsThreeBlocks() {
+        assertEquals(Trigger.UNKNOWN, CfPolicy.trigger(listOf(b(50, 5), b(50, 6))))
+    }
+
+    @Test fun timeQuotaOnlyWhenTimeTrigger() {
+        assertNull(CfPolicy.timeQuotaMs(listOf(b(50, 5), b(52, 40), b(49, 90))))
+        assertNotNull(CfPolicy.timeQuotaMs(listOf(b(10, 30), b(80, 31), b(40, 29))))
+    }
+
+    @Test fun cooldownDefaultAndLearned() {
+        assertEquals(CfPolicy.DEFAULT_COOL_MS, CfPolicy.cooldown(emptyList()))
+        // رجع بين 60 و75 دقيقة ← المنتصف 67.5
+        assertEquals((67.5 * MIN).toLong(), CfPolicy.cooldown(listOf(Cool(60 * MIN, 75 * MIN))))
+        // حدود
+        assertEquals(CfPolicy.MIN_COOL_MS, CfPolicy.cooldown(listOf(Cool(0, MIN))))
+        assertEquals(CfPolicy.MAX_COOL_MS, CfPolicy.cooldown(listOf(Cool(40 * HOUR, 50 * HOUR))))
+    }
+
+    @Test fun probeScheduleBacksOff() {
+        assertEquals(15 * MIN, CfPolicy.probeDelay(0))
+        assertEquals(30 * MIN, CfPolicy.probeDelay(1))
+        assertEquals(60 * MIN, CfPolicy.probeDelay(5))
+    }
+
+    @Test fun fracTakesWorseOfBytesAndTime() {
+        assertEquals(0.5, CfPolicy.frac(10 * MB, 0, 20 * MB, null), 1e-9)
+        assertEquals(0.9, CfPolicy.frac(10 * MB, 27 * MIN, 20 * MB, 30 * MIN), 1e-9)
+    }
+
+    @Test fun moveRules() {
+        assertEquals(Move.HARD, CfPolicy.move(0.85, 0.1, 0))
+        // مفيش مسار تاني فيه حصة ← مفيش نقل (الوضع بيعتبره «خلص»)
+        assertEquals(Move.NONE, CfPolicy.move(0.85, null, 0))
+        assertEquals(Move.NONE, CfPolicy.move(0.85, 0.82, 0))
+        // توزيع بالتساوي بس بعد 15 دقيقة
+        assertEquals(Move.NONE, CfPolicy.move(0.4, 0.1, 10 * MIN))
+        assertEquals(Move.LEVEL, CfPolicy.move(0.4, 0.1, 16 * MIN))
+        assertEquals(Move.NONE, CfPolicy.move(0.3, 0.1, 16 * MIN))
+    }
+
+    @Test fun adaptiveRateBounds() {
+        val q = 20 * MB
+        // مسار واحد على وشك الخلاص ← الأرضية
+        assertEquals(CfPolicy.FLOOR_KBPS, CfPolicy.adaptiveKbps(listOf(Lane(0.79)), q, 2 * HOUR))
+        // مسارات كتير فاضية ومدة قفل قصيرة ← السقف
+        assertEquals(CfPolicy.CEIL_KBPS, CfPolicy.adaptiveKbps(List(30) { Lane(0.0) }, q, 30 * MIN))
+        // وسط: 10 مسارات فاضية، حصة 100 ميجا، قفل ساعتين ← 10×80 ميجا ÷ 7200ث ≈ 932 كيلوبت
+        val k = CfPolicy.adaptiveKbps(List(10) { Lane(0.0) }, 100 * MB, 2 * HOUR)
+        assertTrue("k=$k", k in 900..960)
+    }
+
+    @Test fun adaptiveCountsRecoveringLanes() {
+        val q = 500 * MB
+        val noRegen = CfPolicy.adaptiveKbps(listOf(Lane(0.0), Lane(0.8, coolingFor = 5 * HOUR)), q, 2 * HOUR)
+        val regen = CfPolicy.adaptiveKbps(listOf(Lane(0.0), Lane(0.8, coolingFor = 30 * MIN)), q, 2 * HOUR)
+        assertTrue("$regen > $noRegen", regen > noRegen)
+    }
+
+    @Test fun etaNullWhenSustainable() {
+        val lanes = List(6) { Lane(0.0) }
+        val sustain = CfPolicy.sustainableKbps(6, 20 * MB, 2 * HOUR)
+        assertNull(CfPolicy.etaMs(lanes, 20 * MB, 2 * HOUR, sustain - 1.0))
+        val eta = CfPolicy.etaMs(lanes, 20 * MB, 2 * HOUR, sustain + 500.0)
+        assertNotNull(eta)
+        assertTrue(eta!! > 0)
+    }
+
+    @Test fun bulkRate() {
+        assertEquals(500, CfPolicy.bulkKbps(1000))
+        assertEquals(CfPolicy.BULK_MIN_KBPS, CfPolicy.bulkKbps(200))
+    }
+
+    @Test fun quantileInterpolates() {
+        assertEquals(15L, CfPolicy.quantile(listOf(10, 20), 0.5))
+        assertEquals(0L, CfPolicy.quantile(emptyList(), 0.5))
+    }
+
+    @Test fun durFormat() {
+        assertEquals("40 دقيقة", CfPolicy.dur(40 * MIN))
+        assertEquals("2.5 ساعة", CfPolicy.dur((2.5 * HOUR).toLong()))
+    }
+}

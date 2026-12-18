@@ -191,7 +191,8 @@ jobs:
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: snitunnel
-        run: gradle assembleRelease --no-daemon
+        # 2.99.12: اختبارات الوحدة (CfPolicyTest …) قبل البناء — لو فشلت، مفيش APK
+        run: gradle testReleaseUnitTest assembleRelease --no-daemon
 
       - name: Remove signing key
         if: always()
