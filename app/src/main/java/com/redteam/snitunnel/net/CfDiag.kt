@@ -100,7 +100,8 @@ object CfDiag {
             best.map { r -> Thread { hold(r, host, sni, path, p.vUuid) }.apply { isDaemon = true; start() } }
                 .forEach { it.join((HOLD_SECS + 30) * 1000L) }
         }
-        val res = Result(System.currentTimeMillis(), netLabel, p.name.removePrefix(MyServer.PREFIX), rows, verdicts(rows, best.isNotEmpty()))
+        val res = Result(System.currentTimeMillis(), netLabel, p.name.removePrefix(MyServer.PREFIX), rows,
+            verdicts(rows, best.isNotEmpty()) + listOfNotNull(CfIps.summary()?.let { "ذاكرة العناوين على هذه الشبكة: $it" }))
         AppLog.i(TAG, "تشخيص Cloudflare انتهى — " + res.verdicts.joinToString(" | "))
         return res
     }
@@ -108,7 +109,7 @@ object CfDiag {
     private fun connect(ip: String): Pair<Socket, Long> {
         val t = System.nanoTime()
         val s = Socket()
-        s.connect(InetSocketAddress(ip, 443), TIMEOUT)
+        try { AddressPool.tcpConnect(s, ip, 443, TIMEOUT) } catch (e: Exception) { runCatching { s.close() }; throw e }
         s.soTimeout = TIMEOUT
         return s to (System.nanoTime() - t) / 1_000_000
     }

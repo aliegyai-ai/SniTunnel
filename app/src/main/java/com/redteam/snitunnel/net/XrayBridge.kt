@@ -145,7 +145,10 @@ class XrayBridge(
             val r = Socket()
             try {
                 r.tcpNoDelay = true
-                r.connect(t, if (t in fresh) 8000 else 5000)
+                val t0 = System.nanoTime()
+                try { r.connect(t, if (t in fresh) 8000 else 5000) }
+                catch (e: java.net.SocketTimeoutException) { t.address?.hostAddress?.let { CfIps.bad(it) }; throw e }
+                t.address?.hostAddress?.let { CfIps.ok(it, (System.nanoTime() - t0) / 1_000_000) }
                 failStreak.set(0)
                 badUntil.remove(t)
                 return r

@@ -144,6 +144,11 @@ object FullReport {
                 appendLine("--- آخر فحص للشبكة (${fmt.format(Date(prefs.getLong("doctorAt", 0)))}) ---")
                 appendLine(it.trim())
             }
+            com.redteam.snitunnel.net.CfIps.summary()?.let {
+                appendLine()
+                appendLine("--- عناوين Cloudflare على هذه الشبكة ---")
+                appendLine(it)
+            }
             prefs.getString("cfdiag", null)?.let {
                 appendLine()
                 appendLine("--- آخر تشخيص Cloudflare ---")

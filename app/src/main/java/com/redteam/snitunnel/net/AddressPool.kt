@@ -111,7 +111,7 @@ object AddressPool {
         if (targets.isEmpty()) return emptyList()
         val found = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, Long>>()
         val first = CountDownLatch(1)
-        val threads = targets.map { (ip, p) ->
+        val threads = CfIps.alive(targets.toList()) { it.first }.map { (ip, p) ->
             Thread {
                 val ms = check(ip, p, timeoutMs, verify)
                 if (ms != null) { found.add("$ip:$p" to ms); first.countDown() }
@@ -142,7 +142,7 @@ object AddressPool {
         val sock = Socket()
         try {
             try {
-                sock.connect(InetSocketAddress(addr, port), timeoutMs)
+                tcpConnect(sock, addr.hostAddress ?: host, port, timeoutMs)
             } catch (e: Exception) {
                 return Probe(null, classify(e, connect = true))
             }
@@ -176,11 +176,22 @@ object AddressPool {
         }
     }
 
+    /**
+     * 2.99.10: اتصال TCP وبيسجّل النتيجة في ذاكرة عناوين Cloudflare ([CfIps]) — المهلة بس هي اللي بتعلّم العنوان ميت
+     * ([record] = false للمحاولة السريعة بآخر عنوان نجح: مهلتها قصيرة، فمش دليل)
+     */
+    fun tcpConnect(sock: Socket, ip: String, port: Int, timeoutMs: Int, record: Boolean = true) {
+        val t = System.nanoTime()
+        try { sock.connect(InetSocketAddress(InetAddress.getByName(ip), port), timeoutMs) }
+        catch (e: java.net.SocketTimeoutException) { if (record) CfIps.bad(ip); throw e }
+        CfIps.ok(ip, (System.nanoTime() - t) / 1_000_000)
+    }
+
     /** فحص عنوان واحد: يرجّع الزمن بالملّي ثانية لو نجح، أو null */
     fun check(host: String, port: Int, timeoutMs: Int = 6000, verify: ((Socket) -> Boolean)? = null): Long? = try {
         val t = System.nanoTime()
         val ok = Socket().use { sock ->
-            sock.connect(InetSocketAddress(InetAddress.getByName(host), port), timeoutMs)
+            tcpConnect(sock, InetAddress.getByName(host).hostAddress ?: host, port, timeoutMs)
             verify?.invoke(sock) ?: true
         }
         if (ok) (System.nanoTime() - t) / 1_000_000 else null
@@ -236,15 +247,28 @@ object AddressPool {
             } catch (_: Exception) { AppLog.w(TAG, "تعذّر حلّ $h") }
         }
         if (targets.isEmpty()) return null
-        AppLog.i(TAG, "جارٍ تجربة ${targets.size} عنواناً بالتوازي")
+        // 2.99.10: الميت على الشبكة دي بيتشال، وآخر عنوان نجح بيتجرّب الأول لوحده (أسرع من انتظار الكل)
+        val list = CfIps.alive(targets.toList()) { it.first }
+        for (g in CfIps.recentGood(list.map { it.first }).take(2)) {
+            val (ip, p) = list.first { it.first == g }
+            val t = System.nanoTime()
+            val ok = try {
+                Socket().use { sock -> tcpConnect(sock, ip, p, 3000, record = false); verify?.invoke(sock) ?: true }
+            } catch (_: Exception) { false }
+            if (ok) {
+                AppLog.i(TAG, "آخر عنوان نجح على هذه الشبكة: $ip:$p في ${(System.nanoTime() - t) / 1_000_000}ms")
+                return "$ip:$p"
+            }
+        }
+        AppLog.i(TAG, "جارٍ تجربة ${list.size} عنواناً بالتوازي")
         val winner = AtomicReference<String?>(null)
         val latch = CountDownLatch(1)
-        val threads = targets.map { (ip, p) ->
+        val threads = list.map { (ip, p) ->
             Thread {
                 try {
                     val t = System.nanoTime()
                     val ok = Socket().use { sock ->
-                        sock.connect(InetSocketAddress(InetAddress.getByName(ip), p), timeoutMs)
+                        tcpConnect(sock, ip, p, timeoutMs)
                         verify?.invoke(sock) ?: true
                     }
                     if (ok && winner.compareAndSet(null, "$ip:$p")) {
