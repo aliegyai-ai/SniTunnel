@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 07:59** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 08:10** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.10** (versionCode 143)، آخر تعديل 2026-12-18 07:59.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.10** (versionCode 143)، آخر تعديل 2026-12-18 08:10.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.9-test** — 2026-12-18 07:30.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.10-test** — 2026-12-18 08:09.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 134 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 135 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **63** (أعلى رقم مستخدم في كل الفروع: 62).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.10 (143) | 2026-12-18 07:59 | 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة + البداية بآخر عنوان نجح — … | +134 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50236372238) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.10 (143) | 2026-12-18 08:10 | docs: نتيجة بناء 2.99.10 [skip ci] | +135 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50236372238) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -38,6 +38,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.10-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.10-test) | تجريبي (Pre-release) | 2026-12-18 08:09 |
 | [v2.99.9-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.9-test) | تجريبي (Pre-release) | 2026-12-18 07:30 |
 | [v2.99.8-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.8-test) | تجريبي (Pre-release) | 2026-12-18 06:40 |
 | [v2.99.7-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.7-test) | تجريبي (Pre-release) | 2026-12-18 05:20 |
@@ -45,11 +46,21 @@
 | [v2.99.5-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.5-test) | تجريبي (Pre-release) | 2026-12-17 20:33 |
 | [v2.99.4-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.4-test) | تجريبي (Pre-release) | 2026-12-17 19:50 |
 | [v2.99.3-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.3-test) | تجريبي (Pre-release) | 2026-12-17 18:12 |
-| [v2.99.2-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.2-test) | تجريبي (Pre-release) | 2026-12-17 15:32 |
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-18 08:10 · `1aa40f5` · docs: نتيجة بناء 2.99.10 [skip ci]
 - 2026-12-18 07:59 · `d47b78b` · 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة + البداية بآخر عنوان نجح — problems #62
+- 2026-12-18 07:31 · `295a747` · docs: نتيجة بناء 2.99.9 [skip ci]
+- 2026-12-18 07:20 · `a11035c` · 2.99.9: تشخيص Cloudflare (TCP، TLS باسمنا مقابل اسم الموقع، القناة، الاستمرار) — problems #62
+- 2026-12-18 06:53 · `217b81d` · docs: تقرير فودافون على 2.99.8 (HTTP/3 فشل — فلتر الاسم على UDP، Hysteria2 67 دقيقة من غير reset) [skip ci]
+- 2026-12-18 06:41 · `c851bf4` · docs: نتيجة بناء 2.99.8 [skip ci]
+- 2026-12-18 06:30 · `d704ff3` · 2.99.8: تصليح البناء (bin في startXray) + خادم اختبار h3 يسمح بـ 127.0.0.1 (finalRules)
+- 2026-12-18 06:16 · `a6865a9` · 2.99.8: VLESS · XHTTP · HTTP/3 عبر Cloudflare (QUIC بشكل Chrome) + اختبار اتصال حقيقي على h3 في CI — problems #61
+- 2026-12-18 06:09 · `bcb8d13` · docs: Cloudflare check via Ali's connector — HTTP/3 already on for the zone (default), nothing changed [skip ci]
+- 2026-12-18 06:00 · `6ed21a0` · docs: research for a Cloudflare-fronted fallback — Xray XHTTP over HTTP/3 uses the same Chrome-shaped QUIC as Hysteria2, works client<->CDN on h3 with h2/h1.1 to the origin (no server change); needs the zone's HTTP/3 toggle and a relay-free UDP path in XrayBridge; not approved for implementation yet [skip ci]
+- 2026-12-18 05:52 · `876fdb7` · docs: 2.99.7 first phone report — Vodafone accepts the Chrome shape with a 120 s idle timeout (connected in 900 ms), 14.5 min without stateless resets, log noise gone; no phone sleep in that session yet [skip ci]
+- 2026-12-18 05:21 · `eeef3c1` · docs: 2.99.7 result — quic-go patch applied in both Xray builds, libxray.so uses the patched module, Chrome shape + 120 s survives a 60 s freeze, Chrome shape + 30 s is cut as expected [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
