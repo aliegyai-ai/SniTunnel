@@ -439,7 +439,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             // 2.99.11: وضع التوفير على طرق Cloudflare — المسار الحالي واستهلاكه والمسارات الباقية
             com.redteam.snitunnel.net.CfSaver.homeLine().takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(4.dp))
-                Text(it, fontSize = 12.sp, color = SigMuted, maxLines = 1, modifier = Modifier.fillMaxWidth(),
+                Text(it, fontSize = 12.sp, color = SigMuted, maxLines = 2, modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
