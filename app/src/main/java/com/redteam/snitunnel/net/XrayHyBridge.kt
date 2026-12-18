@@ -41,6 +41,13 @@ class XrayHyBridge(
 ) {
     companion object {
         private const val TAG = "HY2"
+
+        // 2.99.7: سطور Xray العادية «اتصال قفله التطبيق» (read/write on closed pipe — write: broken pipe ناحية tun2socks)
+        // كانت حوالي ثلث التقرير وبتاكل حد الـ 200 سطر — مابقتش بتتكتب، بتتعدّ بس وعددها في سطر الدقيقة
+        private val quietCloses = java.util.concurrent.atomic.AtomicInteger()
+        fun takeQuietCloses(): Int = quietCloses.getAndSet(0)
+        internal fun isQuietClose(line: String) = line.contains("[Info]") &&
+            (line.contains("read/write on closed pipe") || (line.contains("->127.0.0.1:") && line.contains("write: broken pipe")))
     }
 
     @Volatile private var process: Process? = null
@@ -84,9 +91,11 @@ class XrayHyBridge(
         // 2.99.6: المهلة 120 ثانية (أقصى قيمة يقبلها Xray والخادم الرسمي) بدل 30 — وقت ما الهاتف نايم المعالج واقف ومفيش
         // إشارات، والخادم كان بيقفل الاتصال بعد 30 ثانية ← reset أول ما يصحى (problems.md #59). المهلة الفعلية = الأقل بين
         // الطرفين، فلازم الخادم كمان يبقى 120 (`quic.maxIdleTimeout` — server/hy2-setup.sh).
-        // ⚠ مع «QUIC بشكل Chrome» (الافتراضي، ولازم على فودافون) Xray بيثبّت المهلة على 30 زي Chrome مهما كانت القيمة دي
-        // (apernet/quic-go: chrome_parrot.go chromeMaxIdleTimeout) — يعني 120 بتشتغل بس لو الشكل ده مقفول (اختبار CI)
-        val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", 120)
+        // ⚠ مع «QUIC بشكل Chrome» (الافتراضي، ولازم على فودافون) Xray كان بيثبّت المهلة على 30 زي Chrome مهما كانت القيمة دي
+        // (apernet/quic-go: chrome_parrot.go chromeMaxIdleTimeout).
+        // 2.99.7 (علي: «نعم»): باتش native/xray/0001-quic-chrome-idle.patch — مع شكل Chrome القيمة الأكبر من 30 بتتاخد وكل
+        // حاجة تانية زي Chrome. إعداد [HyQuic.longIdle] (شغّال افتراضياً): مقفول ← 30 بالظبط زي Chrome
+        val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", if (HyQuic.longIdle) 120 else 30)
         // 2.99.2: تجربة — Xray افتراضياً بيقلّد QUIC بتاع Chrome (منه: معرّف اتصال صفري من ناحية الموبايل). إعداد [HyQuic]
         // بيقفله عشان نعرف هل هو سبب «stateless reset» كل حوالي 3 دقايق على فودافون (problems.md #55)
         if (!HyQuic.chromeParrot) qp.put("disableChromeParrot", true)
@@ -154,7 +163,8 @@ class XrayHyBridge(
             (if (obfs.isNotBlank()) ", salamander" else "") +
             // 2.99.2: الحد الفعلي اللي اتطبّق (في Hysteria2 بيتحدد وقت بداية الاتصال بس)
             ", حد السرعة ↓ ${SpeedLimit.mbps(limitDownKbps)} ↑ ${SpeedLimit.mbps(limitUpKbps)}" +
-            ", QUIC " + (if (HyQuic.chromeParrot) "بشكل Chrome" else "عادي") + ") على 127.0.0.1:$socksPort")
+            ", QUIC " + (if (HyQuic.chromeParrot) "بشكل Chrome" else "عادي") +
+            ", مهلة " + (if (HyQuic.longIdle) "120" else "30") + " ثانية) على 127.0.0.1:$socksPort")
         val pb = ProcessBuilder(bin.absolutePath, "run", "-c", cfgFile.absolutePath)
         pb.redirectErrorStream(true)
         pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
@@ -168,7 +178,8 @@ class XrayHyBridge(
                     lines.forEach { line ->
                         // سطور [Info] العادية (طلب جديد، فحص المنفذ…) كتير — بتدخل السجل بس لو فيها فشل أو خطأ
                         val routine = line.contains("[Info]") && !line.contains("fail", true) && !line.contains("error", true)
-                        if (line.isNotBlank() && !routine) {
+                        if (isQuietClose(line)) quietCloses.incrementAndGet()
+                        else if (line.isNotBlank() && !routine) {
                             AppLog.i(TAG, "xray: $line")
                             remember(line)
                             if ((line.contains("failed", true) || line.contains("[Error]")) && !line.contains("deprecated", true))
@@ -254,8 +265,23 @@ object HyQuic {
     @Volatile var chromeParrot: Boolean = true
         private set
 
+    /** 2.99.7: مهلة 120 ثانية بدل 30 — الاتصال يعيش لما الهاتف ينام لحد دقيقتين (problems.md #59). محتاج الخادم 120 كمان */
+    @Volatile var longIdle: Boolean = true
+        private set
+
     private fun sp(ctx: android.content.Context) = ctx.getSharedPreferences("hy_quic", android.content.Context.MODE_PRIVATE)
-    fun load(ctx: android.content.Context) { chromeParrot = sp(ctx).getBoolean("chrome", true) }
+    fun load(ctx: android.content.Context) {
+        chromeParrot = sp(ctx).getBoolean("chrome", true)
+        longIdle = sp(ctx).getBoolean("long_idle", true)
+    }
+
+    fun setLongIdle(ctx: android.content.Context, v: Boolean) {
+        if (v == longIdle) return
+        longIdle = v
+        sp(ctx).edit().putBoolean("long_idle", v).apply()
+        AppLog.i("HY2", "مهلة Hysteria2 أثناء نوم الهاتف: " + if (v) "120 ثانية" else "30 ثانية (مثل Chrome)")
+        com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = true)
+    }
     fun set(ctx: android.content.Context, v: Boolean) {
         if (v == chromeParrot) return
         chromeParrot = v

@@ -694,8 +694,11 @@ class SshVpnService : VpnService() {
                     " ↓ ${com.redteam.snitunnel.formatBytes(mRx - minuteMobRx)}"
             else if (cell) "أندرويد لا يوفّر عدّاد بيانات الهاتف على هذا الجهاز" else "ليس على بيانات الهاتف"
             val lim = com.redteam.snitunnel.net.SpeedLimit.homeLine()
+            // 2.99.7: سطور Xray «اتصال أغلقه التطبيق» مابقتش بتتكتب — عددها هنا بس
+            val closes = com.redteam.snitunnel.net.XrayHyBridge.takeQuietCloses()
             AppLog.i(TAG, "آخر ${(now - minuteAt) / 1000} ثانية — عدّاد النفق: ↑ ${com.redteam.snitunnel.formatBytes(dTx)}" +
-                " ↓ ${com.redteam.snitunnel.formatBytes(dRx)} · $real" + (if (lim.isNotEmpty()) " · $lim" else ""))
+                " ↓ ${com.redteam.snitunnel.formatBytes(dRx)} · $real" + (if (lim.isNotEmpty()) " · $lim" else "") +
+                (if (closes > 0) " · اتصالات أغلقتها التطبيقات (غير مسجّلة): $closes" else ""))
         }
         minuteAt = now; minuteTx = tx; minuteRx = rx; minuteMobTx = mTx; minuteMobRx = mRx
     }

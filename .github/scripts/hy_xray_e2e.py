@@ -176,9 +176,10 @@ time.sleep(1.5)
 
 
 # ---------- العملاء ----------
-def xray_client(name, socks, port, hop="", obfs="", down=0, up=0, pin=PIN, debug=True, parrot=True, rcvbuf=True):
+def xray_client(name, socks, port, hop="", obfs="", down=0, up=0, pin=PIN, debug=True, parrot=True, rcvbuf=True,
+                long_idle=True):
     c = G.hy(hop, obfs, up, down, pin, address="127.0.0.1", port=port, auth=AUTH, socks_port=socks, parrot=parrot,
-             rcvbuf=rcvbuf)
+             rcvbuf=rcvbuf, long_idle=long_idle)
     if debug:
         c["log"]["loglevel"] = "debug"   # في الاختبار بس — عشان سبب أي فشل يبان (التطبيق info)
     path = os.path.join(WORK, name + ".json")
@@ -429,7 +430,8 @@ for kind in ("orig", "xray"):
 # ومرة بعد 31 ثانية من اتصال جديد). هنا بنجمّد Xray (SIGSTOP) دقيقة والاتصال مفتوح — بمهلة 120 عند الطرفين لازم يكمّل.
 # ⚠ أول تشغيل (e46f556) كشف إن «QUIC بشكل Chrome» (الافتراضي، ولازم على فودافون) بيثبّت المهلة على 30 ثانية زي Chrome
 # مهما كان الإعداد (apernet/quic-go: chrome_parrot.go chromeMaxIdleTimeout + config.go) — فالمهلة الفعلية 30.
-# عشان كده: الحالة المحسوبة من غير شكل Chrome (تتأكد إن 120 عند الطرفين بتشتغل)، وشكل Chrome بيتسجّل للمعلومة بس.
+# 2.99.7: باتش quic-go (native/xray/0001-quic-chrome-idle.patch): مع شكل Chrome القيمة الأكبر من 30 بتتاخد ← المحسوب بقى
+# بشكل Chrome (زي الموبايل) ومهلة 120 — لازم يكمّل؛ وبشكل Chrome ومهلة 30 (الإعداد مقفول) للمعلومة — المفروض يتقطع.
 def freeze_echo(socks, proc, secs):
     try:
         t = socket.create_connection(("127.0.0.1", socks), 10)
@@ -461,9 +463,9 @@ def freeze_echo(socks, proc, secs):
         return f"{type(e).__name__}: {e}"
 
 
-def freeze_case(label, socks, port, counted, secs=60, parrot=True):
+def freeze_case(label, socks, port, counted, secs=60, parrot=True, long_idle=True):
     name = f"freeze-{socks}"
-    p = xray_client(name, socks, port, parrot=parrot)
+    p = xray_client(name, socks, port, parrot=parrot, long_idle=long_idle)
     client = ("Xray" if counted else "مقارنة") + f" · {label}"
     try:
         if not wait_port(socks, p):
@@ -478,7 +480,7 @@ def freeze_case(label, socks, port, counted, secs=60, parrot=True):
             record(client, f"اتصال مفتوح يكمّل بعد نومة {secs} ثانية", err == "", err or "رجع الرد بعد النومة")
         else:
             record(client, f"بعد نومة {secs} ثانية؟ (للمعلومة)", True,
-                   ("اتقطع — " + err) if err else "كمّل ✓ (المهلة مابقتش متثبّتة على 30)")
+                   ("اتقطع ✓ (زي المتوقع) — " + err) if err else "⚠ كمّل (المتوقع يتقطع بمهلة 30)")
     finally:
         if counted and any(r[0] == client and r[2] == "✗" for r in rows):
             print(f"::group::سجل {client}\n{tail(name, 25)}\n::endgroup::")
@@ -490,8 +492,8 @@ def freeze_case(label, socks, port, counted, secs=60, parrot=True):
         stop(p)
 
 
-freeze_case("نومة الهاتف دقيقة — QUIC عادي، مهلة 120 عند الطرفين", socks, PLAIN, True, parrot=False); socks += 1
-freeze_case("نومة دقيقة — QUIC بشكل Chrome (الافتراضي): المهلة متثبّتة على 30", socks, PLAIN, False); socks += 1
+freeze_case("نومة الهاتف دقيقة — QUIC بشكل Chrome + مهلة 120 (زي التطبيق)", socks, PLAIN, True); socks += 1
+freeze_case("نومة دقيقة — بشكل Chrome ومهلة 30 (الإعداد مقفول)", socks, PLAIN, False, long_idle=False); socks += 1
 
 
 # ---------- 2.99.4: رفع عبر TUN حقيقي (tun2socks) وقت «حد السرعة» ----------

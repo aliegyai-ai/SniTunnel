@@ -74,7 +74,7 @@ SMALL_POLICY = {"levels": {"0": {"bufferSize": 4}}}
 
 
 def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.youtube.com", socks_port=SOCKS,
-       parrot=True, rcvbuf=True):
+       parrot=True, rcvbuf=True, long_idle=True):
     """نفس XrayHyBridge.configJson — 2.98.1: بقى بباراميترات عشان اختبار الاتصال الحقيقي (hy_xray_e2e.py) يستخدمه"""
     tls = {"serverName": sni, "alpn": ["h3"]}
     if pinv: tls["pinnedPeerCertSha256"] = pinv
@@ -87,7 +87,8 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
     fm = {}
     if udp: fm["udp"] = udp
     # 2.99.1: keepalive زي الأصلي (10/30)، وforce-brutal لو فيه حد رفع (Xray مع brutal بيتجاهل الحد لو الخادم ردّ Rx=0)
-    q = {"keepAlivePeriod": 10, "maxIdleTimeout": 120}   # 2.99.6: 120 (أقصى قيمة) — نوم الهاتف (problems.md #59)
+    # 2.99.6: 120 (أقصى قيمة) — نوم الهاتف (problems.md #59). 2.99.7: إعداد HyQuic.longIdle مقفول ← 30 (زي Chrome بالظبط)
+    q = {"keepAlivePeriod": 10, "maxIdleTimeout": 120 if long_idle else 30}
     if not parrot: q["disableChromeParrot"] = True   # 2.99.2: إعداد «QUIC بشكل Chrome» مقفول
     if up: q.update({"congestion": "force-brutal", "brutalUp": "%d kbps" % max(up, 530)})
     elif down: q["congestion"] = "brutal"

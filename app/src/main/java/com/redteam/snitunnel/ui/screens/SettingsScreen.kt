@@ -53,7 +53,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 "الصيد التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد 50 ميغابايت في اليوم لكل شبكة).\n\n" +
                 "متعدد العناوين: يوزّع اتصالات VLESS وTrojan وVMess على 3 عناوين Cloudflare بدل عنوان واحد، ويستبعد العنوان المتعطّل تلقائياً. جرّبه وقارن السرعة.\n\n" +
                 "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.\n\n" +
-                "Hysteria2: اتصال QUIC بشكل Chrome (تجريبي): يجعل اتصال Hysteria2 يشبه اتصال متصفح Chrome، وهو الوضع الافتراضي. أوقفه للتجربة إذا كان الاتصال ينقطع كل بضع دقائق. إذا كنت متصلاً بـ Hysteria2 يُعاد الاتصال تلقائياً لتطبيق التغيير.") {
+                "Hysteria2: اتصال QUIC بشكل Chrome (تجريبي): يجعل اتصال Hysteria2 يشبه اتصال متصفح Chrome، وهو الوضع الافتراضي. أوقفه للتجربة إذا كان الاتصال ينقطع كل بضع دقائق. إذا كنت متصلاً بـ Hysteria2 يُعاد الاتصال تلقائياً لتطبيق التغيير.\n\n" +
+                "Hysteria2: مهلة أطول أثناء نوم الهاتف (تجريبي): يبقي اتصال Hysteria2 حياً حتى دقيقتين أثناء نوم الهاتف بدلاً من 30 ثانية، فلا تنقطع الاتصالات المفتوحة ولا تتأخر الإشعارات. يتطلب ضبط الخادم على 120 ثانية. أوقفه إذا توقف Hysteria2 عن الاتصال على شبكتك.") {
                 var fb by remember { mutableStateOf(s.autoFallback) }
                 SwitchRow("التبديل التلقائي", fb) { fb = it; s.autoFallback = it }
                 var hunt by remember { mutableStateOf(s.autoHunt) }
@@ -67,6 +68,11 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 var chromeQuic by remember { mutableStateOf(com.redteam.snitunnel.net.HyQuic.chromeParrot) }
                 SwitchRow("Hysteria2: اتصال QUIC بشكل Chrome · تجريبي", chromeQuic) {
                     chromeQuic = it; com.redteam.snitunnel.net.HyQuic.set(qCtx, it)
+                }
+                // 2.99.7: مهلة 120 ثانية — الاتصال لا ينقطع بعد نوم الهاتف (problems.md #59)
+                var longIdle by remember { mutableStateOf(com.redteam.snitunnel.net.HyQuic.longIdle) }
+                SwitchRow("Hysteria2: مهلة أطول أثناء نوم الهاتف · تجريبي", longIdle) {
+                    longIdle = it; com.redteam.snitunnel.net.HyQuic.setLongIdle(qCtx, it)
                 }
             }
 

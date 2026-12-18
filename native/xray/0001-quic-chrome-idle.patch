@@ -1,0 +1,19 @@
+diff --git a/config.go b/config.go
+index daf8703..1a22c8b 100644
+--- a/config.go
++++ b/config.go
+@@ -113,7 +113,13 @@ func populateConfig(config *Config) *Config {
+ 		enableDatagrams = true
+ 		omitMaxDatagramFrameSize = false
+ 		// Chrome pins these, so anything the caller asked for is overridden.
+-		idleTimeout = chromeMaxIdleTimeout
++		// SniTunnel: except a longer idle timeout, when the caller asks for one. A phone that sleeps stops sending
++		// keepalives, and with Chrome's 30 s the server drops the connection after 30 s of sleep ("received a
++		// stateless reset" on wake). The value is a 4-byte varint either way (30000 or 120000 ms), so the
++		// Initial packet keeps Chrome's size; everything else stays Chrome's.
++		if idleTimeout <= chromeMaxIdleTimeout {
++			idleTimeout = chromeMaxIdleTimeout
++		}
+ 		initialStreamReceiveWindow = chromeInitialMaxStreamData
+ 		initialConnectionReceiveWindow = chromeInitialMaxData
+ 		maxIncomingStreams = chromeMaxIncomingStreams
