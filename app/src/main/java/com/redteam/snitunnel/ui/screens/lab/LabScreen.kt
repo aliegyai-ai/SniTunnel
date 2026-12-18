@@ -27,7 +27,7 @@ data class LabTool(val route: String, val title: String, val desc: String, val i
 
 val LAB_TOOLS = listOf(
     // تشخيص
-    LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق في تقرير واحد", Icons.Outlined.MedicalServices, Color(0xFF4ADE80)),
+    LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق، وتشخيص Cloudflare", Icons.Outlined.MedicalServices, Color(0xFF4ADE80)),
     LabTool("lab/diary", "مفكرة الشبكة", "أي طريقة تعمل في أي ساعة", Icons.Outlined.CalendarMonth, Color(0xFF4ADE80)),
     LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، والمحرّكات", Icons.Outlined.Speed, Color(0xFF22D3EE)),
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, Color(0xFF94A3B8)),

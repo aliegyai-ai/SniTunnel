@@ -26,6 +26,10 @@ object FullReport {
     const val MAX_CHARS = 19000
 
     /** آخر تقرير لدكتور الشبكة (بيتحفظ من شاشة Network Doctor) */
+    /** 2.99.9: آخر «تشخيص Cloudflare» */
+    fun saveCfDiag(ctx: Context, text: String) =
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("cfdiag", text).apply()
+
     fun saveDoctor(ctx: Context, text: String) =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("doctor", text).putLong("doctorAt", System.currentTimeMillis()).apply()
 
@@ -138,6 +142,11 @@ object FullReport {
             prefs.getString("doctor", null)?.let {
                 appendLine()
                 appendLine("--- آخر فحص للشبكة (${fmt.format(Date(prefs.getLong("doctorAt", 0)))}) ---")
+                appendLine(it.trim())
+            }
+            prefs.getString("cfdiag", null)?.let {
+                appendLine()
+                appendLine("--- آخر تشخيص Cloudflare ---")
                 appendLine(it.trim())
             }
             // 2.85: آخر قياس للمحرّكات (المرحلة 0 من خطة Rust)

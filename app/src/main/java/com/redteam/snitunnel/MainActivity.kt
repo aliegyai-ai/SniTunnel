@@ -148,9 +148,10 @@ fun AppNav() {
             composable("lab") { com.redteam.snitunnel.ui.screens.lab.LabScreen(onOpen = { nav.navigate(it) }) }
             composable("lab/auto") { com.redteam.snitunnel.ui.screens.lab.AutoSetupScreen(onBack = { nav.popBackStack() }) }
             composable("lab/doctor") {
-                com.redteam.snitunnel.ui.screens.lab.TabbedTool("طبيب الشبكة", listOf("فحص الشبكة", "اختبار كل الطرق"),
+                com.redteam.snitunnel.ui.screens.lab.TabbedTool("طبيب الشبكة", listOf("فحص الشبكة", "كل الطرق", "Cloudflare"),
                     { com.redteam.snitunnel.ui.screens.lab.DoctorScreen(onBack = { nav.popBackStack() }) },
-                    { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) })
+                    { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) },
+                    { com.redteam.snitunnel.ui.screens.lab.CfDiagScreen(onBack = { nav.popBackStack() }) })
             }
             composable("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
             composable("lab/book") { com.redteam.snitunnel.ui.screens.lab.AddressBookScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) }
