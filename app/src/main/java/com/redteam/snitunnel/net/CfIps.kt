@@ -78,6 +78,7 @@ object CfIps {
         val s = m.getOrPut(ip) { St() }
         val now = System.currentTimeMillis()
         if (s.deadUntil > now) return
+        CfSaver.onTimeout(ip)   // 2.99.11: لو استهلكنا عليه النهارده، ده على الأرجح الحد اليومي (problems.md #63)
         s.fail++; s.streak++
         val dur = (BASE_DEAD_MS shl (s.streak - 1).coerceIn(0, 3)).coerceAtMost(MAX_DEAD_MS)
         s.deadUntil = now + dur
@@ -91,7 +92,8 @@ object CfIps {
     fun recentGood(candidates: Collection<String>): List<String> {
         val m = map() ?: return emptyList()
         val now = System.currentTimeMillis()
-        return candidates.filter { ip -> m[ip]?.let { it.deadUntil <= now && now - it.lastOk < GOOD_FOR_MS } == true }
+        val spent = CfSaver.spentNow()
+        return candidates.filter { ip -> ip !in spent && m[ip]?.let { it.deadUntil <= now && now - it.lastOk < GOOD_FOR_MS } == true }
             .sortedByDescending { m[it]?.lastOk ?: 0 }
     }
 
@@ -100,6 +102,15 @@ object CfIps {
         val keep = targets.filterNot { isDead(ipOf(it)) }
         val dropped = targets.size - keep.size
         if (dropped > 0 && keep.isNotEmpty()) AppLog.i(TAG, "تخطّي $dropped عنوان Cloudflare مستبعد على هذه الشبكة")
+        // 2.99.11: المستهلك النهارده في وضع التوفير بيتأخّر — ولو مفيش غيره بيتجرّب (problems.md #63)
+        val spent = CfSaver.spentNow()
+        if (spent.isNotEmpty()) {
+            val fresh = keep.filterNot { ipOf(it) in spent }
+            if (fresh.isNotEmpty()) {
+                if (fresh.size < keep.size) AppLog.i(TAG, "تخطّي ${keep.size - fresh.size} عنوان استُهلكت حصته اليوم (وضع التوفير)")
+                return fresh
+            }
+        }
         return keep.ifEmpty { targets }
     }
 

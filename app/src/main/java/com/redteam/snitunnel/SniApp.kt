@@ -12,7 +12,9 @@ class SniApp : Application() {
         AppLog.init(this)
         com.redteam.snitunnel.net.TlsTricks.load(this)
         com.redteam.snitunnel.net.HyQuic.load(this)
-        com.redteam.snitunnel.net.CfIps.init(this)   // 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة   // 2.99.2: شكل اتصال QUIC بتاع Hysteria2 (تجربة)
+        com.redteam.snitunnel.net.CfIps.init(this)
+        com.redteam.snitunnel.net.CfSaver.init(this)   // 2.99.11: وضع التوفير على طرق Cloudflare
+        // 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة   // 2.99.2: شكل اتصال QUIC بتاع Hysteria2 (تجربة)
         // 2.98.1: مكان المكوّنات من أول لحظة — أي أداة (القياس، الاختبار، الصيّاد) تلاقيه حتى لو ماحدش فتح شاشة بتضبطه
         com.redteam.snitunnel.net.ServerTester.nativeLibDir = applicationInfo.nativeLibraryDir
         // 2.99.8: طريقة «XHTTP · HTTP/3» للي جلب طرق خادمه قبل النسخة دي (من غير جلب جديد)

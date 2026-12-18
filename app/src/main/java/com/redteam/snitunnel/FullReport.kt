@@ -149,6 +149,11 @@ object FullReport {
                 appendLine("--- عناوين Cloudflare على هذه الشبكة ---")
                 appendLine(it)
             }
+            com.redteam.snitunnel.net.CfSaver.summary()?.let {
+                appendLine()
+                appendLine("--- وضع التوفير على طرق Cloudflare ---")
+                appendLine(it)
+            }
             prefs.getString("cfdiag", null)?.let {
                 appendLine()
                 appendLine("--- آخر تشخيص Cloudflare ---")

@@ -106,6 +106,10 @@ class XrayBridge(
     /** عناوين الوسيط: واحد عادةً، أو لحد 3 في وضع التوزيع */
     @Volatile private var relayTargets: List<InetSocketAddress> = emptyList()
     private val badUntil = java.util.concurrent.ConcurrentHashMap<InetSocketAddress, Long>()
+    /** 2.99.11: اتصالات الوسيط المفتوحة لعنوان Cloudflare — وضع التوفير بيقفل اتصالات المسار القديم بعد التنقّل */
+    private val upstreams: MutableSet<Socket> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    @Volatile private var saverToken = 0
+    private val saverOn get() = saverToken != 0
     private val rr = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun startRelay(ips: List<String>) {
@@ -229,6 +233,7 @@ class XrayBridge(
                 relayTarget = t
                 badUntil.clear(); rr.set(0); failStreak.set(0)
                 connectedIp = pick
+                if (saverOn) CfSaver.switchedTo(pick)
                 AppLog.i(TAG, "✅ نُقل الوسيط إلى عنوان يعمل: $pick:$port")
             } catch (e: Exception) {
                 AppLog.w(TAG, "لم يكتمل تغيير العنوان: ${e.message}")
@@ -245,22 +250,27 @@ class XrayBridge(
             }
             relayOk()
             r = up
-            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream(), if (limited) SpeedLimit.Dir.DOWN else null); runCatching { c.shutdownOutput() } },
+            upstreams += up
+            // 2.99.11: عدّاد وضع التوفير لكل عنوان (نسخة الـ VPN بس)
+            val cnt = if (limited) up.inetAddress?.hostAddress else null
+            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream(), if (limited) SpeedLimit.Dir.DOWN else null, cnt); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
-            pipe(c.getInputStream(), up.getOutputStream(), if (limited) SpeedLimit.Dir.UP else null); runCatching { up.shutdownOutput() }
+            pipe(c.getInputStream(), up.getOutputStream(), if (limited) SpeedLimit.Dir.UP else null, cnt); runCatching { up.shutdownOutput() }
             t.join()
         } catch (e: Exception) {
             AppLog.w(TAG, "وسيط: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             runCatching { c.close() }; runCatching { r?.close() }
+            r?.let { upstreams -= it }
         }
     }
 
-    private fun pipe(i: java.io.InputStream, o: java.io.OutputStream, dir: SpeedLimit.Dir? = null) {
+    private fun pipe(i: java.io.InputStream, o: java.io.OutputStream, dir: SpeedLimit.Dir? = null, cnt: String? = null) {
         val buf = ByteArray(32 * 1024)
         try {
             while (true) {
                 val n = i.read(buf, 0, SpeedLimit.chunk(dir, buf.size)); if (n < 0) break
+                if (cnt != null && saverOn) CfSaver.add(cnt, n)
                 SpeedLimit.take(dir, n)
                 o.write(buf, 0, n); o.flush()
             }
@@ -463,8 +473,47 @@ class XrayBridge(
                 .distinct().take(3)
         } else listOf(ipv)
         connectedIp = ips.joinToString("+")
+        if (limited && stream.security != "reality") engageSaver(ips.first())
         startRelay(ips)
         startXray(readyTimeoutMs)
+    }
+
+    /**
+     * 2.99.11 — وضع التوفير (problems.md #63): لو العنوان من Cloudflare وعلى الداتا، [CfSaver] بيعدّ استهلاك كل عنوان
+     * وبيطلب التنقّل عند 80% من الحصة. قبل [startRelay] عشان حد الرفع يبقى محسوب في مخزن المدخل.
+     */
+    private fun engageSaver(first: String) {
+        val names = LinkedHashMap<String, String>()
+        (listOf(address) + extraAddresses).map { e -> e.trim().let { if (it.count { ch -> ch == ':' } == 1) it.substringBefore(':') else it } }
+            .filter { it.isNotBlank() }.distinct().forEach { h ->
+                runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }
+                    .getOrDefault(emptyList()).forEach { names.putIfAbsent(it, h) }
+            }
+        names.putIfAbsent(first, first)
+        saverToken = CfSaver.engage(first, names) { old -> saverRotate(old, names.keys) }
+    }
+
+    /** ينقل الوسيط لعنوان تاني فيه حصة — بيتأكد إنه بيوصل للخادم **قبل** ما يسيب القديم */
+    private fun saverRotate(old: String, all: Collection<String>): Boolean {
+        val left = CfSaver.available().filter { it in all }
+        if (left.isEmpty()) return false
+        val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
+        val pick = (if (probe != null) AddressPool.fastest(left, port, 6000, probe) else AddressPool.fastest(left, port))
+            ?.substringBeforeLast(':') ?: run {
+                AppLog.w(TAG, "وضع التوفير: لا يصل أي من ${left.size} مسار متاح إلى الخادم الآن")
+                return false
+            }
+        val t = InetSocketAddress(InetAddress.getByName(pick), port)
+        relayTargets = listOf(t)
+        relayTarget = t
+        badUntil.clear(); rr.set(0); failStreak.set(0)
+        connectedIp = pick
+        CfSaver.switchedTo(pick)
+        // اتصالات المسار القديم: نقفلها ← Xray بيعيد فتحها عبر الوسيط على العنوان الجديد
+        val olds = upstreams.filter { it.inetAddress?.hostAddress == old }
+        olds.forEach { runCatching { it.close() } }
+        AppLog.i(TAG, "وضع التوفير: نُقل الوسيط من $old إلى $pick (أُغلق ${olds.size} اتصال قديم)")
+        return true
     }
 
     /**
@@ -584,6 +633,7 @@ class XrayBridge(
             } catch (_: Exception) {}
         }
         process = null
+        if (saverOn) { CfSaver.disengage(saverToken); saverToken = 0 }
         try { relayServer?.close() } catch (_: Exception) {}
         relayServer = null
     }

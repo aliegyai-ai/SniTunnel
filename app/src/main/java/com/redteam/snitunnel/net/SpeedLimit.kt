@@ -112,8 +112,9 @@ object SpeedLimit {
     fun apply(ctx: Context, netKey: String? = null): Boolean {
         val k = netKey ?: NetworkMemory.current(ctx).first
         val on = activeOn(ctx, k)
-        val d = if (on) downKbps(ctx) else 0
-        val u = if (on) upKbps(ctx) else 0
+        // 2.99.11: وضع التوفير على طرق Cloudflare ([CfSaver]) بيفرض حد — الأقل بين حده وحد علي (problems.md #63)
+        val d = minPos(if (on) downKbps(ctx) else 0, CfSaver.capDownKbps())
+        val u = minPos(if (on) upKbps(ctx) else 0, CfSaver.capUpKbps())
         val nd = d * 1000L / 8
         val nu = u * 1000L / 8
         // 2.99.3: مخزن tun2socks للاتصالات الجديدة (بيتطبّق على أي طريقة، من غير إعادة اتصال)
@@ -126,6 +127,9 @@ object SpeedLimit {
         }
         return false
     }
+
+    /** أصغر حد موجب (0 = بلا حد) */
+    private fun minPos(a: Int, b: Int) = if (a <= 0) b else if (b <= 0) a else minOf(a, b)
 
     /** الحد المطبَّق دلوقتي (كيلوبت) — 0 = بلا حد */
     fun appliedDownKbps() = (down.bytesPerSec * 8 / 1000).toInt()

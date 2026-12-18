@@ -231,6 +231,14 @@ private fun SpeedLimitSection() {
             !active -> "غير مفعّل على هذه الشبكة (الواي فاي بلا حد)"
             else -> "مفعّل الآن: ↓ ${sl.mbps(down)} · ↑ ${sl.mbps(up)}"
         }, fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
+        // 2.99.11: وضع التوفير على طرق Cloudflare (problems.md #63)
+        val cs = com.redteam.snitunnel.net.CfSaver
+        var saver by remember { mutableStateOf(cs.enabled(ctx)) }
+        SwitchRow("وضع التوفير على طرق Cloudflare", saver) { saver = it; cs.setEnabled(ctx, it) }
+        Text("على بيانات الجوال فقط، ولطرق Cloudflare عبر TCP: يحدّ السرعة (↓ ${sl.chip(cs.CAP_DOWN_KBPS)} · ↑ ${sl.chip(cs.CAP_UP_KBPS)} ميغابت/ث، " +
+            "أو حدّك إن كان أقل)، ويعدّ استهلاك كل عنوان في اليوم، وينتقل إلى عنوان آخر من دفتر العناوين قبل أن تنفد حصته، " +
+            "فيدوم الاحتياطي أطول مدة. الحصة تبدأ ${cs.DEFAULT_QUOTA / 1048576} ميغابايت لكل عنوان، ثم يتعلّمها التطبيق من العناوين التي تُغلق.",
+            fontSize = 12.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
     }
 }
 
