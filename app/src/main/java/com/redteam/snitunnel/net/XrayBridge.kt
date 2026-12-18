@@ -510,6 +510,7 @@ class XrayBridge(
     }.getOrDefault(false)
 
     private fun startXray(readyTimeoutMs: Int) {
+        val bin = File(nativeLibDir, "libxray.so")
         val cfgFile = File(workDir, "xray-$localPort.json")
         cfgFile.writeText(buildConfig())
 

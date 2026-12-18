@@ -439,7 +439,8 @@ def xh3_server():
                                           "tlsSettings": {"alpn": ["h3"],
                                                           "certificates": [{"certificateFile": cert, "keyFile": key}]},
                                           "xhttpSettings": {"path": "/xh", "mode": "auto"}}}],
-         "outbounds": [{"protocol": "freedom"}]}
+         # Xray 26 بيمنع العناوين الخاصة (127.0.0.1) في freedom افتراضياً — ملف التحميل هنا على 127.0.0.1:9000
+         "outbounds": [{"protocol": "freedom", "settings": {"finalRules": [{"action": "allow"}]}}]}
     path = os.path.join(WORK, "xh3-server.json")
     with open(path, "w") as f:
         json.dump(c, f, indent=2)
