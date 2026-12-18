@@ -198,6 +198,13 @@ object CfSaver {
         }
         planBytes = 0
         checkExperiment(now)
+        // مسار مستهلك عدّت عليه مدة قفل ← رجع متاح؛ لو كنا «خلصنا» نرجع للوضع العادي
+        maintain(net, now)
+        if (exhausted && available().isNotEmpty()) {
+            exhausted = false; st(net).notified = false
+            AppLog.i(TAG, "عادت مسارات Cloudflare متاحة (${available().size}) — رفع الحد")
+            app?.let { SpeedLimit.apply(it, net) }
+        }
         val k = CfPolicy.adaptiveKbps(planLanes(now), quota(), cool(), learned = st(net).let { s -> synchronized(s) { s.blocks.isNotEmpty() } })
         val old = adaptive
         adaptive = k
