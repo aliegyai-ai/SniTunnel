@@ -2,7 +2,7 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 06:17** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 06:30** (توقيت القاهرة)
 
 ## الخلاصة
 
@@ -14,11 +14,15 @@
   - `phase-5-ui` قدّام main بـ 128 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **62** (أعلى رقم مستخدم في كل الفروع: 61).
 
+## ⚠️ تنبيهات
+
+- `phase-5-ui`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50223490823).
+
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.8 (141) | 2026-12-18 06:16 | 2.99.8: VLESS · XHTTP · HTTP/3 عبر Cloudflare (QUIC بشكل Chrome) + اخ… | +128 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50223490823) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.8 (141) | 2026-12-18 06:16 | 2.99.8: VLESS · XHTTP · HTTP/3 عبر Cloudflare (QUIC بشكل Chrome) + اخ… | +128 / −0 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50223490823) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -50,6 +54,17 @@
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-18 06:16 · `a6865a9` · 2.99.8: VLESS · XHTTP · HTTP/3 عبر Cloudflare (QUIC بشكل Chrome) + اختبار اتصال حقيقي على h3 في CI — problems #61
+- 2026-12-18 06:09 · `bcb8d13` · docs: Cloudflare check via Ali's connector — HTTP/3 already on for the zone (default), nothing changed [skip ci]
+- 2026-12-18 06:00 · `6ed21a0` · docs: research for a Cloudflare-fronted fallback — Xray XHTTP over HTTP/3 uses the same Chrome-shaped QUIC as Hysteria2, works client<->CDN on h3 with h2/h1.1 to the origin (no server change); needs the zone's HTTP/3 toggle and a relay-free UDP path in XrayBridge; not approved for implementation yet [skip ci]
+- 2026-12-18 05:52 · `876fdb7` · docs: 2.99.7 first phone report — Vodafone accepts the Chrome shape with a 120 s idle timeout (connected in 900 ms), 14.5 min without stateless resets, log noise gone; no phone sleep in that session yet [skip ci]
+- 2026-12-18 05:21 · `eeef3c1` · docs: 2.99.7 result — quic-go patch applied in both Xray builds, libxray.so uses the patched module, Chrome shape + 120 s survives a 60 s freeze, Chrome shape + 30 s is cut as expected [skip ci]
+- 2026-12-18 05:10 · `eb5a974` · 2.99.7: Hysteria2 keeps a 120 s idle timeout with the Chrome-like QUIC shape — patch on apernet/quic-go (native/xray/0001-quic-chrome-idle.patch, applied by .github/scripts/patch-xray-quic.sh with go mod edit -replace in both Xray builds): with ChromeParrot a caller-requested timeout above 30 s is kept, everything else stays Chrome's and the varint stays 4 bytes. On 2.99.6 every stateless reset (9/9) followed a phone sleep of 53–165 s. New setting 'longer timeout while the phone sleeps' (on by default; off = exactly Chrome's 30 s). Log: Xray 'closed pipe' / local 'broken pipe' lines are counted, not written (were ~1/3 of the report), count shown in the minute line. CI: phone-sleep test now runs with the Chrome shape + 120 s (must survive) and Chrome shape + 30 s for information — problems.md #59, #60
+- 2026-12-18 04:56 · `4631784` · docs: phone-sleep cause confirmed on 2.99.6 — every stateless reset (9/9) came right after a sleep of >= 53 s; sleeps 23–165 s (median ~92); effective timeout still 30 s because of the Chrome shape [skip ci]
+- 2026-12-17 22:09 · `dfa76b1` · docs: server idle timeout 120 s confirmed active on Ali's server [skip ci]
+- 2026-12-17 22:06 · `9c0b4fc` · docs: split CI first run — 10 min 20 s push to publish (test 10:01, build 6:36 in parallel) [skip ci]
+- 2026-12-17 21:55 · `295e02d` · ci: split the build — 'build' (engines + APK, no publishing) and 'test' (Xray configs, Hysteria2 real connection, tun2socks on a real TUN; builds its own linux Xray and hev) run in parallel, 'publish' runs after both, 'security' after build. Same gate: any failed test, nothing is published. Last full run was ~17 min in sequence (Hysteria2 tests 6.3 + Gradle 5.9 + Xray 1.4 …). Docs: 2.99.6 result (plain-QUIC sleep test passes at 120 s, Chrome shape cut as expected), Ali's decision
+- 2026-12-17 21:35 · `2604fd2` · 2.99.6: fix the phone-sleep CI test — the first build stopped because the Chrome-like QUIC shape (default, needed on Vodafone) pins max_idle_timeout to 30 s like Chrome whatever the config says (apernet/quic-go chrome_parrot.go), so the effective timeout stayed 30 s against a 120 s server. Counted case is now plain QUIC (120 s on both sides must survive a 60 s freeze); the Chrome-shape case is recorded for information. Docs record the finding — problems.md #59
+- 2026-12-17 21:20 · `e46f556` · 2.99.6: Hysteria2 idle timeout 120 s (the maximum Xray and the official server accept) instead of 30 — while the phone sleeps the CPU is stopped and no keepalives go out, so the server closed the connection after 30 s and the phone got 'received a stateless reset' on wake (server log 20:03–20:09: closed after 30 s of silence, once 31 s after a fresh connection; push connections like mtalk.google.com died with it). Effective timeout is the lower of the two sides, so server/hy2-setup.sh now writes quic.maxIdleTimeout 120s (Ali applies it on his server). New log line when the phone slept >= 20 s (elapsedRealtime vs uptimeMillis). CI: main test servers use 120 s like the new setup script, a 4th server keeps the 30 s default; Xray is frozen (SIGSTOP) 60 s with an open echo connection — must survive at 120 s, recorded for comparison at 30 s — problems.md #59
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
