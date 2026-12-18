@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-18 05:53** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-18 06:00** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.7** (versionCode 140)، آخر تعديل 2026-12-18 05:52.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.7** (versionCode 140)، آخر تعديل 2026-12-18 06:00.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.7-test** — 2026-12-18 05:20.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 125 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 126 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **61** (أعلى رقم مستخدم في كل الفروع: 60).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.7 (140) | 2026-12-18 05:52 | docs: 2.99.7 first phone report — Vodafone accepts the Chrome shape w… | +125 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50215095567) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.7 (140) | 2026-12-18 06:00 | docs: research for a Cloudflare-fronted fallback — Xray XHTTP over HT… | +126 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50215095567) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
 
@@ -49,6 +49,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-18 06:00 · `6ed21a0` · docs: research for a Cloudflare-fronted fallback — Xray XHTTP over HTTP/3 uses the same Chrome-shaped QUIC as Hysteria2, works client<->CDN on h3 with h2/h1.1 to the origin (no server change); needs the zone's HTTP/3 toggle and a relay-free UDP path in XrayBridge; not approved for implementation yet [skip ci]
 - 2026-12-18 05:52 · `876fdb7` · docs: 2.99.7 first phone report — Vodafone accepts the Chrome shape with a 120 s idle timeout (connected in 900 ms), 14.5 min without stateless resets, log noise gone; no phone sleep in that session yet [skip ci]
 - 2026-12-18 05:21 · `eeef3c1` · docs: 2.99.7 result — quic-go patch applied in both Xray builds, libxray.so uses the patched module, Chrome shape + 120 s survives a 60 s freeze, Chrome shape + 30 s is cut as expected [skip ci]
 - 2026-12-18 05:10 · `eb5a974` · 2.99.7: Hysteria2 keeps a 120 s idle timeout with the Chrome-like QUIC shape — patch on apernet/quic-go (native/xray/0001-quic-chrome-idle.patch, applied by .github/scripts/patch-xray-quic.sh with go mod edit -replace in both Xray builds): with ChromeParrot a caller-requested timeout above 30 s is kept, everything else stays Chrome's and the varint stays 4 bytes. On 2.99.6 every stateless reset (9/9) followed a phone sleep of 53–165 s. New setting 'longer timeout while the phone sleeps' (on by default; off = exactly Chrome's 30 s). Log: Xray 'closed pipe' / local 'broken pipe' lines are counted, not written (were ~1/3 of the report), count shown in the minute line. CI: phone-sleep test now runs with the Chrome shape + 120 s (must survive) and Chrome shape + 30 s for information — problems.md #59, #60
@@ -60,7 +61,6 @@
 - 2026-12-17 21:20 · `e46f556` · 2.99.6: Hysteria2 idle timeout 120 s (the maximum Xray and the official server accept) instead of 30 — while the phone sleeps the CPU is stopped and no keepalives go out, so the server closed the connection after 30 s and the phone got 'received a stateless reset' on wake (server log 20:03–20:09: closed after 30 s of silence, once 31 s after a fresh connection; push connections like mtalk.google.com died with it). Effective timeout is the lower of the two sides, so server/hy2-setup.sh now writes quic.maxIdleTimeout 120s (Ali applies it on his server). New log line when the phone slept >= 20 s (elapsedRealtime vs uptimeMillis). CI: main test servers use 120 s like the new setup script, a 4th server keeps the 30 s default; Xray is frozen (SIGSTOP) 60 s with an open echo connection — must survive at 120 s, recorded for comparison at 30 s — problems.md #59
 - 2026-12-17 21:09 · `c956d00` · docs: 2.99.5 on Ali's phone — 26 fake-DNS names restored after a manual reconnect, no 100.64 dial errors (short session), speed-limit minute lines still match; stateless resets (#55) still there [skip ci]
 - 2026-12-17 20:35 · `87a36b8` · docs: 2.99.5 result — both hev patches applied cleanly; two-session TUN test passed (old address reaches the same name, new names get new addresses, unnamed fake address reset in <0.1 s), old problem reproduced without the file; upload TUN test still passes [skip ci]
-- 2026-12-17 20:17 · `946da2a` · 2.99.5: tun2socks fake-DNS table (hev mapdns) kept across sessions — each new session handed out 100.64.0.0, 100.64.0.1… again to other names, so an app holding an address from the previous session reached a different site, or the bare address went to the server and timed out (Ali's report: dial tcp4 100.64.0.60:443). hev patch 0002: table saved to SNITUNNEL_MAPDNS_FILE (compacted at start, new names appended and flushed), safe names only; a fake address with no name is refused at once (reset) instead of being forwarded. App sets the file before starting tun2socks and logs how many names were restored. build.yml applies all native/hev patches; new CI step runs two hev sessions on a real TUN (old address must reach the same name, new names must not reuse old addresses, unnamed fake address refused fast) plus the no-file comparison — problems.md #58
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
