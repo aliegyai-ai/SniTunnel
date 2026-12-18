@@ -322,6 +322,20 @@ object MyServer {
         else Result(true, "تم جلب ${built.size} طريقة.", built.map { it.name.removePrefix(PREFIX) }, warnings)
     }
 
+    /**
+     * 2.99.8: الطرق اللي اتجلبت قبل 2.99.8 مافيهاش «XHTTP · HTTP/3» — بتتضاف من «XHTTP · TLS» الموجودة (نفس البيانات +
+     * alpn h3) من غير جلب جديد من الخادم (الخادم مش محتاج تغيير). بتتعمل مرة واحدة: لو الاسم موجود مابتتكررش.
+     */
+    fun addH3Variant(ctx: Context) {
+        val store = ProfileStore.get(ctx)
+        val all = store.profiles.value
+        val name = PREFIX + "VLESS · XHTTP · HTTP/3"
+        if (all.any { it.name == name }) return
+        val x = all.firstOrNull { it.name == PREFIX + "VLESS · XHTTP · TLS" && it.vNetwork == "xhttp" && it.vAlpn.isBlank() } ?: return
+        store.upsert(x.copy(id = java.util.UUID.randomUUID().toString(), name = name, vAlpn = "h3", vFragment = false, vSniMixed = false))
+        AppLog.i(TAG, "أُضيفت طريقة «VLESS · XHTTP · HTTP/3» (عبر Cloudflare) من بيانات XHTTP الموجودة")
+    }
+
     /** الطرق من بيانات الخادم (من غير تجربة — التجربة بالاتصال أو بالصيّاد) */
     private fun build(cred: ServerCredentials, card: ServerCard?, hasHy: Boolean, awg: ServerProfile?): List<ServerProfile> {
         val out = mutableListOf<ServerProfile>()
@@ -335,7 +349,9 @@ object MyServer {
                 .forEach { p ->
                     val net = when (p.vNetwork) { "xhttp" -> "XHTTP"; "ws" -> "WS"; else -> p.vNetwork.uppercase() }
                     val proto = if (p.protocol == ProtocolType.SHADOWSOCKS) "Shadowsocks" else p.protocol.label
-                    out += p.copy(name = PREFIX + "$proto · $net · TLS", vServer = AddressBook.AUTO)
+                    // 2.99.8: XHTTP على HTTP/3 (عبر Cloudflare) اسمه مختلف عن XHTTP العادية
+                    val sec = if (p.vAlpn.trim() == "h3") "HTTP/3" else "TLS"
+                    out += p.copy(name = PREFIX + "$proto · $net · $sec", vServer = AddressBook.AUTO)
                 }
             CardGen.realityTemplate(cred, card)?.let { out += it.copy(name = PREFIX + "VLESS · Reality") }
             if (card.ssh?.tls == true && cred.serverIp.isNotBlank() && cred.sshUser.isNotBlank() && cred.sshPass.isNotBlank())

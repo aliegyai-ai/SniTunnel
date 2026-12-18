@@ -226,6 +226,12 @@ object ConnectionHunter {
         Cand(c.base, c.profile.copy(vFp = "randomized"), "${c.label} · بصمة عشوائية", "حيلة TLS", false, c.host, c.port, trick = true)
     )
 
+    /**
+     * 2.99.8: XHTTP على HTTP/3 عبر Cloudflare — QUIC بشكل Chrome على UDP (زي Hysteria2) بس لعنوان Cloudflare. Cloudflare بيسمع
+     * QUIC على 443 بس، وحيل TLS (Fragment / SNI مختلط) بتاعة TCP مالهاش معنى هنا، ولو UDP مقفول على الشبكة بتستنى زي Hysteria2
+     */
+    private fun isH3(p: ServerProfile) = p.vNetwork == "xhttp" && p.vAlpn.trim() == "h3"
+
     private fun isCf(p: ServerProfile) =
         (p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS) &&
             !p.vSecurity.equals("reality", true)
@@ -853,8 +859,9 @@ object ConnectionHunter {
                 skipNotCf.addAndGet(ring.hosts.size - hosts.size)
             }
             for (b in cfBases) {
+                if (isH3(b) && !includeUdp) continue   // 2.99.8: UDP مقفول هنا
                 val tls = b.vSecurity.equals("tls", true)
-                val ports = (listOf(b.vPort) + (if (tls) listOf(443, 8443) else listOf(80, 8080))).distinct()
+                val ports = (listOf(b.vPort) + (if (isH3(b)) emptyList() else if (tls) listOf(443, 8443) else listOf(80, 8080))).distinct()
                     .filter { it !in closedPorts }.sortedByDescending { goodPorts[it] ?: 0 }.take(2)
                 for ((h, w) in hosts) for (p in ports)
                     out += Cand(b, b.copy(vServer = h, vPort = p, backupAddresses = ""), "${b.protocol.label} · $h:$p", w, true, h, p, ring = ring.id)
@@ -1108,16 +1115,16 @@ object ConnectionHunter {
         val tls = p.vSecurity.equals("tls", true)
         val sfx = if (c.trick) " · " + c.label.substringAfterLast(" · ") else ""
         val rank = portRank(app, netKey)
-        (if (tls) TLS_PORTS else PLAIN_PORTS).filter { it != c.port }.sortedByDescending { rank[it] ?: 0 }.take(2).forEach { port ->
+        (if (isH3(p)) emptyList() else if (tls) TLS_PORTS else PLAIN_PORTS).filter { it != c.port }.sortedByDescending { rank[it] ?: 0 }.take(2).forEach { port ->
             out += Cand(c.base, p.copy(vPort = port), "${c.base.protocol.label} · ${c.host}:$port$sfx", "$why: منفذ آخر",
                 true, c.host, port, ring = c.ring)
         }
-        bases.filter { isCf(it) && it.id != c.base.id && it.vSecurity.equals(p.vSecurity, true) }.take(2).forEach { b2 ->
+        bases.filter { isCf(it) && it.id != c.base.id && it.vSecurity.equals(p.vSecurity, true) && (!isH3(it) || c.port == 443) }.take(2).forEach { b2 ->
             out += Cand(b2, b2.copy(vServer = c.host, vPort = c.port, backupAddresses = "", vFragment = p.vFragment,
                 vSniMixed = p.vSniMixed, vFp = p.vFp), "${b2.protocol.label} · ${c.host}:${c.port}$sfx", "$why: طريقة أخرى",
                 true, c.host, c.port, ring = c.ring)
         }
-        if (tls && !c.trick) out += trickVariants(c)
+        if (tls && !c.trick && !isH3(p)) out += trickVariants(c)
         return out
     }
 
@@ -1155,8 +1162,9 @@ object ConnectionHunter {
         val cf = ArrayList<Cand>()
         for (b in bases.filter(::isCf)) {
             if (cfOff) break
+            if (isH3(b) && !includeUdp) continue   // 2.99.8: UDP مقفول هنا ← بيستنى زي Hysteria2
             val tls = b.vSecurity.equals("tls", true)
-            val ports = (listOf(b.vPort) + (if (tls) TLS_PORTS else PLAIN_PORTS)).distinct()
+            val ports = (listOf(b.vPort) + (if (isH3(b)) emptyList() else if (tls) TLS_PORTS else PLAIN_PORTS)).distinct()
                 .filter { it !in closedPorts }   // فحص المنافذ قال إنه مغلق على هذه الشبكة
                 .sortedByDescending { goodPorts[it] ?: 0 }
                 .filter { (goodPorts[it] ?: 0) > -3 || rnd.nextInt(5) == 0 }   // المنافذ المغلقة هنا: عينة صغيرة بس
@@ -1223,7 +1231,7 @@ object ConnectionHunter {
         return fresh2 + resting
     }
 
-    private fun isUdp(c: Cand) = c.base.protocol.isHysteria || c.base.protocol.isAwg
+    private fun isUdp(c: Cand) = c.base.protocol.isHysteria || c.base.protocol.isAwg || isH3(c.base)
 
     /** 2.72 (#5): فشل المرحلة 1 في الجولة بيتسجّل بس لو الشبكة كانت شغّالة (عنوان Cloudflare واحد على الأقل ردّ) */
     private fun commitNeg(app: Context, netKey: String, round: Int) {

@@ -424,6 +424,71 @@ for kind in ("orig", "xray"):
         run_case("QUIC عادي (من غير شكل Chrome)", kind, socks, PLAIN, hop=HOP if hop_ok else "", idle=True, parrot=False); socks += 1
 
 
+# ---------- 2.99.8: VLESS · XHTTP على HTTP/3 (الطريق الاحتياطي عبر Cloudflare) ----------
+# على الموبايل: Xray ← QUIC بشكل Chrome ← Cloudflare ← (HTTP/2 أو 1.1) ← الخادم. هنا من غير Cloudflare: عميل Xray بنفس
+# إعداد التطبيق (gen_xray_tests.xh3 = XrayBridge في وضع HTTP/3) ضد خادم Xray بيسمع XHTTP على h3 بنفس الشهادة.
+# اللي بيتأكد: إن شكل الإعداد ده بيتصل فعلاً، بيحمّل، بيعدّي DNS على UDP، وحد الرفع (force-brutal) بيتطبّق.
+XH3_PORT = 8450
+
+
+def xh3_server():
+    c = {"log": {"loglevel": "warning"},
+         "inbounds": [{"listen": "127.0.0.1", "port": XH3_PORT, "protocol": "vless",
+                       "settings": {"clients": [{"id": G.UUID}], "decryption": "none"},
+                       "streamSettings": {"network": "xhttp", "security": "tls",
+                                          "tlsSettings": {"alpn": ["h3"],
+                                                          "certificates": [{"certificateFile": cert, "keyFile": key}]},
+                                          "xhttpSettings": {"path": "/xh", "mode": "auto"}}}],
+         "outbounds": [{"protocol": "freedom"}]}
+    path = os.path.join(WORK, "xh3-server.json")
+    with open(path, "w") as f:
+        json.dump(c, f, indent=2)
+    return start("xh3-server", [XRAY, "run", "-c", path])
+
+
+def xh3_case(label, socks, up=0, parrot=True):
+    name = f"xh3-{socks}"
+    c = G.xh3(up=up, parrot=parrot, address="127.0.0.1", port=XH3_PORT, host="www.youtube.com", path="/xh",
+              sni="www.youtube.com", socks_port=socks, pin=PIN, limited=bool(up))
+    c["log"]["loglevel"] = "debug"
+    path = os.path.join(WORK, name + ".json")
+    with open(path, "w") as f:
+        json.dump(c, f, indent=2)
+    p = start(name, [XRAY, "run", "-c", path])
+    client = f"Xray · XHTTP على HTTP/3 · {label}"
+    try:
+        if not wait_port(socks, p):
+            record(client, "تشغيل", False, "SOCKS ما فتحش — " + tail(name, 5).strip().replace("\n", " | "))
+            return
+        code, _, _ = curl(socks, "http://www.gstatic.com/generate_204", 20)
+        record(client, "طلب HTTP (زي التطبيق)", code == "204", f"HTTP {code}")
+        if code != "204":
+            return
+        if up:
+            code, size, mbps = upload(socks, 90)
+            wu = up / 1000
+            record(client, f"حد الرفع {wu:g} Mbps", code == "200" and size == UP_MB * 1048576 and mbps <= wu * 1.6,
+                   f"{mbps:.2f} Mbps (المطلوب حوالي {wu:g})")
+            return
+        err = dns_udp(socks)
+        record(client, "DNS على UDP", err == "", err or "رد صحيح")
+        code, size, mbps = curl(socks, "http://127.0.0.1:9000/blob", 60)
+        record(client, f"تحميل {BLOB_MB} ميجا", code == "200" and size == BLOB_MB * 1048576,
+               f"HTTP {code} · {size / 1048576:.1f} ميجا · {mbps:.0f} Mbps")
+    finally:
+        if any(r[0] == client and r[2] == "✗" for r in rows):
+            print(f"::group::سجل {client}\n{tail(name, 30)}\n--- الخادم:\n{tail('xh3-server', 15)}\n::endgroup::")
+        stop(p)
+
+
+xh3_srv = xh3_server()
+time.sleep(1.5)
+xh3_case("شكل Chrome (زي التطبيق)", socks); socks += 1
+xh3_case("حد رفع 1 Mbps", socks, up=1000); socks += 1
+xh3_case("QUIC عادي (الإعداد مقفول)", socks, parrot=False); socks += 1
+stop(xh3_srv)
+
+
 # ---------- 2.99.6: نومة الهاتف ----------
 # الهاتف وهو نايم المعالج واقف: Xray مابيبعتش إشارات، وخادم Hysteria2 بمهلة 30 ثانية كان بيقفل الاتصال ← أول ما يصحى
 # «received a stateless reset» وكل الاتصالات اللي عليه بتقع (سجل خادم علي 20:03–20:09: الخادم قفل بعد 30 ثانية سكوت،

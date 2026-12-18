@@ -29,6 +29,7 @@ object CardGen {
         p.protocol == ProtocolType.AMNEZIAWG -> "amneziawg"
         p.protocol.sshMode != null -> if (p.protocol.usesTls) "ssh-tls" else "ssh-http"
         p.vSecurity.equals("reality", true) -> "reality"
+        p.vNetwork == "xhttp" && p.vAlpn.trim() == "h3" -> "xhttp-h3"   // 2.99.8: UDP (QUIC) — طريق مختلف عن XHTTP على TCP
         p.vNetwork == "xhttp" -> "xhttp"
         else -> "${p.protocol.name.lowercase()}-${if (p.vSecurity.equals("none", true)) "http" else "tls"}"
     }
@@ -63,6 +64,10 @@ object CardGen {
             vNetwork = "xhttp", vSecurity = "tls", vPort = 443, vMux = false) }
         // نسخة Fragment من كل قالب TLS — لو الشبكة بتقرا الـ SNI وتقطع
         out += out.filter { it.vSecurity == "tls" }.map { it.copy(vFragment = true) }
+        // 2.99.8 (علي: «موافق»): نفس XHTTP بس على HTTP/3 — QUIC بشكل Chrome لعنوان Cloudflare (443 بس، ومن غير Fragment).
+        // الخادم مش محتاج تغيير: Cloudflare بيكلّمه على HTTP/2 أو 1.1، وHTTP/3 شغّال على النطاق (اتأكد 2026-12-18)
+        card.xhttp?.let { if (f.cf443) out += base.copy(protocol = ProtocolType.VLESS, vUuid = it.uuid, vPath = it.path,
+            vNetwork = "xhttp", vSecurity = "tls", vPort = 443, vMux = false, vAlpn = "h3") }
         return out
     }
 

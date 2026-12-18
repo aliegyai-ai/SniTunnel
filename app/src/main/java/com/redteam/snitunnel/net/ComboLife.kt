@@ -63,7 +63,7 @@ object ComboLife {
         p.protocol.isGoose -> "GooseRelay"
         p.protocol.isXray && p.vSecurity.equals("reality", true) -> "VLESS · Reality · ${p.vPort}"
         p.protocol.isXray -> "${if (p.protocol == ProtocolType.SHADOWSOCKS) "Shadowsocks" else p.protocol.label} · " +
-            "${when (p.vNetwork.ifBlank { "ws" }) { "ws" -> "WS"; "xhttp" -> "XHTTP"; "grpc" -> "gRPC"; else -> p.vNetwork.uppercase() }} · " +
+            "${when (p.vNetwork.ifBlank { "ws" }) { "ws" -> "WS"; "xhttp" -> if (p.vAlpn.trim() == "h3") "XHTTP · HTTP/3" else "XHTTP"; "grpc" -> "gRPC"; else -> p.vNetwork.uppercase() }} · " +
             "${if (p.vSecurity.equals("none", true)) "بدون TLS" else "TLS"} · ${p.vPort} (Cloudflare)"
         else -> p.protocol.label
     }

@@ -76,8 +76,15 @@ class XrayBridge(
         const val SS_METHOD = "2022-blake3-aes-128-gcm"
         const val FRAG_TAG = "frag"
     }
-    /** التقسيم ليه معنى بس مع TLS (من غير TLS مفيش SNI يتقري) */
-    private val fragOn get() = fragment && stream.security == "tls"
+    /**
+     * 2.99.8: XHTTP على HTTP/3 — Xray بيكلّم عنوان Cloudflare مباشرة بـ QUIC (UDP) بشكل Chrome، من غير الوسيط المحلي
+     * (الوسيط TCP بس). Cloudflare بيكمّل للخادم على HTTP/2 أو 1.1، فالخادم مش محتاج تغيير.
+     */
+    private val h3 get() = stream.network == "xhttp" && stream.tls &&
+        stream.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() } == listOf("h3")
+
+    /** التقسيم ليه معنى بس مع TLS على TCP (من غير TLS مفيش SNI يتقري، وعلى QUIC مفيش TCP يتقسم) */
+    private val fragOn get() = fragment && stream.security == "tls" && !h3
     private val wsPath get() = outs.firstOrNull()?.path ?: "/"
     private val wsHost get() = stream.host
     private val tls get() = stream.tls
@@ -293,7 +300,7 @@ class XrayBridge(
                 .apply { if (st.host.isNotBlank()) put("authority", st.host) })
         }
         val serverName0 = st.sni.ifBlank { st.host }
-        val serverName = if (st.security == "tls" && (sniMixed || TlsTricks.mixedSniAll)) TlsTricks.mixCase(serverName0) else serverName0
+        val serverName = if (st.security == "tls" && !h3 && (sniMixed || TlsTricks.mixedSniAll)) TlsTricks.mixCase(serverName0) else serverName0
         when (st.security) {
             "tls" -> {
                 val alpn = st.alpn.ifBlank {
@@ -311,12 +318,30 @@ class XrayBridge(
                 .put("shortId", st.sid)
                 .put("spiderX", st.spx))
         }
+        if (h3) s.put("finalmask", JSONObject().put("quicParams", h3QuicParams()))
         return s
     }
 
+    /** المكان اللي Xray بيكلّمه في وضع HTTP/3 (بيتحدد في [start]) */
+    @Volatile private var h3Ip: String = ""
+
+    /**
+     * 2.99.8: نفس إعدادات QUIC بتاعة Hysteria2 ([HyQuic]): إشارة كل 10 ثواني، ومهلة 120 ثانية (نوم الهاتف — باتش quic-go)
+     * أو 30 زي Chrome لو الإعداد مقفول، وشكل Chrome (الافتراضي). «حد السرعة»: الرفع بـ force-brutal (Xray بيدعمه على h3)؛
+     * التنزيل مالوش طريقة هنا — Cloudflare بيبعت بسرعته (سطر في السجل)
+     */
+    private fun h3QuicParams(): JSONObject {
+        val qp = JSONObject().put("keepAlivePeriod", 10).put("maxIdleTimeout", if (HyQuic.longIdle) 120 else 30)
+        if (!HyQuic.chromeParrot) qp.put("disableChromeParrot", true)
+        val up = if (limited) SpeedLimit.appliedUpKbps() else 0
+        if (up > 0) qp.put("congestion", "force-brutal").put("brutalUp", "${maxOf(up, 530)} kbps")
+        return qp
+    }
+
     private fun outbound(o: XrayOut): JSONObject {
-        // العنوان 127.0.0.1 = الوسيط المحلي اللي بيطلع للسيرفر/Cloudflare
-        val settings = JSONObject().put("address", "127.0.0.1").put("port", relayPort)
+        // العنوان 127.0.0.1 = الوسيط المحلي اللي بيطلع للسيرفر/Cloudflare. 2.99.8: HTTP/3 بيروح للعنوان مباشرة (UDP)
+        val settings = if (h3) JSONObject().put("address", h3Ip).put("port", port)
+            else JSONObject().put("address", "127.0.0.1").put("port", relayPort)
         when (o.proto) {
             "trojan" -> settings.put("password", o.secret.trim())
             "shadowsocks" -> settings.put("method", SS_METHOD).put("password", o.secret.trim())
@@ -417,20 +442,82 @@ class XrayBridge(
         }
         require(address.isNotBlank()) { "Address is empty | حقل Address فارغ" }
 
-        val ip = pickReachableIp()
+        // 2.99.8: في HTTP/3 فحص TCP مش شرط (ممكن TCP لـ Cloudflare يبقى متقيّد وUDP شغّال) — QUIC هو اللي بيحكم تحت
+        val ip = if (h3) runCatching { pickReachableIp() }.getOrNull() else pickReachableIp()
+        if (h3) {
+            // 2.99.8: من غير وسيط — Xray بيكلّم العنوان مباشرة على UDP. قبلها نتأكد إن العنوان بيرد على QUIC من الشبكة دي
+            h3Ip = pickQuicIp(ip)
+            connectedIp = h3Ip
+            if (limited && SpeedLimit.isActive() && SpeedLimit.appliedDownKbps() > 0)
+                AppLog.w(TAG, "حد التنزيل لا يعمل على XHTTP عبر HTTP/3 (Cloudflare يرسل بسرعته) — حد الرفع فقط")
+            return startXray(readyTimeoutMs)
+        }
+        val ipv: String = ip!!
         val ips = if (multi && stream.security != "reality") {
             val entries = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
             val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
-            (listOf(ip) + AddressPool.ranked(entries, port, 3, 6000, probe).map { it.substringBeforeLast(':') })
+            (listOf(ipv) + AddressPool.ranked(entries, port, 3, 6000, probe).map { it.substringBeforeLast(':') })
                 .distinct().take(3)
-        } else listOf(ip)
+        } else listOf(ipv)
         connectedIp = ips.joinToString("+")
         startRelay(ips)
+        startXray(readyTimeoutMs)
+    }
+
+    /**
+     * 2.99.8: أول عنوان بيرد على QUIC (حزمة بإصدار مجهول ← الخادم الحقيقي بيرد بـ Version Negotiation — زي طبيب الشبكة):
+     * العنوان اللي اتختار بفحص TCP الأول، وبعده لحد 5 من أسرع العناوين التانية
+     */
+    private fun pickQuicIp(first: String?): String {
+        val entries = (listOf(address) + extraAddresses).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
+        val ranked = if (first == null) emptyList() else runCatching { AddressPool.ranked(entries, port, 5, 6000, probe) }
+            .getOrDefault(emptyList()).map { it.substringBeforeLast(':') }
+        // وآخر حاجة: العناوين نفسها (IPv4) من غير فحص TCP
+        val raw = entries.map { e -> e.let { if (it.count { ch -> ch == ':' } == 1) it.substringBefore(':') else it } }
+            .flatMap { h -> runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }.getOrDefault(emptyList()) }
+        val order = (listOfNotNull(first) + ranked + raw).distinct().take(8)
+        for (ip in order) {
+            if (quicAnswers(ip, port)) {
+                AppLog.i(TAG, "HTTP/3: العنوان $ip يردّ على QUIC (UDP $port)")
+                return ip
+            }
+            AppLog.w(TAG, "HTTP/3: العنوان $ip لا يردّ على QUIC (UDP $port)")
+        }
+        throw IOException("No address answers QUIC on UDP $port | لا يوجد عنوان Cloudflare يردّ على QUIC (UDP $port) من هذه الشبكة — قد يكون UDP محجوباً.")
+    }
+
+    private fun quicAnswers(ip: String, port: Int): Boolean = runCatching {
+        val p = ByteArray(1200)
+        p[0] = 0xC3.toByte()
+        byteArrayOf(0x1a, 0x2a, 0x3a, 0x4a).copyInto(p, 1)
+        p[5] = 8; for (i in 0 until 8) p[6 + i] = (0x40 + i).toByte()
+        p[14] = 0
+        java.net.DatagramSocket().use { ds ->
+            ds.soTimeout = 2500
+            val addr = InetAddress.getByName(ip)
+            repeat(2) {
+                ds.send(java.net.DatagramPacket(p, p.size, addr, port))
+                try {
+                    val buf = ByteArray(1500); val r = java.net.DatagramPacket(buf, buf.size)
+                    ds.receive(r)
+                    if (r.length >= 7 && (buf[0].toInt() and 0x80) != 0 && buf[1] == 0.toByte() && buf[2] == 0.toByte() &&
+                        buf[3] == 0.toByte() && buf[4] == 0.toByte()) return@runCatching true
+                } catch (_: java.net.SocketTimeoutException) {}
+            }
+        }
+        false
+    }.getOrDefault(false)
+
+    private fun startXray(readyTimeoutMs: Int) {
         val cfgFile = File(workDir, "xray-$localPort.json")
         cfgFile.writeText(buildConfig())
 
         if (stream.security == "reality") require(stream.pbk.isNotBlank()) { "Reality public key is empty | مفتاح Reality العام (Public Key) فارغ" }
-        AppLog.i(TAG, "تشغيل xray → $ip:$port host=$wsHost net=${stream.network} sec=${stream.security} outs=${outs.joinToString { it.proto + it.path }}")
+        AppLog.i(TAG, "تشغيل xray → ${connectedIp ?: "-"}:$port host=$wsHost net=${stream.network} sec=${stream.security}" +
+            (if (h3) " (HTTP/3 على UDP مباشرة، QUIC " + (if (HyQuic.chromeParrot) "بشكل Chrome" else "عادي") +
+                ", مهلة " + (if (HyQuic.longIdle) "120" else "30") + " ثانية)" else "") +
+            " outs=${outs.joinToString { it.proto + it.path }}")
         val pb = ProcessBuilder(bin.absolutePath, "run", "-c", cfgFile.absolutePath)
         pb.redirectErrorStream(true)
         pb.environment()["XRAY_LOCATION_ASSET"] = workDir

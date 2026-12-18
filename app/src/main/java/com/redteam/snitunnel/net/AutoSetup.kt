@@ -54,7 +54,7 @@ object AutoSetup {
         p.protocol.isXray -> buildString {
             append(p.protocol.label)
             if (p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS)
-                append(" ").append(when (p.vNetwork.ifBlank { "ws" }) { "ws" -> "WS"; "xhttp" -> "XHTTP"; "grpc" -> "gRPC"; "httpupgrade" -> "HTTPUpgrade"; else -> "TCP" })
+                append(" ").append(when (p.vNetwork.ifBlank { "ws" }) { "ws" -> "WS"; "xhttp" -> if (p.vAlpn.trim() == "h3") "XHTTP · HTTP/3" else "XHTTP"; "grpc" -> "gRPC"; "httpupgrade" -> "HTTPUpgrade"; else -> "TCP" })
             append(" · ").append(p.vServer).append(":").append(p.vPort)
             if (!p.vSecurity.equals("none", true)) append(" ").append(p.vSecurity.uppercase(Locale.US))
             if (p.vFragment) append(" · Fragment")

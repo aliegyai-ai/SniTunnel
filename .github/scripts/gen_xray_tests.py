@@ -111,6 +111,32 @@ def hy(hop, obfs, up, down, pinv, address=DOC_IP, port=443, auth=None, sni="www.
     return c
 
 
+def xh3(up=0, long_idle=True, parrot=True, address=DOC_IP, port=443, host="example.com", path="/xh", sni="",
+        socks_port=SOCKS, pin="", limited=False):
+    """2.99.8: نفس XrayBridge في وضع HTTP/3 (XHTTP + alpn h3): المخرج بيروح للعنوان مباشرة (من غير الوسيط)، وQUIC بنفس
+    إعدادات Hysteria2 (finalmask.quicParams). وقت حد الرفع: force-brutal + زي باقي Xray (منع QUIC، ومخازن صغيرة)."""
+    st = stream("xhttp", "tls", path=path, host=host, sni=sni, alpn=["h3"], xmode="auto")
+    if pin:   # اختبار الاتصال الحقيقي بس (شهادة ذاتية) — التطبيق مابيحطّش بصمة (شهادة Cloudflare حقيقية)
+        st["tlsSettings"]["pinnedPeerCertSha256"] = pin
+    q = {"keepAlivePeriod": 10, "maxIdleTimeout": 120 if long_idle else 30}
+    if not parrot:
+        q["disableChromeParrot"] = True
+    if up:
+        q.update({"congestion": "force-brutal", "brutalUp": f"{max(up, 530)} kbps"})
+    st["finalmask"] = {"quicParams": q}
+    if limited and up:
+        st["sockopt"] = {"customSockopt": [{"network": "tcp", "level": "1", "opt": "7", "value": "32768", "type": "int"}]}
+    o = out("vless", UUID, st, mux=False)
+    o["settings"].update({"address": address, "port": port})
+    c = cfg([o], [{"tag": "block", "protocol": "blackhole"}] if limited else None,
+            routing={"rules": [{"type": "field", "network": "udp", "port": "443", "outboundTag": "block"}]} if limited else None)
+    c["inbounds"][0]["port"] = socks_port
+    if limited and up:
+        c["inbounds"][0]["streamSettings"] = {"sockopt": RCVBUF_OPT}
+        c["policy"] = SMALL_POLICY
+    return c
+
+
 def main(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     ss_key = base64.b64encode(os.urandom(16)).decode()
@@ -150,6 +176,9 @@ def main(out_dir):
     files["hysteria-xray-down-limit-only"] = hy("", "", 0, 1000, pin)
     files["hysteria-xray-no-chrome-parrot"] = hy("20000-40000", "", 0, 0, pin, parrot=False)
     files["hysteria-xray-plain"] = hy("", "", 0, 0, pin)
+    files["vless-xhttp-h3"] = xh3()
+    files["vless-xhttp-h3-speed-limit"] = xh3(up=500, limited=True)
+    files["vless-xhttp-h3-short-idle-no-parrot"] = xh3(long_idle=False, parrot=False)
     files["hysteria-xray-pin-colons"] = hy("", "", 0, 0, ":".join(pin[i:i + 2] for i in range(0, 64, 2)).upper())
     for n, c in files.items():
         with open(os.path.join(out_dir, n + ".json"), "w") as f:
