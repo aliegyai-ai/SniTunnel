@@ -72,7 +72,8 @@ object CfPolicy {
         if (blocks.size < 3) return Trigger.UNKNOWN
         val cb = cv(blocks.map { it.bytes }); val ct = cv(blocks.map { it.activeMs })
         if (cb.isNaN() || ct.isNaN()) return Trigger.UNKNOWN
-        if (minOf(cb, ct) > 0.5) return Trigger.MIXED
+        // 2.99.17: «ثابت» = معامل اختلاف ≤ 30% — بيانات 19/12 (وقت 11–28 دقيقة، 43%) مش ثابتة، فمش «بالوقت»
+        if (minOf(cb, ct) > 0.3) return Trigger.MIXED
         return when {
             cb <= ct * 0.7 -> Trigger.BYTES
             ct <= cb * 0.7 -> Trigger.TIME
@@ -190,6 +191,28 @@ object CfPolicy {
         }
         return out
     }
+
+    /**
+     * 2.99.17 — «حدث قفل» (problems.md #66): 19/12 04:53 موقعين مختلفين (nagwa وpresidency) اتقفلوا في 5 ثواني بعد
+     * 13 و5.7 ميجا — يعني القفل مش بالضرورة «حصة موقع». كل القفلات اللي بتحصل في 3 دقايق = حدث واحد، ومعاه السياق اللي
+     * يفرّق بين الفرضيات. القيم السالبة = مش معروفة (أحداث قبل 2.99.17).
+     */
+    data class Event(val at: Long, val sites: Int, val bytes: Long, val sessionMs: Long, val conns10m: Int)
+
+    enum class Factor(val ar: String) { BYTES("الحجم الكلي"), SESSION("مدة النفق"), CONNS("الاتصالات الجديدة في 10 دقائق") }
+
+    /** كل عامل ومعامل اختلافه عبر الأحداث (الأصغر = الأثبت = الأرجح إنه السبب) — محتاج 3 أحداث معروفة القيمة */
+    fun factors(events: List<Event>): List<Pair<Factor, Double>> {
+        val vals = mapOf(
+            Factor.BYTES to events.map { it.bytes }.filter { it > 0 },
+            Factor.SESSION to events.map { it.sessionMs }.filter { it > 0 },
+            Factor.CONNS to events.map { it.conns10m.toLong() }.filter { it > 0 },
+        )
+        return vals.mapNotNull { (f, xs) -> if (xs.size < 3) null else cv(xs).takeIf { !it.isNaN() }?.let { f to it } }.sortedBy { it.second }
+    }
+
+    /** النموذج واضح كفاية إننا نقيّد على أساسه؟ (الحد بالحجم أو بالوقت بثبات) — غير كده: مفيش تقييد على نموذج مش واضح */
+    fun modelClear(t: Trigger) = t == Trigger.BYTES || t == Trigger.TIME
 
     /** «2.5 ساعة» / «40 دقيقة» */
     fun dur(ms: Long): String = when {

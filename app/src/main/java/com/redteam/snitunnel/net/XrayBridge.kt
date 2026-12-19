@@ -252,6 +252,7 @@ class XrayBridge(
             relayOk()
             r = up
             upstreams += up
+            if (saverOn) CfSaver.onConnect()   // 2.99.17: سياق أحداث القفل
             // 2.99.11: عدّاد وضع التوفير لكل عنوان (نسخة الـ VPN بس)
             val cnt = if (limited) up.inetAddress?.hostAddress else null
             // 2.99.13: أولوية التفاعلي — الاتصال اللي يعدّي 2 ميجا (فيديو/تحميل) بياخد نص حد وضع التوفير
@@ -545,6 +546,15 @@ class XrayBridge(
         }
 
         override fun drop(ips: Collection<String>) { closeTo(ips) }
+
+        override fun exclude(ips: Collection<String>) {
+            val keep = relayTargets.filter { it.address?.hostAddress !in ips }
+            if (keep.isEmpty() || keep.size == relayTargets.size) return
+            relayTargets = keep
+            if (relayTarget?.address?.hostAddress in ips) relayTarget = keep.first()
+            connectedIp = keep.mapNotNull { it.address?.hostAddress }.joinToString("+")
+            AppLog.i(TAG, "وضع التوفير: أُخرج ${ips.joinToString("+")} من الوسيط — الباقي ${connectedIp}")
+        }
     }
 
     private fun closeTo(ips: Collection<String>): Int {

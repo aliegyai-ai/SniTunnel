@@ -52,6 +52,18 @@ fun CfLanesScreen(onBack: () -> Unit) {
                     x.eta?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                     if (x.exhausted) Text("استُهلكت كل المسارات مؤقتاً — ستعود تلقائياً", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                 }
+                // 2.99.17: النموذج مش واضح ← مفيش تقييد على الحصة
+                if (!x.clear) Text("نمط الإغلاق غير واضح بعد، فلا تقييد ولا انتقال على أساس الحصة: السرعة حتى 1 ميغابت/ث، " +
+                    "والانتقال فوري عند إغلاق موقع فعلاً.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
+            }
+        }
+
+        // 2.99.17: أحداث الإغلاق بسياقها والفرضيات
+        if (x.events.isNotEmpty()) Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("أحداث الإغلاق", fontWeight = FontWeight.SemiBold)
+                x.events.forEach { Text(it, fontSize = 12.sp) }
             }
         }
 

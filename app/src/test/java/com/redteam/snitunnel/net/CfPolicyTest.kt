@@ -159,6 +159,33 @@ class CfPolicyTest {
         assertEquals((94 * MB * 0.7).toLong().coerceAtMost((40 * MB * 0.7).toLong()), CfPolicy.quota(m))
     }
 
+    @Test fun factorsRankMostStableFirst() {
+        // مدة النفق ثابتة (~20 دقيقة) والحجم متغيّر جداً ← مدة النفق الأول
+        val ev = listOf(
+            CfPolicy.Event(0, 1, 95 * MB, 20 * MIN, 40), CfPolicy.Event(0, 2, 18 * MB, 21 * MIN, 300), CfPolicy.Event(0, 1, 4 * MB, 19 * MIN, 120))
+        assertEquals(CfPolicy.Factor.SESSION, CfPolicy.factors(ev).first().first)
+    }
+
+    @Test fun factorsIgnoreUnknownValues() {
+        // أحداث قبل 2.99.17 (سياق مجهول = سالب) مابتدخلش
+        val ev = listOf(CfPolicy.Event(0, -1, 95 * MB, -1, -1), CfPolicy.Event(0, 2, 18 * MB, 21 * MIN, 300), CfPolicy.Event(0, 1, 4 * MB, 19 * MIN, 120))
+        val f = CfPolicy.factors(ev).map { it.first }
+        assertEquals(listOf(CfPolicy.Factor.BYTES), f)
+    }
+
+    @Test fun modelClearOnlyForStableTrigger() {
+        assertTrue(CfPolicy.modelClear(Trigger.BYTES))
+        assertTrue(!CfPolicy.modelClear(Trigger.MIXED))
+        assertTrue(!CfPolicy.modelClear(Trigger.UNKNOWN))
+    }
+
+    @Test fun realDataIsNotClear() {
+        // بيانات 19/12 الحقيقية بعد دمج الأحداث: مش واضح ← مفيش تقييد
+        val bl = CfPolicy.mergeBlocks(listOf(Block(95 * MB, 19 * MIN, 0), Block(4400 * 1024, 28 * MIN, 10 * HOUR), Block(13 * MB, 9 * MIN, 20 * HOUR), Block(5700 * 1024, 11 * MIN, 20 * HOUR + 5000)))
+        assertEquals(3, bl.size)
+        assertTrue(!CfPolicy.modelClear(CfPolicy.trigger(bl)))
+    }
+
     @Test fun durFormat() {
         assertEquals("40 دقيقة", CfPolicy.dur(40 * MIN))
         assertEquals("2.5 ساعة", CfPolicy.dur((2.5 * HOUR).toLong()))

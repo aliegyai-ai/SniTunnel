@@ -72,6 +72,8 @@ object CfSaver {
         var notified = false
         /** 2.99.14: نتيجة آخر تجربة قياس */
         var lastExp = ""
+        /** 2.99.17: أحداث القفل بسياقها (problems.md #66) */
+        val events = mutableListOf<CfPolicy.Event>()
         fun ipsOf(site: String) = ipSite.filter { it.value == site }.keys.ifEmpty { setOf(site) }
     }
     private val nets = ConcurrentHashMap<String, NetSt>()
@@ -85,6 +87,8 @@ object CfSaver {
         fun moveTo(ips: List<String>, old: Collection<String>, dropOld: Boolean)
         /** يقفل كل اتصالات [ips] */
         fun drop(ips: Collection<String>)
+        /** 2.99.17: يشيل [ips] من قايمة الوسيط لو فيه غيرها — الاتصالات الجديدة ماتروحلهاش */
+        fun exclude(ips: Collection<String>)
     }
     @Volatile var engaged = false; private set
     @Volatile private var net = ""
@@ -108,6 +112,11 @@ object CfSaver {
     @Volatile var useKbps = 0.0; private set
     @Volatile private var planBytes = 0L
     @Volatile private var expStart = 0L
+    /** 2.99.17: سياق أحداث القفل — بداية الجلسة، واتصالات الوسيط الجديدة (آخر 10 دقايق) */
+    @Volatile private var engagedAt = 0L
+    private val connTimes = java.util.ArrayDeque<Long>()
+    /** 2.99.17: آخر مرة اتقفلت اتصالات موقع قرّب من حصته (مرة واحدة كل 10 دقايق، مش كل ثانيتين) */
+    private val dropped = ConcurrentHashMap<String, Long>()
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
@@ -134,12 +143,16 @@ object CfSaver {
     private fun siteOf(n: String, ip: String) = methodIps[ip]?.takeIf { n == net } ?: st(n).ipSite[ip] ?: ip
 
     // ── اللي اتعلّمناه ──
-    fun quota(n: String = net): Long = st(n).let { s -> synchronized(s) { CfPolicy.quota(s.blocks.toList()) } }
-    fun timeQuota(n: String = net): Long? = st(n).let { s -> synchronized(s) { CfPolicy.timeQuotaMs(s.blocks.toList()) } }
+    /** 2.99.17: القفلات اللي حصلت مع بعض (3 دقايق) — حتى لو مواقع مختلفة — حدث واحد */
+    private fun merged(s: NetSt) = synchronized(s) { CfPolicy.mergeBlocks(s.blocks.toList()) }
+    fun quota(n: String = net): Long = CfPolicy.quota(merged(st(n)))
+    fun timeQuota(n: String = net): Long? = CfPolicy.timeQuotaMs(merged(st(n)))
     fun cool(n: String = net): Long = st(n).let { s -> synchronized(s) { CfPolicy.cooldown(s.cools.toList()) } }
-    fun trigger(n: String = net): CfPolicy.Trigger = st(n).let { s -> synchronized(s) { CfPolicy.trigger(s.blocks.toList()) } }
+    fun trigger(n: String = net): CfPolicy.Trigger = CfPolicy.trigger(merged(st(n)))
+    /** 2.99.17: النموذج واضح؟ غير كده مفيش تقييد ولا نقل على أساس الحصة (السرعة 1 ميغابت، والنقل لما موقع يتقفل فعلاً) */
+    fun clear(n: String = net) = CfPolicy.modelClear(trigger(n))
 
-    private fun frac(l: LaneSt, n: String = net) = CfPolicy.frac(l.used, l.activeMs, quota(n), timeQuota(n))
+    private fun frac(l: LaneSt, n: String = net) = if (!clear(n)) 0.0 else CfPolicy.frac(l.used, l.activeMs, quota(n), timeQuota(n))
 
     /** العدّاد بيرجع صفر: المستهلك بعد مدة قفل من نقلنا منه، والمستعمل لو فضل مااستُعملش مدة قفل كاملة */
     private fun maintain(n: String, now: Long = System.currentTimeMillis()) {
@@ -200,11 +213,13 @@ object CfSaver {
         if (!methodIps.containsKey(firstIp)) methodIps[firstIp] = s.ipSite[firstIp] ?: firstIp
         maintain(n)
         setCurrent(methodIps.getValue(firstIp))
+        engagedAt = System.currentTimeMillis(); synchronized(connTimes) { connTimes.clear() }; dropped.clear()
         exhausted = available().isEmpty() && frac(lane(n, current)) >= CfPolicy.HARD_FRAC
         engaged = true
         onEngaged(ctx)
         AppLog.i(TAG, "وضع التوفير يعمل: ${label(current)} — ${mb(lane(n, current).used)}/${mb(quota())} ميغابايت · " +
-            "${available().size} مسار متاح غيره (${methodSites().size} موقع، ${methodIps.size} عنوان) · مدة القفل ${CfPolicy.dur(cool())}")
+            "${available().size} مسار متاح غيره (${methodSites().size} موقع، ${methodIps.size} عنوان) · مدة القفل ${CfPolicy.dur(cool())}" +
+            if (clear()) "" else " · نمط الإغلاق غير واضح بعد ← بلا تقييد على الحصة")
         return ++session
     }
 
@@ -251,7 +266,7 @@ object CfSaver {
             AppLog.i(TAG, "عادت مسارات Cloudflare متاحة (${available().size}) — رفع الحد")
             app?.let { SpeedLimit.apply(it, net) }
         }
-        val k = CfPolicy.adaptiveKbps(planLanes(now), quota(), cool(), learned = st(net).let { s -> synchronized(s) { s.blocks.isNotEmpty() } })
+        val k = CfPolicy.adaptiveKbps(planLanes(now), quota(), cool(), learned = clear() && st(net).let { s -> synchronized(s) { s.blocks.isNotEmpty() } })
         val old = adaptive
         adaptive = k
         if (force) return
@@ -271,7 +286,15 @@ object CfSaver {
     /** حد السرعة اللي الوضع بيفرضه دلوقتي (كيلوبت) — 0 = مفيش */
     fun capDownKbps() = if (!engaged || isExperiment()) 0 else if (exhausted) CfPolicy.LAST_KBPS else adaptive
     /** 2.99.13: سرعة الاتصال التقيل (بعد 2 ميجا) — 0 = من غير تنظيم */
-    fun bulkKbps() = if (!engaged || isExperiment()) 0 else CfPolicy.bulkKbps(capDownKbps())
+    fun bulkKbps() = if (!engaged || isExperiment() || !clear()) 0 else CfPolicy.bulkKbps(capDownKbps())
+
+    /** 2.99.17: الوسيط بيبلّغ عن كل اتصال جديد بعنوان Cloudflare (سياق أحداث القفل) */
+    fun onConnect() {
+        if (!engaged) return
+        val now = System.currentTimeMillis()
+        synchronized(connTimes) { connTimes.addLast(now); while (connTimes.isNotEmpty() && now - connTimes.first > 10 * CfPolicy.MIN) connTimes.removeFirst() }
+    }
+    private fun conns10m(now: Long) = synchronized(connTimes) { connTimes.count { now - it <= 10 * CfPolicy.MIN } }
     private fun isExperiment() = st(net).lanes[current]?.experiment == true
     fun capUpKbps() = if (!engaged) 0 else CfPolicy.UP_KBPS
 
@@ -309,9 +332,14 @@ object CfSaver {
         val cur = st(net).lanes[current] ?: return
         plan(now)
         if (cur.experiment) return
+        // مسار تاني (في الاتصال المتعدّد أو بعد التوزيع) قرّب من حصته: يتشال من الوسيط ويتقفل **مرة واحدة** —
+        // 2.99.16 كان بيقفله كل ثانيتين والوسيط بيرجع يفتح له اتصالات جديدة (19/12 04:52، problems.md #66)
         st(net).lanes.forEach { (site, l) ->
-            if (site != current && !l.cooling && l.used > 0 && frac(l) >= CfPolicy.HARD_FRAC + 0.05 && now - l.lastUse < 10_000)
-                mover?.let { m -> async { m.drop(methodIpsOf(site)); AppLog.i(TAG, "${label(site)} قرّب من حصته — أُغلقت اتصالاته المتبقية") } }
+            if (site != current && !l.cooling && l.used > 0 && frac(l) >= CfPolicy.HARD_FRAC + 0.05 && now - l.lastUse < 10_000 &&
+                now - (dropped[site] ?: 0) > 10 * CfPolicy.MIN) {
+                dropped[site] = now
+                mover?.let { m -> async { val ips = methodIpsOf(site); m.exclude(ips); m.drop(ips); AppLog.i(TAG, "${label(site)} قرّب من حصته — أُخرج من الوسيط وأُغلقت اتصالاته") } }
+            }
         }
         val cf = frac(cur)
         if (cf < CfPolicy.HARD_FRAC) { evaluateSoft(now, cur); return }
@@ -418,6 +446,7 @@ object CfSaver {
         l.blockedAt = now; l.probes = 0; l.nextProbe = now + CONFIRM_MS; l.lastFailProbe = 0; l.confirmed = false
         l.learn = l.used >= CfPolicy.LEARN_MIN_BYTES
         val nIps = s.ipsOf(site).size
+        recordEvent(n, s, l.used, now)
         if (l.learn) {
             synchronized(s) { s.blocks += Block(l.used, l.activeMs, now); while (s.blocks.size > MAX_OBS) s.blocks.removeAt(0) }
             AppLog.w(TAG, "${label(site)} أُغلق بعد ${mb(l.used)} ميغابايت و${CfPolicy.dur(l.activeMs)} استعمال${if (l.experiment) " (تجربة القياس)" else ""}" +
@@ -428,9 +457,29 @@ object CfSaver {
         prune(s)
         save(force = true)
         // الوسيط: الاتصالات الجديدة تبعد عن الموقع ده لو فيه غيره في القايمة (من غير ما يستنى يفشل كل دقيقة)
-        if (engaged && n == net && site == current && !l.experiment) {
-            val left = available()
-            if (left.isNotEmpty()) async { moveFrom(site, left, hard = true) }
+        if (engaged && n == net && !l.experiment) {
+            mover?.exclude(methodIpsOf(site))
+            if (site == current) {
+                val left = available()
+                if (left.isNotEmpty()) async { moveFrom(site, left, hard = true) }
+            }
+        }
+    }
+
+    /**
+     * 2.99.17: قفلة ← «حدث قفل». لو فيه حدث في آخر 3 دقايق (موقع تاني اتقفل معاه) بيتضم له، غير كده حدث جديد بسياقه:
+     * مدة الجلسة، والاتصالات الجديدة في 10 دقايق. (الحجم = استهلاك المواقع المقفولة.)
+     */
+    private fun recordEvent(n: String, s: NetSt, bytes: Long, now: Long) {
+        synchronized(s) {
+            val last = s.events.lastOrNull()
+            if (last != null && now - last.at <= 3 * CfPolicy.MIN) {
+                s.events[s.events.size - 1] = last.copy(sites = last.sites + 1, bytes = last.bytes + bytes)
+            } else {
+                val on = engaged && n == net
+                s.events += CfPolicy.Event(now, 1, bytes, if (on && engagedAt > 0) now - engagedAt else -1, if (on) conns10m(now) else -1)
+                while (s.events.size > MAX_OBS) s.events.removeAt(0)
+            }
         }
     }
 
@@ -517,6 +566,11 @@ object CfSaver {
             if (ok && !l.confirmed) {
                 // رجع في فحص التأكيد ← إغلاق عابر: مايتحسبش حد
                 if (l.learn) synchronized(s) { s.blocks.removeAll { it.at == l.blockedAt } }
+                // والحدث بتاعه: لو لوحده بيتشال، لو معاه مواقع تانية بيقل واحد
+                synchronized(s) {
+                    val i = s.events.indexOfLast { kotlin.math.abs(it.at - l.blockedAt) <= 3 * CfPolicy.MIN }
+                    if (i >= 0) { val e = s.events[i]; if (e.sites <= 1) s.events.removeAt(i) else s.events[i] = e.copy(sites = e.sites - 1, bytes = (e.bytes - l.used).coerceAtLeast(0)) }
+                }
                 AppLog.i(TAG, "${label(site)} عاد خلال دقيقتين — إغلاق عابر (إشارة أو شبكة)، لم يُحسب حداً")
                 val keepUsed = l.used; val keepActive = l.activeMs; val exp = l.experiment
                 l.reset(); l.used = keepUsed; l.activeMs = keepActive; l.experiment = exp
@@ -568,6 +622,7 @@ object CfSaver {
     fun etaText(): String? {
         if (!engaged) return null
         if (isExperiment()) return "تجربة القياس جارية"
+        if (!clear()) return "نمط الإغلاق قيد التعلّم"
         if (useKbps <= 0.0) return null
         val eta = CfPolicy.etaMs(planLanes(System.currentTimeMillis()), quota(), cool(), useKbps) ?: return "مستدام بهذا الاستهلاك"
         return "يكفي ${CfPolicy.dur(eta)} بهذا الاستهلاك"
@@ -577,7 +632,8 @@ object CfSaver {
     fun homeLine(): String {
         if (!engaged || current.isEmpty()) return ""
         val left = available().size
-        return "توفير · ${shortName(current)} · ${mb(lane(net, current).used)}/${mb(quota())} ميغابايت · " +
+        val q = if (clear()) "/${mb(quota())}" else ""
+        return "توفير · ${shortName(current)} · ${mb(lane(net, current).used)}$q ميغابايت · " +
             (if (exhausted) "انتهت المسارات مؤقتاً" else "$left ${if (left == 1) "مسار" else "مسارات"} متاحة") +
             (etaText()?.let { " · $it" } ?: "")
     }
@@ -589,6 +645,7 @@ object CfSaver {
         val enabled: Boolean, val engaged: Boolean, val net: String, val quotaMb: String, val timeQuota: String?, val trigger: String,
         val cool: String, val coolLearned: Boolean, val blocks: Int, val capKbps: Int, val sustainKbps: Int, val useKbps: Int,
         val eta: String?, val exhausted: Boolean, val experiment: Boolean, val lastExp: String, val lanes: List<LaneView>,
+        val clear: Boolean = true, val events: List<String> = emptyList(),
     )
 
     fun view(): View? {
@@ -615,7 +672,8 @@ object CfSaver {
         }.sortedWith(compareBy({ it.state.ordinal }, { -it.frac }))
         val bl = synchronized(s) { s.blocks.size }; val cl = synchronized(s) { s.cools.isNotEmpty() }
         return View(enabled(c), engaged, n, mb(q), tq?.let { CfPolicy.dur(it) }, trigger(n).ar, CfPolicy.dur(co), cl, bl,
-            capDownKbps(), CfPolicy.sustainableKbps(lanes.size, q, co), useKbps.toInt(), etaText(), exhausted, experimentRunning(), s.lastExp, lanes)
+            capDownKbps(), CfPolicy.sustainableKbps(lanes.size, q, co), useKbps.toInt(), etaText(), exhausted, experimentRunning(), s.lastExp, lanes,
+            clear(n), eventLines(s))
     }
 
     /** للتقرير الشامل */
@@ -634,6 +692,7 @@ object CfSaver {
         if (engaged) lines += "الآن: الحد ↓ ${SpeedLimit.chip(capDownKbps())} ميغابت/ث · الاستهلاك الفعلي ${SpeedLimit.chip(useKbps.toInt())} · " +
             "المستدام ${SpeedLimit.chip(CfPolicy.sustainableKbps(methodSites().size, quota(n), cool(n)))}" + (etaText()?.let { " · $it" } ?: "")
         if (s.lastExp.isNotBlank()) lines += "تجربة القياس: ${s.lastExp}"
+        eventLines(s).takeIf { it.isNotEmpty() }?.let { lines += "أحداث الإغلاق:"; lines += it }
         if (co.isNotEmpty()) lines += "مدد القفل المُلاحَظة (${co.size}): " + co.takeLast(6).joinToString(" · ") { "${CfPolicy.dur(it.lowMs)}–${CfPolicy.dur(it.highMs)}" }
         val now = System.currentTimeMillis()
         val ls = s.lanes.entries.filter { it.value.used > 0 || it.value.cooling || it.value.spentAt > 0 }
@@ -647,6 +706,23 @@ object CfSaver {
             }
         }
         return lines.joinToString("\n")
+    }
+
+    /** 2.99.17: جدول أحداث القفل + الفرضيات (الأثبت الأول) */
+    fun eventLines(s: NetSt): List<String> {
+        val ev = synchronized(s) { s.events.toList() }
+        if (ev.isEmpty()) return emptyList()
+        val out = ev.takeLast(6).map { e ->
+            "• ${java.text.SimpleDateFormat("dd/MM HH:mm", Locale.US).format(java.util.Date(e.at))}: " +
+                (if (e.sites > 0) "${e.sites} موقع" else "؟ موقع") + " · ${mb(e.bytes)} ميغابايت · " +
+                (if (e.sessionMs > 0) "النفق ${CfPolicy.dur(e.sessionMs)}" else "النفق ؟") + " · " +
+                (if (e.conns10m >= 0) "${e.conns10m} اتصال جديد/10 دقائق" else "الاتصالات ؟")
+        }.toMutableList()
+        val f = CfPolicy.factors(ev)
+        out += if (f.isEmpty()) "الفرضيات: تحتاج 3 أحداث بسياق معروف (لديك ${ev.count { it.sessionMs > 0 }})"
+            else "الفرضيات (الأثبت أرجح): " + f.joinToString(" · ") { (k, v) -> "${k.ar} ${(v * 100).toInt()}%" } +
+                if (f.first().second <= 0.3) " ← «${f.first().first.ar}» ثابت تقريباً" else " ← لا عامل ثابت بعد"
+        return out
     }
 
     private fun notifyExhausted() = notify("وضع التوفير: انتهت مسارات Cloudflare مؤقتاً",
@@ -685,8 +761,16 @@ object CfSaver {
             j.optJSONArray("cools")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { s.cools += Cool(it.getLong(0), it.getLong(1)) } }
             s.notified = j.optBoolean("nt")
             s.lastExp = j.optString("le")
+            loadEvents(j, s)
             nets[n] = s
         }
+    }
+
+    private fun loadEvents(j: JSONObject, s: NetSt) {
+        val a = j.optJSONArray("ev")
+        if (a != null) { for (i in 0 until a.length()) a.getJSONArray(i).let { s.events += CfPolicy.Event(it.getLong(0), it.getInt(1), it.getLong(2), it.getLong(3), it.getInt(4)) }; return }
+        // قبل 2.99.17: أحداث من القفلات المدمجة (السياق مجهول)
+        synchronized(s) { CfPolicy.mergeBlocks(s.blocks.toList()) }.forEach { b -> s.events += CfPolicy.Event(b.at, -1, b.bytes, -1, -1) }
     }
 
     /**
@@ -713,6 +797,7 @@ object CfSaver {
             j.optJSONArray("cools")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { s.cools += Cool(it.getLong(0), it.getLong(1)) } }
             s.notified = j.optBoolean("nt")
             s.lastExp = j.optString("le")
+            loadEvents(j, s)
             nets[n] = s
             if (bl.size != s.blocks.size) AppLog.i(TAG, "تحويل بيانات وضع التوفير: ${byIp.size} عنوان ← ${s.lanes.size} موقع · ${bl.size} قفلة ← ${s.blocks.size}")
         }
@@ -735,7 +820,9 @@ object CfSaver {
                 }
                 val ips = JSONObject(); s.ipSite.forEach { (ip, site) -> ips.put(ip, site) }
                 val (bl, co) = synchronized(s) { s.blocks.toList() to s.cools.toList() }
+                val ev = synchronized(s) { s.events.toList() }
                 o.put(n, JSONObject().put("lanes", ls).put("ips", ips)
+                    .put("ev", JSONArray(ev.map { JSONArray(listOf(it.at, it.sites, it.bytes, it.sessionMs, it.conns10m)) }))
                     .put("blocks", JSONArray(bl.map { JSONArray(listOf(it.bytes, it.activeMs, it.at)) }))
                     .put("cools", JSONArray(co.map { JSONArray(listOf(it.lowMs, it.highMs)) }))
                     .put("nt", s.notified).put("le", s.lastExp))
