@@ -29,6 +29,8 @@ object AdLists {
         "google-analytics.com", "app-measurement.com", "scorecardresearch.com", "singular.net", "appsflyer.com", "appsflyersdk.com",
         "adjust.com", "adjust.world", "kochava.com", "mixpanel.com", "amplitude.com", "hotjar.com",
         "clarity.ms", "quantserve.com", "chartbeat.com", "newrelic.com", "nr-data.net",
+        // 2.99.19 (problems.md #69): متتبّع TikTok في المواقع (مش التطبيق — tiktok.com نفسه مش محجوب)، وTealium
+        "analytics.tiktok.com", "tiqcdn.com",
     )
 
     /** ممنوع يتحجب أبداً — هو ولا أي حاجة تحته */

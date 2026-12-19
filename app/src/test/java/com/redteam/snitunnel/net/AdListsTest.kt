@@ -32,6 +32,17 @@ class AdListsTest {
         assertTrue(AdLists.domains(AdLists.Mode.OFF).isEmpty())
     }
 
+    @Test fun tiktokTrackerBlockedButAppNot() {
+        // 2.99.19: متتبّع TikTok وTealium في «الإعلانات والتتبع» بس — والتطبيق نفسه شغّال
+        val all = AdLists.domains(AdLists.Mode.ALL)
+        assertTrue(all.any { AdLists.matches("analytics.tiktok.com", it) })
+        assertTrue(all.any { AdLists.matches("tags.tiqcdn.com", it) })
+        listOf("www.tiktok.com", "m.tiktok.com", "www.tiktokv.com", "api16-normal-c-useast1a.tiktokv.com", "v16-webapp.tiktok.com").forEach { d ->
+            assertTrue("$d محجوب", all.none { AdLists.matches(d, it) })
+        }
+        assertTrue(AdLists.domains(AdLists.Mode.ADS).none { AdLists.matches("analytics.tiktok.com", it) })
+    }
+
     @Test fun matchesIsSuffixAware() {
         assertTrue(AdLists.matches("a.doubleclick.net", "doubleclick.net"))
         assertTrue(!AdLists.matches("notdoubleclick.net", "doubleclick.net"))

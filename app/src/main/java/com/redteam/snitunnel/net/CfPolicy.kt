@@ -101,8 +101,49 @@ object CfPolicy {
         return v.coerceIn(MIN_COOL_MS, MAX_COOL_MS)
     }
 
-    /** فحص الرجوع: بعد 15 دقيقة، وبعدين 30، وبعدين كل ساعة */
+    /** فحص الرجوع (المواعيد الأساسية): بعد 15 دقيقة، وبعدين 30، وبعدين كل ساعة */
     fun probeDelay(attempt: Int): Long = when (attempt) { 0 -> 15 * MIN; 1 -> 30 * MIN; else -> 60 * MIN }
+
+    /**
+     * 2.99.19 — ميعاد فحص الرجوع الجاي (problems.md #69). المواعيد الأساسية ([probeDelay]) كانت بتقيس مدة القفل بغلط لحد
+     * ساعة (عشان كده «2–3 ساعات»). [attempt] = عدد الفحوص اللي فشلت بعد التأكيد (0 = أول فحص بعد التأكيد، من [blockedAt]).
+     * [mids] = منتصف مدد القفل اللي اتقاست قبل كده (من وقت القفل).
+     * - **من غير قياس:** نفس المواعيد لحد 90 دقيقة من القفل، وبعدها كل 20 دقيقة (بدل كل ساعة).
+     * - **بعد قياس:** كل 10 دقايق من نص ساعة قبل أقصر مدة اتقاست لحد نص ساعة بعد أطول مدة، وبرّه كده المواعيد الأساسية
+     *   (قبل الفترة: بنقفز لأولها لو أقرب) وكل ساعة بعدها.
+     * أقل فاصل 5 دقايق. كل فحص = محاولة TCP واحدة (من غير بيانات).
+     */
+    fun nextProbe(blockedAt: Long, now: Long, attempt: Int, mids: List<Long>): Long {
+        val base = if (attempt == 0) blockedAt + probeDelay(0) else now + probeDelay(attempt)
+        val next = if (mids.isEmpty()) {
+            if (now - blockedAt >= 90 * MIN) now + 20 * MIN else minOf(base, blockedAt + 90 * MIN)
+        } else {
+            val lo = blockedAt + mids.min() - 30 * MIN
+            val hi = blockedAt + mids.max() + 30 * MIN
+            when {
+                now < lo -> minOf(base, lo)
+                now < hi -> now + 10 * MIN
+                else -> now + 60 * MIN
+            }
+        }
+        return next.coerceAtLeast(now + 5 * MIN)
+    }
+
+    /**
+     * 2.99.19 — نوع القفلة (problems.md #69):
+     * - [PRE]: اتقفل وإحنا مستهلكين عليه صفر — غالباً كان مقفول من قبل (الصيّاد أو جلسة قبلها): مش حدث، ومش بنتعلّم منه مدة القفل.
+     * - [JOIN]: فيه حدث في آخر 3 دقايق ← نفس الحدث (موقع تاني اتقفل معاه).
+     * - [QUIET]: «قفل بلا استهلاك» — أقل من [LEARN_MIN_BYTES] ولوحده: دليل إن السبب مش الحجم، بيتسجّل منفصل عن الأحداث.
+     * - [EVENT]: حدث قفل جديد.
+     */
+    enum class BlockKind { PRE, JOIN, QUIET, EVENT }
+
+    fun blockKind(used: Long, sinceLastEventMs: Long?): BlockKind = when {
+        used <= 0 -> BlockKind.PRE
+        sinceLastEventMs != null && sinceLastEventMs in 0..(3 * MIN) -> BlockKind.JOIN
+        used < LEARN_MIN_BYTES -> BlockKind.QUIET
+        else -> BlockKind.EVENT
+    }
 
     /** نسبة استهلاك المسار من حصته — بالحجم، أو بالوقت لو الحد طلع بالوقت (الأعلى فيهم) */
     fun frac(bytes: Long, activeMs: Long, quota: Long, timeQuota: Long?): Double {

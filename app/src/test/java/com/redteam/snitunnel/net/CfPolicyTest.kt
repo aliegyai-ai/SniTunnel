@@ -75,6 +75,47 @@ class CfPolicyTest {
         assertEquals(60 * MIN, CfPolicy.probeDelay(5))
     }
 
+    // ── 2.99.19 (problems.md #69) ──
+    /** سلسلة مواعيد الفحص (بالدقايق من القفل) لو كل الفحوص فشلت لحد [untilMin] */
+    private fun schedule(mids: List<Long>, untilMin: Long): List<Long> {
+        val out = mutableListOf<Long>()
+        var t = CfPolicy.nextProbe(0, 2 * MIN, 0, mids)   // بعد فحص التأكيد (دقيقتين)
+        var attempt = 0
+        while (t <= untilMin * MIN) { out += t / MIN; attempt++; t = CfPolicy.nextProbe(0, t, attempt, mids) }
+        return out
+    }
+
+    @Test fun probeWithoutLearningEvery20AfterNinety() {
+        // نفس الأول (15، 45)، وبعد 90 دقيقة كل 20 بدل كل ساعة
+        assertEquals(listOf(15L, 45L, 90L, 110L, 130L, 150L, 170L), schedule(emptyList(), 180))
+    }
+
+    @Test fun probeDenseAroundLearnedCooldown() {
+        // اتقاس قبل كده 150 و170 دقيقة ← كل 10 دقايق من 120 لحد 200، وبعدها كل ساعة
+        val s = schedule(listOf(150 * MIN, 170 * MIN), 270)
+        assertEquals(listOf(15L, 45L, 105L, 120L, 130L, 140L, 150L, 160L, 170L, 180L, 190L, 200L, 260L), s)
+    }
+
+    @Test fun probeShortCooldownAndFiveMinuteFloor() {
+        // مدة قصيرة اتقاست (20 دقيقة) ← الفترة بتبدأ قبل القفل نفسه: كل 10 دقايق من أول فحص
+        val first = CfPolicy.nextProbe(0, 2 * MIN, 0, listOf(20 * MIN))
+        assertEquals(12 * MIN, first)
+        assertEquals(22 * MIN, CfPolicy.nextProbe(0, first, 1, listOf(20 * MIN)))
+        // أول الفترة (30) أقرب من 5 دقايق ← 5 دقايق بالظبط
+        assertEquals(32 * MIN, CfPolicy.nextProbe(0, 27 * MIN, 1, listOf(60 * MIN)))
+    }
+
+    @Test fun blockKinds() {
+        assertEquals(CfPolicy.BlockKind.PRE, CfPolicy.blockKind(0, null))
+        assertEquals(CfPolicy.BlockKind.PRE, CfPolicy.blockKind(0, MIN))           // حتى لو فيه حدث قريب
+        assertEquals(CfPolicy.BlockKind.QUIET, CfPolicy.blockKind(MB / 3, null))
+        assertEquals(CfPolicy.BlockKind.QUIET, CfPolicy.blockKind(MB / 3, 10 * MIN))
+        assertEquals(CfPolicy.BlockKind.JOIN, CfPolicy.blockKind(MB / 3, 2 * MIN))  // موقع تاني اتقفل معاه
+        assertEquals(CfPolicy.BlockKind.JOIN, CfPolicy.blockKind(13 * MB, 5_000))
+        assertEquals(CfPolicy.BlockKind.EVENT, CfPolicy.blockKind(13 * MB, null))
+        assertEquals(CfPolicy.BlockKind.EVENT, CfPolicy.blockKind(13 * MB, 4 * MIN))
+    }
+
     @Test fun fracTakesWorseOfBytesAndTime() {
         assertEquals(0.5, CfPolicy.frac(10 * MB, 0, 20 * MB, null), 1e-9)
         assertEquals(0.9, CfPolicy.frac(10 * MB, 27 * MIN, 20 * MB, 30 * MIN), 1e-9)
