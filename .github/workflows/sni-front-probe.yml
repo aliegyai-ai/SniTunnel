@@ -1,0 +1,43 @@
+name: SNI Front Probe
+
+# فحص تشخيصي لفكرة «تمويه الـ SNI» (problems.md #68).
+# بيشتغل: (1) push على فرع اسمه probe-* (بالقيم الافتراضية — Build APK مابيشتغلش على الفروع دي)،
+# أو (2) بالإيد (Actions ← SNI Front Probe ← Run workflow) — ده محتاج الملف يكون في main.
+# مابيبنيش التطبيق، ومابيكتبش أي سر في الريبو. المرحلة 2 بتشتغل بس لو secret SERVER_DOMAIN موجود.
+
+on:
+  push:
+    branches: [ 'probe-*' ]
+  workflow_dispatch:
+    inputs:
+      cf_ip:
+        description: "عنوان Cloudflare مشترك نكلّمه (عام)"
+        required: true
+        default: "104.17.148.22"
+      camo_sni:
+        description: "اسم التمويه — دومين عام وراء Cloudflare"
+        required: true
+        default: "www.speedtest.net"
+      public_host:
+        description: "دومين عام تاني وراء Cloudflare (لاختبار التوجيه حسب Host)"
+        required: true
+        default: "www.cloudflare.com"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Run SNI front probe
+        env:
+          CF_IP: ${{ inputs.cf_ip || '104.17.148.22' }}
+          CAMO_SNI: ${{ inputs.camo_sni || 'www.speedtest.net' }}
+          PUBLIC_HOST: ${{ inputs.public_host || 'www.cloudflare.com' }}
+          SERVER_DOMAIN: ${{ secrets.SERVER_DOMAIN }}
+        run: python3 .github/scripts/sni_front_probe.py
