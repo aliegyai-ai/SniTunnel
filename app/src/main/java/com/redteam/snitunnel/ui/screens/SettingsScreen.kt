@@ -81,6 +81,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
 
             SectionCard("الشبكة", Icons.Filled.Lan, info = "MTU: القيمة 1400 مناسبة لمعظم الشبكات. إذا توقفت بعض الصفحات عن التحميل فجرّب 1300.\n\n" +
                 "خادم DNS داخل النفق: «تلقائي» يختاره حسب البروتوكول. AdGuard يحجب الإعلانات.\n\n" +
+                "حاجب الإعلانات: يغلق طلبات شبكات الإعلانات المعروفة داخل النفق قبل أن تخرج، فيوفّر البيانات ولا يعتمد على DNS. " +
+                "يعمل مع VLESS وTrojan وShadowsocks وHysteria2 (محرّك Xray). لا يزيل إعلانات فيديو يوتيوب لأنها تأتي من خوادم الفيديو نفسها.\n\n" +
                 "حظر IPv6: يمنع تسرّب الاتصالات خارج النفق عبر IPv6.\n\n" +
                 "تجاوز الشبكة المحلية: تتصل الأجهزة المحلية (الموجّه وأجهزة المنزل) مباشرةً دون المرور بالنفق.\n\n" +
                 "الوضع الخفيف: يمنع QUIC ويستخدم DNS يحجب الإعلانات لتوفير سعة الأنفاق الضيقة.") {
@@ -94,6 +96,16 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                     Opt("9.9.9.9", "Quad9", "9.9.9.9"),
                     Opt("94.140.14.14", "AdGuard", "94.140.14.14 — يحجب الإعلانات")
                 ), { v -> dns = v; s.vpnDns = v })
+                // 2.99.18: حاجب الإعلانات جوه النفق (problems.md #67)
+                val ab = com.redteam.snitunnel.net.AdBlock
+                var adMode by remember { mutableStateOf(ab.mode().key) }
+                ComboField("حاجب الإعلانات", adMode, com.redteam.snitunnel.net.AdLists.Mode.entries.map { m ->
+                    Opt(m.key, m.ar, when (m) {
+                        com.redteam.snitunnel.net.AdLists.Mode.OFF -> null
+                        com.redteam.snitunnel.net.AdLists.Mode.ADS -> "موصى به — ${com.redteam.snitunnel.net.AdLists.ADS.size} نطاق"
+                        com.redteam.snitunnel.net.AdLists.Mode.ALL -> "+ ${com.redteam.snitunnel.net.AdLists.TRACKING.size} نطاق تتبع"
+                    })
+                }, { v -> adMode = v; ab.setMode(ctx, com.redteam.snitunnel.net.AdLists.mode(v)) })
                 SwitchRow("حظر IPv6", blockV6) { blockV6 = it; s.blockIpv6 = it }
                 SwitchRow("تجاوز الشبكة المحلية", lan) { lan = it; s.bypassLan = it }
                 var lite by remember { mutableStateOf(s.liteMode) }

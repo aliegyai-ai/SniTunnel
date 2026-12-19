@@ -149,6 +149,9 @@ object FullReport {
                 appendLine("--- عناوين Cloudflare على هذه الشبكة ---")
                 appendLine(it)
             }
+            appendLine()
+            appendLine("--- حاجب الإعلانات ---")
+            appendLine(com.redteam.snitunnel.net.AdBlock.summary())
             com.redteam.snitunnel.net.CfSaver.summary()?.let {
                 appendLine()
                 appendLine("--- وضع التوفير على طرق Cloudflare ---")

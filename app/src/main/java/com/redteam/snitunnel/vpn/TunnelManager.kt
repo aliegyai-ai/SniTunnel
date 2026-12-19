@@ -131,7 +131,8 @@ class TunnelManager(
             server = cfg.hyServer, port = cfg.hyPort, password = cfg.hyPassword,
             sni = sni, pin = cfg.hyPin, obfs = cfg.hyObfs, hop = cfg.hyHop,
             limitDownKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedDownKbps() else 0,
-            limitUpKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedUpKbps() else 0
+            limitUpKbps = if (speedLimited) com.redteam.snitunnel.net.SpeedLimit.appliedUpKbps() else 0,
+            adBlock = true
         )
         udpOverUdpgw = true
         dnsViaUdpgw = false

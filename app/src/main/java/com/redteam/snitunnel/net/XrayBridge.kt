@@ -423,6 +423,8 @@ class XrayBridge(
     internal fun configForTest(relay: Int): String { relayPort = relay; return buildConfig() }
 
     private fun buildConfig(): String {
+        // 2.99.18: حاجب الإعلانات — نسخة الـ VPN بس (الصيّاد والاختبارات مابتحجبش)
+        val adRule = if (limited) AdBlock.rule() else null
         val inbound = JSONObject()
             .put("tag", "socks-in")
             .put("listen", "127.0.0.1")
@@ -431,9 +433,11 @@ class XrayBridge(
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
             // 2.99.4: الرفع اللي tun2socks بيكتبه مايتكوّمش هنا وقت الحد (أندرويد بيدي كل اتصال حوالي 6 ميجا — problems.md #57)
             .apply { if (smallSndBuf) put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt", rcvBufOpt()))) }
+            .apply { if (adRule != null) put("sniffing", AdBlock.sniffing()) }
         val outbounds = JSONArray().apply {
             outs.forEach { put(outbound(it)) }
             if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
+            if (adRule != null) put(AdBlock.outbound())
             // مخرج التقسيم: كل مخارج البروكسي بتطلع من خلاله (dialerProxy) فأول رسالة TLS تتقسم
             if (fragOn) put(JSONObject().put("tag", FRAG_TAG).put("protocol", "freedom")
                 .put("settings", JSONObject().put("fragment", JSONObject()
@@ -448,8 +452,9 @@ class XrayBridge(
         // اختبار CI (amd64 افتراضيه 512 كيلو) يبقى زي الموبايل
         if (smallSndBuf) root.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject().put("bufferSize", 4))))
         val rules = JSONArray()
+        if (adRule != null) rules.put(adRule)   // 2.99.18: الإعلانات أول قاعدة
         if (blockQuic) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
-        if (outs.size == 1 && blockQuic) root.put("routing", JSONObject().put("rules", rules))
+        if (outs.size == 1 && rules.length() > 0) root.put("routing", JSONObject().put("rules", rules))
         if (outs.size > 1) {
             // Auto: Xray بيقيس كل المخارج كل 30 ثانية ويوجّه للأسرع، ولو واحد وقع بيتنقل للتاني من غير قطع
             root.put("observatory", JSONObject()
@@ -632,6 +637,7 @@ class XrayBridge(
                         if (line.isNotBlank()) {
                             // 2.93: «failed to dial to 127.0.0.1:<الوسيط>» = صدى لفشل الوسيط نفسه — بيتعدّ في سطر الوسيط المختصر بدل سطر لكل واحد
                             if (relayPort != 0 && line.contains("failed to dial to 127.0.0.1:$relayPort")) xrayDialFails.incrementAndGet()
+                            else if (AdBlock.onLogLine(line)) Unit   // 2.99.18: طلب إعلان اتحجب — بيتعدّ ومايدخلش السجل
                             else AppLog.i(TAG, "xray: $line")
                             if (line.contains("failed", true) || line.contains("error", true)) lastError = line
                         }

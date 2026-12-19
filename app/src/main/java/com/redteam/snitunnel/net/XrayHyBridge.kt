@@ -37,7 +37,9 @@ class XrayHyBridge(
     /** «20000-40000» — تنقّل المنافذ زي المحرّك الأصلي (المنفذ الأساسي + المدى، كل 20–60 ثانية) */
     private val hop: String = "",
     private val limitDownKbps: Int = 0,
-    private val limitUpKbps: Int = 0
+    private val limitUpKbps: Int = 0,
+    /** 2.99.18: حاجب الإعلانات (نسخة الـ VPN بس) — [AdBlock] */
+    private val adBlock: Boolean = false
 ) {
     companion object {
         private const val TAG = "HY2"
@@ -116,6 +118,8 @@ class XrayHyBridge(
         val inbound = JSONObject().put("tag", "socks-in").put("listen", "127.0.0.1").put("port", socksPort)
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
+        val adRule = if (adBlock) AdBlock.rule() else null
+        if (adRule != null) inbound.put("sniffing", AdBlock.sniffing())
         // 2.99.4: وقت حد الرفع مخزن استقبال صغير لمدخل SOCKS (SOL_SOCKET=1، SO_RCVBUF=8؛ الاتصالات بتورثه من سوكيت
         // الاستماع). أندرويد بيدي كل اتصال حوالي 6 ميجا، فالرفع اللي tun2socks بيكتبه كان بيتكوّم هنا بسرعة كاملة —
         // العدّاد زاد 32 ميجا في 25 ثانية والحد نص ميجا، والزيادة بتترمي لما التطبيق يقفل (problems.md #57)
@@ -126,15 +130,19 @@ class XrayHyBridge(
             // 2.98.3: info مش warning — Xray بيكتب سبب فشل الاتصال بالسيرفر («failed to process outbound traffic > …»)
             // بمستوى Info، فبـ warning السبب ماكانش بيظهر أبداً (الرسالة كانت «Connection reset» بس).
             // access: none = من غير سطر لكل اتصال، وسطور Info العادية مابتدخلش السجل (الفلتر في start)
-            .put("log", JSONObject().put("loglevel", "info").put("access", "none"))
+            // 2.99.18: مع حاجب الإعلانات سجل الاتصالات شغّال (عشان العدّ) وسطوره بتتفلتر في start
+            .put("log", JSONObject().put("loglevel", "info").apply { if (adRule == null) put("access", "none") })
             .put("inbounds", JSONArray().put(inbound))
             .put("outbounds", JSONArray().put(outbound).apply {
                 if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
+                if (adRule != null) put(AdBlock.outbound())
             })
         // 2.99.4: مخزن Xray الداخلي 4 كيلو صريح وقت حد الرفع (الافتراضي على arm64 — عشان CI على amd64 يبقى زي الموبايل)
         if (limitUpKbps > 0) root.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject().put("bufferSize", 4))))
-        if (blockQuic) root.put("routing", JSONObject().put("rules", JSONArray().put(JSONObject()
-            .put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))))
+        val rules = JSONArray()
+        if (adRule != null) rules.put(adRule)   // 2.99.18: الإعلانات الأول
+        if (blockQuic) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
+        if (rules.length() > 0) root.put("routing", JSONObject().put("rules", rules))
         return root.toString(2)
     }
 
@@ -176,6 +184,8 @@ class XrayHyBridge(
             try {
                 BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
                     lines.forEach { line ->
+                        // 2.99.18: سطور سجل الاتصالات — الحجب بيتعدّ، والباقي مايدخلش السجل (زي access: none قبل كده)
+                        if (line.contains(" accepted ")) { AdBlock.onLogLine(line); return@forEach }
                         // سطور [Info] العادية (طلب جديد، فحص المنفذ…) كتير — بتدخل السجل بس لو فيها فشل أو خطأ
                         val routine = line.contains("[Info]") && !line.contains("fail", true) && !line.contains("error", true)
                         if (isQuietClose(line)) quietCloses.incrementAndGet()
