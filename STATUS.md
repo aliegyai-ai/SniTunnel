@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-20 10:47** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-20 10:57** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.22** (versionCode 155)، آخر تعديل 2026-12-20 10:46.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.21-test** — 2026-12-20 10:20.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.22-test** — 2026-12-20 10:57.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 164 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **73** (أعلى رقم مستخدم في كل الفروع: 72).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.22 (155) | 2026-12-20 10:46 | 2.99.22: Reality الوضع الأساسي + SNI يوتيوب تلقائي لكل شبكة + ترتيب ا… | +164 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50603661599) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.22 (155) | 2026-12-20 10:46 | 2.99.22: Reality الوضع الأساسي + SNI يوتيوب تلقائي لكل شبكة + ترتيب ا… | +164 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50603661599) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.22-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.22-test) | تجريبي (Pre-release) | 2026-12-20 10:57 |
 | [v2.99.21-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.21-test) | تجريبي (Pre-release) | 2026-12-20 10:20 |
 | [v2.99.20-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.20-test) | تجريبي (Pre-release) | 2026-12-20 10:03 |
 | [v2.99.19-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.19-test) | تجريبي (Pre-release) | 2026-12-19 08:08 |
@@ -46,11 +47,21 @@
 | [v2.99.17-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.17-test) | تجريبي (Pre-release) | 2026-12-19 05:54 |
 | [v2.99.16-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.16-test) | تجريبي (Pre-release) | 2026-12-18 22:29 |
 | [v2.99.15-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.15-test) | تجريبي (Pre-release) | 2026-12-18 20:32 |
-| [v2.99.14-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.14-test) | تجريبي (Pre-release) | 2026-12-18 20:21 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-20 10:46 · `1d89639` · 2.99.22: Reality الوضع الأساسي + SNI يوتيوب تلقائي لكل شبكة + ترتيب البدائل Reality ← Hysteria2 ← AmneziaWG ← Cloudflare — problems #72
+- 2026-12-20 10:39 · `70f6307` · docs: Reality بأسماء يوتيوب نجح بالـ 7 على داتا فودافون — problems #71 [skip ci]
+- 2026-12-20 10:33 · `641fc6c` · docs: Reality على الخادم بأسماء يوتيوب اتظبط — problems #71 [skip ci]
+- 2026-12-20 10:31 · `0e02354` · docs: معاينة setup-reality youtube على الخادم — problems #71 [skip ci]
+- 2026-12-20 10:21 · `e863eaf` · docs: نتيجة بناء 2.99.21 [skip ci]
+- 2026-12-20 10:10 · `8cc74a0` · 2.99.21: Reality بأسماء يوتيوب — setup-reality.sh بيقبل قايمة أسماء (youtube) + DRY، وأداة «Reality بأسماء يوتيوب» في المختبر — problems #71
+- 2026-12-20 10:05 · `b4b9d2a` · docs: نتيجة بناء 2.99.20 [skip ci]
+- 2026-12-20 09:52 · `3fef4a5` · 2.99.20: رسايل السجل بالفصحى (فحص لغة الواجهة) — problems #70
+- 2026-12-20 09:41 · `49238fb` · 2.99.20: الفصل الكتير وانقطاع النت بعد قفل الشاشة — فحص بعد الصحيان + الانقطاع بعد النوم مايتحسبش على التركيبة + الاحتياطي والشاشة شغّالة بس + خيار منع النوم — problems #70
+- 2026-12-19 08:09 · `8d1ffd8` · docs: نتيجة بناء 2.99.19 [skip ci]
+- 2026-12-19 07:58 · `6de3919` · 2.99.19: وضع التوفير — «قفل بلا استهلاك» منفصل + فحص رجوع أدق حوالين مدة القفل + تتبع TikTok وTealium — problems #69
+- 2026-12-19 07:38 · `7e0d4db` · docs: فكرة تمويه الـ SNI اتقفلت — Cloudflare بترد 403 لما SNI ≠ Host (فحص CI) — problems #68 [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
