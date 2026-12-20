@@ -177,6 +177,9 @@ json.dump({"log": {"loglevel": "info"},
            "observatory": {"subjectSelector": ["warp"], "probeUrl": "https://www.cloudflare.com/cdn-cgi/trace",
                            "probeInterval": "60s", "enableConcurrency": False}}, open(sys.argv[2], "w"))
 PY
+# تسخين: أول اتصال بعد تشغيل warp-proxy بياخد ثواني (مصافحة WireGuard)، والفحص الاحتياطي كان بيحكم عليه «dead»
+# من أول محاولة (2026-12-20 12:05) فيختار «على طول» من غير رجوع تلقائي
+for _ in 1 2 3 4 5; do curl -fsS --max-time 8 --socks5-hostname 127.0.0.1:$PROXY_PORT https://www.cloudflare.com/cdn-cgi/trace >/dev/null 2>&1 && break; sleep 2; done
 $XRAY run -c "$T/c.json" >"$T/log" 2>&1 & XP=$!
 for _ in $(seq 1 12); do grep -q "outbound warp is" "$T/log" && break; sleep 1; done
 DIRECT=$(curl -4 -fsS --max-time 8 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -E '^(ip|warp)=' | tr '\n' ' ' || true)
