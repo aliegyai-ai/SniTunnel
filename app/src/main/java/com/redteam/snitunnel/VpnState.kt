@@ -133,6 +133,8 @@ object VpnStateHolder {
     val status = MutableStateFlow(VpnStatus.DISCONNECTED)
     val message = MutableStateFlow("غير متصل")
     val stats = MutableStateFlow(TunnelStats())
+    /** 2.99.29: الطريق للخادم وقع والجلسة الدائمة (keeper) ماسكة الاتصالات لحد ما يرجع */
+    val held = MutableStateFlow(false)
 
     fun updateStats(f: (TunnelStats) -> TunnelStats) = stats.update(f)
 }

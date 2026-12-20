@@ -52,6 +52,9 @@ object ChameleonArt {
     val InkSkin = ChameleonSkin(Ink, Brown, Color(0xFF11110C))
     val ClearSkin = ChameleonSkin(Color(0xFFEFE7D2), Color(0xFFEFE7D2), Light)
     val TrySkins = listOf(OliveSkin, RedSkin, KhakiSkin, BrownSkin, InkSkin)
+    /** ألوان الخوادم: كل خادم ليه لون ثابت (من معرّفه) */
+    val ServerSkins = listOf(OliveSkin, KhakiSkin, BrownSkin, InkSkin)
+    fun skinFor(id: String?): ChameleonSkin = if (id.isNullOrEmpty()) OliveSkin else ServerSkins[Math.floorMod(id.hashCode(), ServerSkins.size)]
 
     private fun p(d: String): Path = PathParser().parsePathString(d).toPath()
 
@@ -82,6 +85,7 @@ object ChameleonArt {
     }
     private val eye = Offset(282f, 204f)
     private val eyeDisc = Path().apply { addOval(Rect(eye, 17f)) }
+    private val lid = p("M272 203 Q 282 211, 292 203")
 
     private val leaf = Path().apply { moveTo(0f, 0f); quadraticBezierTo(14f, -22f, 30f, -6f); quadraticBezierTo(22f, 16f, 0f, 0f); close() }
     private val leafSpots: List<Triple<Offset, Float, Color>> = buildList {
@@ -168,7 +172,8 @@ object ChameleonArt {
         spots: Boolean = !leaves,
         showBelly: Boolean = !leaves,
         pupil: Float = 0f,
-        alpha: Float = 1f
+        alpha: Float = 1f,
+        eyeClosed: Boolean = false
     ) = translate(0f, -36f) {
         val dash = dashed?.let { PathEffect.dashPathEffect(it) }
         fun fill(shape: Path, c: Color) {
@@ -228,10 +233,15 @@ object ChameleonArt {
             drawLine(line, Offset(eye.x + 13 * cos(a), eye.y + 13 * sin(a)), Offset(eye.x + 17 * cos(a), eye.y + 17 * sin(a)),
                 strokeWidth = 1.5f, alpha = 0.5f * alpha)
         }
-        drawCircle(Sand, 9f, eye, alpha = alpha)
-        drawCircle(line, 9f, eye, alpha = alpha, style = Stroke(2f))
-        drawCircle(Ink, 4.5f, Offset(eye.x + 3f + pupil, eye.y), alpha = alpha)
-        drawCircle(Color.White, 1.4f, Offset(eye.x + 4.5f + pupil, eye.y - 1.5f), alpha = alpha)
+        if (eyeClosed) {
+            // مغمّضة: جفن بلون الجلد وخط هادي (بتستنى من غير ما تتحرك)
+            drawPath(lid, Ink, alpha = alpha, style = Stroke(2.5f, cap = StrokeCap.Round))
+        } else {
+            drawCircle(Sand, 9f, eye, alpha = alpha)
+            drawCircle(line, 9f, eye, alpha = alpha, style = Stroke(2f))
+            drawCircle(Ink, 4.5f, Offset(eye.x + 3f + pupil, eye.y), alpha = alpha)
+            drawCircle(Color.White, 1.4f, Offset(eye.x + 4.5f + pupil, eye.y - 1.5f), alpha = alpha)
+        }
     }
 
     private fun shade(top: Float, bottom: Float) = Brush.verticalGradient(
@@ -240,7 +250,7 @@ object ChameleonArt {
     )
 
     /** الأوضاع الأربعة كمشاهد كاملة (من غير حركة: القيم بتيجي من برّه) */
-    fun DrawScope.drawScene(mood: ChameleonMood, f: SceneFrame) {
+    fun DrawScope.drawScene(mood: ChameleonMood, f: SceneFrame, skin: ChameleonSkin = OliveSkin) {
         // المشهد بيغطي المساحة كلها (cover) ومتوسّط
         val s = max(size.width / W, size.height / H)
         clipRect {
@@ -249,6 +259,16 @@ object ChameleonArt {
                 scale(s, s, Offset.Zero)
             }) {
                 when (mood) {
+                    ChameleonMood.IDLE -> {
+                        drawLeaves(alpha = 0.5f)
+                        drawBranch()
+                        drawChameleon(skin, pupil = f.pupil)
+                    }
+                    ChameleonMood.HOLD -> {
+                        drawLeaves(alpha = 0.5f)
+                        drawBranch()
+                        drawChameleon(OliveSkin, eyeClosed = true)
+                    }
                     ChameleonMood.HIDDEN -> {
                         drawLeaves()
                         drawBranch()
@@ -302,8 +322,11 @@ object ChameleonArt {
     }
 }
 
-/** أوضاع الحرباية: مستخبية (متصل)، بتجرّب ألوان (بيتصل)، مكشوفة (فشل)، شفافة (مفيش خوادم) */
-enum class ChameleonMood { HIDDEN, TRYING, EXPOSED, CLEAR }
+/**
+ * أوضاع الحرباية: واقفة بلون الخادم (مش متصل)، مستخبية (متصل)، بتجرّب ألوان (بيتصل)،
+ * مكشوفة (فشل)، شفافة (مفيش خوادم)، مغمّضة ثابتة (الطريق وقع والجلسة الدائمة ماسكة الاتصالات)
+ */
+enum class ChameleonMood { IDLE, HIDDEN, TRYING, EXPOSED, CLEAR, HOLD }
 
 /** قيم الحركة في لحظة واحدة (بتتحسب في Chameleon.kt) */
 data class SceneFrame(

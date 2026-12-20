@@ -89,10 +89,14 @@ class KeeperBridge(
                             line == "READY" -> ready.countDown()
                             line.startsWith("CARRIER up") -> {
                                 carrierUp = true; carriers++
+                                com.redteam.snitunnel.VpnStateHolder.held.value = false
                                 latch.countDown()
                             }
                             line.startsWith("CARRIER down") -> {
-                                if (carrierUp) downSince = System.currentTimeMillis()
+                                if (carrierUp) {
+                                    downSince = System.currentTimeMillis()
+                                    com.redteam.snitunnel.VpnStateHolder.held.value = true   // كان شغّال ووقع
+                                }
                                 carrierUp = false
                             }
                             line.isNotBlank() -> AppLog.i(TAG, line.removePrefix("keeper ").substringAfter(' ').substringAfter(' '))
@@ -111,6 +115,7 @@ class KeeperBridge(
     fun awaitCarrier(ms: Long): Boolean = firstCarrier.await(ms, TimeUnit.MILLISECONDS) && carrierUp
 
     fun stop() {
+        com.redteam.snitunnel.VpnStateHolder.held.value = false
         val p = process ?: return
         process = null
         try {

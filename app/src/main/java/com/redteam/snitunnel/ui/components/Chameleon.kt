@@ -29,11 +29,12 @@ import com.redteam.snitunnel.ui.theme.reducedMotion
 
 /** مشهد الحرباية الكامل بخلفيته، بيغطي المساحة اللي يتحط فيها */
 @Composable
-fun ChameleonScene(mood: ChameleonMood, modifier: Modifier = Modifier, description: String? = null) {
+fun ChameleonScene(mood: ChameleonMood, modifier: Modifier = Modifier, description: String? = null,
+                   skin: ChameleonSkin = ChameleonArt.OliveSkin) {
     val still = reducedMotion()
     val frame = rememberSceneFrame(mood, still)
     Canvas(modifier.then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
-        drawScene(mood, frame.value)
+        drawScene(mood, frame.value, skin)
     }
 }
 
@@ -71,6 +72,8 @@ private fun rememberSceneFrame(mood: ChameleonMood, still: Boolean): State<Scene
     return remember(mood) {
         androidx.compose.runtime.derivedStateOf {
             when (mood) {
+                ChameleonMood.IDLE -> SceneFrame(pupil = pupil.value)
+                ChameleonMood.HOLD -> SceneFrame()
                 ChameleonMood.HIDDEN -> SceneFrame(pupil = pupil.value, fade = fade.value)
                 ChameleonMood.TRYING -> SceneFrame(pupil = pupil.value, skinIndex = skin.value.toInt())
                 ChameleonMood.EXPOSED -> SceneFrame(shake = shake.value, sweat = sweat.value, blink = blink.value)

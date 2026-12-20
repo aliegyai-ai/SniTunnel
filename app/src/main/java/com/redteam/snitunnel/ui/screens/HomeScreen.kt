@@ -77,6 +77,10 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val status by VpnStateHolder.status.collectAsStateWithLifecycle()
     val message by VpnStateHolder.message.collectAsStateWithLifecycle()
     val stats by VpnStateHolder.stats.collectAsStateWithLifecycle()
+    // 2.99.29: الجلسة الدائمة ماسكة الاتصالات (بيظهر بس لو استمر أكتر من 1.5 ثانية — التبديل العادي أسرع من كده)
+    val heldRaw by VpnStateHolder.held.collectAsStateWithLifecycle()
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(heldRaw) { if (heldRaw) { delay(1500); held = true } else held = false }
 
     val connected = status == VpnStatus.CONNECTED
     // ذاكرة الشبكة: حالة السيرفر الحالي هنا + أنجح بديل (بتتحدث مع كل تغيّر في الحالة)
@@ -145,12 +149,9 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val holding = connecting && holdProgress > 0f
     var hintAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(hintAt) { if (hintAt > 0) { delay(3500); hintAt = 0L } }
-    val orbBg by androidx.compose.animation.animateColorAsState(
-        when { connected -> SigLime; connecting -> Color(0xFFEBD3BC); hunting -> SigBg; else -> SigSurface }, tween(300), label = "orbBg")
-    val orbFg by androidx.compose.animation.animateColorAsState(
-        when { connected -> SigOnLime; holding -> BrandError; connecting -> SigConnect; hunting -> SigLime; status == VpnStatus.ERROR -> BrandError; else -> SigText }, tween(300), label = "orbFg")
     val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
     val headline = when {
+        connected && held -> "الطريق يعود…"
         connected -> "متصل"
         holding -> "جارٍ الإلغاء…"
         connecting -> "جارٍ الاتصال…"
@@ -158,7 +159,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         status == VpnStatus.ERROR -> "الاتصال فشل"
         else -> "اضغط للاتصال"
     }
-    val headlineColor = when { connected -> SigLime; holding -> BrandError; connecting -> SigConnect; else -> SigText }
+    val headlineColor = when { connected && held -> SigConnect; connected -> SigLime; holding -> BrandError; connecting -> SigConnect; else -> SigText }
     // وهو بيتصل: الطريقة (سطر مونو) + خطوة الخدمة
     val liveNow by com.redteam.snitunnel.net.ComboLife.live.collectAsStateWithLifecycle()
     val connectingWhat = if (!connecting) "" else liveNow.current.takeIf { it.isNotBlank() }
@@ -296,58 +297,84 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             modifier = Modifier.riseIn(0),
             onOpenBook = { onOpen("lab/book") })
 
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(20.dp))
 
-        // ---- زرار الاتصال: رادار وقت الصيد، وبرواز متقطّع بيلف وهو متصل ----
-        Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
-            if (hunting && !connecting && !connected) Radar(232.dp, running = true, rings = 2)
-            if (connecting) ConnectingArc(232.dp)
-            if (holding) HoldRing(232.dp, holdProgress)
-            if (connected) DashedOrbit(222.dp)
-            val orbLabel = when { connected -> "قطع الاتصال"; connecting -> "جارٍ الاتصال — اضغط مطوّلاً للإلغاء"; else -> "اتصال" }
-            Surface(
-                shape = CircleShape,
-                color = orbBg,
-                border = if (connected) null else androidx.compose.foundation.BorderStroke(1.dp, SigLine),
-                modifier = Modifier.size(184.dp).clip(CircleShape)
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Button
-                        contentDescription = orbLabel
-                        onClick { orbTap(); true }
-                    }
-                    // 2.95: دوسة قصيرة = orbTap؛ ضغط مطوّل وهو بيتصل = حلقة حمرا ثانية ← إلغاء (لو رفع قبلها يكمّل)
-                    .pointerInput(connecting, connected, active?.id, hunting) {
-                        detectTapGestures(
-                            onPress = {
-                                if (!connecting) return@detectTapGestures
-                                val job = scope.launch {
-                                    delay(150)   // الدوسة القصيرة ماتبيّنش حلقة
-                                    val t0 = System.currentTimeMillis()
-                                    while (true) {
-                                        holdProgress = ((System.currentTimeMillis() - t0) / 1000f).coerceIn(0.01f, 1f)
-                                        if (holdProgress >= 1f) {
-                                            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                                            pendingAt = 0L
-                                            onDisconnect()
-                                            break
-                                        }
-                                        delay(16)
+        // ---- 2.99.29 (التمويه — المرحلة 3): مشهد الحرباية هو زرار الاتصال ----
+        // واقفة بلون الخادم ← بتجرّب ألوان (بيتصل/الصيّاد) ← مستخبية (متصل) ← مغمّضة ثابتة (الجلسة الدائمة ماسكة)
+        // ← مكشوفة (فشل) ← شفافة (مفيش خوادم). نفس الضغطات: دوسة = اتصال/قطع، ومطوّلة وهو بيتصل = إلغاء.
+        val mood = when {
+            connected && held -> ChameleonMood.HOLD
+            connected -> ChameleonMood.HIDDEN
+            connecting -> ChameleonMood.TRYING
+            hunting -> ChameleonMood.TRYING
+            status == VpnStatus.ERROR -> ChameleonMood.EXPOSED
+            active == null && profiles.isEmpty() -> ChameleonMood.CLEAR
+            else -> ChameleonMood.IDLE
+        }
+        val caption = when {
+            holding -> "استمر في الضغط للإلغاء"
+            mood == ChameleonMood.HOLD -> "الاتصالات محفوظة — الطريق يعود خلال لحظات"
+            mood == ChameleonMood.HIDDEN -> "هل تجد الحرباية؟ الشبكة لم تجدها"
+            connecting -> "تجرّب ألواناً حتى تختبئ…"
+            mood == ChameleonMood.TRYING -> "يبحث الصيّاد عن لون يناسب هذه الشبكة"
+            mood == ChameleonMood.EXPOSED -> "انكشفت! اضغط لتجرّب مرة أخرى"
+            mood == ChameleonMood.CLEAR -> "بلا لون بعد — أضف خادماً"
+            else -> "اضغط لتختبئ"
+        }
+        val orbLabel = when { connected -> "قطع الاتصال"; connecting -> "جارٍ الاتصال — اضغط مطوّلاً للإلغاء"; else -> "اتصال" }
+        Box(
+            Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(28.dp))
+                .border(2.dp, SigText, RoundedCornerShape(28.dp))
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = "$orbLabel — $caption"
+                    onClick { orbTap(); true }
+                }
+                // 2.95: دوسة قصيرة = orbTap؛ ضغط مطوّل وهو بيتصل = شريط أحمر ثانية ← إلغاء (لو رفع قبلها يكمّل)
+                .pointerInput(connecting, connected, active?.id, hunting) {
+                    detectTapGestures(
+                        onPress = {
+                            if (!connecting) return@detectTapGestures
+                            val job = scope.launch {
+                                delay(150)   // الدوسة القصيرة ماتبيّنش حاجة
+                                val t0 = System.currentTimeMillis()
+                                while (true) {
+                                    holdProgress = ((System.currentTimeMillis() - t0) / 1000f).coerceIn(0.01f, 1f)
+                                    if (holdProgress >= 1f) {
+                                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                        pendingAt = 0L
+                                        onDisconnect()
+                                        break
                                     }
+                                    delay(16)
                                 }
-                                tryAwaitRelease()
-                                job.cancel()
-                                holdProgress = 0f
-                            },
-                            onLongPress = { },   // الضغط المطوّل مايبقاش دوسة (الإلغاء بيتعمل فوق)
-                            onTap = { orbTap() }
-                        )
-                    }
+                            }
+                            tryAwaitRelease()
+                            job.cancel()
+                            holdProgress = 0f
+                        },
+                        onLongPress = { },   // الضغط المطوّل مايبقاش دوسة (الإلغاء بيتعمل فوق)
+                        onTap = { orbTap() }
+                    )
+                }
+        ) {
+            ChameleonScene(mood, Modifier.fillMaxSize(), skin = com.redteam.snitunnel.ui.components.ChameleonArt.skinFor(active?.id))
+            // الكلام اللي تحت المشهد + زرار التشغيل الصغير
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp)).background(SigBg).border(2.dp, SigText, RoundedCornerShape(14.dp))
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = null,
-                        tint = orbFg, modifier = Modifier.size(52.dp))
+                Text(caption, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = if (holding) BrandError else SigText, maxLines = 2, modifier = Modifier.weight(1f))
+                Box(Modifier.size(40.dp).clip(CircleShape).background(if (connected) SigLime else SigText),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, tint = SigBg, modifier = Modifier.size(22.dp))
                 }
             }
+            // الإلغاء بالضغط المطوّل: شريط أحمر بيتملي فوق
+            if (holding) Box(Modifier.align(Alignment.TopStart).fillMaxWidth(holdProgress).height(6.dp).background(BrandError))
         }
 
         Spacer(Modifier.height(24.dp))
