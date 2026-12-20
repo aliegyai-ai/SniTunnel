@@ -532,6 +532,7 @@
 - **السبب ✅ (معروف):** النت بيخرج للمواقع من عنوان الخادم (Contabo = عنوان «مركز بيانات»)، وCloudflare بيطلب تحقق من العناوين دي أكتر من عناوين البيوت والموبايل. مش من حاجب الإعلانات (`cloudflare.com` في قايمة الممنوع حجبه `AdLists.NEVER`).
 - **الحل (سكربت `server/warp-outbound.sh` — علي: «اعمل ١ بس» 11:06) ⚠️ لسه متجرّبش:** خدمات Xray على الخادم بتطلّع عبر Cloudflare WARP المجاني، فالمواقع بتشوف عنوان Cloudflare. ورجوع تلقائي للمباشر لو WARP وقع. علي رفض «المواقع المصرية مباشرة».
 - **خلي بالك:** بيغطّي طرق Xray بس (Reality + طرق Cloudflare). Hysteria2 وAmneziaWG لسه بعنوان Contabo. وأي تشغيل تاني لـ `setup-reality.sh`/`setup-xhttp.sh` بيشيله.
+- **`--test` على الخادم (علي 11:12) ✅:** حساب WARP اتعمل (wgcf)، ومن غير WARP: `warp=off` (عنوان Contabo)، وعبر WARP: `warp=on` بعنوان IPv6 من Cloudflare (`colo=CDG`). الخدمات لسه مااتلمستش.
 - **المطلوب من علي:** على الخادم `bash warp-outbound.sh --test` ويبعت الناتج، وبعدين `bash warp-outbound.sh`، وبعدين يفتح yallakora وhttps://www.cloudflare.com/cdn-cgi/trace من الموبايل (متصل بـ Reality).
 
 ### درس: ليه تزييف اسم الموقع بيتكشف، والمرور عبر خدمة كبيرة لأ
