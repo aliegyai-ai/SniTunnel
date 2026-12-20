@@ -172,6 +172,7 @@ fun AppNav() {
             composable("lab/tournament") { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) }
             composable("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21
             composable("lab/cflanes") { com.redteam.snitunnel.ui.screens.lab.CfLanesScreen(onBack = { nav.popBackStack() }) }   // 2.99.14
             composable("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
             composable("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }) }
