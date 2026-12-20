@@ -86,9 +86,13 @@ func (e *fakeEngine) serve(c net.Conn) {
 		c.Close()
 		return
 	}
-	target, br, err := socksAccept(c)
+	target, br, cmd, err := socksAcceptCmd(c, true)
 	if err != nil {
 		c.Close()
+		return
+	}
+	if cmd == cmdUDPAssociate {
+		e.udp(c, br)
 		return
 	}
 	if e.mode.Load() == 2 { // بلّاعة: بياخد ومابيوصّلش
@@ -119,6 +123,40 @@ func (e *fakeEngine) serve(c net.Conn) {
 	}
 	go pipe(up, br)
 	go pipe(c, up)
+}
+
+// udp: UDP ASSOCIATE بأبسط شكل (زي المحرّكات): حزمة من العميل ← للعنوان، والرد ← للعميل بنفس الهيدر
+func (e *fakeEngine) udp(c net.Conn, br io.Reader) {
+	pc, _ := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	defer pc.Close()
+	e.track(c)
+	p := pc.LocalAddr().(*net.UDPAddr).Port
+	c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, byte(p >> 8), byte(p)})
+	go func() { io.Copy(io.Discard, br); pc.Close() }()
+	var cl *net.UDPAddr
+	hdrs := map[string][]byte{}
+	buf := make([]byte, 65535)
+	for {
+		n, from, err := pc.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		if e.mode.Load() != 0 {
+			continue
+		}
+		if h, ok := hdrs[from.String()]; ok && (cl == nil || from.String() != cl.String()) {
+			pc.WriteToUDP(append(append([]byte(nil), h...), buf[:n]...), cl)
+			continue
+		}
+		cl = from
+		host, port, hl, err := parseUDPHeader(buf[:n])
+		if err != nil {
+			continue
+		}
+		dst := &net.UDPAddr{IP: net.ParseIP(host), Port: port}
+		hdrs[dst.String()] = append([]byte(nil), buf[:hl]...)
+		pc.WriteToUDP(buf[hl:n], dst)
+	}
 }
 
 func (e *fakeEngine) cut()  { e.mode.Store(1); e.closeAll() }
@@ -195,7 +233,7 @@ type rig struct {
 	cl  *client
 }
 
-func newRig(t *testing.T, ttl time.Duration) *rig {
+func newRig(t *testing.T, ttl time.Duration, opts ...func(*clientConfig)) *rig {
 	logf := func(f string, a ...any) { t.Logf(f, a...) }
 	scfg := defaultServerConfig()
 	scfg.listen = "127.0.0.1:0"
@@ -219,6 +257,9 @@ func newRig(t *testing.T, ttl time.Duration) *rig {
 		ccfg.deadIn = 2 * time.Second
 	}
 	ccfg.logf = logf
+	for _, o := range opts {
+		o(&ccfg)
+	}
 	cl := newClient(ccfg)
 	if err := cl.start(); err != nil {
 		t.Fatal(err)
@@ -446,4 +487,118 @@ func TestManyStreamsWithCut(t *testing.T) {
 		t.Error(err)
 	}
 	t.Logf("✓ %d تحميل مع بعض كمّلوا صح بعد القطع", n)
+}
+
+// التطبيق بيغيّر المحرّك (Reality ← Hysteria2 مثلاً): ملف المسار بيتغيّر والمحرّك القديم بيموت.
+// الجلسة لازم تكمّل على المحرّك الجديد من غير ما التحميل يتقطع.
+func TestEngineSwitchKeepsSession(t *testing.T) {
+	t.Parallel()
+	routeFile := t.TempDir() + "/route"
+	var r *rig
+	engB := newFakeEngine(t)
+	r = newRig(t, 15*time.Minute, func(c *clientConfig) { c.routeFile = routeFile })
+	write := func(e *fakeEngine) {
+		if err := os.WriteFile(routeFile, []byte(e.addr()+" "+r.cl.cfg.server+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(r.eng)
+	files := fileServer(t)
+	const size = 8 << 20
+	c := r.dial(t, files)
+	defer c.Close()
+	fmt.Fprintf(c, "%d\n", size)
+	h := sha256.New()
+	if _, err := io.CopyN(h, c, 2<<20); err != nil {
+		t.Fatal(err)
+	}
+	write(engB)
+	r.eng.cut()
+	c.SetReadDeadline(time.Now().Add(60 * time.Second))
+	n, err := io.Copy(h, c)
+	if err != nil || 2<<20+n != size {
+		t.Fatalf("التحميل اتقطع بعد تغيير المحرّك: %v (%d)", err, 2<<20+n)
+	}
+	want := sha256.Sum256(payload(size, size))
+	if !bytes.Equal(h.Sum(nil), want[:]) {
+		t.Fatal("الملف وصل غلط")
+	}
+	if engB.n.Load() < 1 {
+		t.Fatal("الحامل مارحش للمحرّك الجديد")
+	}
+	t.Log("✓ المحرّك اتغيّر في نص التحميل والملف كمّل صح على المحرّك الجديد")
+}
+
+// UDP: DNS جوه الجلسة (حتى والحامل ميت لحظتها)، وQUIC بيترمي، وأي UDP تاني للمحرّك مباشرة.
+func TestUDP(t *testing.T) {
+	t.Parallel()
+	// خادم «DNS على TCP» مزيّف: بيرد بـ "ans:" + السؤال
+	dnsTCP := listen(t, func(c net.Conn) {
+		defer c.Close()
+		lb := make([]byte, 2)
+		if _, err := io.ReadFull(c, lb); err != nil {
+			return
+		}
+		q := make([]byte, int(lb[0])<<8|int(lb[1]))
+		io.ReadFull(c, q)
+		a := append([]byte("ans:"), q...)
+		c.Write(append([]byte{byte(len(a) >> 8), byte(len(a))}, a...))
+	})
+	_, dp, _ := net.SplitHostPort(dnsTCP)
+	dnsPort, _ := strconv.Atoi(dp)
+	// صدى UDP (زي أي خدمة UDP)
+	ue, _ := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	defer ue.Close()
+	go func() {
+		b := make([]byte, 2048)
+		for {
+			n, a, err := ue.ReadFromUDP(b)
+			if err != nil {
+				return
+			}
+			ue.WriteToUDP(b[:n], a)
+		}
+	}()
+	r := newRig(t, 15*time.Minute, func(c *clientConfig) { c.dnsPort = dnsPort; c.noQuic = true })
+
+	ctrl, relay, err := socksUDPAssociate(r.cl.ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ctrl.Close()
+	pc, _ := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	defer pc.Close()
+	send := func(port int, data string) (string, bool) {
+		h := []byte{0, 0, 0, 1, 127, 0, 0, 1, byte(port >> 8), byte(port)}
+		for try := 0; try < 3; try++ { // أول حزمة ممكن تسبق فتح UDP عند المحرّك
+			pc.WriteToUDP(append(h, data...), relay)
+			pc.SetReadDeadline(time.Now().Add(3 * time.Second))
+			b := make([]byte, 2048)
+			n, _, err := pc.ReadFromUDP(b)
+			if err == nil {
+				_, _, hl, err := parseUDPHeader(b[:n])
+				if err == nil {
+					return string(b[hl:n]), true
+				}
+			}
+		}
+		return "", false
+	}
+	if got, ok := send(dnsPort, "q1"); !ok || got != "ans:q1" {
+		t.Fatalf("DNS جوه الجلسة: %q %v", got, ok)
+	}
+	// DNS والحامل ميت لحظة السؤال ← الرد ييجي لما يرجع
+	r.eng.cut()
+	go func() { time.Sleep(time.Second); r.eng.restore() }()
+	if got, ok := send(dnsPort, "q2"); !ok || got != "ans:q2" {
+		t.Fatalf("DNS والحامل بيرجع: %q %v", got, ok)
+	}
+	if _, ok := send(443, "quic"); ok {
+		t.Fatal("QUIC كان المفروض يترمي")
+	}
+	ep := ue.LocalAddr().(*net.UDPAddr).Port
+	if got, ok := send(ep, "ping"); !ok || got != "ping" {
+		t.Fatalf("UDP عبر المحرّك: %q %v", got, ok)
+	}
+	t.Log("✓ DNS جوه الجلسة (وكمّل بعد قطع)، QUIC اترمى، وUDP التاني عدّى عبر المحرّك")
 }

@@ -6,6 +6,8 @@ import (
 	"bufio"
 	"crypto/rand"
 	"net"
+	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -19,7 +21,16 @@ type clientConfig struct {
 	deadIn   time.Duration // مفيش أي حاجة من الخادم المدة دي ← الحامل ميت
 	wakeWait time.Duration // بعد النوم: مستنيين رد قد إيه قبل ما نعتبر الحامل ميت
 	logf     func(string, ...any)
+
+	// المرحلة ج (التطبيق)
+	routeFile string        // كل سطر: "SOCKS المحرّك  عنوان keeper الخادم" — بيتقرا قبل كل حامل (المحرّك بيتغيّر)
+	giveUp    time.Duration // مفيش حامل المدة دي ← الاتصالات المستنية تتقفل (الخادم نسيها أصلاً)
+	noQuic    bool          // UDP 443 (QUIC) من التطبيقات يترمي ← بيرجعوا لـ TCP المحمي
+	dnsPort   int           // UDP للمنفذ ده (DNS) بيعدّي جوه الجلسة كـ DNS على TCP
+	event     func(string)  // سطور حالة للتطبيق: CARRIER up/down
 }
+
+type route struct{ socks, target string }
 
 func defaultClientConfig() clientConfig {
 	return clientConfig{
@@ -27,7 +38,39 @@ func defaultClientConfig() clientConfig {
 		pingEach: 10 * time.Second,
 		deadIn:   25 * time.Second,
 		wakeWait: 4 * time.Second,
+		giveUp:   15 * time.Minute,
+		dnsPort:  53,
 	}
+}
+
+func (c *client) emit(e string) {
+	if c.cfg.event != nil {
+		c.cfg.event(e)
+	}
+}
+
+// routes: من الملف لو موجود (التطبيق بيكتبه مع كل محرّك)، وإلا من -via و-server
+func (c *client) routes() []route {
+	if c.cfg.routeFile != "" {
+		b, err := os.ReadFile(c.cfg.routeFile)
+		if err == nil {
+			var rs []route
+			for _, ln := range strings.Split(string(b), "\n") {
+				f := strings.Fields(ln)
+				if len(f) == 2 {
+					rs = append(rs, route{f[0], f[1]})
+				}
+			}
+			if len(rs) > 0 {
+				return rs
+			}
+		}
+	}
+	rs := make([]route, 0, len(c.cfg.vias))
+	for _, v := range c.cfg.vias {
+		rs = append(rs, route{v, c.cfg.server})
+	}
+	return rs
 }
 
 type client struct {
@@ -56,7 +99,7 @@ func newClient(cfg clientConfig) *client {
 
 func (c *client) makeSession() *session {
 	s := newSession(c.cfg.lim, c.cfg.logf)
-	s.onCarrierLost = func(int) { c.poke() }
+	s.onCarrierLost = func(int) { c.emit("CARRIER down"); c.poke() }
 	return s
 }
 
@@ -117,12 +160,21 @@ func (b *bufConn) CloseWrite() error {
 func (b *bufConn) unwrap() net.Conn { return b.Conn }
 
 func (c *client) local(lc net.Conn) {
-	target, br, err := socksAccept(lc)
+	target, br, cmd, err := socksAcceptCmd(lc, true)
 	if err != nil {
 		lc.Close()
 		return
 	}
-	conn := &bufConn{Conn: lc, r: br}
+	if cmd == cmdUDPAssociate {
+		c.udpAssociate(lc, br)
+		return
+	}
+	c.openStream(&bufConn{Conn: lc, r: br}, target)
+}
+
+// openStream: اتصال محلي جديد جوه الجلسة (من hev، أو pipe بتاع DNS)
+func (c *client) openStream(conn net.Conn, target string) {
+	lc := conn
 	c.mu.Lock()
 	s := c.sess
 	c.nextID++
@@ -149,6 +201,7 @@ func (c *client) local(lc net.Conn) {
 // manage: يفتح حامل كل ما مايبقاش فيه
 func (c *client) manage() {
 	backoff := 500 * time.Millisecond
+	var downSince time.Time
 	for {
 		select {
 		case <-c.stop:
@@ -156,6 +209,7 @@ func (c *client) manage() {
 		default:
 		}
 		if c.current().hasCarrier() {
+			downSince = time.Time{}
 			select {
 			case <-c.kick:
 			case <-c.stop:
@@ -163,9 +217,22 @@ func (c *client) manage() {
 			}
 			continue
 		}
+		if downSince.IsZero() {
+			downSince = time.Now()
+		} else if c.cfg.giveUp > 0 && time.Since(downSince) > c.cfg.giveUp && c.current().count() > 0 {
+			// الخادم نسي الجلسة أصلاً (مدتها خلصت) — مانسيبش التطبيقات مستنية للأبد
+			c.mu.Lock()
+			old := c.sess
+			c.sess = c.makeSession()
+			c.sid, c.token = [16]byte{}, [32]byte{}
+			c.mu.Unlock()
+			c.cfg.logf("لا حامل منذ %s — أُغلق %d اتصال", c.cfg.giveUp, old.count())
+			old.kill()
+			downSince = time.Now()
+		}
 		ok := false
-		for _, via := range c.cfg.vias {
-			if c.connect(via) {
+		for _, r := range c.routes() {
+			if c.connect(r) {
 				ok = true
 				break
 			}
@@ -183,16 +250,17 @@ func (c *client) manage() {
 	}
 }
 
-func (c *client) connect(via string) bool {
+func (c *client) connect(r route) bool {
+	via := r.socks
 	var conn net.Conn
 	var err error
 	if via == "direct" {
-		conn, err = net.DialTimeout("tcp", c.cfg.server, 10*time.Second)
+		conn, err = net.DialTimeout("tcp", r.target, 10*time.Second)
 	} else {
-		conn, err = socksDial(via, c.cfg.server, 10*time.Second)
+		conn, err = socksDial(via, r.target, 10*time.Second)
 	}
 	if err != nil {
-		c.cfg.logf("حامل عبر %s فشل: %v", via, err)
+		c.cfg.logf("فشل الحامل عبر %s: %v", via, err)
 		return false
 	}
 	if tc, ok := conn.(*net.TCPConn); ok {
@@ -227,11 +295,12 @@ func (c *client) connect(via string) bool {
 				}
 				c.statMu.Unlock()
 				if f.seq == 1 {
-					c.cfg.logf("حامل جديد عبر %s — الجلسة كمّلت (%d اتصال مكمّل)", via, n)
+					c.cfg.logf("حامل جديد عبر %s — استُؤنفت الجلسة (%d اتصال مستمر)", via, n)
 				} else {
 					c.cfg.logf("حامل جديد عبر %s — جلسة جديدة", via)
 				}
 				s.attach(conn, br)
+				c.emit("CARRIER up " + via)
 				return true
 			case f.typ == fReject:
 				// الخادم نسي الجلسة (مدتها خلصت أو اتعمله restart): الاتصالات القديمة تتقفل، ونبدأ جلسة جديدة
@@ -243,17 +312,17 @@ func (c *client) connect(via string) bool {
 				c.sess = c.makeSession()
 				c.sid, c.token = [16]byte{}, [32]byte{}
 				c.mu.Unlock()
-				c.cfg.logf("الخادم مالقاش الجلسة — %d اتصال اتقفل، وبنبدأ جلسة جديدة", old.count())
+				c.cfg.logf("الخادم لا يعرف الجلسة — أُغلق %d اتصال، وتبدأ جلسة جديدة", old.count())
 				old.kill()
 				conn.Close()
-				return c.connect(via)
+				return c.connect(r)
 			default:
 				err = errBadFrame
 			}
 		}
 	}
 	conn.Close()
-	c.cfg.logf("حامل عبر %s: المصافحة فشلت: %v", via, err)
+	c.cfg.logf("الحامل عبر %s: فشلت المصافحة: %v", via, err)
 	return false
 }
 
@@ -284,7 +353,7 @@ func (c *client) watch() {
 		}
 		gen := s.gen
 		if slept {
-			c.cfg.logf("الهاتف كان نايم — بنتأكد إن الحامل لسه عايش")
+			c.cfg.logf("كان الهاتف نائماً — التحقق من أن الحامل ما زال يعمل")
 			wakeCheck = now
 			s.queue(frame{typ: fPing})
 			lastPing = now
@@ -294,12 +363,12 @@ func (c *client) watch() {
 		}
 		why := ""
 		if now.Sub(s.lastRx) > c.cfg.deadIn {
-			why = "مفيش رد من الخادم"
+			why = "لا رد من الخادم"
 		} else if !wakeCheck.IsZero() {
 			if s.lastRx.After(wakeCheck) {
 				wakeCheck = time.Time{}
 			} else if now.Sub(wakeCheck) > c.cfg.wakeWait {
-				why = "مفيش رد بعد النوم"
+				why = "لا رد بعد النوم"
 				wakeCheck = time.Time{}
 			}
 		}

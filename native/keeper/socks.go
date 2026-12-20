@@ -23,45 +23,63 @@ func closeWrite(c net.Conn) {
 	c.Close()
 }
 
+const (
+	cmdConnect      = 1
+	cmdUDPAssociate = 3
+)
+
 // socksAccept: يقرا طلب CONNECT ويرجّع "host:port". الرد بالنجاح بيتبعت على طول (من غير
 // ما نستنى الخادم) عشان مانزوّدش رحلة ذهاب وعودة على كل اتصال — لو الموقع رفض، RESET بيقفله.
+// UDP ASSOCIATE بيرجع من غير رد (اللي بينادي بيرد بعنوان الـ UDP بتاعه).
 func socksAccept(c net.Conn) (string, *bufio.Reader, error) {
+	t, br, cmd, err := socksAcceptCmd(c, false)
+	if err == nil && cmd != cmdConnect {
+		return "", nil, errors.New("أمر SOCKS مش مدعوم")
+	}
+	return t, br, err
+}
+
+func socksAcceptCmd(c net.Conn, allowUDP bool) (string, *bufio.Reader, byte, error) {
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 	defer c.SetDeadline(time.Time{})
 	br := bufio.NewReader(c)
 	h := make([]byte, 2)
 	if _, err := io.ReadFull(br, h); err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
 	if h[0] != 5 {
-		return "", nil, errors.New("مش SOCKS5")
+		return "", nil, 0, errors.New("مش SOCKS5")
 	}
 	if _, err := io.ReadFull(br, make([]byte, h[1])); err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
 	if _, err := c.Write([]byte{5, 0}); err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
 	req := make([]byte, 4)
 	if _, err := io.ReadFull(br, req); err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
 	host, err := readAddr(br, req[3])
 	if err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
 	pb := make([]byte, 2)
 	if _, err := io.ReadFull(br, pb); err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
-	if req[1] != 1 { // CONNECT بس — UDP في المرحلة ج
+	target := net.JoinHostPort(host, strconv.Itoa(int(binary.BigEndian.Uint16(pb))))
+	if req[1] == cmdUDPAssociate && allowUDP {
+		return target, br, cmdUDPAssociate, nil
+	}
+	if req[1] != cmdConnect {
 		c.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
-		return "", nil, errors.New("أمر SOCKS مش مدعوم")
+		return "", nil, req[1], errors.New("أمر SOCKS مش مدعوم")
 	}
 	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
-	return net.JoinHostPort(host, strconv.Itoa(int(binary.BigEndian.Uint16(pb)))), br, nil
+	return target, br, cmdConnect, nil
 }
 
 func readAddr(r io.Reader, atyp byte) (string, error) {

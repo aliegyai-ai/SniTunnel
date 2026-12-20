@@ -65,6 +65,9 @@ class SshVpnService : VpnService() {
         private const val UDPGW_DNS_ADDR = "8.8.8.8"
         /** AdGuard DNS — بيحجب الإعلانات والتتبع، فبيوفّر الأنبوبة في وضع Lite */
         private const val LITE_DNS = "94.140.14.14"
+        /** 2.99.25: «الجلسة الدائمة» شغّالة ← المحرّك على المنفذ ده، وkeeper على 1080 (اللي hev بيكلّمه) */
+        private const val KEEPER_ENGINE_PORT = 1090
+        private const val HEV_PORT = 1080
         /** كل IPv4 ماعدا 10/8 و172.16/12 و192.168/16 و169.254/16 و224/3 */
         private val PUBLIC_V4 = listOf(
             "0.0.0.0" to 5, "8.0.0.0" to 7, "11.0.0.0" to 8, "12.0.0.0" to 6, "16.0.0.0" to 4, "32.0.0.0" to 3, "64.0.0.0" to 2, "128.0.0.0" to 3, "160.0.0.0" to 5, "168.0.0.0" to 8, "169.0.0.0" to 9, "169.128.0.0" to 10, "169.192.0.0" to 11, "169.224.0.0" to 12, "169.240.0.0" to 13, "169.248.0.0" to 14, "169.252.0.0" to 15, "169.255.0.0" to 16, "170.0.0.0" to 7, "172.0.0.0" to 12, "172.32.0.0" to 11, "172.64.0.0" to 10, "172.128.0.0" to 9, "173.0.0.0" to 8, "174.0.0.0" to 7, "176.0.0.0" to 4, "192.0.0.0" to 9, "192.128.0.0" to 11, "192.160.0.0" to 13, "192.169.0.0" to 16, "192.170.0.0" to 15, "192.172.0.0" to 14, "192.176.0.0" to 12, "192.192.0.0" to 10, "193.0.0.0" to 8, "194.0.0.0" to 7, "196.0.0.0" to 6, "200.0.0.0" to 5, "208.0.0.0" to 4
@@ -72,6 +75,12 @@ class SshVpnService : VpnService() {
     }
 
     private var tunFd: ParcelFileDescriptor? = null
+    // 2.99.25: «الجلسة الدائمة» (keeper — problems.md #77، docs/keeper-design.md)
+    @Volatile private var useKeeper = false          // الإعداد وقت بداية الاتصال
+    @Volatile private var keeper: com.redteam.snitunnel.net.KeeperBridge? = null
+    @Volatile private var keeperActive = false       // hev بيكلّم keeper (مش المحرّك مباشرة)
+    private var keeperRestartAt = 0L
+    private var keeperCheckAt = 0L
     /** للذاكرة لكل شبكة: السيرفر المتصل فعلاً والشبكة اللي اتصل عليها */
     @Volatile private var memProfileId: String = ""
     @Volatile private var memNet: String = "none"
@@ -258,7 +267,7 @@ class SshVpnService : VpnService() {
                 setState(VpnStatus.CONNECTING, "Trying ${p.name}… | تجربة خادم بديل")
             }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                workDir = cacheDir.absolutePath, speedLimited = true)
+                workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
@@ -306,7 +315,7 @@ class SshVpnService : VpnService() {
             if (!shouldRun) throw InterruptedException()
             val cfg = try { buildCfg(p) } catch (_: Exception) { continue }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                workDir = cacheDir.absolutePath, speedLimited = true)
+                workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
@@ -337,12 +346,15 @@ class SshVpnService : VpnService() {
         napUntil = 0L
         com.redteam.snitunnel.net.ComboLife.resetLearnedOnce(this)
         acquireWakeLock()
+        useKeeper = com.redteam.snitunnel.AppSettings(this).keeperOn
+        keeperActive = false
 
         worker = thread(name = "tunnel-worker") {
             try {
                 // 1) اتصال SSH + SOCKS (مع بديل تلقائي لو الأساسي فشل)
                 val (manager, cfg) = connectWithFallback(cfg0, profile)
                 tunnelManager = manager
+                keeperRoute(manager, cfg)
 
                 // 2) واجهة TUN
                 val st = com.redteam.snitunnel.AppSettings(this)
@@ -369,7 +381,9 @@ class SshVpnService : VpnService() {
                 AppLog.i(TAG, "أُنشئت واجهة TUN (lite=${cfg.lite} MTU=$mtu lan=${st.bypassLan} ipv6Block=${st.blockIpv6} apps=${st.perAppMode}/${st.perAppList.size})")
 
                 // 3) config الخاص بـ hev-socks5-tunnel
-                val configPath = writeTproxyConfig(manager.socksPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)
+                // 2.99.25: الجلسة الدائمة ← hev بيكلّم keeper، وإلا المحرّك مباشرة زي الأول
+                val hevPort = startKeeperOrDirect(manager)
+                val configPath = writeTproxyConfig(hevPort, manager.udpOverUdpgw, !manager.dnsViaUdpgw)
 
                 // 2.99.5: جدول «الاسم ↔ العنوان الوهمي» (mapdns) بيتحفظ بين الجلسات (باتش hev 0002). من غيره كل جلسة
                 // بتوزّع 100.64.0.0… من الأول على أسماء تانية، فالتطبيق اللي فاكر عنوان قديم بيتوصّل لموقع غلط
@@ -478,6 +492,7 @@ class SshVpnService : VpnService() {
             }
             sampleTraffic()
             updateNotification()
+            keeperWatch()
             tick++
 
             // ١) تبديل السيرفر من الإشعار
@@ -629,6 +644,74 @@ class SshVpnService : VpnService() {
         } catch (_: Exception) {}
     }
 
+    // ── 2.99.25: «الجلسة الدائمة» (keeper) ──
+
+    private fun enginePort(): Int = if (useKeeper) KEEPER_ENGINE_PORT else HEV_PORT
+
+    /** المحرّك الجديد جاهز ← keeper يعرف يوصل للخادم منين (بيتقرا قبل كل حامل) */
+    private fun keeperRoute(mgr: TunnelManager, cfg: TunnelConfig) {
+        if (!useKeeper) return
+        try {
+            com.redteam.snitunnel.net.KeeperBridge.writeRoute(cacheDir.absolutePath, mgr.socksPort,
+                if (mgr.usesAwg) cfg.awgConf else null)
+        } catch (e: Exception) { AppLog.w(TAG, "الجلسة الدائمة: تعذّر كتابة ملف المسار: ${e.message}") }
+    }
+
+    /** يشغّل keeper ويستنى أول حامل. لو keeper الخادم مش بيرد ← المحرّك مباشرة (زي من غير الجلسة الدائمة) */
+    private fun startKeeperOrDirect(mgr: TunnelManager): Int {
+        if (!useKeeper) return mgr.socksPort
+        val k = com.redteam.snitunnel.net.KeeperBridge(applicationInfo.nativeLibraryDir, cacheDir.absolutePath, HEV_PORT)
+        try {
+            k.start()
+            if (k.awaitCarrier(8_000)) {
+                keeper = k; keeperActive = true
+                AppLog.i(TAG, "الجلسة الدائمة تعمل ✓ — الاتصالات تبقى مفتوحة إذا انقطع الطريق إلى الخادم")
+                return HEV_PORT
+            }
+            AppLog.w(TAG, "الجلسة الدائمة: keeper على الخادم لا يستجيب (هل شُغّل server/keeper-setup.sh؟) — يعمل الاتصال دونها")
+        } catch (e: Exception) {
+            AppLog.w(TAG, "الجلسة الدائمة: ${e.message} — يعمل الاتصال دونها")
+        }
+        k.stop()
+        return mgr.socksPort
+    }
+
+    /** كل ثانية من المراقب: keeper وقع ← يرجع؛ والحامل ميت والمحرّك سليم ← المشكلة في keeper الخادم ← المحرّك مباشرة */
+    private fun keeperWatch() {
+        if (!keeperActive) return
+        val k = keeper ?: return
+        val now = System.currentTimeMillis()
+        if (!k.isAlive()) {
+            if (now - keeperRestartAt < 30_000) return
+            keeperRestartAt = now
+            AppLog.w(TAG, "الجلسة الدائمة: توقف keeper — إعادة تشغيله (الاتصالات المفتوحة ستُعاد)")
+            try { k.start() } catch (e: Exception) { keeperFallback("تعذّر تشغيل keeper: ${e.message}") }
+            return
+        }
+        if (k.carrierDownMs() > 45_000 && now - keeperCheckAt > 15_000) {
+            keeperCheckAt = now
+            val tm = tunnelManager ?: return
+            if (tm.isConnected() && healthProbe(tm.socksPort, 8_000))
+                keeperFallback("المحرّك يعمل لكن keeper على الخادم لا يستجيب منذ ${k.carrierDownMs() / 1000} ثانية")
+        }
+    }
+
+    private fun keeperFallback(why: String) {
+        AppLog.w(TAG, "الجلسة الدائمة: $why — يعمل الاتصال دونها حتى الاتصال التالي")
+        keeperActive = false
+        try { keeper?.stop() } catch (_: Exception) {}
+        keeper = null
+        val tm = tunnelManager ?: return
+        val fd = tunFd ?: return
+        try {
+            val path = writeTproxyConfig(tm.socksPort, tm.udpOverUdpgw, !tm.dnsViaUdpgw)
+            stopStaleTun2socks("الانتقال إلى المحرّك مباشرة", force = true)
+            Thread.sleep(300)
+            if (TProxyService.TProxyStartService(path, fd.fd)) nativeRunning = true
+            else AppLog.e(TAG, "فشل إعادة تشغيل tun2socks على المحرّك مباشرة")
+        } catch (e: Exception) { AppLog.e(TAG, "فشل إعادة تشغيل tun2socks", e) }
+    }
+
     /** طلب HTTP صغير جداً عبر SOCKS المحلي (يعني عبر النفق فعلاً) — رد 204 = النفق شغال */
     private fun healthProbe(socksPort: Int, timeoutMs: Int = 10_000): Boolean = try {
         val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", socksPort))
@@ -771,10 +854,11 @@ class SshVpnService : VpnService() {
                 tunnelManager = null
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
                 val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                    workDir = cacheDir.absolutePath, speedLimited = true)
+                    workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
                 mgr.connect(cfg)
                 if (!shouldRun) { mgr.disconnect(); return cfg }
                 tunnelManager = mgr
+                keeperRoute(mgr, cfg)
                 if (memProfileId.isNotBlank())
                     com.redteam.snitunnel.NetworkMemory.recordSuccess(this, memNet, memProfileId, mgr.lastConnectMs)
                 curCombo?.takeIf { com.redteam.snitunnel.net.RealitySni.isAuto(it) }?.let { com.redteam.snitunnel.net.RealitySni.ok(this, memNet, it.vSni, mgr.lastConnectMs) }
@@ -1201,6 +1285,9 @@ class SshVpnService : VpnService() {
         } catch (_: Throwable) {}
         try { tunFd?.close() } catch (_: Exception) {}
         tunFd = null
+        try { keeper?.stop() } catch (_: Exception) {}
+        keeper = null
+        keeperActive = false
         try { tunnelManager?.disconnect() } catch (_: Exception) {}
         tunnelManager = null
         unregisterNetworkLogger()

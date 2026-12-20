@@ -132,7 +132,7 @@ func (s *session) dropCarrier(gen int, why string) {
 	for _, st := range s.streams {
 		s.rewind(st)
 	}
-	s.logf("الحامل وقع (%s) — %d اتصال مستني", why, len(s.streams))
+	s.logf("انقطع الحامل (%s) — %d اتصال ينتظر", why, len(s.streams))
 	if s.onCarrierLost != nil {
 		s.onCarrierLost(gen)
 	}

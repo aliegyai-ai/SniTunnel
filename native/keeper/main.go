@@ -33,36 +33,43 @@ func main() {
 		vias := fs.String("via", "", "SOCKS المحرّكات بالترتيب، مفصولة بفاصلة")
 		fs.DurationVar(&cfg.pingEach, "ping", cfg.pingEach, "PING كل")
 		fs.DurationVar(&cfg.deadIn, "dead", cfg.deadIn, "الحامل ميت لو مفيش رد المدة دي")
+		fs.StringVar(&cfg.routeFile, "route", "", "ملف المسار: كل سطر «SOCKS المحرّك  عنوان keeper الخادم» (بيتقرا قبل كل حامل)")
+		fs.DurationVar(&cfg.giveUp, "giveup", cfg.giveUp, "مفيش حامل المدة دي ← الاتصالات المستنية تتقفل")
+		fs.BoolVar(&cfg.noQuic, "noquic", false, "يرمي UDP 443 (QUIC) فالتطبيقات ترجع لـ TCP المحمي")
+		fs.IntVar(&cfg.dnsPort, "dnsport", cfg.dnsPort, "UDP للمنفذ ده بيعدّي جوه الجلسة كـ DNS على TCP")
 		fs.Parse(os.Args[2:])
 		for _, v := range strings.Split(*vias, ",") {
 			if v = strings.TrimSpace(v); v != "" {
 				cfg.vias = append(cfg.vias, v)
 			}
 		}
-		if len(cfg.vias) == 0 {
-			lg.Fatal("لازم -via")
+		if len(cfg.vias) == 0 && cfg.routeFile == "" {
+			lg.Fatal("لازم -via أو -route")
 		}
 		cfg.logf = logf
+		cfg.event = func(e string) { fmt.Fprintln(os.Stdout, e) } // سطور حالة للتطبيق
 		c := newClient(cfg)
 		if err := c.start(); err != nil {
 			lg.Fatal(err)
 		}
-		logf("شغّال على %s ← %s عبر %v", cfg.listen, cfg.server, cfg.vias)
+		logf("يعمل على %s (المسار: %v %s)", cfg.listen, cfg.vias, cfg.routeFile)
+		fmt.Fprintln(os.Stdout, "READY")
 		wait()
 		c.close()
 	case "server":
 		cfg := defaultServerConfig()
 		fs := flag.NewFlagSet("server", flag.ExitOnError)
-		fs.StringVar(&cfg.listen, "listen", "127.0.0.1:7443", "بيسمع فين (من جوه الأنفاق بس)")
+		fs.StringVar(&cfg.listen, "listen", "127.0.0.1:7443", "بيسمع فين (من جوه الأنفاق بس) — أكتر من عنوان بفاصلة")
 		fs.StringVar(&cfg.out, "out", cfg.out, "direct أو SOCKS محلي (Xray)")
 		fs.DurationVar(&cfg.ttl, "ttl", cfg.ttl, "يمسك الجلسة قد إيه بعد ما الحامل يقع")
+		fs.BoolVar(&cfg.allowPrivate, "allow-private", false, "للاختبار بس: يسمح بالاتصال بعناوين داخلية")
 		fs.Parse(os.Args[2:])
 		cfg.logf = logf
 		sv := newServer(cfg)
 		if err := sv.start(); err != nil {
 			lg.Fatal(err)
 		}
-		logf("شغّال على %s ← %s (الجلسة بتستنى %s)", cfg.listen, cfg.out, cfg.ttl)
+		logf("يعمل على %s ← %s (تُحفظ الجلسة %s)", cfg.listen, cfg.out, cfg.ttl)
 		wait()
 		sv.close()
 	default:

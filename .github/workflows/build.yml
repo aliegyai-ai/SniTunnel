@@ -97,6 +97,24 @@ jobs:
           done
           rm -f out-bin
 
+      # 2.99.25: keeper — «الجلسة الدائمة» (problems.md #77). للموبايل (libkeeper.so) ولخادم لينكس (بيتنشر مع الإصدار
+      # عشان server/keeper-setup.sh ينزّله ويتأكد من الـ sha256). Go بس، من غير مكتبات برّه.
+      - name: Build keeper (android arm64 + linux amd64 for the server)
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE/native/keeper"
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$NDK_BIN/aarch64-linux-android24-clang" \
+            go build -trimpath -ldflags "-s -w -buildid=" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libkeeper.so" ./
+          mkdir -p "$RUNNER_TEMP/keeper-linux"
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -buildid=" -o "$RUNNER_TEMP/keeper-linux/keeper-linux-amd64" ./
+          cd "$RUNNER_TEMP/keeper-linux" && sha256sum keeper-linux-amd64 > keeper-linux-amd64.sha256 && cat keeper-linux-amd64.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keeper-linux
+          path: ${{ runner.temp }}/keeper-linux/
+
       # Nmap للصيّاد (2.70) — من المصدر الرسمي github.com/nmap/nmap (نسخة مثبّتة) لـ arm64 بس.
       # لو البناء فشل، التطبيق بيتبني عادي من غيره والصيّاد بيرجع للفحص الداخلي.
       - uses: actions/cache@v4
@@ -279,7 +297,7 @@ jobs:
       # keeper (موبايل + خادم) ضد «محرّك مزيّف» بنقطعه: تحميل 20 ميجا مع انقطاع 90 ثانية في النص، رفع 10 ميجا مع
       # قطعين، اتصال ساكت والحامل ميت 5 دقايق، انتهاء الجلسة، 40 تحميل مع بعض. كل ملف بيتأكد بـ sha256.
       # keeper لسه مش جوه التطبيق — الاختبار ده بيوقّف البناء لو فشل عشان أي تعديل بعد كده مايكسروش.
-      - name: Test keeper — session survives real outages (90 s, 5 min)
+      - name: Test keeper — session survives real outages (90 s, 5 min) + through real Xray
         timeout-minutes: 12
         run: |
           cd "$GITHUB_WORKSPACE/native/keeper"
@@ -287,8 +305,9 @@ jobs:
           go test -race -count=3 ./...
           KEEPER_REAL=1 go test -count=1 -v -timeout 10m ./... | tee /tmp/keeper.log
           { echo "### keeper (الجلسة الدائمة)"; grep -E '✓|--- ' /tmp/keeper.log; } >> "$GITHUB_STEP_SUMMARY"
-          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/keeper-arm64 .
-          echo "keeper arm64: $(stat -c %s /tmp/keeper-arm64) بايت (مش جوه الـ APK لسه)" | tee -a "$GITHUB_STEP_SUMMARY"
+          # 2.99.25: عبر Xray حقيقي (نفس نسخة التطبيق والخادم) + تعديل server/keeper-setup.sh لإعداد الخادم
+          CGO_ENABLED=0 go build -trimpath -o /tmp/keeper-linux .
+          python3 -u "$GITHUB_WORKSPACE/.github/scripts/keeper_xray_e2e.py" /tmp/xray-linux /tmp/keeper-linux /tmp/keeper-e2e
 
   # ── النشر: بعد ما البناء والاختبارات ينجحوا الاتنين ──
   publish:
@@ -304,6 +323,12 @@ jobs:
           name: SniTunnel-apk
           path: app/build/outputs/apk/release/
 
+      # 2.99.25: keeper لخادم لينكس — server/keeper-setup.sh بينزّله من هنا
+      - uses: actions/download-artifact@v4
+        with:
+          name: keeper-linux
+          path: keeper-linux/
+
       # Release واحد لكل رقم نسخة: لما versionName يتغيّر في app/build.gradle بيتعمل v<النسخة> ومعاه الـ APK.
       # الـ commits اللي ماغيّرتش رقم النسخة مابتعملش Release (عشان Obtainium مايبعتش تحديث على كل تعديل صغير).
       - name: Publish GitHub Release (once per version)
@@ -317,7 +342,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG موجود — مفيش Release جديد"; exit 0; fi
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER.apk"
           git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d' > notes.md
-          gh release create "$TAG" "SniTunnel-$VER.apk" --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
 
       # نسخة تجريبية من فروع phase-*: Pre-release باسم v<النسخة>-test (Obtainium بيتجاهلها افتراضياً)
       - name: Publish test pre-release (phase branches)
@@ -330,7 +355,7 @@ jobs:
           TAG="v$VER-test"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER-test.apk"
-          gh release create "$TAG" "SniTunnel-$VER-test.apk" --prerelease --title "SNI Tunnel $VER (test)" \
+          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
             --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──

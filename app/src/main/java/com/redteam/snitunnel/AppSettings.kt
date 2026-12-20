@@ -64,6 +64,11 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("keep_awake", false)
         set(v) = sp.edit().putBoolean("keep_awake", v).apply()
 
+    /** 2.99.25: «الجلسة الدائمة» (keeper — problems.md #77) — مقفولة افتراضياً لحد ما تتجرّب على موبايل علي */
+    var keeperOn: Boolean
+        get() = sp.getBoolean("keeper_on", false)
+        set(v) = sp.edit().putBoolean("keeper_on", v).apply()
+
     /** Xray: فتح الاتصالات على 3 عناوين Cloudflare بدل واحد (تجريبي) */
     var multiAddress: Boolean
         get() = sp.getBoolean("multi_address", false)

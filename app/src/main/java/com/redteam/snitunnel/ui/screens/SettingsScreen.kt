@@ -147,7 +147,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
 
             SectionCard("عام", Icons.Filled.Tune, info = "ذاكرة الشبكة: يتذكر التطبيق أي خادم نجح على كل شبكة (Wi-Fi وبيانات كل مشغّل) ليرتّب الخوادم ويقترح الأفضل. إعادة ضبطها تمسح هذا التاريخ.\n\n" +
                 "تحسين البطارية: استثناء التطبيق من توفير البطارية يمنع النظام من إيقاف النفق في الخلفية. في هواتف سامسونج أضف التطبيق أيضاً إلى «التطبيقات التي لا تنام أبداً» (الإعدادات ← البطارية ← حدود استخدام الخلفية).\n\n" +
-                "منع نوم الهاتف أثناء الاتصال: يُبقي المعالج يعمل طوال الاتصال فلا ينقطع النفق عند إطفاء الشاشة، لكنه يزيد استهلاك البطارية بوضوح. فعّله فقط إذا استمر الانقطاع بعد إطفاء الشاشة. يُطبَّق من الاتصال التالي.") {
+                "منع نوم الهاتف أثناء الاتصال: يُبقي المعالج يعمل طوال الاتصال فلا ينقطع النفق عند إطفاء الشاشة، لكنه يزيد استهلاك البطارية بوضوح. فعّله فقط إذا استمر الانقطاع بعد إطفاء الشاشة. يُطبَّق من الاتصال التالي.\n\n" +
+                "الجلسة الدائمة (تجريبية): إذا انقطع الطريق إلى الخادم (نوم الهاتف، أو حجب من الشبكة، أو تبديل طريقة الاتصال) تبقى اتصالات التطبيقات مفتوحة، ويحتفظ الخادم بها حتى 15 دقيقة ثم تُكمل من حيث توقفت. " +
+                "تعمل مع Reality وHysteria2 وAmneziaWG وطرق Xray الأخرى، وتتطلب تثبيت keeper على الخادم (server/keeper-setup.sh). إن لم يستجب الخادم يعمل الاتصال كالمعتاد دونها. تمنع QUIC فتنتقل التطبيقات إلى TCP المحمي. يُطبَّق من الاتصال التالي.") {
                 OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("ملفات الخوادم") }
                 SwitchRow("تأكيد قبل حذف خادم", confirm) { confirm = it; s.confirmDelete = it }
                 OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
@@ -162,6 +164,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 }
                 var awake by remember { mutableStateOf(s.keepAwake) }
                 SwitchRow("منع نوم الهاتف أثناء الاتصال", awake) { awake = it; s.keepAwake = it }
+                var keeper by remember { mutableStateOf(s.keeperOn) }
+                SwitchRow("الجلسة الدائمة (تجريبية)", keeper) { keeper = it; s.keeperOn = it }
                 var memCleared by remember { mutableStateOf(false) }
                 TextButton(onClick = { com.redteam.snitunnel.NetworkMemory.clear(ctx); memCleared = true },
                     modifier = Modifier.fillMaxWidth(), enabled = !memCleared) {

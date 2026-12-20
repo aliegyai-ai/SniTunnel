@@ -46,7 +46,8 @@ type server struct {
 	cfg      serverConfig
 	mu       sync.Mutex
 	sessions map[[16]byte]*srvSession
-	ln       net.Listener
+	ln       net.Listener   // أول عنوان (للاختبار)
+	lns      []net.Listener // كل العناوين: 127.0.0.1 (Xray وHysteria2) + عنوان AmneziaWG الداخلي
 	stop     chan struct{}
 	stopped  bool // ماسكين mu
 }
@@ -56,27 +57,43 @@ func newServer(cfg serverConfig) *server {
 }
 
 func (sv *server) start() error {
-	ln, err := net.Listen("tcp", sv.cfg.listen)
-	if err != nil {
-		return err
-	}
-	sv.ln = ln
-	go sv.watch()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go sv.carrier(c)
+	for _, a := range strings.Split(sv.cfg.listen, ",") {
+		if a = strings.TrimSpace(a); a == "" {
+			continue
 		}
-	}()
+		ln, err := net.Listen("tcp", a)
+		if err != nil {
+			for _, l := range sv.lns {
+				l.Close()
+			}
+			return err
+		}
+		if sv.ln == nil {
+			sv.ln = ln
+		}
+		sv.lns = append(sv.lns, ln)
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go sv.carrier(c)
+			}
+		}()
+	}
+	if sv.ln == nil {
+		return errors.New("مفيش عنوان يسمع عليه")
+	}
+	go sv.watch()
 	return nil
 }
 
 func (sv *server) close() {
 	close(sv.stop)
-	sv.ln.Close()
+	for _, l := range sv.lns {
+		l.Close()
+	}
 	sv.mu.Lock()
 	sv.stopped = true
 	all := sv.sessions
@@ -141,7 +158,7 @@ func (sv *server) carrier(c net.Conn) {
 	}
 	c.SetDeadline(time.Time{})
 	if resumed == 1 {
-		sv.cfg.logf("الجلسة %x كمّلت على حامل جديد (%d اتصال)", ss.sid[:4], ss.sess.count())
+		sv.cfg.logf("استُؤنفت الجلسة %x على حامل جديد (%d اتصال)", ss.sid[:4], ss.sess.count())
 	} else {
 		sv.cfg.logf("جلسة جديدة %x", ss.sid[:4])
 	}
@@ -185,7 +202,7 @@ func (sv *server) expire(ss *srvSession) {
 	}
 	delete(sv.sessions, ss.sid)
 	sv.mu.Unlock()
-	sv.cfg.logf("الجلسة %x انتهت (مفيش حامل من %s) — %d اتصال اتقفل", ss.sid[:4], sv.cfg.ttl, ss.sess.count())
+	sv.cfg.logf("انتهت الجلسة %x (لا حامل منذ %s) — أُغلق %d اتصال", ss.sid[:4], sv.cfg.ttl, ss.sess.count())
 	ss.sess.kill()
 }
 
@@ -231,7 +248,7 @@ func (sv *server) watch() {
 			gen := s.gen
 			s.mu.Unlock()
 			if quiet {
-				s.dropCarrier(gen, "مفيش حاجة من الموبايل")
+				s.dropCarrier(gen, "لا شيء من الهاتف")
 			}
 		}
 	}
