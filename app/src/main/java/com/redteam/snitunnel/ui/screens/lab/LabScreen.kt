@@ -44,6 +44,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
     LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, com.redteam.snitunnel.ui.theme.Tone.Magenta),
     LabTool("lab/light", "اختبار خفيف", "زمن الاستجابة والسرعة بـ 2 ميغابايت فقط", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Olive),
+    LabTool("lab/chameleon", "معاينة الحرباية", "الشكل الجديد: الأوضاع الأربعة وأيقونات الخوادم (مؤقتة)", Icons.Outlined.Palette, com.redteam.snitunnel.ui.theme.Tone.Olive),
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
 )
 
@@ -122,7 +123,7 @@ private val TOOL_GROUPS = listOf(
     "تشخيص" to setOf("lab/doctor", "lab/diary", "lab/speed", "lab/report"),
     "متابعة" to setOf("tried", "lab/rings", "lab/book", "lab/cflanes", "lab/panel", "logs", "lab/data"),
     // 2.99.21: تجربة Reality بأسماء يوتيوب ظاهرة لحد ما Reality يبقى الوضع الأساسي (problems.md #71)
-    "تجربة" to setOf("lab/reality", "lab/light")
+    "تجربة" to setOf("lab/chameleon", "lab/reality", "lab/light")
     // الباقي (الإعداد التلقائي، ورشة الحمولات، اختبار AmneziaWG، DNS Resolvers) تحت «المزيد»
 )
 
