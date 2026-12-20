@@ -48,13 +48,21 @@ op, path, ob_path, mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 c = json.load(open(path))
 obs = [o for o in c.get("outbounds", []) if o.get("tag") != "warp"]
 r = c.setdefault("routing", {})
-rules = [x for x in r.get("rules", []) if x.get("balancerTag") != "warp-or-direct" and x.get("ruleTag") != "warp-or-direct"]
+rules = [x for x in r.get("rules", []) if x.get("balancerTag") != "warp-or-direct" and x.get("ruleTag") not in ("warp-or-direct", "warp-skip-heavy")]
 bal = [b for b in r.get("balancers", []) if b.get("tag") != "warp-or-direct"]
 c.pop("observatory", None) if (c.get("observatory") or {}).get("subjectSelector") == ["warp"] else None
 if op == "add":
     if not any(o.get("tag") == "direct" for o in obs):
         obs.insert(0, {"protocol": "freedom", "tag": "direct"})
     obs.append(json.load(open(ob_path)))
+    # 2.99.23 (problems.md #75): الفيديو والتطبيقات التقيلة مباشرة بسرعة السيرفر كاملة — مابتطلبش تحقق Cloudflare،
+    # وWARP (جوه Xray) كان بيقلّل السرعة للخُمس (126–174 ← 26–40 Mbps). fast.com تبع نتفليكس فبيقيس الطريق المباشر.
+    rules.append({"type": "field", "outboundTag": "direct", "ruleTag": "warp-skip-heavy", "domain": [
+        "domain:googlevideo.com", "domain:youtube.com", "domain:ytimg.com", "domain:ggpht.com", "domain:youtubei.googleapis.com",
+        "domain:facebook.com", "domain:fbcdn.net", "domain:instagram.com", "domain:cdninstagram.com",
+        "domain:whatsapp.net", "domain:whatsapp.com",
+        "domain:tiktok.com", "domain:tiktokv.com", "domain:tiktokcdn.com", "domain:byteoversea.com", "domain:ibyteimg.com",
+        "domain:netflix.com", "domain:nflxvideo.net", "domain:nflximg.net", "domain:nflxso.net", "domain:fast.com"]})
     # بعد قواعد الحجب الموجودة: كل الباقي يروح WARP
     if mode == "fixed":   # الفحص الاحتياطي مابيشتغلش على السيرفر ده ← WARP على طول (من غير رجوع تلقائي)
         rules.append({"type": "field", "network": "tcp,udp", "outboundTag": "warp", "ruleTag": "warp-or-direct"})
