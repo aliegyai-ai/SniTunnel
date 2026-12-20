@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-20 11:37** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-20 11:41** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.22** (versionCode 155)، آخر تعديل 2026-12-20 11:34.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.23** (versionCode 156)، آخر تعديل 2026-12-20 11:40.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.22-test** — 2026-12-20 10:57.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 173 commit ووراه بـ 0.
-- **رقم المشكلة الجاي في `docs/problems.md`:** **74** (أعلى رقم مستخدم في كل الفروع: 73).
+  - `phase-5-ui` قدّام main بـ 174 commit ووراه بـ 0.
+- **رقم المشكلة الجاي في `docs/problems.md`:** **75** (أعلى رقم مستخدم في كل الفروع: 74).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.22 (155) | 2026-12-20 11:34 | docs: صفحات تحقق Cloudflare اتحلّت بـ WARP — problems #73 ✅ [skip ci] | +173 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50603661599) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.23 (156) | 2026-12-20 11:40 | 2.99.23: Reality بأكتر من موقع وهمي — جوجل + wa3i وpayfort وspeedtest… | +174 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50608818709) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
@@ -50,18 +50,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-20 11:34 · `ec31860` · docs: صفحات تحقق Cloudflare اتحلّت بـ WARP — problems #73 ✅ [skip ci]
-- 2026-12-20 11:32 · `eee26e0` · docs: WARP بوضع الرجوع التلقائي (balancer) اتأكد على الخادم — problems #73 [skip ci]
-- 2026-12-20 11:30 · `e41b62d` · docs: warp=on من الموبايل عبر Reality — problems #73 [skip ci]
-- 2026-12-20 11:28 · `d0c7ef9` · server: warp-outbound.sh — IPv6 الأول جوه WARP، والتجربة بتتأكد من الفحص الاحتياطي (balancer) وإلا WARP على طول (fixed) — problems #73 [skip ci]
-- 2026-12-20 11:21 · `cdbf3ec` · docs: WARP اتضاف لخدمات Xray الثلاثة على الخادم — problems #73 [skip ci]
-- 2026-12-20 11:19 · `ff89f9f` · server: warp-outbound.sh يكمّل في الخلفية لو الـ SSH قفل + xray-reality آخر خدمة — problems #73 [skip ci]
-- 2026-12-20 11:12 · `7facef1` · docs: warp-outbound --test نجح على الخادم — problems #73 [skip ci]
-- 2026-12-20 11:09 · `a6917b2` · server: warp-outbound.sh — خدمات Xray تطلّع عبر Cloudflare WARP (رجوع تلقائي للمباشر) — problems #73 [skip ci]
-- 2026-12-20 10:57 · `4341b9f` · docs: نتيجة بناء 2.99.22 [skip ci]
-- 2026-12-20 10:46 · `1d89639` · 2.99.22: Reality الوضع الأساسي + SNI يوتيوب تلقائي لكل شبكة + ترتيب البدائل Reality ← Hysteria2 ← AmneziaWG ← Cloudflare — problems #72
-- 2026-12-20 10:39 · `70f6307` · docs: Reality بأسماء يوتيوب نجح بالـ 7 على داتا فودافون — problems #71 [skip ci]
-- 2026-12-20 10:33 · `641fc6c` · docs: Reality على الخادم بأسماء يوتيوب اتظبط — problems #71 [skip ci]
+- 2026-12-20 11:40 · `7b8f3e4` · 2.99.23: Reality بأكتر من موقع وهمي — جوجل + wa3i وpayfort وspeedtest، وsetup-reality بيفحص شهادة كل اسم ويكمّل في الخلفية ويرجّع WARP — problems #74
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
@@ -116,6 +105,7 @@
 - #70 التطبيق بيفصل كتير، ولما الشاشة تتقفل النت ممكن مايشتغلش (2.99.20 — 2026-12-20)
 - #72 Reality الوضع الأساسي: أنهي اسم يوتيوب يستخدم، ولو فشل؟ (2.99.22 — 2026-12-20)
 - #73 المواقع بتطلّع صفحة Cloudflare «إجراء التحقق من الأمان» (2026-12-20) ✅
+- #74 Reality بأسماء غير يوتيوب: جوجل وwa3i وpayfort وspeedtest (2.99.23 — 2026-12-20)
 
 ---
 قواعد تحديث التوثيق: `docs/HANDOFF.md` ← قسم «0) ابدأ من هنا». السكربت: `.github/scripts/update_status.py`.
