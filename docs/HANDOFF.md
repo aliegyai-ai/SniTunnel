@@ -83,6 +83,8 @@ hysteria-server, xray, xray-xhttp, xray-reality, ws-bridge, ws80, nginx, caddy, 
 
 **WARP (من 2026-12-20، `warp-outbound.sh`):** خدمة `warp-proxy` (Xray: SOCKS 127.0.0.1:40000 ← WireGuard، اتصال WARP **واحد** — كذا اتصال بنفس المفتاح بيقعوا) وخدمات Xray الـ 3 (xray-reality، xray-xhttp، xray) بتطلّع النت للمواقع عبرها، مع رجوع تلقائي للمباشر لو WARP وقع. **⚠ أي تشغيل تاني لـ `setup-reality.sh` أو `setup-xhttp.sh` بيشيل WARP ← شغّل `warp-outbound.sh` بعده.** Hysteria2 وAmneziaWG لسه بيطلّعوا من عنوان Contabo.
 
+**فحص Reality من السيرفر نفسه:** `server/reality-selftest.sh` (2.99.23 — قراية بس) بيتصل بـ Reality على 127.0.0.1:443 بكل اسم في الإعداد ويطلب cdn-cgi/trace — لو الاسم نجح هنا وفشل على الموبايل يبقى الشبكة اللي بتقفله.
+
 سكربتات التجهيز في `server/`: `awg-setup.sh`، `hy2-setup.sh`، `setup-*.sh`، `goose-setup.sh`، `make-card.sh`، و`direct-ports.sh` (2.82 — **اتشغّل على الخادم 2026-12-16**: منافذ TCP 5228 5223 993 995 465 587 8883 → 443 لـ Reality وSSH-TLS، بيسيب أي منفذ مشغول، وله `--status` و`--revert`).
 
 ## 4) طرق الاتصال في التطبيق
