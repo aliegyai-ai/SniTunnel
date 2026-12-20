@@ -180,7 +180,6 @@ fun AppNav() {
             composable("lab/tournament") { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) }
             composable("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/chameleon") { com.redteam.snitunnel.ui.screens.lab.ChameleonPreviewScreen(onBack = { nav.popBackStack() }) }   // 2.99.28 (مؤقتة)
             composable("lab/light") { com.redteam.snitunnel.ui.screens.lab.LightTestScreen(onBack = { nav.popBackStack() }) }   // 2.99.24
             composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21
             composable("lab/cflanes") { com.redteam.snitunnel.ui.screens.lab.CfLanesScreen(onBack = { nav.popBackStack() }) }   // 2.99.14

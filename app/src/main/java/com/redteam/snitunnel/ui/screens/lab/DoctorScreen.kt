@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import androidx.compose.ui.draw.clip
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -60,6 +61,12 @@ fun DoctorScreen(onBack: () -> Unit) {
         Button(onClick = { start() }, enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ الفحص…") }
             else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (report == null) "تشغيل الفحوص" else "تشغيل مجدداً") }
+        }
+        // 2.99.30 (التمويه): وهو بيفحص، الحرباية بتجرّب ألوان
+        androidx.compose.animation.AnimatedVisibility(running) {
+            com.redteam.snitunnel.ui.components.ChameleonScene(com.redteam.snitunnel.ui.components.ChameleonMood.TRYING,
+                androidx.compose.ui.Modifier.fillMaxWidth().height(170.dp)
+                    .clip(RoundedCornerShape(22.dp)), description = "الحرباية تجرّب ألواناً — جارٍ الفحص", focus = 0.5f)
         }
         if (checks.isEmpty() && !running) {
             Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

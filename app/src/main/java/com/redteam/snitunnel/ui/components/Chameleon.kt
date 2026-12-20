@@ -30,11 +30,11 @@ import com.redteam.snitunnel.ui.theme.reducedMotion
 /** مشهد الحرباية الكامل بخلفيته، بيغطي المساحة اللي يتحط فيها */
 @Composable
 fun ChameleonScene(mood: ChameleonMood, modifier: Modifier = Modifier, description: String? = null,
-                   skin: ChameleonSkin = ChameleonArt.OliveSkin) {
+                   skin: ChameleonSkin = ChameleonArt.OliveSkin, focus: Float = -1f) {
     val still = reducedMotion()
     val frame = rememberSceneFrame(mood, still)
     Canvas(modifier.then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
-        drawScene(mood, frame.value, skin)
+        drawScene(mood, frame.value, skin, focus)
     }
 }
 

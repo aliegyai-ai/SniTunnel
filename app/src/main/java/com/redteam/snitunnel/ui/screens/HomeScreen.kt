@@ -358,7 +358,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     )
                 }
         ) {
-            ChameleonScene(mood, Modifier.fillMaxSize(), skin = com.redteam.snitunnel.ui.components.ChameleonArt.skinFor(active?.id))
+            // focus 0.40: الحرباية فوق الشريط اللي تحت (2.99.30 — كان مغطّي الديل)
+            ChameleonScene(mood, Modifier.fillMaxSize(), skin = com.redteam.snitunnel.ui.components.ChameleonArt.skinFor(active?.id), focus = 0.40f)
             // الكلام اللي تحت المشهد + زرار التشغيل الصغير
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth()

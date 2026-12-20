@@ -34,6 +34,8 @@ data class ChameleonSkin(val body: Color, val belly: Color, val dark: Color)
 object ChameleonArt {
     const val W = 354f
     const val H = 400f
+    /** نص الحرباية رأسياً في المشهد (بعد إزاحة -36) */
+    const val CENTER_Y = 208f
 
     val Ink = Color(0xFF2B2A1F)
     val Sand = Color(0xFFE6DCC3)
@@ -250,12 +252,15 @@ object ChameleonArt {
     )
 
     /** الأوضاع الأربعة كمشاهد كاملة (من غير حركة: القيم بتيجي من برّه) */
-    fun DrawScope.drawScene(mood: ChameleonMood, f: SceneFrame, skin: ChameleonSkin = OliveSkin) {
-        // المشهد بيغطي المساحة كلها (cover) ومتوسّط
+    fun DrawScope.drawScene(mood: ChameleonMood, f: SceneFrame, skin: ChameleonSkin = OliveSkin, focus: Float = -1f) {
+        // المشهد بيغطي المساحة كلها (cover). [focus]: نسبة من ارتفاع المساحة يقع عندها نص الحرباية
+        // (عشان الكلام اللي تحت مايغطّيش الديل)؛ سالب = المشهد متوسّط
         val s = max(size.width / W, size.height / H)
+        val ty = if (focus < 0f) (size.height - H * s) / 2
+            else (focus * size.height - CENTER_Y * s).coerceIn(size.height - H * s, 0f)
         clipRect {
             withTransform({
-                translate((size.width - W * s) / 2, (size.height - H * s) / 2)
+                translate((size.width - W * s) / 2, ty)
                 scale(s, s, Offset.Zero)
             }) {
                 when (mood) {

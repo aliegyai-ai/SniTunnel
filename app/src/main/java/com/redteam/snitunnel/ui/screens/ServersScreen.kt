@@ -12,6 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -199,20 +202,31 @@ fun ServersScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, "إضافة") },
-                text = { Text("إضافة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
-                expanded = fabExpanded,
-                shape = RoundedCornerShape(6.dp), containerColor = SigLime, contentColor = SigOnLime)
+            // 2.99.30: الزرار بيستخبى وإنت بتمرّر (كان بيغطّي الكروت)، وبيرجع لما تقف
+            androidx.compose.animation.AnimatedVisibility(!listState.isScrollInProgress || fabExpanded,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()) {
+                ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, "إضافة") },
+                    text = { Text("إضافة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                    expanded = fabExpanded,
+                    shape = RoundedCornerShape(14.dp), containerColor = SigLime, contentColor = SigOnLime)
+            }
         }
     ) { pad ->
         if (profiles.isEmpty() && creds.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.Dns, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                    Text("لا توجد خوادم", style = MaterialTheme.typography.titleMedium)
-                    Hint("اضغط Add لإضافة أول خادم — من الحافظة أو ملف أو QR أو من الخادم نفسه.")
-                }
+            // 2.99.30 (التمويه): «بلا لون بعد» — حرباية شفافة وزرارين
+            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                com.redteam.snitunnel.ui.components.ChameleonScene(com.redteam.snitunnel.ui.components.ChameleonMood.CLEAR,
+                    Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(28.dp))
+                        .border(2.dp, SigText, RoundedCornerShape(28.dp)), description = "حرباية بلا لون")
+                Text("بلا لون بعد", style = MaterialTheme.typography.headlineSmall)
+                Text("أضف أول خادم لتعرف الحرباية كيف تختبئ — من الحافظة أو ملف أو QR أو من الخادم نفسه.",
+                    fontSize = 14.sp, color = SigMuted)
+                Button(onClick = { onOpen("lab/auto") }, modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(14.dp)) { Text("جهّز خادمي تلقائياً", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                OutlinedButton(onClick = { addSheet = true }, modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(14.dp), border = BorderStroke(2.dp, SigText)) { Text("عندي رابط أو ملف خادم", color = SigText) }
             }
             return@Scaffold
         }
@@ -347,7 +361,16 @@ private fun ServerCard(
         colors = CardDefaults.cardColors(containerColor = SigSurface),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(onClick = onSelect)
     ) {
-        Row(Modifier.padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 2.99.30 (التمويه): كل خادم = لون الحرباية بتتلوّن بيه؛ المقفول هنا باهت ومتقطّع
+        val ctxIcon = LocalContext.current
+        val memIcon = remember(p.id, result) { com.redteam.snitunnel.NetworkMemory.stat(ctxIcon, p.id) }
+        val blockedHere = result?.ok == false || (memIcon.tried && memIcon.ok == 0 && memIcon.fail >= 2)
+        Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.redteam.snitunnel.ui.components.ChameleonIcon(
+                if (blockedHere) com.redteam.snitunnel.ui.components.ChameleonArt.ClearSkin
+                else com.redteam.snitunnel.ui.components.ChameleonArt.skinFor(p.id),
+                Modifier.size(56.dp, 38.dp), dashed = blockedHere)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ProtoTag(st.short, active)
@@ -357,6 +380,8 @@ private fun ServerCard(
                 }
                 Text(p.displayAddress(), style = MonoStyle, fontSize = 11.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = SigMuted)
+                if (active) Text("ترتديه الحرباية الآن", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = SigOnLime, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(SigLime).padding(horizontal = 8.dp, vertical = 1.dp))
                 val ctxNet = LocalContext.current
                 val mem = remember(p.id, result) { com.redteam.snitunnel.NetworkMemory.stat(ctxNet, p.id) }
                 if (mem.tried && result == null && !testing) {
