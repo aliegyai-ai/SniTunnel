@@ -784,6 +784,7 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 - **`ui/components/Chameleon.kt`:** `ChameleonScene(mood)` و`ChameleonIcon(skin)`. الحركة بـ `rememberInfiniteTransition` والقيم بتتقري وقت الرسم بس (مفيش recomposition كل فريم)؛ بتقف لوحدها لما الشاشة تتقفل أو التطبيق في الخلفية، و«تقليل الحركة» = صورة ثابتة.
 - **معاينة مؤقتة:** الأدوات ← «تجربة» ← «معاينة الحرباية» (`lab/chameleon`) — بتتشال في المرحلتين 3 و4.
 - **اتجرّب على جهاز البناء ✅:** `ChameleonArt.kt` نفسه اتبنى ورسم صورة PNG بمكتبة Compose للكمبيوتر (`org.jetbrains.compose.ui:ui-graphics-desktop:1.6.11` — نفس إصدار Compose بتاع التطبيق تقريباً) والشكل طابق التصميم. الجزء اللي فيه @Composable بيتأكد في CI.
+- **CI (27b14d2) ✅:** البناء والاختبارات وفحص الأمان نجحوا، واتنشرت `v2.99.28-test` (APK 25.8 ميجا — الحرباية زوّدت حوالي 27 كيلو بس).
 - **لسه مااتجرّبتش على الموبايل ⚠️.**
 
 ## 11) مقترحات لسه مااتوافقش عليها
