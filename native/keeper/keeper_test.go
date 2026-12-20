@@ -42,6 +42,8 @@ type fakeEngine struct {
 	mu    sync.Mutex
 	conns []net.Conn
 	n     atomic.Int32 // كام حامل عدّى
+	epoch atomic.Int32 // رقم كل اتصال بيدخل المحرّك
+	stale atomic.Int32 // الاتصالات اللي رقمها ≤ ده «ماتت» من غير ما تتقفل (زي حامل نام عليه فودافون)
 }
 
 func newFakeEngine(t *testing.T) *fakeEngine {
@@ -82,6 +84,7 @@ func (e *fakeEngine) closeAll() {
 
 func (e *fakeEngine) serve(c net.Conn) {
 	e.track(c)
+	ep := e.epoch.Add(1)
 	if e.mode.Load() == 1 {
 		c.Close()
 		return
@@ -110,7 +113,7 @@ func (e *fakeEngine) serve(c net.Conn) {
 		buf := make([]byte, 32<<10)
 		for {
 			n, err := src.Read(buf)
-			if n > 0 && e.mode.Load() == 0 {
+			if n > 0 && e.mode.Load() == 0 && ep > e.stale.Load() {
 				if _, werr := dst.Write(buf[:n]); werr != nil {
 					break
 				}
@@ -158,6 +161,9 @@ func (e *fakeEngine) udp(c net.Conn, br io.Reader) {
 		pc.WriteToUDP(buf[hl:n], dst)
 	}
 }
+
+// staleOld: الحوامل الحالية تبقى بلّاعة، والجديدة تشتغل عادي (اللي بيحصل بعد نوم الهاتف على فودافون)
+func (e *fakeEngine) staleOld() { e.stale.Store(e.epoch.Load()) }
 
 func (e *fakeEngine) cut()  { e.mode.Store(1); e.closeAll() }
 func (e *fakeEngine) hole() { e.mode.Store(2) }
@@ -601,4 +607,78 @@ func TestUDP(t *testing.T) {
 		t.Fatalf("UDP عبر المحرّك: %q %v", got, ok)
 	}
 	t.Log("✓ DNS جوه الجلسة (وكمّل بعد قطع)، QUIC اترمى، وUDP التاني عدّى عبر المحرّك")
+}
+
+func (r *rig) wakeStats() (swaps, ok, carriers int) {
+	r.cl.statMu.Lock()
+	defer r.cl.statMu.Unlock()
+	return r.cl.swaps, r.cl.wakeOK, r.cl.carriers
+}
+
+// الهاتف صحي والحامل القديم مات من غير ما يتقفل: لازم نبدّل لحامل جديد خلال ~wakeRace
+// (مش wakeWait ولا deadIn)، والتحميل يكمل صح.
+func TestWakeSwapsDeadCarrier(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, 15*time.Minute, func(c *clientConfig) {
+		c.deadIn = time.Minute   // عشان نتأكد إن اللي أنقذنا هو التبديل مش كشف الموت
+		c.wakeWait = time.Minute // ولا الاحتياطي
+		c.wakeRace = 300 * time.Millisecond
+	})
+	files := fileServer(t)
+	const size = 8 << 20
+	c := r.dial(t, files)
+	defer c.Close()
+	fmt.Fprintf(c, "%d\n", size)
+	h := sha256.New()
+	if _, err := io.CopyN(h, c, 2<<20); err != nil {
+		t.Fatal(err)
+	}
+	r.eng.staleOld()
+	t0 := time.Now()
+	r.cl.fakeWake <- struct{}{}
+	c.SetReadDeadline(time.Now().Add(20 * time.Second))
+	n, err := io.Copy(h, c)
+	if err != nil || 2<<20+n != size {
+		t.Fatalf("التحميل ماكملش بعد الصحيان: %v (وصل %d)", err, 2<<20+n)
+	}
+	want := sha256.Sum256(payload(size, size))
+	if !bytes.Equal(h.Sum(nil), want[:]) {
+		t.Fatal("الملف وصل غلط (sha256)")
+	}
+	swaps, _, _ := r.wakeStats()
+	if swaps != 1 {
+		t.Fatalf("التبديلات %d بدل 1", swaps)
+	}
+	if d := time.Since(t0); d > 10*time.Second {
+		t.Fatalf("خد %s", d)
+	}
+	t.Logf("✓ اتبدّل الحامل بعد الصحيان والتحميل كمل في %s", time.Since(t0).Round(time.Millisecond))
+}
+
+// الهاتف صحي والحامل سليم: مانقفلوش ولا نفتح حامل جديد على الخادم.
+func TestWakeKeepsHealthyCarrier(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, 15*time.Minute, func(c *clientConfig) { c.wakeRace = time.Second })
+	echo := echoServer(t)
+	c := r.dial(t, echo)
+	defer c.Close()
+	buf := make([]byte, 5)
+	c.Write([]byte("hello"))
+	if _, err := io.ReadFull(c, buf); err != nil {
+		t.Fatal(err)
+	}
+	_, _, before := r.wakeStats()
+	for i := 0; i < 3; i++ {
+		r.cl.fakeWake <- struct{}{}
+		time.Sleep(1500 * time.Millisecond)
+	}
+	swaps, ok, after := r.wakeStats()
+	if swaps != 0 || after != before || ok != 3 {
+		t.Fatalf("swaps=%d ok=%d carriers %d→%d", swaps, ok, before, after)
+	}
+	c.Write([]byte("again"))
+	if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "again" {
+		t.Fatalf("الاتصال بعد الصحيان: %v %q", err, buf)
+	}
+	t.Logf("✓ 3 صحيانات والحامل فضل هو هو")
 }

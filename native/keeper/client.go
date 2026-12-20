@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,7 +20,8 @@ type clientConfig struct {
 	lim      sessionLimits
 	pingEach time.Duration // PING كل قد إيه
 	deadIn   time.Duration // مفيش أي حاجة من الخادم المدة دي ← الحامل ميت
-	wakeWait time.Duration // بعد النوم: مستنيين رد قد إيه قبل ما نعتبر الحامل ميت
+	wakeWait time.Duration // بعد النوم: مستنيين رد قد إيه قبل ما نعتبر الحامل ميت (احتياطي لو التبديل ماقدرش يفتح حامل)
+	wakeRace time.Duration // بعد النوم: حامل جديد بيتجهّز فوراً، ولو القديم مارَدّش في المدة دي نبدّل عليه
 	logf     func(string, ...any)
 
 	// المرحلة ج (التطبيق)
@@ -38,6 +40,7 @@ func defaultClientConfig() clientConfig {
 		pingEach: 10 * time.Second,
 		deadIn:   25 * time.Second,
 		wakeWait: 4 * time.Second,
+		wakeRace: 1500 * time.Millisecond,
 		giveUp:   15 * time.Minute,
 		dnsPort:  53,
 	}
@@ -74,25 +77,30 @@ func (c *client) routes() []route {
 }
 
 type client struct {
-	cfg    clientConfig
-	mu     sync.Mutex
-	sess   *session
-	sid    [16]byte
-	token  [32]byte
-	nextID uint32
-	kick   chan struct{}
-	stop   chan struct{}
-	ln     net.Listener
+	cfg      clientConfig
+	mu       sync.Mutex
+	sess     *session
+	sid      [16]byte
+	token    [32]byte
+	nextID   uint32
+	hsMu     sync.Mutex // مصافحة واحدة في المرة (manage والتبديل بعد النوم)
+	racing   atomic.Bool
+	fakeWake chan struct{} // للاختبار: كأن الهاتف صحي من نوم
+	kick     chan struct{}
+	stop     chan struct{}
+	ln       net.Listener
 
 	// إحصاء للاختبار والسجل
 	statMu   sync.Mutex
 	carriers int // كام حامل اتفتح
 	resumes  int // كام مرة الجلسة كمّلت على حامل جديد
 	rejects  int // كام مرة الخادم قال الجلسة مش موجودة
+	swaps    int // كام مرة بدّلنا لحامل جديد بعد النوم
+	wakeOK   int // كام مرة الحامل القديم رد بعد النوم فكمّلنا عليه
 }
 
 func newClient(cfg clientConfig) *client {
-	c := &client{cfg: cfg, kick: make(chan struct{}, 1), stop: make(chan struct{})}
+	c := &client{cfg: cfg, kick: make(chan struct{}, 1), stop: make(chan struct{}), fakeWake: make(chan struct{}, 1)}
 	c.sess = c.makeSession()
 	return c
 }
@@ -250,22 +258,38 @@ func (c *client) manage() {
 	}
 }
 
-func (c *client) connect(r route) bool {
-	via := r.socks
+func (c *client) dialRoute(r route) (net.Conn, error) {
 	var conn net.Conn
 	var err error
-	if via == "direct" {
+	if r.socks == "direct" {
 		conn, err = net.DialTimeout("tcp", r.target, 10*time.Second)
 	} else {
-		conn, err = socksDial(via, r.target, 10*time.Second)
+		conn, err = socksDial(r.socks, r.target, 10*time.Second)
 	}
 	if err != nil {
-		c.cfg.logf("فشل الحامل عبر %s: %v", via, err)
-		return false
+		c.cfg.logf("فشل الحامل عبر %s: %v", r.socks, err)
+		return nil, err
 	}
 	if tc, ok := conn.(*net.TCPConn); ok {
 		tc.SetNoDelay(true)
 	}
+	return conn, nil
+}
+
+func (c *client) connect(r route) bool {
+	conn, err := c.dialRoute(r)
+	if err != nil {
+		return false
+	}
+	c.hsMu.Lock()
+	defer c.hsMu.Unlock()
+	return c.handshake(conn, r)
+}
+
+// handshake: HELLO على اتصال مفتوح؛ لو نجح الحامل الجديد بيحل محل القديم (لو موجود)
+func (c *client) handshake(conn net.Conn, r route) bool {
+	via := r.socks
+	var err error
 	c.mu.Lock()
 	sid, token := c.sid, c.token
 	c.mu.Unlock()
@@ -315,7 +339,11 @@ func (c *client) connect(r route) bool {
 				c.cfg.logf("الخادم لا يعرف الجلسة — أُغلق %d اتصال، وتبدأ جلسة جديدة", old.count())
 				old.kill()
 				conn.Close()
-				return c.connect(r)
+				conn, err = c.dialRoute(r)
+				if err != nil {
+					return false
+				}
+				return c.handshake(conn, r)
 			default:
 				err = errBadFrame
 			}
@@ -342,6 +370,11 @@ func (c *client) watch() {
 		now := time.Now()
 		wall := now.Round(0)
 		slept := wall.Sub(wallPrev) > 8*time.Second
+		select {
+		case <-c.fakeWake:
+			slept = true
+		default:
+		}
 		wallPrev = wall
 
 		s := c.current()
@@ -357,6 +390,9 @@ func (c *client) watch() {
 			wakeCheck = now
 			s.queue(frame{typ: fPing})
 			lastPing = now
+			if c.racing.CompareAndSwap(false, true) {
+				go c.wakeSwap(s, gen, now)
+			}
 		} else if now.Sub(lastPing) >= c.cfg.pingEach {
 			s.queue(frame{typ: fPing})
 			lastPing = now
@@ -376,6 +412,73 @@ func (c *client) watch() {
 		if why != "" {
 			s.dropCarrier(gen, why)
 		}
+	}
+}
+
+// wakeSwap: «افتح الجديد قبل ما تقفل القديم». بعد النوم بنجهّز اتصال جديد عبر المحرّك في نفس لحظة الـ PING،
+// ولو الحامل القديم رد خلال wakeRace نرمي الجديد من غير ما نبعت عليه حاجة (الخادم مايعرفش عنه)،
+// وإلا نعمل المصافحة عليه والجلسة تنتقل له — من غير ما نستنى wakeWait ولا نوقف الاتصالات.
+func (c *client) wakeSwap(s *session, gen int, wake time.Time) {
+	defer c.racing.Store(false)
+	var conn net.Conn
+	var r route
+	for _, rt := range c.routes() {
+		if cn, err := c.dialRoute(rt); err == nil {
+			conn, r = cn, rt
+			break
+		}
+	}
+	// state: 0 لسه، 1 القديم رد، 2 الحامل اتغيّر أو وقع (manage هيتصرف)
+	state := func() int {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.dead || s.gen != gen || s.carrier == nil {
+			return 2
+		}
+		if s.lastRx.After(wake) {
+			return 1
+		}
+		return 0
+	}
+	deadline := wake.Add(c.cfg.wakeRace)
+	st := state()
+	for st == 0 && time.Now().Before(deadline) {
+		select {
+		case <-c.stop:
+			if conn != nil {
+				conn.Close()
+			}
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
+		st = state()
+	}
+	if st != 0 || conn == nil {
+		if conn != nil {
+			conn.Close()
+		}
+		if st == 1 {
+			c.statMu.Lock()
+			c.wakeOK++
+			c.statMu.Unlock()
+			c.cfg.logf("الحامل سليم بعد النوم ✓ (رد خلال %d ms)", time.Since(wake).Milliseconds())
+		}
+		return
+	}
+	if !c.hsMu.TryLock() { // manage بيعمل مصافحة دلوقتي أصلاً
+		conn.Close()
+		return
+	}
+	defer c.hsMu.Unlock()
+	if state() != 0 {
+		conn.Close()
+		return
+	}
+	c.cfg.logf("لا رد بعد النوم خلال %d ms — التبديل إلى حامل جديد قبل إغلاق القديم", c.cfg.wakeRace.Milliseconds())
+	if c.handshake(conn, r) {
+		c.statMu.Lock()
+		c.swaps++
+		c.statMu.Unlock()
 	}
 }
 
