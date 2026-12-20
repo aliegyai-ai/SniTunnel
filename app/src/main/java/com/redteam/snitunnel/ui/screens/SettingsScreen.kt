@@ -146,7 +146,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             }
 
             SectionCard("عام", Icons.Filled.Tune, info = "ذاكرة الشبكة: يتذكر التطبيق أي خادم نجح على كل شبكة (Wi-Fi وبيانات كل مشغّل) ليرتّب الخوادم ويقترح الأفضل. إعادة ضبطها تمسح هذا التاريخ.\n\n" +
-                "تحسين البطارية: استثناء التطبيق من توفير البطارية يمنع النظام من إيقاف النفق في الخلفية.") {
+                "تحسين البطارية: استثناء التطبيق من توفير البطارية يمنع النظام من إيقاف النفق في الخلفية. في هواتف سامسونج أضف التطبيق أيضاً إلى «التطبيقات التي لا تنام أبداً» (الإعدادات ← البطارية ← حدود استخدام الخلفية).\n\n" +
+                "منع نوم الهاتف أثناء الاتصال: يُبقي المعالج يعمل طوال الاتصال فلا ينقطع النفق عند إطفاء الشاشة، لكنه يزيد استهلاك البطارية بوضوح. فعّله فقط إذا استمر الانقطاع بعد إطفاء الشاشة. يُطبَّق من الاتصال التالي.") {
                 OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("ملفات الخوادم") }
                 SwitchRow("تأكيد قبل حذف خادم", confirm) { confirm = it; s.confirmDelete = it }
                 OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
@@ -159,6 +160,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 }) {
                     Text(if (batteryOk) "✓ تحسين البطارية معطّل" else "تعطيل تحسين البطارية")
                 }
+                var awake by remember { mutableStateOf(s.keepAwake) }
+                SwitchRow("منع نوم الهاتف أثناء الاتصال", awake) { awake = it; s.keepAwake = it }
                 var memCleared by remember { mutableStateOf(false) }
                 TextButton(onClick = { com.redteam.snitunnel.NetworkMemory.clear(ctx); memCleared = true },
                     modifier = Modifier.fillMaxWidth(), enabled = !memCleared) {

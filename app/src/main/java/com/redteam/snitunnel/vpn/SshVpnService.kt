@@ -130,6 +130,10 @@ class SshVpnService : VpnService() {
     @Volatile private var nativeRunning = false
     @Volatile private var shouldRun = false
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    // 2.99.20 (problems.md #70): أي انقطاع لحد الوقت ده سببه نوم الهاتف — مايتحسبش على التركيبة
+    @Volatile private var napUntil = 0L
+    /** خيار «منع نوم الهاتف أثناء الاتصال» (مقفول افتراضياً — بيصرف بطارية) */
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
 
     /** VpnService.protect() بنوعيه، عشان WsSshBridge/SimpleDns يستخدموه برضه */
     private val serviceProtector = object : Protector {
@@ -319,6 +323,9 @@ class SshVpnService : VpnService() {
         curCombo = null; comboSince = 0; standbyNextAt = 0; standbySkip.clear(); com.redteam.snitunnel.net.ComboLife.resetLive()
         VpnStateHolder.stats.value = TunnelStats()   // إحصائيات جلسة جديدة
         registerNetworkLogger()
+        napUntil = 0L
+        com.redteam.snitunnel.net.ComboLife.resetLearnedOnce(this)
+        acquireWakeLock()
 
         worker = thread(name = "tunnel-worker") {
             try {
@@ -437,6 +444,27 @@ class SshVpnService : VpnService() {
             val slept = (el - napEl) - (up - napUp)
             if (slept >= 20_000) AppLog.i(TAG, "الهاتف كان نائماً ${slept / 1000} ثانية (المعالج متوقف — لا إشارات للخادم في هذه المدة)")
             napUp = up; napEl = el
+            // 2.99.20 (problems.md #70): بعد نوم ≥ 25 ثانية الاتصال ممكن يكون مات عند الخادم (مهلة QUIC 30–120 ثانية).
+            // (1) فحص سريع على طول بدل ما نستنى فحصين كل 30 ثانية (كان النت بيفضل واقف لحد دقيقة بعد الصحيان)
+            // (2) أي انقطاع خلال 90 ثانية بعد الصحيان مايتحسبش على التركيبة (كان بيقصّر «عمرها» ويشغّل التجديد كل كام دقيقة)
+            if (slept >= 25_000 && shouldRun) {
+                napUntil = System.currentTimeMillis() + 90_000
+                val tmw = tunnelManager
+                if (tmw?.isConnected() == true && VpnStateHolder.status.value == VpnStatus.CONNECTED) {
+                    if (healthProbe(tmw.socksPort, 4_000)) {
+                        AppLog.i(TAG, "بعد النوم: الاتصال سليم ✓")
+                        healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                    } else if (shouldRun) {
+                        AppLog.w(TAG, "بعد النوم: الاتصال مات عند الخادم — إعادة اتصال فورية (مش ذنب التركيبة)")
+                        endCombo(dropped = false, record = false)
+                        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
+                        setState(VpnStatus.CONNECTING, "إعادة الاتصال بعد نوم الهاتف…")
+                        activeCfg = reconnect(activeCfg)
+                        healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                        continue
+                    }
+                }
+            }
             sampleTraffic()
             updateNotification()
             tick++
@@ -510,12 +538,13 @@ class SshVpnService : VpnService() {
                     healthFails = if (stuckProbe) 2 else healthFails + 1
                     AppLog.w(TAG, "فحص الصحة فشل ($healthFails/2) — الاتصال قد يكون ميتاً")
                     if (healthFails >= 2) {
-                        AppLog.w(TAG, "الاتصال ميت رغم أنه يبدو متصلاً — إعادة اتصال")
-                        com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
-                        val rested = endCombo(dropped = true)
+                        val nap = System.currentTimeMillis() < napUntil
+                        AppLog.w(TAG, "الاتصال ميت رغم أنه يبدو متصلاً — إعادة اتصال" + if (nap) " (بعد نوم الهاتف — مش ذنب التركيبة)" else "")
+                        if (!nap) com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
+                        val rested = if (nap) endCombo(dropped = false, record = false) else endCombo(dropped = true)
                         VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                         setState(VpnStatus.CONNECTING, "Connection stalled — reconnecting | توقف الاتصال، جارٍ إعادة الاتصال")
-                        comboSwitch(rested, "الاتصال وقف")?.let { activeCfg = it }
+                        if (!nap) comboSwitch(rested, "الاتصال وقف")?.let { activeCfg = it }
                         activeCfg = reconnect(activeCfg)
                         healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
                         continue
@@ -555,13 +584,15 @@ class SshVpnService : VpnService() {
                     while (shouldRun && w < waitSec) { try { Thread.sleep(1000) } catch (_: InterruptedException) { return }; w++ }
                     if (!shouldRun) return
                 }
-                com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
+                val nap = System.currentTimeMillis() < napUntil
+                if (nap) AppLog.i(TAG, "الانقطاع جه بعد نوم الهاتف — مش هيتحسب على التركيبة")
+                else com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
                 val since = VpnStateHolder.stats.value.connectedSinceMs
                 if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
-                val rested = endCombo(dropped = true)
+                val rested = if (nap) endCombo(dropped = false, record = false) else endCombo(dropped = true)
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
-                comboSwitch(rested, "الاتصال انقطع")?.let { activeCfg = it }
+                if (!nap) comboSwitch(rested, "الاتصال انقطع")?.let { activeCfg = it }
                 activeCfg = reconnect(activeCfg)
             }
         }
@@ -833,10 +864,10 @@ class SshVpnService : VpnService() {
     }
 
     /** الجلسة خلصت — بيرجّع true لو التركيبة دخلت راحة (فصلت مرتين في نص ساعة) */
-    private fun endCombo(dropped: Boolean): Boolean {
+    private fun endCombo(dropped: Boolean, record: Boolean = true): Boolean {
         val p = curCombo ?: return false
         val since = comboSince; comboSince = 0
-        if (since <= 0) return false
+        if (since <= 0 || !record) return false   // 2.99.20: record=false ← انقطاع بسبب النوم، مابنسجّلش الجلسة خالص
         return com.redteam.snitunnel.net.ComboLife.session(this, memNet, p, System.currentTimeMillis() - since, dropped)
     }
 
@@ -907,6 +938,8 @@ class SshVpnService : VpnService() {
      */
     private fun maybeStandby() {
         if (standbyBusy || !shouldRun) return
+        // 2.99.20 (problems.md #70): تجربة الاحتياطي والشاشة شغّالة بس — والشاشة مقفولة بتصرف داتا وبطارية وبتزاحم الاتصال
+        if (getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) return
         if (VpnStateHolder.status.value != VpnStatus.CONNECTED) return
         val cur = curCombo ?: return
         val since = comboSince
@@ -1014,6 +1047,24 @@ class SshVpnService : VpnService() {
         return f.absolutePath
     }
 
+    // ---------- 2.99.20: منع نوم الهاتف (اختياري) ----------
+    private fun acquireWakeLock() {
+        if (!com.redteam.snitunnel.AppSettings(this).keepAwake || wakeLock != null) return
+        try {
+            val pm = getSystemService(android.os.PowerManager::class.java) ?: return
+            wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "SniTunnel:tunnel").apply {
+                setReferenceCounted(false); acquire()
+            }
+            AppLog.i(TAG, "منع نوم الهاتف مفعّل — المعالج يفضل شغّال طول الاتصال (استهلاك بطارية أعلى)")
+        } catch (e: Exception) { AppLog.w(TAG, "تعذّر منع نوم الهاتف", e) }
+    }
+
+    private fun releaseWakeLock() {
+        val w = wakeLock ?: return
+        wakeLock = null
+        try { if (w.isHeld) w.release() } catch (_: Exception) {}
+    }
+
     // ---------- تسجيل تغيّرات الشبكة الأصلية (واي فاي/بيانات) لتفسير الانقطاعات ----------
     private fun registerNetworkLogger() {
         if (netCallback != null) return
@@ -1102,6 +1153,7 @@ class SshVpnService : VpnService() {
         try { tunnelManager?.disconnect() } catch (_: Exception) {}
         tunnelManager = null
         unregisterNetworkLogger()
+        releaseWakeLock()
         endCombo(dropped = false)
         com.redteam.snitunnel.net.ComboLife.resetLive()
         val since = VpnStateHolder.stats.value.connectedSinceMs

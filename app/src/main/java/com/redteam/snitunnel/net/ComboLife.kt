@@ -125,6 +125,21 @@ object ComboLife {
             .put("rw", st.restWhy).put("a", st.lastAt).put("l", st.label))
     }
 
+    /**
+     * 2.99.20 (problems.md #70): الأعمار والراحات اللي اتسجّلت قبل كده كان جزء كبير منها انقطاعات سببها نوم الهاتف،
+     * فكانت بتقصّر «العمر المعتاد» وتشغّل التجديد كل كام دقيقة. بنمسحها مرة واحدة بس (الاحتياطي الجاهز sb_ مابيتمسحش).
+     */
+    @Synchronized
+    fun resetLearnedOnce(ctx: Context) {
+        val app = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (app.getBoolean("combo_reset_2_99_20", false)) return
+        val e = sp(ctx).edit()
+        sp(ctx).all.keys.filter { it.startsWith("n_") }.forEach { e.remove(it) }
+        e.apply()
+        app.edit().putBoolean("combo_reset_2_99_20", true).apply()
+        AppLog.i(TAG, "أعمار التركيبات اتمسحت مرة واحدة (كانت متأثرة بانقطاعات نوم الهاتف)")
+    }
+
     @Synchronized
     fun stat(ctx: Context, net: String, p: ServerProfile): Stat = parse(load(ctx, net).optJSONObject(sig(p)))
 

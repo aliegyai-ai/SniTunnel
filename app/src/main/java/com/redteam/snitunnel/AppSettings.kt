@@ -59,6 +59,11 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("auto_hunt", true)
         set(v) = sp.edit().putBoolean("auto_hunt", v).apply()
 
+    /** 2.99.20: منع نوم الهاتف أثناء الاتصال (Wake Lock) — مقفول افتراضياً لأنه بيصرف بطارية */
+    var keepAwake: Boolean
+        get() = sp.getBoolean("keep_awake", false)
+        set(v) = sp.edit().putBoolean("keep_awake", v).apply()
+
     /** Xray: فتح الاتصالات على 3 عناوين Cloudflare بدل واحد (تجريبي) */
     var multiAddress: Boolean
         get() = sp.getBoolean("multi_address", false)
