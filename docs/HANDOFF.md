@@ -685,6 +685,7 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 - **`maybeStandby`:** مابيشتغلش والشاشة مقفولة (`PowerManager.isInteractive`).
 - **أول بناء (49238fb) وقع في «فحص لغة الواجهة»:** 5 رسايل سجل كانت بالعامية — اتكتبت بالفصحى. (الفحص بيتشغّل محلياً: `python3 .github/scripts/check_arabic.py`.)
 - **`AppSettings.keepAwake`** (افتراضي false) + سطر «منع نوم الهاتف أثناء الاتصال» في الإعدادات ← عام: `PARTIAL_WAKE_LOCK` من بداية الاتصال لنهايته (`acquireWakeLock`/`releaseWakeLock`). وشرح ⓘ فيه «التطبيقات التي لا تنام أبداً» في سامسونج.
+- **النتيجة ✅:** البناء التاني (3fef4a5) والاختبارات نجحوا في CI، واتنشرت v2.99.20-test (23.29 ميجا).
 - **لسه مااتجرّبش ⚠.**
 
 ## 11) مقترحات لسه مااتوافقش عليها
