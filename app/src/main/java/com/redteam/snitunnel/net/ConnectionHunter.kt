@@ -146,7 +146,9 @@ object ConnectionHunter {
         val waitUntil: Long = 0,
         val waitWhy: String = "",
         /** 2.83: سبب التخطّي في الجولة للعرض */
-        val skipped: String = ""
+        val skipped: String = "",
+        /** 2.99.31: سطر «عقل الصيّاد» للعرض (اتعلّم من كام تجربة، أوضح إشارة، تغيّر الحجب، وقف الجولة بدري) */
+        val brain: String = ""
     )
 
     /** 2.72: تقدّم التأكيد للعرض */
@@ -301,6 +303,7 @@ object ConnectionHunter {
                 AppLog.e("Hunter", "الصيّاد انقطع", e)
                 _state.value = _state.value.copy(running = false, error = e.message ?: e.toString())
             }
+            finally { saveBrain(app) }
         }
     }
 
@@ -393,6 +396,7 @@ object ConnectionHunter {
             skipLive.clear(); skipHosts.clear(); skipNotCf.set(0)
             // 2.89: «كفاية كده» — 3 أنواع طرق شغّالة هنا ← مابندوّرش على جديد؛ بنستنى 30 دقيقة ونتأكد منها (الفحص السريع)
             val fams = TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.map { family(it.profile) }.toSet()
+            brainLive = fams
             if (fams.size >= ENOUGH_FAMILIES) {
                 val names = fams.joinToString(" و") { FAMILY_NAMES[it] ?: it }
                 update { it.copy(net = netLabel, round = round, status = "على $netLabel تعمل $names — يكفي؛ يتأكد منها كل 30 دقيقة") }
@@ -458,7 +462,7 @@ object ConnectionHunter {
                 "UDP مغلق هنا — ستُجرَّب Hysteria2 وAmneziaWG في الجولة $n"
             } else ""
             if (udpNote.isNotEmpty()) AppLog.i("Hunter", udpNote)
-            update { it.copy(net = netLabel, round = round, status = "الجولة $round على $netLabel", udpNote = udpNote) }
+            update { it.copy(net = netLabel, round = round, status = "الجولة $round على $netLabel", udpNote = udpNote, brain = brainLine(app, netKey)) }
 
             val cfOff = cfBlocked(app, netKey)
             update { it.copy(cfBlocked = cfOff) }
@@ -498,14 +502,31 @@ object ConnectionHunter {
             AppLog.i("Hunter", "$ringLine — ${cands.size} تركيبة" + skippedLine().let { if (it.isBlank()) "" else " · $it" })
             update { it.copy(status = "$ringLine — ${cands.size} تركيبة على $netLabel") }
             pendingNeg.clear(); roundAlive.set(0)
+            pendingReach.clear(); brainAlive.set(0); roundTried = 0; brainStopped = 0
             var udpTried = 0; var udpOk = 0
             var foundNow = 0
             val blocked = ArrayList<Cand>()   // المنفذ مفتوح والمصافحة اتقطعت
             val ringCf = ArrayList<Cand>()    // 2.77: عناوين من الدايرة عدّت المصافحة (إشارة للتعمّق)
             val ringUdp = ArrayList<Cand>()   // 2.77: أسماء من الدايرة نجحت (UDP)
             suspend fun runList(list: List<Cand>): Boolean {
-                for (batch0 in list.chunked(parallel(netKey))) {
+                // 2.99.31: العقل بيختار كل دفعة من أول [BRAIN_WINDOW] في القايمة بعد ما يتعلّم من الدفعة اللي قبلها،
+                // وبيوقف القايمة لو أحسن اللي فاضل تكلفته المتوقعة أكبر من قيمته (بعد [BRAIN_MIN_ROUND] تجربة على الأقل)
+                val rest = ArrayList(list)
+                val useBrain = brainOn(app)
+                while (rest.isNotEmpty()) {
                     if (!currentCoroutineContext().isActive) return true
+                    val k = parallel(netKey)
+                    val pick = if (useBrain && rest.size > k) runCatching { brainPick(app, netKey, rest, k) }
+                        .onFailure { AppLog.w("Hunter", "العقل: تعذّر الترتيب — يكمل بالترتيب القديم", it) }.getOrNull() else null
+                    if (pick != null && roundTried >= BRAIN_MIN_ROUND && pick.second < 0 && brain(app).observations(netKey) >= BRAIN_MIN_OBS) {
+                        brainStopped += rest.size
+                        AppLog.i("Hunter", "العقل: أوقف القائمة مبكراً — ${rest.size} تركيبة متبقية تكلفتها المتوقعة أكبر من فرصتها على هذه الشبكة")
+                        return false
+                    }
+                    val batch0 = pick?.first ?: rest.take(k)
+                    val picked = batch0.map { key(it) }.toSet()
+                    rest.removeAll { key(it) in picked }
+                    roundTried += batch0.size
                     yieldToConnect()
                     // 2.75.1: الطريق اتلقى في نص الجولة ← باقي نسخه (تمويه/عنوان تاني) مابتتجرّبش
                     // 2.83: والعنوان اللي لقى تركيبة شغّالة في نص الجولة ← باقي التركيبات عليه مابتتجرّبش
@@ -585,8 +606,9 @@ object ConnectionHunter {
             val sniFails = (wc[AddressPool.Why.TLS_RESET] ?: 0) + (wc[AddressPool.Why.TLS_TIMEOUT] ?: 0)
             val stage2 = sniFails + (wc[AddressPool.Why.NO_UPGRADE] ?: 0) + (wc[AddressPool.Why.TLS_CERT] ?: 0)
             if (sniFails >= 3 && sniFails * 2 >= stage2) sp(app).edit().putLong("sni_filter_$netKey", System.currentTimeMillis()).apply()
-            update { it.copy(traits = traitsLine(), skipped = skippedLine()) }
+            update { it.copy(traits = traitsLine(), skipped = skippedLine(), brain = brainLine(app, netKey)) }
             HuntOdds.flush(app, netKey)
+            saveBrain(app)
             // 2.77: حساب الدايرة — تعمّق لو فيه إشارة، وإلا الدايرة خلصت على الشبكة دي (24 ساعة)
             HuntRings.spend(app, netKey, _state.value.bytes - bytes0)
             if (ring != null && !wide) {
@@ -636,6 +658,96 @@ object ConnectionHunter {
         }
     }
 
+    // ---------- 2.99.31: عقل الصيّاد (HunterBrain — docs/hunter-brain.md) ----------
+
+    @Volatile private var brainObj: HunterBrain? = null
+    /** فشل الوصول بيستنى لآخر الجولة (لو مفيش حاجة وصلت خالص يبقى النت نفسه واقف — مابنتعلّمش منه) */
+    private val pendingReach = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, HunterBrain.Arm>>()
+    private val brainAlive = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var roundTried = 0
+    @Volatile private var brainStopped = 0
+    @Volatile private var brainLive: Set<String> = emptySet()
+    private const val BRAIN_FILE = "hunter_brain.txt"
+    /** العقل مابيوقفش الجولة قبل التجربة رقم كده (استكشاف مضمون في كل جولة) */
+    private const val BRAIN_MIN_ROUND = 16
+    /** ولا قبل ما يكون اتعلّم من كام نتيجة على الشبكة دي */
+    private const val BRAIN_MIN_OBS = 40
+    /** العقل بيختار الدفعة من أول كام تركيبة في القايمة (عشان ترتيب الأولويات اللي فوق — المؤجَّل والمرتاح — يفضل محترم) */
+    private const val BRAIN_WINDOW = 24
+
+    private fun brainOn(app: Context) = com.redteam.snitunnel.AppSettings(app).hunterBrain
+
+    @Synchronized
+    private fun brain(app: Context): HunterBrain = brainObj ?: HunterBrain().also { b ->
+        runCatching { java.io.File(app.filesDir, BRAIN_FILE).takeIf { it.exists() }?.readText()?.let(b::load) }
+            .onFailure { AppLog.w("Hunter", "العقل: تعذّرت قراءة ذاكرته — يبدأ من جديد", it) }
+        brainObj = b
+    }
+
+    private fun saveBrain(app: Context) {
+        val b = brainObj ?: return
+        runCatching {
+            val tmp = java.io.File(app.filesDir, "$BRAIN_FILE.tmp")
+            tmp.writeText(b.save())
+            tmp.renameTo(java.io.File(app.filesDir, BRAIN_FILE))
+        }.onFailure { AppLog.w("Hunter", "العقل: تعذّر حفظ ذاكرته", it) }
+    }
+
+    /** التركيبة بعيون العقل: النوع، العنوان، المنفذ، الحيلة، الاسم، المصدر، والمراحل اللي بتعدّيها فعلاً في [tryCand] */
+    private fun armOf(c: Cand): HunterBrain.Arm {
+        val p = c.profile
+        val fam = when {
+            isH3(p) -> "cf-h3"
+            isCf(p) -> if (p.vSecurity.equals("tls", true)) "cf-tls" else "cf-ws"
+            p.protocol.isHysteria -> "hy"
+            p.protocol.isAwg -> "awg"
+            p.protocol.isGoose -> "goose"
+            p.protocol == ProtocolType.SSH_TLS -> "ssh"
+            p.protocol.isXray && p.vSecurity.equals("reality", true) -> "reality"
+            else -> "other"
+        }
+        val stages = when {
+            c.cf -> listOf(HunterBrain.Stage.REACH, HunterBrain.Stage.TLS, HunterBrain.Stage.TUNNEL, HunterBrain.Stage.HOLD)
+            fam == "reality" && p.vServer.isNotBlank() -> listOf(HunterBrain.Stage.REACH, HunterBrain.Stage.TUNNEL, HunterBrain.Stage.HOLD)
+            else -> listOf(HunterBrain.Stage.TUNNEL, HunterBrain.Stage.HOLD)
+        }
+        val port = when { c.port > 0 -> c.port; fam == "hy" -> p.hyPort; fam == "reality" -> p.vPort; else -> 0 }
+        val viaHost = (c.cf || c.trick) && c.host.isNotBlank()
+        val trick = if (viaHost) HuntOdds.trickKey(p.vFragment, p.vSniMixed, p.vFp) else "none"
+        // المصدر من غير أرقام (مثلاً «جار …» أو «دائرة: …») عشان يتجمّع
+        val src = c.why.substringBefore(':').filter { !it.isDigit() && it != '.' }.trim().take(24)
+        return HunterBrain.Arm(key(c), family(p), fam, if (viaHost) c.host.trim() else "", port, trick, c.name.trim(), src, c.ring, stages)
+    }
+
+    private fun brainCtx(netKey: String) = HunterBrain.Ctx(netKey, brainLive)
+
+    /** الدفعة الجاية من أول [BRAIN_WINDOW] في [rest] — والمؤشّر لأحسن واحدة (سالب = مابقاش فيه حاجة تستاهل) */
+    private fun brainPick(app: Context, netKey: String, rest: List<Cand>, k: Int): Pair<List<Cand>, Double> {
+        val win = rest.take(BRAIN_WINDOW)
+        val byId = win.associateBy { key(it) }
+        val r = brain(app).rank(brainCtx(netKey), win.map(::armOf), Random(), batch = k)
+        return r.take(k).mapNotNull { byId[it.arm.id] } to (r.firstOrNull()?.index ?: 1.0)
+    }
+
+    private fun brainObserve(app: Context, netKey: String, arm: HunterBrain.Arm, passed: Int, failed: Boolean) {
+        runCatching { brain(app).observe(netKey, arm, passed, failed) }.onFailure { AppLog.w("Hunter", "العقل: تعذّر التعلّم", it) }
+    }
+
+    /** سطر العرض: «العقل: تعلّم من 412 نتيجة هنا · يعمل هنا: المنفذ 2053 · مغلق هنا: المنفذ 443 · …» */
+    private fun brainLine(app: Context, netKey: String): String = runCatching {
+        val b = brain(app)
+        val obs = b.observations(netKey)
+        if (obs == 0) return@runCatching ""
+        val parts = arrayListOf("تعلّم من $obs نتيجة على هذه الشبكة")
+        b.insight(netKey).takeIf { it.isNotBlank() }?.let { parts += it }
+        val sh = b.shiftAt(netKey)
+        if (sh > 0 && System.currentTimeMillis() - sh < 24 * 3600_000L)
+            parts += "رصد تغيّراً في الحجب قبل ${minutes((System.currentTimeMillis() - sh) / 60_000)}"
+        if (brainStopped > 0) parts += "أوقف الجولة مبكراً وتجاوز $brainStopped تركيبة لا تستحق استهلاك البيانات"
+        if (!brainOn(app)) parts += "يتعلّم دون أن يرتّب (موقوف من الإعدادات)"
+        "العقل: " + parts.joinToString(" · ")
+    }.getOrDefault("")
+
     // ---------- 2.84 (Rust): فحص TLS وفحص QUIC بمحرك الفحص ----------
 
     private val TLS_PASS = setOf("hello", "alert", "other", "open")
@@ -672,6 +784,19 @@ object ConnectionHunter {
             update { it.copy(bytes = it.bytes + ok * 4_000L + (res.size - ok) * 600L) }
             if (ok == 0) continue
             cfWorks(app, netKey)
+            // 2.99.31: نتايج الفحص السريع للعقل (مرحلتي الوصول والاسم) — مرة لكل عنوان:منفذ
+            runCatching {
+                val armBy = list.associateBy { "${it.host.trim()}:${it.port}" }
+                res.forEach { (t, p) ->
+                    val a = armBy[t]?.let(::armOf) ?: return@forEach
+                    when (p.r) {
+                        "hello", "alert" -> brainObserve(app, netKey, a, 2, false)
+                        "open", "other" -> brainObserve(app, netKey, a, 1, false)
+                        "tls_reset", "tls_timeout" -> brainObserve(app, netKey, a, 1, true)
+                        else -> pendingReach += netKey to a
+                    }
+                }
+            }
             res.forEach { (t, p) ->
                 if (p.r in TLS_PASS) return@forEach
                 val w = whyOf(p.r)
@@ -895,6 +1020,11 @@ object ConnectionHunter {
      */
     private fun byOdds(app: Context, netKey: String, list: List<Cand>, rnd: Random): List<Cand> {
         if (list.size < 2) return list
+        // 2.99.31: العقل (لو مفعّل) — ولو وقع لأي سبب بنرجع للترتيب القديم
+        if (brainOn(app)) runCatching {
+            val byId = list.associateBy { key(it) }
+            return brain(app).rank(brainCtx(netKey), list.map(::armOf), rnd, batch = 6).mapNotNull { byId[it.arm.id] }
+        }.onFailure { AppLog.w("Hunter", "العقل: تعذّر الترتيب — الترتيب القديم", it) }
         fun prior(why: String) = when {
             why.startsWith("عنوان الطريقة") || why.startsWith("دفتر") -> 0.6
             why.startsWith("فحص Cloudflare") -> 0.65
@@ -959,14 +1089,18 @@ object ConnectionHunter {
             }
             if (c.nameKind.isNotEmpty()) HuntOdds.record(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", r)
         }
+        val arm = armOf(c)
+        var tlsKnown = true
         // 2.82: Reality مباشر — فحص المنفذ الأول (رخيص) عشان المنافذ البديلة المقفولة ماتكلّفش اتصال كامل
         if (!c.cf && c.profile.protocol.isXray && c.profile.vSecurity.equals("reality", true) && c.profile.vServer.isNotBlank()) {
             update { it.copy(bytes = it.bytes + COST_TCP) }
             val p0 = AddressPool.probe(c.profile.vServer.trim(), c.profile.vPort, 2000)
             if (p0.why != AddressPool.Why.OK) {
                 noteWhy(p0.why)
+                pendingReach += netKey to arm
                 push(Attempt(c.label, 1, false, "المنفذ لم يرد · ${whyLabel(p0.why)}")); return Outcome.PORT
             }
+            brainAlive.incrementAndGet()
         }
         if (c.cf) {
             update { it.copy(bytes = it.bytes + COST_TCP) }
@@ -974,17 +1108,19 @@ object ConnectionHunter {
             val p1 = AddressPool.probe(c.host, c.port, 1500)
             if (p1.why != AddressPool.Why.OK) {
                 pendingNeg += c.host to c.port   // 2.72: بيتسجّل آخر الجولة لو الشبكة نفسها تعمل
+                pendingReach += netKey to arm
                 noteWhy(p1.why)
                 HuntOdds.record(app, netKey, HuntOdds.IP, ipK, 0.0)
                 HuntOdds.record(app, netKey, HuntOdds.PORT, portK, 0.0)
                 push(Attempt(c.label, 1, false, "المنفذ لم يرد · ${whyLabel(p1.why)}")); return Outcome.PORT
             }
-            roundAlive.incrementAndGet()
+            roundAlive.incrementAndGet(); brainAlive.incrementAndGet()
             update { it.copy(passed1 = it.passed1 + 1, bytes = it.bytes + COST_PROBE) }
             // 2) المصافحة
             val path = when (b.protocol) { ProtocolType.TROJAN -> b.vPath.ifBlank { "/trojan" }; ProtocolType.VMESS -> b.vPath.ifBlank { "/" }; else -> b.vPath.ifBlank { "/vless" } }
             val sni = b.vSni.ifBlank { b.vHost }
             val verify = AddressPool.probeFor(b.vNetwork, b.vSecurity, b.vHost, path, sni)
+            tlsKnown = verify != null
             if (verify != null) {
                 val p2 = AddressPool.probe(c.host, c.port, 3500, verify)
                 if (p2.why != AddressPool.Why.OK) {
@@ -994,6 +1130,8 @@ object ConnectionHunter {
                     portStat(app, netKey, c.port, up)
                     HunterMemory(app).update(netKey, listOf(c.host to up))
                     odds(if (up) 0.6 else 0.35)
+                    // العقل: المصافحة وقعت = الوصول عدّى والاسم وقع؛ وصل باسمنا والخادم ماكمّلش = النفق وقع
+                    brainObserve(app, netKey, arm, if (up) 2 else 1, true)
                     push(Attempt(c.label, 2, false, if (up) "وصل باسمنا ولم يكمل الخادم" else "المصافحة فشلت · ${whyLabel(p2.why)}"))
                     return if (up) Outcome.UPGRADE else Outcome.HANDSHAKE
                 }
@@ -1004,7 +1142,14 @@ object ConnectionHunter {
         }
         // 3) اتصال كامل + صفحة حقيقية
         update { it.copy(bytes = it.bytes + COST_FULL) }
+        val t0 = System.currentTimeMillis()
         val r = ServerTester.test(c.profile)
+        val tun = arm.stages.indexOf(HunterBrain.Stage.TUNNEL)
+        // النفق وقع ومرحلة الاسم ماتفحصتش (نوع نقل من غير فحص مصافحة) ← مانعرفش وقع فين: الوصول بس
+        if (!r.ok && c.cf && !tlsKnown) brainObserve(app, netKey, arm, 1, false)
+        else brainObserve(app, netKey, arm, if (r.ok) tun + 1 else tun, !r.ok)
+        if (r.ok) brainAlive.incrementAndGet()
+        runCatching { brain(app).cost(arm, HunterBrain.Stage.TUNNEL, COST_FULL / 1024.0, (System.currentTimeMillis() - t0) / 1000.0) }
         if (c.nameKind.isNotEmpty()) HunterTools.nameResult(app, netKey, c.nameKind, c.name, r.ok)
         if (c.cf || (c.trick && r.ok)) {
             AddressBook.record(app, c.host, r.ok, ms = r.totalMs.takeIf { r.ok }, port = c.port)
@@ -1236,6 +1381,9 @@ object ConnectionHunter {
 
     /** 2.72 (#5): فشل المرحلة 1 في الجولة بيتسجّل بس لو الشبكة كانت شغّالة (عنوان Cloudflare واحد على الأقل ردّ) */
     private fun commitNeg(app: Context, netKey: String, round: Int) {
+        // 2.99.31: فشل الوصول للعقل — بنفس القاعدة: بيتسجّل بس لو حاجة واحدة على الأقل وصلت في الجولة (الشبكة شغّالة)
+        val reach = generateSequence { pendingReach.poll() }.toList()
+        if (reach.isNotEmpty() && brainAlive.get() > 0) reach.forEach { (n, a) -> brainObserve(app, n, a, 0, true) }
         val neg = generateSequence { pendingNeg.poll() }.toList()
         if (neg.isEmpty()) return
         if (roundAlive.get() == 0) {
@@ -1295,6 +1443,12 @@ object ConnectionHunter {
                 AppLog.w("Hunter", "✗ نجاح مزيّف: ${c.label} — ${r.reason}")
                 ComboLife.rest(app, netKey, c.profile, "التأكيد فشل: ${r.reason}", ComboLife.FAKE_REST_MS)
             }
+        }
+        // 2.99.31: العقل — مرحلة الثبات (الجزئي مالوش حكم واضح فمابيتعلّمش منه) + تكلفة التأكيد الفعلية
+        runCatching {
+            val arm = armOf(c)
+            if (v != V.PARTIAL) brain(app).learn(netKey, arm, HunterBrain.Stage.HOLD, v == V.OK)
+            brain(app).cost(arm, HunterBrain.Stage.HOLD, r.bytes / 1024.0, r.sec.toDouble())
         }
         val reward = when (v) { V.OK -> 1.0; V.PARTIAL -> 0.75; V.FAIL -> 0.5 }
         if (c.host.isNotBlank()) {

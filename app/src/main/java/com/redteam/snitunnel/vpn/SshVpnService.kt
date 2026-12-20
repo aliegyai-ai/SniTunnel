@@ -775,7 +775,7 @@ class SshVpnService : VpnService() {
         @Suppress("DEPRECATION")
         return b.setContentTitle(title)
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(com.redteam.snitunnel.R.drawable.ic_tile)   // 2.99.31: الحرباية
             .setContentIntent(tapIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

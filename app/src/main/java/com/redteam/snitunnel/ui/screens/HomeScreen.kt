@@ -216,6 +216,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             }
             if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
             if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 11.sp, color = BrandWarn, maxLines = 3)
+            // 2.99.31: عقل الصيّاد — اتعلّم إيه على الشبكة دي
+            if (hunt.brain.isNotBlank()) Text(hunt.brain, fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.Tone.Olive, maxLines = 4)
             if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 11.sp, color = SigMuted)
             if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
                 val line = buildString {

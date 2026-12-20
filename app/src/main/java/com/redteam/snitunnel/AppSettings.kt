@@ -59,6 +59,14 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("auto_hunt", true)
         set(v) = sp.edit().putBoolean("auto_hunt", v).apply()
 
+    /**
+     * 2.99.31: «عقل الصيّاد» (HunterBrain — problems.md #80) يرتّب التركيبات ويوقف الجولة اللي مالهاش أمل. مقفول = الترتيب القديم
+     * (HuntOdds) والعقل بيفضل يتعلّم في الخلفية.
+     */
+    var hunterBrain: Boolean
+        get() = sp.getBoolean("hunter_brain", true)
+        set(v) = sp.edit().putBoolean("hunter_brain", v).apply()
+
     /** 2.99.20: منع نوم الهاتف أثناء الاتصال (Wake Lock) — مقفول افتراضياً لأنه بيصرف بطارية */
     var keepAwake: Boolean
         get() = sp.getBoolean("keep_awake", false)

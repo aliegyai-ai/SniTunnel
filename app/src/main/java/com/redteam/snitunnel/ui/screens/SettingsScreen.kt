@@ -51,6 +51,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
 
             SectionCard("الاتصال", Icons.Filled.Bolt, info = "التبديل التلقائي: إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية.\n\n" +
                 "الصيد التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد 50 ميغابايت في اليوم لكل شبكة).\n\n" +
+                "عقل الصيّاد: يرتّب الصيّاد التركيبات باحتمال نجاح كل مرحلة (الوصول، ثم الاسم، ثم النفق، ثم الثبات) مقسوماً على تكلفتها، ويتعلّم من كل محاولة على كل شبكة، ويعيد الترتيب بعد كل دفعة، ويوقف الجولة مبكراً إن لم يبقَ فيها ما يستحق استهلاك البيانات. عند إيقافه يعود الترتيب القديم ويستمر العقل في التعلّم دون أن يتحكم.\n\n" +
                 "متعدد العناوين: يوزّع اتصالات VLESS وTrojan وVMess على 3 عناوين Cloudflare بدل عنوان واحد، ويستبعد العنوان المتعطّل تلقائياً. جرّبه وقارن السرعة.\n\n" +
                 "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.\n\n" +
                 "Hysteria2: اتصال QUIC بشكل Chrome (تجريبي): يجعل اتصال Hysteria2 يشبه اتصال متصفح Chrome، وهو الوضع الافتراضي. أوقفه للتجربة إذا كان الاتصال ينقطع كل بضع دقائق. إذا كنت متصلاً بـ Hysteria2 يُعاد الاتصال تلقائياً لتطبيق التغيير.\n\n" +
@@ -60,6 +61,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                 SwitchRow("التبديل التلقائي", fb) { fb = it; s.autoFallback = it }
                 var hunt by remember { mutableStateOf(s.autoHunt) }
                 SwitchRow("الصيد التلقائي", hunt) { hunt = it; s.autoHunt = it }
+                var brain by remember { mutableStateOf(s.hunterBrain) }
+                SwitchRow("عقل الصيّاد", brain) { brain = it; s.hunterBrain = it }
                 var multi by remember { mutableStateOf(s.multiAddress) }
                 SwitchRow("متعدد العناوين · تجريبي", multi) { multi = it; s.multiAddress = it }
                 var boot by remember { mutableStateOf(s.connectOnBoot) }

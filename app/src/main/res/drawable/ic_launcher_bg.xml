@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 2.99.31: خلفية الأيقونة بألوان التمويه — رملي وورق شجر باهت (الحرباية في ic_launcher_foreground) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF0B0C0A" android:pathData="M0,0h108v108h-108z"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M0,0V108M0,0H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M9,0V108M0,9H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M18,0V108M0,18H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M27,0V108M0,27H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M36,0V108M0,36H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M45,0V108M0,45H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M54,0V108M0,54H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M63,0V108M0,63H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M72,0V108M0,72H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M81,0V108M0,81H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M90,0V108M0,90H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M99,0V108M0,99H108"/>
-    <path android:strokeColor="#12C6F432" android:strokeWidth="0.5" android:pathData="M108,0V108M0,108H108"/>
+    <path android:fillColor="#FFE6DCC3" android:pathData="M0,0h108v108h-108z"/>
+    <group android:translateX="10" android:translateY="22" android:rotation="20">
+        <path android:fillColor="#59A89B6C" android:pathData="M0,0 Q9,-14 19,-4 Q14,10 0,0 Z"/></group>
+    <group android:translateX="80" android:translateY="14" android:rotation="-30">
+        <path android:fillColor="#59A89B6C" android:pathData="M0,0 Q9,-14 19,-4 Q14,10 0,0 Z"/></group>
+    <group android:translateX="90" android:translateY="88" android:rotation="160">
+        <path android:fillColor="#59A89B6C" android:pathData="M0,0 Q9,-14 19,-4 Q14,10 0,0 Z"/></group>
+    <group android:translateX="14" android:translateY="84" android:rotation="120">
+        <path android:fillColor="#59A89B6C" android:pathData="M0,0 Q9,-14 19,-4 Q14,10 0,0 Z"/></group>
+    <group android:translateX="62" android:translateY="96" android:rotation="200">
+        <path android:fillColor="#59A89B6C" android:pathData="M0,0 Q9,-14 19,-4 Q14,10 0,0 Z"/></group>
+    <group android:translateX="40" android:translateY="10" android:rotation="70">
+        <path android:fillColor="#59A89B6C" android:pathData="M0,0 Q9,-14 19,-4 Q14,10 0,0 Z"/></group>
 </vector>
