@@ -237,8 +237,9 @@ object ConnectionHunter {
             !p.vSecurity.equals("reality", true)
 
     /** أسماء I1 لـ AmneziaWG بالترتيب — yt3.ggpht.com أثبت نجاحه على داتا فودافون (problems.md #3) */
-    private val AWG_NAMES = listOf("yt3.ggpht.com", "i.ytimg.com", "www.youtube.com", "www.gstatic.com")
-    private val HY_SNIS = listOf("www.youtube.com", "yt3.ggpht.com", "www.google.com", "i.ytimg.com")
+    // 2.99.22 (قرار علي 2026-12-20): أسماء يوتيوب بس — www.gstatic.com وwww.google.com اتشالوا
+    private val AWG_NAMES = listOf("yt3.ggpht.com", "i.ytimg.com", "www.youtube.com", "s.ytimg.com")
+    private val HY_SNIS = listOf("www.youtube.com", "yt3.ggpht.com", "s.ytimg.com", "i.ytimg.com")
 
     /** الطرق اللي الصيّاد يقدر يدوّر لها في الإصدار ده */
     fun eligible(p: ServerProfile): Boolean = !p.name.startsWith(HUNTER_PREFIX) &&

@@ -65,6 +65,9 @@ fun RealityLabScreen(onBack: () -> Unit) {
                         for (n in YtNames.ALL) {
                             val r = ServerTester.test(prof.copy(vSni = n, vSniMixed = false))
                             results = results + (n to r)
+                            val net = NetworkMemory.current(ctx).first
+                            if (r.ok) com.redteam.snitunnel.net.RealitySni.ok(ctx, net, n, r.totalMs)
+                            else com.redteam.snitunnel.net.RealitySni.fail(ctx, net, n)
                             AppLog.i("RealityLab", "$n: ${if (r.ok) "✓ ${r.totalMs}ms" else "✗ ${r.summary}"}")
                         }
                         running = false

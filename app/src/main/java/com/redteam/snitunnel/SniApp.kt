@@ -15,6 +15,7 @@ class SniApp : Application() {
         com.redteam.snitunnel.net.CfIps.init(this)
         com.redteam.snitunnel.net.CfSaver.init(this)   // 2.99.11: وضع التوفير على طرق Cloudflare
         com.redteam.snitunnel.net.AdBlock.init(this)   // 2.99.18: حاجب الإعلانات جوه النفق
+        runCatching { com.redteam.snitunnel.net.RealitySni.makePrimaryOnce(this) }   // 2.99.22: Reality الوضع الأساسي
         // 2.99.10: ذاكرة عناوين Cloudflare لكل شبكة   // 2.99.2: شكل اتصال QUIC بتاع Hysteria2 (تجربة)
         // 2.98.1: مكان المكوّنات من أول لحظة — أي أداة (القياس، الاختبار، الصيّاد) تلاقيه حتى لو ماحدش فتح شاشة بتضبطه
         com.redteam.snitunnel.net.ServerTester.nativeLibDir = applicationInfo.nativeLibraryDir

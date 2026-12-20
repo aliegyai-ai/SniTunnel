@@ -234,18 +234,27 @@ class SshVpnService : VpnService() {
         val net = com.redteam.snitunnel.NetworkMemory.current(this).first
         memNet = net
         com.redteam.snitunnel.net.SpeedLimit.apply(this, net)   // 2.94: حد السرعة للشبكة دي (قبل الاتصال — Hysteria بياخده في الإعداد)
+        // 2.99.22 (problems.md #72): البدائل بترتيب الطرق — Reality ← Hysteria2 ← AmneziaWG ← Cloudflare (واحد من كل نوع،
+        // حتى لو مانجحش قبل كده على الشبكة دي)، وبعدهم اللي نجح قبل كده على الشبكة دي
         val others = if (!st.autoFallback) emptyList() else {
             val ids = store.profiles.value.filter { it.id != profile.id && it.protocol.implemented }.map { it.id }
-            com.redteam.snitunnel.NetworkMemory.rank(this, ids, net)
-                .filter { com.redteam.snitunnel.NetworkMemory.stat(this, it, net).ok > 0 }
-                .take(2).mapNotNull { store.get(it) }
+            val ranked = com.redteam.snitunnel.NetworkMemory.rank(this, ids, net).mapNotNull { store.get(it) }
+            val primary = ranked.filter { routeRank(it) < 9 }.sortedBy { routeRank(it) }.distinctBy { routeRank(it) }
+            val proven = ranked.filter { com.redteam.snitunnel.NetworkMemory.stat(this, it.id, net).ok > 0 }
+            (primary + proven).distinctBy { it.id }.take(4)
+        }
+        // Reality تلقائي: كل خادم بيتجرّب بأكتر من اسم يوتيوب (3 للمختار، 2 للبديل) بترتيب الشبكة دي
+        val attempts = (listOf(profile) + others).flatMapIndexed { i, p ->
+            if (!com.redteam.snitunnel.net.RealitySni.isAuto(p)) listOf(i to p)
+            else com.redteam.snitunnel.net.RealitySni.order(this, net).take(if (i == 0) 3 else 2).map { n -> i to p.copy(vSni = n) }
         }
         var lastErr: Exception? = null
-        (listOf(profile) + others).forEachIndexed { i, p ->
+        attempts.forEachIndexed { k, (i, p) ->
             if (!shouldRun) throw InterruptedException()
-            val cfg = if (i == 0) cfg0 else try { buildCfg(p) } catch (e: Exception) { lastErr = e; return@forEachIndexed }
-            if (i > 0) {
-                AppLog.w(TAG, "↪ بديل تلقائي: ${p.name} (نجح من قبل على هذه الشبكة)")
+            val cfg = if (k == 0 && p === profile) cfg0 else try { buildCfg(p) } catch (e: Exception) { lastErr = e; return@forEachIndexed }
+            if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) AppLog.i(TAG, "Reality · SNI ${p.vSni} (${p.name})")
+            if (i > 0 && attempts.getOrNull(k - 1)?.first != i) {
+                AppLog.w(TAG, "↪ بديل تلقائي: ${p.name} (${routeName(p)})")
                 setState(VpnStatus.CONNECTING, "Trying ${p.name}… | تجربة خادم بديل")
             }
             val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
@@ -253,6 +262,7 @@ class SshVpnService : VpnService() {
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
+                if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) com.redteam.snitunnel.net.RealitySni.ok(this, net, p.vSni, mgr.lastConnectMs)
                 mgr.lastAddresses.forEach { a -> com.redteam.snitunnel.net.AddressBook.record(this, a, true, addIfMissing = false) }
                 memProfileId = p.id
                 fallbackName = if (i > 0) p.name else null
@@ -268,7 +278,8 @@ class SshVpnService : VpnService() {
             } catch (e: Exception) {
                 if (!shouldRun) throw InterruptedException()
                 com.redteam.snitunnel.NetworkMemory.recordFailure(this, net, p.id)
-                AppLog.w(TAG, "فشل ${p.name}${if (i < others.size) " — سأجرّب البديل" else ""}", e)
+                if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) com.redteam.snitunnel.net.RealitySni.fail(this, net, p.vSni)
+                AppLog.w(TAG, "فشل ${p.name}${if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) " (SNI ${p.vSni})" else ""}${if (k < attempts.size - 1) " — سأجرّب التالي" else ""}", e)
                 try { mgr.disconnect() } catch (_: Exception) {}
                 lastErr = e
             }
@@ -382,9 +393,9 @@ class SshVpnService : VpnService() {
                 VpnStateHolder.updateStats {
                     it.copy(connectedSinceMs = now, sessions = it.sessions + 1, lastConnectMs = manager.lastConnectMs)
                 }
-                setState(VpnStatus.CONNECTED, "متصل عبر ${manager.activeSni ?: cfg.sniList.firstOrNull() ?: ""}" +
+                setState(VpnStatus.CONNECTED, "متصل عبر ${connLabel(manager, cfg)}" +
                     (fallbackName?.let { " · بديل: $it" } ?: ""))
-                AppLog.i(TAG, "✔ متصل عبر ${manager.activeSni ?: cfg.sniList.firstOrNull() ?: ""} (اتصال خد ${manager.lastConnectMs}ms)")
+                AppLog.i(TAG, "✔ متصل عبر ${connLabel(manager, cfg)} (اتصال خد ${manager.lastConnectMs}ms)")
                 comboStarted()
 
                 // 5) مراقبة الاتصال وإعادته تلقائياً لو قطع
@@ -506,7 +517,8 @@ class SshVpnService : VpnService() {
                 val best = com.redteam.snitunnel.NetworkMemory.best(this, store.profiles.value.map { it.id }, newNet)
                 if (cur.ok == 0 && best != null && best != memProfileId) {
                     store.get(best)?.let { bp ->
-                        try { activeCfg = buildCfg(bp); memProfileId = bp.id; fallbackName = bp.name; curCombo = bp
+                        try { val bpv = com.redteam.snitunnel.net.RealitySni.pick(this, bp, newNet)
+                            activeCfg = buildCfg(bpv); memProfileId = bp.id; fallbackName = bp.name; curCombo = bpv
                             AppLog.i(TAG, "على $label سنستخدم ${bp.name} (الأنجح هنا)") } catch (_: Exception) {}
                     }
                 }
@@ -751,6 +763,7 @@ class SshVpnService : VpnService() {
         var attempt = 0
         var failsHere = 0
         val tried = mutableSetOf(memProfileId)
+        val triedSni = mutableSetOf<String>()   // 2.99.22: أسماء Reality اللي فشلت في الإعادة دي
         while (shouldRun) {
             attempt++
             try {
@@ -764,10 +777,11 @@ class SshVpnService : VpnService() {
                 tunnelManager = mgr
                 if (memProfileId.isNotBlank())
                     com.redteam.snitunnel.NetworkMemory.recordSuccess(this, memNet, memProfileId, mgr.lastConnectMs)
+                curCombo?.takeIf { com.redteam.snitunnel.net.RealitySni.isAuto(it) }?.let { com.redteam.snitunnel.net.RealitySni.ok(this, memNet, it.vSni, mgr.lastConnectMs) }
                 VpnStateHolder.updateStats {
                     it.copy(connectedSinceMs = System.currentTimeMillis(), lastConnectMs = mgr.lastConnectMs)
                 }
-                setState(VpnStatus.CONNECTED, "متصل عبر ${mgr.activeSni ?: cfg.sniList.firstOrNull() ?: ""}" +
+                setState(VpnStatus.CONNECTED, "متصل عبر ${connLabel(mgr, cfg)}" +
                     (fallbackName?.let { " · بديل: $it" } ?: ""))
                 AppLog.i(TAG, "✔ رجع الاتصال بعد $attempt محاولة (${mgr.lastConnectMs}ms)")
                 comboStarted()
@@ -777,6 +791,24 @@ class SshVpnService : VpnService() {
                 AppLog.w(TAG, "محاولة إعادة الاتصال $attempt فشلت", e)
                 recordFailure(e)
                 if (memProfileId.isNotBlank()) com.redteam.snitunnel.NetworkMemory.recordFailure(this, memNet, memProfileId)
+                // 2.99.22: Reality تلقائي — الاسم فشل ← الاسم اللي بعده على طول (لحد 3 أسماء في الإعادة الواحدة)
+                val rc = curCombo
+                if (rc != null && com.redteam.snitunnel.net.RealitySni.isAuto(rc)) {
+                    com.redteam.snitunnel.net.RealitySni.fail(this, memNet, rc.vSni)
+                    triedSni += rc.vSni
+                    val n = if (triedSni.size < 4) com.redteam.snitunnel.net.RealitySni.next(this, memNet, triedSni) else null
+                    if (n != null) {
+                        val v = rc.copy(vSni = n)
+                        val c = try { buildCfg(v) } catch (_: Exception) { null }
+                        if (c != null) {
+                            AppLog.i(TAG, "Reality: ${rc.vSni} فشل — تجربة ${n}")
+                            setState(VpnStatus.CONNECTING, "Reality · $n…")
+                            cfg = c; curCombo = v
+                            try { Thread.sleep(500) } catch (_: InterruptedException) { return cfg }
+                            continue
+                        }
+                    }
+                }
                 failsHere++
                 // 2.72 (#2): لطريقة الصيّاد — التركيبة اللي فشلت 3 مرات ترتاح، والاتصال يتنقل لتركيبة تانية محفوظة
                 // على نفس السيرفر (والـ VPN لسه شغّال) قبل ما نروح لسيرفر تاني
@@ -795,7 +827,7 @@ class SshVpnService : VpnService() {
                     AppLog.w(TAG, "↪ فشلت 3 محاولات — ننتقل إلى ${p.name} (التالي في ترتيب هذه الشبكة)")
                     setState(VpnStatus.CONNECTING, "جارٍ تجربة ${p.name}… | تبديل تلقائي")
                     cfg = c; memProfileId = p.id; fallbackName = p.name; tried += p.id; curCombo = p
-                    failsHere = 0; delayMs = 2000L
+                    failsHere = 0; delayMs = 2000L; triedSni.clear()
                     try { Thread.sleep(1000) } catch (_: InterruptedException) { return cfg }
                     continue
                 }
@@ -990,6 +1022,24 @@ class SshVpnService : VpnService() {
     }
 
     /** السيرفر اللي بعده في ترتيب الشبكة الحالية (الأنجح الأول) — بيلف من الأول لو جرّبنا الكل */
+    /** 2.99.22: ترتيب الطرق — 0 Reality · 1 Hysteria2 · 2 AmneziaWG · 3 عبر Cloudflare · 9 الباقي */
+    private fun routeRank(p: ServerProfile): Int = when {
+        com.redteam.snitunnel.net.RealitySni.isReality(p) -> 0
+        p.protocol.isHysteria -> 1
+        p.protocol.isAwg -> 2
+        runCatching { com.redteam.snitunnel.net.ConnectionHunter.isCfRoute(p) }.getOrDefault(false) -> 3
+        else -> 9
+    }
+
+    private fun routeName(p: ServerProfile) = when (routeRank(p)) {
+        0 -> "Reality"; 1 -> "Hysteria2"; 2 -> "AmneziaWG"; 3 -> "عبر Cloudflare"; else -> p.protocol.label
+    }
+
+    /** السطر تحت زرار الاتصال: «Reality · s.ytimg.com» لـ Reality، وإلا زي قبل كده */
+    private fun connLabel(mgr: TunnelManager, cfg: TunnelConfig): String =
+        curCombo?.takeIf { com.redteam.snitunnel.net.RealitySni.isReality(it) }?.let { "Reality · ${it.vSni}" }
+            ?: mgr.activeSni ?: cfg.sniList.firstOrNull() ?: ""
+
     private fun nextFallback(tried: MutableSet<String>): Pair<ServerProfile, TunnelConfig>? {
         if (!com.redteam.snitunnel.AppSettings(this).autoFallback) return null
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
@@ -1000,9 +1050,10 @@ class SshVpnService : VpnService() {
             tried.clear(); tried += memProfileId
             ranked = com.redteam.snitunnel.NetworkMemory.rank(this, ids, memNet).filter { it != memProfileId }
         }
-        for (id in ranked) {
-            val p = store.get(id) ?: continue
-            val c = try { buildCfg(p) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${p.name}", e); tried += id; continue }
+        // 2.99.22: نفس ترتيب الطرق (Reality ← Hysteria2 ← AmneziaWG ← Cloudflare ← الباقي)، وReality باسم الشبكة دي
+        for (p0 in ranked.mapNotNull { store.get(it) }.sortedBy { routeRank(it) }) {
+            val p = com.redteam.snitunnel.net.RealitySni.pick(this, p0, memNet)
+            val c = try { buildCfg(p) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${p.name}", e); tried += p.id; continue }
             return p to c
         }
         return null

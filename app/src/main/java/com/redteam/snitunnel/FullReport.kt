@@ -179,6 +179,12 @@ object FullReport {
                 appendLine(it.trim())
             }
             // 2.72: عمر التركيبات على الشبكة دي والاحتياطي
+            // 2.99.22 (problems.md #72): أسماء يوتيوب لـ Reality على الشبكة دي (بترتيب التجربة)
+            com.redteam.snitunnel.net.RealitySni.reportLines(ctx, netKey).takeIf { it.isNotEmpty() }?.let { l ->
+                appendLine()
+                appendLine("--- Reality: أسماء يوتيوب على هذه الشبكة (بترتيب التجربة) ---")
+                l.forEach { appendLine(it) }
+            }
             com.redteam.snitunnel.net.ComboLife.reportLines(ctx, netKey).takeIf { it.isNotEmpty() }?.let { l ->
                 appendLine()
                 appendLine("--- التركيبات على هذه الشبكة (عمرها والاحتياطي) ---")
