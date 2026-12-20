@@ -133,6 +133,42 @@ object ServerTester {
         }
     }
 
+    // ───────────── 2.99.24: الاختبار الخفيف (problems.md #76) ─────────────
+
+    /** نتيجة الاختبار الخفيف: زمن الاستجابة، والسرعة من تنزيل حجم ثابت صغير، واللي اتصرف فعلاً */
+    data class LightResult(val ok: Boolean, val latencyMs: Long, val mbps: Double?, val bytes: Long, val note: String)
+
+    /**
+     * اختبار خفيف من غير ما يصرف الباقة على الفاضي: نفق تجريبي للخادم، طلب HTTPS حقيقي (زمن الاستجابة)،
+     * وتنزيل [bytes] بالظبط (افتراضي 2 ميجا) من speed.cloudflare.com — مش 25 ميجا لمدة 8 ثواني زي اختبار السرعة.
+     */
+    suspend fun lightTest(p: ServerProfile, bytes: Int = 2_000_000): LightResult = withContext(Dispatchers.IO) {
+        withTimeoutOrNull(45_000) { realLight(p, bytes) } ?: LightResult(false, 0, null, 0, "انتهت المهلة (45 ثانية)")
+    }
+
+    private fun realLight(p: ServerProfile, bytes: Int): LightResult {
+        val ctx = appContext ?: return LightResult(false, 0, null, 0, "سياق التطبيق غير متاح")
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
+        val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }) }
+            catch (e: Exception) { return LightResult(false, 0, null, 0, e.describe()) }
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = nativeLibDir,
+            workDir = ctx.cacheDir.absolutePath, socksPort = port)
+        try {
+            try { mgr.connect(cfg) } catch (e: Exception) { return LightResult(false, 0, null, 0, "لم يتصل: ${e.describe()}") }
+            val latency = try { httpsLatency(port) } catch (e: Exception) {
+                return LightResult(false, 0, null, 0, "اتصل لكن صفحة HTTPS لم تمرّ: ${e.describe()}") }
+            val t0 = System.nanoTime()
+            val got = try { downloadVia(port, bytes) } catch (e: Exception) {
+                return LightResult(false, latency, null, 0, "زمن الاستجابة نجح، والتنزيل فشل: ${e.describe()}") }
+            val sec = (System.nanoTime() - t0) / 1e9
+            val mbps = if (sec > 0) got * 8 / 1e6 / sec else null
+            return LightResult(got >= bytes * 0.9, latency, mbps, got, "")
+        } finally {
+            try { mgr.disconnect() } catch (_: Exception) {}
+        }
+    }
+
     // ───────────── 2.72: النجاح الحقيقي (تأكيد 90 ثانية) ─────────────
 
     /** تقدّم التأكيد للعرض */

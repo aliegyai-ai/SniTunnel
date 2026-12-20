@@ -62,7 +62,8 @@ if op == "add":
         "domain:facebook.com", "domain:fbcdn.net", "domain:instagram.com", "domain:cdninstagram.com",
         "domain:whatsapp.net", "domain:whatsapp.com",
         "domain:tiktok.com", "domain:tiktokv.com", "domain:tiktokcdn.com", "domain:byteoversea.com", "domain:ibyteimg.com",
-        "domain:netflix.com", "domain:nflxvideo.net", "domain:nflximg.net", "domain:nflxso.net", "domain:fast.com"]})
+        "domain:netflix.com", "domain:nflxvideo.net", "domain:nflximg.net", "domain:nflxso.net", "domain:fast.com",
+        "full:speed.cloudflare.com"]})  # 2.99.24: «اختبار خفيف» بيقيس الطريق المباشر مش WARP
     # بعد قواعد الحجب الموجودة: كل الباقي يروح WARP
     if mode == "fixed":   # الفحص الاحتياطي مابيشتغلش على السيرفر ده ← WARP على طول (من غير رجوع تلقائي)
         rules.append({"type": "field", "network": "tcp,udp", "outboundTag": "warp", "ruleTag": "warp-or-direct"})

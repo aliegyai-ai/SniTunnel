@@ -43,6 +43,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, Color(0xFF34D399)),
     LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, Color(0xFFA78BFA)),
     LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, Color(0xFFE879F9)),
+    LabTool("lab/light", "اختبار خفيف", "زمن الاستجابة والسرعة بـ 2 ميغابايت فقط", Icons.Outlined.Speed, Color(0xFFC6F432)),
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, Color(0xFFC6F432)),
 )
 
@@ -121,7 +122,7 @@ private val TOOL_GROUPS = listOf(
     "تشخيص" to setOf("lab/doctor", "lab/diary", "lab/speed", "lab/report"),
     "متابعة" to setOf("tried", "lab/rings", "lab/book", "lab/cflanes", "lab/panel", "logs", "lab/data"),
     // 2.99.21: تجربة Reality بأسماء يوتيوب ظاهرة لحد ما Reality يبقى الوضع الأساسي (problems.md #71)
-    "تجربة" to setOf("lab/reality")
+    "تجربة" to setOf("lab/reality", "lab/light")
     // الباقي (الإعداد التلقائي، ورشة الحمولات، اختبار AmneziaWG، DNS Resolvers) تحت «المزيد»
 )
 
