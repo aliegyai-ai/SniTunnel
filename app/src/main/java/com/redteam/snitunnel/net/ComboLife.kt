@@ -137,7 +137,7 @@ object ComboLife {
         sp(ctx).all.keys.filter { it.startsWith("n_") }.forEach { e.remove(it) }
         e.apply()
         app.edit().putBoolean("combo_reset_2_99_20", true).apply()
-        AppLog.i(TAG, "أعمار التركيبات اتمسحت مرة واحدة (كانت متأثرة بانقطاعات نوم الهاتف)")
+        AppLog.i(TAG, "مُسحت أعمار التركيبات مرة واحدة (كانت متأثرة بانقطاعات نوم الهاتف)")
     }
 
     @Synchronized
