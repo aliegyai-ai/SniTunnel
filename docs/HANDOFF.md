@@ -736,6 +736,7 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 - **`ServerTester.lightTest(p, bytes = 2_000_000)`:** نفق تجريبي (زي `realTest`) ← `httpsLatency` ← `downloadVia(port, bytes)` (حجم ثابت) ← `LightResult(ok, latencyMs, mbps, bytes, note)`، مهلة 45 ثانية.
 - **`ui/screens/lab/LightTestScreen.kt`** (`lab/light`، مجموعة «تجربة»): «اختبر الخادم الحالي» و«قارن Reality وHysteria2 وAmneziaWG» (أول خادم من كل نوع، Reality بـ `RealitySni.pick`). كل نتيجة في السجل (LightTest) بالشبكة، والإجمالي المصروف والأسرع.
 - **الخادم:** `full:speed.cloudflare.com` اتضاف لقاعدة `warp-skip-heavy` في `warp-outbound.sh` (اتجرّب: Configuration OK).
+- **النتيجة ✅:** البناء والاختبارات وفحص الأمان نجحوا في CI، واتنشرت v2.99.24-test.
 
 ## 11) مقترحات لسه مااتوافقش عليها
 - **NaïveProxy (اتناقش 2026-12-20 — مؤجّل):** بصمة كروم الحقيقية (أقوى من تقليد uTLS)، وCaddy موجود. **مؤجّل لأن:** الـ SNI لازم دومين بشهادة حقيقية (مش يوتيوب)، مابيشتغلش ورا Cloudflare (مباشر لعنوان الخادم زي Reality)، UDP ضعيف، وبيزوّد الحجم. **نرجعله لو فودافون بقى يكشف Reality من بصمته** — يدخل احتياطي في الطريق 2 مكان XHTTP.
