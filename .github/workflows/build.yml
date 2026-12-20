@@ -275,6 +275,21 @@ jobs:
         timeout-minutes: 3
         run: python3 -u "$GITHUB_WORKSPACE/.github/scripts/hev_mapdns_test.py" /tmp/hev-linux/bin/hev-socks5-tunnel /tmp/hev-mapdns
 
+      # المرحلة ب من «الجلسة الدائمة» (problems.md #77، docs/keeper-design.md — علي: «موافق، ابدأ المرحلة ب» 2026-12-20):
+      # keeper (موبايل + خادم) ضد «محرّك مزيّف» بنقطعه: تحميل 20 ميجا مع انقطاع 90 ثانية في النص، رفع 10 ميجا مع
+      # قطعين، اتصال ساكت والحامل ميت 5 دقايق، انتهاء الجلسة، 40 تحميل مع بعض. كل ملف بيتأكد بـ sha256.
+      # keeper لسه مش جوه التطبيق — الاختبار ده بيوقّف البناء لو فشل عشان أي تعديل بعد كده مايكسروش.
+      - name: Test keeper — session survives real outages (90 s, 5 min)
+        timeout-minutes: 12
+        run: |
+          cd "$GITHUB_WORKSPACE/native/keeper"
+          go vet ./...
+          go test -race -count=3 ./...
+          KEEPER_REAL=1 go test -count=1 -v -timeout 10m ./... | tee /tmp/keeper.log
+          { echo "### keeper (الجلسة الدائمة)"; grep -E '✓|--- ' /tmp/keeper.log; } >> "$GITHUB_STEP_SUMMARY"
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/keeper-arm64 .
+          echo "keeper arm64: $(stat -c %s /tmp/keeper-arm64) بايت (مش جوه الـ APK لسه)" | tee -a "$GITHUB_STEP_SUMMARY"
+
   # ── النشر: بعد ما البناء والاختبارات ينجحوا الاتنين ──
   publish:
     needs: [build, test]
