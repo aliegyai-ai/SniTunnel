@@ -43,7 +43,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, Color(0xFF34D399)),
     LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, Color(0xFFA78BFA)),
     LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, Color(0xFFE879F9)),
-    LabTool("lab/reality", "Reality بأسماء يوتيوب", "أي اسم يوتيوب يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, Color(0xFFC6F432)),
+    LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, Color(0xFFC6F432)),
 )
 
 @Composable

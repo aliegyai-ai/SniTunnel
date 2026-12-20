@@ -6,7 +6,7 @@ import com.redteam.snitunnel.profile.ServerProfile
 import org.json.JSONObject
 
 /**
- * 2.99.22 (problems.md #72): اسم SNI تلقائي لـ Reality من أسماء يوتيوب ([YtNames]).
+ * 2.99.22 (problems.md #72): اسم SNI تلقائي لـ Reality من [YtNames.ALL] (يوتيوب، ومن 2.99.23 جوجل ومواقع تانية — #74).
  *
  * - خادم Reality بيبقى «تلقائي» لو الـ SNI المحفوظ فيه من أسماء يوتيوب (أي اسم تاني = يدوي وثابت).
  * - لكل شبكة: نجاح/فشل/أسرع وقت لكل اسم. الترتيب: اللي نجح الأول (الأسرع قبل)، بعدين اللي مااتجرّبش

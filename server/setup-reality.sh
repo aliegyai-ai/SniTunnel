@@ -2,34 +2,73 @@
 # VLESS + Reality (+ Vision) على السيرفر، من غير ما يأثر على اللي شغال حالياً.
 #
 #  • Xray-Reality بيشتغل كخدمة منفصلة (xray-reality) بإعداد منفصل — مش بيلمس أي Xray موجود.
-#  • لو 443 عليه توزيع nginx حسب الـ SNI (setup-sni-mux.sh): بنضيف سطر واحد
-#      <SNI الوهمي> -> 127.0.0.1:<بورت داخلي>
+#  • لو 443 عليه توزيع nginx حسب الـ SNI (setup-sni-mux.sh): بنضيف سطر لكل اسم
+#      <الاسم> -> 127.0.0.1:<بورت داخلي>
 #    فكل حاجة تانية على 443 (SSH-TLS / WebSocket) تفضل شغالة زي ما هي.
-#  • لو 443 فاضي: Reality بيسمع على 443 مباشرة.
-#  • لو 443 مشغول بحاجة تانية: بيسمع على بورت عام بديل (2443) وبيقولك.
+#  • لو 443 فاضي: Reality بيسمع على 443 مباشرة (مجموعة واحدة بس).
+#  • لو 443 مشغول بحاجة تانية: بيسمع على بورت عام بديل (2443) وبيقولك (مجموعة واحدة بس).
+#
+# «مجموعة» = موقع وهمي (dest) + الأسماء اللي بيقدّم لها شهادة حقيقية. كل مجموعة = inbound لوحده على بورت داخلي
+# (10443، 10444، …) بنفس المفاتيح والـ UUID، فالتطبيق مابيتغيّرش فيه غير الـ SNI. (2.99.23 — problems.md #74)
 #
 # تشغيل:   bash setup-reality.sh [SNI=www.microsoft.com] [اسم=Reality]
-#          bash setup-reality.sh youtube            ← (2.99.21) كل أسماء يوتيوب، والموقع الوهمي www.youtube.com
-#          bash setup-reality.sh "a.com,b.com,c.com" ← كذا اسم: الأول هو الموقع الوهمي (dest)، والكل مقبول كـ SNI
-#          DRY=1 bash setup-reality.sh youtube      ← بيعرض اللي هيتغيّر بس، من غير ما يلمس حاجة
+#          bash setup-reality.sh youtube                ← يوتيوب + جوجل (الموقع الوهمي www.youtube.com)
+#          bash setup-reality.sh "a.com,b.com"           ← مجموعة واحدة: الأول هو الموقع الوهمي، والكل مقبول كـ SNI
+#          bash setup-reality.sh "youtube;www.wa3i.net;www.payfort.com"   ← كذا مجموعة مفصولة بـ ;
+#          DRY=1 bash setup-reality.sh ...               ← بيعرض اللي هيتغيّر بس، وبيتأكد إن كل اسم ليه شهادة عند موقعه الوهمي
 # إعادة التشغيل آمنة: بيحتفظ بنفس المفاتيح والـ UUID لو موجودين (عشان اللينك القديم يفضل شغال).
+# التنفيذ بيكمّل في الخلفية (الناتج في /root/setup-reality.log) — إعادة تشغيل Reality بتقطع الـ SSH لو داخل عبره.
+# لو WARP متركّب (warp-outbound.sh)، بيتضاف تاني في الآخر لوحده.
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "Run as root | شغّله كـ root"; exit 1; }
 
-SNI_ARG="${1:-www.microsoft.com}"
+SPEC="${1:-www.microsoft.com}"
 NAME="${2:-Reality}"
+LOG=/root/setup-reality.log
+if [ -z "${DRY:-}" ] && [ -z "${REALITY_BG:-}" ]; then
+  REALITY_BG=1 setsid nohup bash "$0" "$@" > "$LOG" 2>&1 < /dev/null &
+  echo "⏳ شغّال في الخلفية (لو اتصالك قطع ثواني ده طبيعي)."
+  echo "   بعد دقيقة:  cat $LOG"
+  exit 0
+fi
+
 # نفس القايمة اللي في التطبيق (net/YtNames.kt) — لو اتغيّرت هنا غيّرها هناك
 YT_NAMES="www.youtube.com,yt3.ggpht.com,i.ytimg.com,m.youtube.com,youtubei.googleapis.com,yt4.ggpht.com,s.ytimg.com"
-[ "$SNI_ARG" = youtube ] && SNI_ARG="$YT_NAMES"
-IFS=',' read -r -a NAMES <<< "$(echo "$SNI_ARG" | tr -d ' ')"
-SNI="${NAMES[0]}"                      # الموقع الوهمي (dest) = أول اسم
-NAMES_JSON=$(printf '"%s", ' "${NAMES[@]}"); NAMES_JSON="[${NAMES_JSON%, }]"
+# أسماء جوجل — سيرفرات يوتيوب نفسها بتقدّم لها شهادة (2.99.23)
+GOOGLE_NAMES="www.google.com,www.gstatic.com,fonts.gstatic.com,fonts.googleapis.com,play.googleapis.com,android.clients.google.com"
 INTERNAL_PORT=10443
 ALT_PORT=2443
 DIR=/usr/local/etc/xray-reality
 STATE="$DIR/state.env"
 MUX=/etc/nginx/snitunnel-stream.conf
 mkdir -p "$DIR"
+
+IFS=';' read -r -a RAW <<< "$(echo "$SPEC" | tr -d ' ')"
+RG=()
+for g in "${RAW[@]}"; do [ -z "$g" ] && continue; [ "$g" = youtube ] && g="$YT_NAMES,$GOOGLE_NAMES"; RG+=("$g"); done
+dest_of() { echo "${1%%,*}"; }
+SNI=$(dest_of "${RG[0]}")              # أول اسم في أول مجموعة (للينك)
+
+# بيتأكد إن الموقع الوهمي بيقدّم للاسم ده شهادة سليمة بـ TLS 1.3 (لو لأ، أي فحص بسيط يكشف إن الاسم مش بتاعه)
+cert_ok() {  # $1 = الموقع الوهمي  $2 = الاسم
+  echo | timeout 8 openssl s_client -connect "$1:443" -servername "$2" -verify_hostname "$2" -tls1_3 2>/dev/null | grep -q "Verify return code: 0 (ok)"
+}
+
+if [ -n "${DRY:-}" ]; then
+  echo "DRY — مفيش أي تغيير هيحصل. اللي هيتعمل:"
+  i=0
+  for g in "${RG[@]}"; do
+    d=$(dest_of "$g"); echo "  مجموعة $((i+1)) — الموقع الوهمي $d:443 ← 127.0.0.1:$((INTERNAL_PORT+i))"
+    IFS=',' read -r -a NS <<< "$g"
+    for n in "${NS[@]}"; do
+      if cert_ok "$d" "$n"; then echo "    ✓ $n"; else echo "    ✗ $n — $d مابيقدّملوش شهادة سليمة بـ TLS 1.3 (هيتشال)"; fi
+    done
+    i=$((i+1))
+  done
+  [ -f "$DIR/config.json" ] && echo "  الإعداد الحالي: $(grep -o '"serverNames": *\[[^]]*\]' "$DIR/config.json" | wc -l) مجموعة"
+  [ -f "$MUX" ] && { echo "  أسطر nginx الحالية لـ Reality:"; grep -cE "127\.0\.0\.1:10(4[4-5][0-9]);" "$MUX" || true; }
+  exit 0
+fi
 
 # ---- 1) Xray (نستخدم الموجود لو متسطّب) ----
 if ! command -v xray >/dev/null 2>&1; then
@@ -39,26 +78,19 @@ fi
 XRAY=$(command -v xray)
 echo "Xray: $($XRAY version | head -1)"
 
-if [ -n "${DRY:-}" ]; then
-  echo "DRY — مفيش أي تغيير هيحصل. اللي هيتعمل:"
-  echo "  الموقع الوهمي (dest): $SNI:443"
-  echo "  الأسماء المقبولة (serverNames): ${NAMES[*]}"
-  [ -f "$DIR/config.json" ] && echo "  الأسماء الحالية: $(grep -o '"serverNames": *\[[^]]*\]' "$DIR/config.json" || echo '؟')"
-  [ -f "$MUX" ] && { echo "  أسطر nginx الحالية لـ Reality:"; grep -n "127.0.0.1:$INTERNAL_PORT" "$MUX" || echo "    (مفيش)"; }
-  [ -f "$MUX" ] && for n in "${NAMES[@]}"; do grep -nE "^\s*${n//./\\.}\s+127" "$MUX" | grep -v ":$INTERNAL_PORT;" | sed "s/^/  ⚠ الاسم ده رايح لحاجة تانية دلوقتي وهيتحوّل لـ Reality: /" || true; done
-  for n in "${NAMES[@]}"; do
-    if echo | timeout 8 openssl s_client -connect "$n:443" -servername "$n" -tls1_3 2>/dev/null | grep -q "BEGIN CERTIFICATE"; then echo "  ✓ $n بيرد TLS 1.3"; else echo "  ✗ $n مابيردش TLS 1.3 من السيرفر"; fi
+# ---- 2) الأسماء اللي ليها شهادة سليمة عند موقعها الوهمي بس ----
+GOOD=()
+for g in "${RG[@]}"; do
+  d=$(dest_of "$g"); IFS=',' read -r -a NS <<< "$g"; ok=""
+  for n in "${NS[@]}"; do
+    if cert_ok "$d" "$n"; then ok="$ok,$n"; else echo "⚠ $n اتشال — $d مابيقدّملوش شهادة سليمة"; fi
   done
-  exit 0
-fi
-
-# ---- 2) التأكد إن الموقع الوهمي بيدعم TLS 1.3 (شرط لـ Reality) ----
-if command -v openssl >/dev/null; then
-  # بنحكم بوصول الشهادة مش بكود الخروج: openssl 3.x بيرجّع خطأ أحياناً بعد مصافحة ناجحة (مع جوجل مثلاً)
-  if ! echo | timeout 8 openssl s_client -connect "$SNI:443" -servername "$SNI" -tls1_3 2>/dev/null | grep -q "BEGIN CERTIFICATE"; then
-    echo "⚠ $SNI doesn't answer TLS 1.3 from this server | الموقع لا يرد بـ TLS 1.3 — اختر SNI آخر"; exit 1
-  fi
-fi
+  ok="${ok#,}"
+  if [ -z "$ok" ] || [ "$(dest_of "$ok")" != "$d" ]; then echo "⚠ مجموعة $d اتشالت كلها (الموقع الوهمي نفسه مابيردش TLS 1.3 من السيرفر)"; continue; fi
+  GOOD+=("$ok")
+done
+[ "${#GOOD[@]}" -gt 0 ] || { echo "❌ مفيش أي اسم صالح"; exit 1; }
+SNI=$(dest_of "${GOOD[0]}")
 
 # ---- 3) المفاتيح والمعرّفات (ثابتة بين التشغيلات) ----
 if [ -f "$STATE" ]; then
@@ -87,25 +119,40 @@ else
   echo "⚠ Port 443 is busy and not an nginx SNI mux — using $ALT_PORT | البورت 443 مشغول، سيتم استخدام $ALT_PORT"
   ss -ltnp 'sport = :443' || true
 fi
+if [ "$MODE" != mux ] && [ "${#GOOD[@]}" -gt 1 ]; then
+  echo "⚠ من غير توزيع nginx ينفع مجموعة واحدة بس — هستخدم الأولى ($SNI)"; GOOD=("${GOOD[0]}")
+fi
 
-# ---- 5) إعداد Xray-Reality ----
+# ---- 5) إعداد Xray-Reality (inbound لكل مجموعة) ----
+INBOUNDS=""
+i=0
+for g in "${GOOD[@]}"; do
+  d=$(dest_of "$g"); IFS=',' read -r -a NS <<< "$g"
+  NJ=$(printf '"%s", ' "${NS[@]}"); NJ="[${NJ%, }]"
+  [ $i -gt 0 ] && INBOUNDS="$INBOUNDS,"
+  INBOUNDS="$INBOUNDS
+  {
+    \"tag\": \"reality-$i\",
+    \"listen\": \"$LISTEN\", \"port\": $((LPORT+i)), \"protocol\": \"vless\",
+    \"settings\": { \"clients\": [{ \"id\": \"$UUID\", \"flow\": \"xtls-rprx-vision\" }], \"decryption\": \"none\" },
+    \"streamSettings\": {
+      \"network\": \"tcp\", \"security\": \"reality\",
+      \"realitySettings\": {
+        \"dest\": \"$d:443\",
+        \"serverNames\": $NJ,
+        \"privateKey\": \"$PRIV\",
+        \"shortIds\": [\"$SID\"]
+      }
+    },
+    \"sniffing\": { \"enabled\": true, \"destOverride\": [\"http\", \"tls\", \"quic\"], \"routeOnly\": true }
+  }"
+  i=$((i+1))
+done
 cat > "$DIR/config.json" <<EOF
 {
   "log": { "loglevel": "warning" },
-  "inbounds": [{
-    "listen": "$LISTEN", "port": $LPORT, "protocol": "vless",
-    "settings": { "clients": [{ "id": "$UUID", "flow": "xtls-rprx-vision" }], "decryption": "none" },
-    "streamSettings": {
-      "network": "tcp", "security": "reality",
-      "realitySettings": {
-        "dest": "$SNI:443",
-        "serverNames": $NAMES_JSON,
-        "privateKey": "$PRIV",
-        "shortIds": ["$SID"]
-      }
-    },
-    "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true }
-  }],
+  "inbounds": [$INBOUNDS
+  ],
   "outbounds": [
     { "protocol": "freedom", "tag": "direct" },
     { "protocol": "blackhole", "tag": "block" }
@@ -134,13 +181,18 @@ systemctl daemon-reload
 systemctl enable xray-reality >/dev/null 2>&1
 systemctl restart xray-reality
 
-# ---- 6) سطر في توزيع nginx (لو موجود) ----
+# ---- 6) أسطر في توزيع nginx (لو موجود) ----
 if [ "$MODE" = mux ]; then
   cp -a "$MUX" "$MUX.bak-$(date +%s)"
-  sed -i -E "/^\s*\S+\s+127\.0\.0\.1:${INTERNAL_PORT};/d" "$MUX"          # إزالة كل أسطر Reality القديمة (أي اسم)
-  for n in "${NAMES[@]}"; do
-    sed -i -E "/^\s*${n//./\\.}\s+127\.0\.0\.1:[0-9]+;/d" "$MUX"             # الاسم لو كان رايح لحاجة تانية
-    sed -i -E "s/^(\s*map \\\$ssl_preread_server_name \\\$backend \{)/\1\n        ${n} 127.0.0.1:${INTERNAL_PORT};/" "$MUX"
+  sed -i -E "/^\s*\S+\s+127\.0\.0\.1:10(4[4-5][0-9]);/d" "$MUX"          # إزالة كل أسطر Reality القديمة (10440–10459، أي اسم)
+  i=0
+  for g in "${GOOD[@]}"; do
+    IFS=',' read -r -a NS <<< "$g"
+    for n in "${NS[@]}"; do
+      sed -i -E "/^\s*${n//./\\.}\s+127\.0\.0\.1:[0-9]+;/d" "$MUX"             # الاسم لو كان رايح لحاجة تانية
+      sed -i -E "s/^(\s*map \\\$ssl_preread_server_name \\\$backend \{)/\1\n        ${n} 127.0.0.1:$((INTERNAL_PORT+i));/" "$MUX"
+    done
+    i=$((i+1))
   done
   if ! nginx -t 2>/dev/null; then
     echo "❌ nginx config test failed — restoring backup"; cp -a "$(ls -t "$MUX".bak-* | head -1)" "$MUX"; nginx -t; exit 1
@@ -151,24 +203,23 @@ if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow "$PU
 
 sleep 1
 systemctl --no-pager --lines=0 status xray-reality | head -3
-[ "$MODE" = mux ] && grep -n "127.0.0.1:$INTERNAL_PORT" "$MUX"
+[ "$MODE" = mux ] && grep -nE "127\.0\.0\.1:10(4[4-5][0-9]);" "$MUX"
 
 # ---- 7) اللينك ----
 IP=$(curl -4 -fsS --max-time 8 https://api.ipify.org || hostname -I | awk '{print $1}')
 ENC_NAME=$(printf '%s' "$NAME" | sed 's/ /%20/g')
 LINK="vless://${UUID}@${IP}:${PUBLIC_PORT}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=${SNI}&fp=chrome&pbk=${PUB}&sid=${SID}&type=tcp&headerType=none#${ENC_NAME}"
-echo "$LINK" > "$DIR/link.txt"
+echo "$LINK" > "$DIR/link.txt"; chmod 600 "$DIR/link.txt"
 
-cat <<EOF
+echo
+echo "✅ Reality is running ($MODE, public port $PUBLIC_PORT)"
+i=0; for g in "${GOOD[@]}"; do echo "  مجموعة $((i+1)) ($(dest_of "$g")): ${g//,/ }"; i=$((i+1)); done
+echo "(التطبيق: المختبر ← «Reality بأسماء يوتيوب» بيجرّب كل الأسماء)"
+echo "اللينك (سري) محفوظ في: $DIR/link.txt"
 
-✅ Reality is running ($MODE, public port $PUBLIC_PORT)
-الأسماء المقبولة: ${NAMES[*]}
-(اللينك فيه أول اسم — التطبيق: المختبر ← «Reality بأسماء يوتيوب» بيجرّب الباقي)
-
-انسخ اللينك ده، وفي التطبيق: Servers ← أيقونة الاستيراد ← Import from Clipboard
-(أو اعرضه QR بالأمر:  qrencode -t ansiutf8 < $DIR/link.txt)
-
-$LINK
-
-اللينك محفوظ في: $DIR/link.txt
-EOF
+# ---- 8) WARP تاني لو كان متركّب (الإعداد اتكتب من جديد فاتشال منه) ----
+if [ -f /usr/local/etc/warp/outbound.json ]; then
+  W=$(dirname "$0")/warp-outbound.sh; [ -f "$W" ] || W=/root/warp-outbound.sh
+  if [ -f "$W" ]; then echo; echo "↻ إضافة WARP تاني…"; WARP_BG=1 bash "$W"
+  else echo "⚠ WARP كان متركّب واتشال — شغّل warp-outbound.sh تاني"; fi
+fi

@@ -1,13 +1,23 @@
 package com.redteam.snitunnel.net
 
 /**
- * 2.99.21 (problems.md #71): أسماء يوتيوب اللي بنستخدمها كـ SNI في الطرق المباشرة (قرار علي 2026-12-20).
- * نفس القايمة في server/setup-reality.sh (YT_NAMES) — لو اتغيّرت هنا غيّرها هناك.
- * الترتيب: yt3.ggpht.com أول لأنه أثبت نجاحه على داتا فودافون مع AmneziaWG (problems.md #3).
+ * أسماء SNI لـ Reality (التلقائي). اللي مش في القايمة دي = اسم يدوي ثابت.
+ *
+ * - 2.99.21 (problems.md #71): أسماء يوتيوب — نفس `YT_NAMES` في server/setup-reality.sh.
+ * - 2.99.23 (problems.md #74، طلب علي): أسماء جوجل (نفس الموقع الوهمي www.youtube.com — `GOOGLE_NAMES` في السكربت)،
+ *   ومواقع ليها موقع وهمي خاص بيها على الخادم: `bash setup-reality.sh "youtube;www.wa3i.net;www.payfort.com;www.speedtest.net"`.
+ *   الاسم اللي مش متركّب على الخادم بيفشل، والترتيب التلقائي بيأخّره.
+ * الترتيب = ترتيب التجربة لاسم مااتجرّبش: يوتيوب الأول (yt3.ggpht.com أثبت نجاحه على داتا فودافون — #3 و#71).
  */
 object YtNames {
-    val ALL = listOf(
+    val YOUTUBE = listOf(
         "yt3.ggpht.com", "i.ytimg.com", "www.youtube.com", "m.youtube.com",
         "youtubei.googleapis.com", "yt4.ggpht.com", "s.ytimg.com"
     )
+    val GOOGLE = listOf(
+        "www.google.com", "www.gstatic.com", "fonts.gstatic.com", "fonts.googleapis.com",
+        "play.googleapis.com", "android.clients.google.com"
+    )
+    val OTHER = listOf("www.wa3i.net", "www.payfort.com", "www.speedtest.net")
+    val ALL = YOUTUBE + GOOGLE + OTHER
 }

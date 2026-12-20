@@ -45,9 +45,9 @@ fun RealityLabScreen(onBack: () -> Unit) {
     var netLabel by remember { mutableStateOf("") }
     val clip = LocalClipboardManager.current
 
-    LabScaffold("Reality بأسماء يوتيوب", onBack, info = "يختبر خادم Reality بكل اسم من أسماء يوتيوب (SNI) على الشبكة الحالية، " +
+    LabScaffold("Reality: تجربة الأسماء", onBack, info = "يختبر خادم Reality بكل اسم (SNI): يوتيوب وجوجل ومواقع أخرى، على الشبكة الحالية، " +
         "من غير تشغيل الـ VPN. شغّله على الواي فاي ثم على بيانات الجوال، وانسخ النتيجة. " +
-        "يجب أن يكون الخادم مضبوطاً على أسماء يوتيوب (setup-reality.sh youtube).") {
+        "يجب أن يكون الخادم مضبوطاً على هذه الأسماء (setup-reality.sh)، وأي اسم غير مضبوط عليه يفشل.") {
         SectionCard("الخادم", Icons.Filled.VpnLock) {
             if (reality.isEmpty()) Hint("لا يوجد خادم Reality بعد — استورد رابط Reality من الخادم (Servers ← استيراد).", error = true)
             else ComboField("خادم Reality", selId ?: "", reality.map { Opt(it.id, it.name, "SNI: ${it.vSni}") },
@@ -95,7 +95,7 @@ fun RealityLabScreen(onBack: () -> Unit) {
                         error = best == null)
                     OutlinedButton(onClick = {
                         val txt = buildString {
-                            appendLine("Reality بأسماء يوتيوب — $netLabel — ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}")
+                            appendLine("Reality: تجربة الأسماء — $netLabel — ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}")
                             results.forEach { (n, r) -> appendLine("$n: ${if (r.ok) "✓ ${r.totalMs}ms" else "✗ ${r.summary}"}") }
                         }
                         clip.setText(AnnotatedString(txt))
