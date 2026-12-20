@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-20 20:22** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-20 20:39** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.27** (versionCode 160)، آخر تعديل 2026-12-20 20:21.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.26-test** — 2026-12-20 17:57.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.27-test** — 2026-12-20 20:39.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 201 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **79** (أعلى رقم مستخدم في كل الفروع: 78).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.27 (160) | 2026-12-20 20:21 | 2.99.27: شكل «التمويه» — المرحلة 1: ألوان رملي/زيتوني، خطوط Cairo وLa… | +201 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50662545838) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.27 (160) | 2026-12-20 20:21 | 2.99.27: شكل «التمويه» — المرحلة 1: ألوان رملي/زيتوني، خطوط Cairo وLa… | +201 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50662545838) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.27-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.27-test) | تجريبي (Pre-release) | 2026-12-20 20:39 |
 | [v2.99.26-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.26-test) | تجريبي (Pre-release) | 2026-12-20 17:57 |
 | [v2.99.25-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.25-test) | تجريبي (Pre-release) | 2026-12-20 16:49 |
 | [v2.99.24-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.24-test) | تجريبي (Pre-release) | 2026-12-20 16:17 |
@@ -46,11 +47,21 @@
 | [v2.99.22-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.22-test) | تجريبي (Pre-release) | 2026-12-20 10:57 |
 | [v2.99.21-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.21-test) | تجريبي (Pre-release) | 2026-12-20 10:20 |
 | [v2.99.20-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.20-test) | تجريبي (Pre-release) | 2026-12-20 10:03 |
-| [v2.99.19-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.19-test) | تجريبي (Pre-release) | 2026-12-19 08:08 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-20 20:21 · `63695f4` · 2.99.27: شكل «التمويه» — المرحلة 1: ألوان رملي/زيتوني، خطوط Cairo وLalezar، شريط تنقّل جديد — problems #78
+- 2026-12-20 17:58 · `22552fc` · docs: نتيجة CI لـ 2.99.26 ✅ [skip ci]
+- 2026-12-20 17:39 · `d922aae` · keeper: بعد الصحيان افتح الحامل الجديد قبل ما تقفل القديم — 2.99.26 — problems #77
+- 2026-12-20 16:54 · `b726c5e` · docs: keeper اتركّب على الخادم ✅ — problems #77 [skip ci]
+- 2026-12-20 16:49 · `f9af301` · docs: نتيجة CI لـ 2.99.25 ✅ — problems #77 [skip ci]
+- 2026-12-20 16:31 · `a010fe6` · 2.99.25: «الجلسة الدائمة» في التطبيق (مفتاح مقفول) + server/keeper-setup.sh + اختبار عبر Xray حقيقي — problems #77
+- 2026-12-20 16:17 · `5b52a9f` · docs: keeper — نتيجة CI للمرحلة ب ✅ — problems #77 [skip ci]
+- 2026-12-20 16:00 · `9f499f7` · keeper: المرحلة ب من «الجلسة الدائمة» — البرنامج + اختبار حقيقي في CI (انقطاع 90 ثانية و5 دقايق) — problems #77
+- 2026-12-20 15:38 · `982f504` · docs: فودافون مابيدّيش الموبايل IPv6 — فكرة IPv6 وقفت — problems #77 [skip ci]
+- 2026-12-20 15:38 · `fb713b2` · docs: الخادم عنده IPv6 /64 — problems #77 [skip ci]
+- 2026-12-20 15:33 · `80d923f` · docs: keeper — الحامل التاني مايعتمدش على UDP بس (UDP مابيردش على فودافون) — problems #77 [skip ci]
+- 2026-12-20 15:33 · `0a0cf7a` · docs: تصميم «الجلسة الدائمة» + «نفقين مع بعض» + تجربة IPv6 — problems #77 [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
