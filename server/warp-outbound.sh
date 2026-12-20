@@ -21,7 +21,18 @@ MODE="${1:-apply}"
 DIR=/usr/local/etc/warp
 PROFILE="$DIR/wgcf-profile.conf"
 TEST_PORT=40123
-CONFIGS="/usr/local/etc/xray-reality/config.json:xray-reality /usr/local/etc/xray-xhttp/config.json:xray-xhttp /usr/local/etc/xray/config.json:xray"
+# xray-reality في الآخر: لو إنت داخل على السيرفر عبر Reality، إعادة تشغيله بتقطع اتصالك ثانية
+CONFIGS="/usr/local/etc/xray/config.json:xray /usr/local/etc/xray-xhttp/config.json:xray-xhttp /usr/local/etc/xray-reality/config.json:xray-reality"
+LOG=/root/warp-outbound.log
+
+# التنفيذ والرجوع بيعيدوا تشغيل الخدمات — لو إنت داخل عبر النفق، الـ SSH بيقفل والسكربت كان بيموت معاه في النص
+# (اتشاف 2026-12-20). فبنكمّل في الخلفية بعيد عن جلسة الـ SSH، والناتج في $LOG
+if { [ "$MODE" = apply ] || [ "$MODE" = --revert ]; } && [ -z "${WARP_BG:-}" ]; then
+  WARP_BG=1 setsid nohup bash "$0" "$MODE" > "$LOG" 2>&1 < /dev/null &
+  echo "⏳ شغّال في الخلفية (لو اتصالك قطع ثواني ده طبيعي)."
+  echo "   بعد دقيقة:  cat $LOG"
+  exit 0
+fi
 mkdir -p "$DIR"; chmod 700 "$DIR"
 XRAY=$(command -v xray) || { echo "❌ Xray مش متسطّب"; exit 1; }
 command -v python3 >/dev/null || { echo "❌ محتاج python3"; exit 1; }

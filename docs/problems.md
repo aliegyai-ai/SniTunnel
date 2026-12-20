@@ -533,6 +533,7 @@
 - **الحل (سكربت `server/warp-outbound.sh` — علي: «اعمل ١ بس» 11:06) ⚠️ لسه متجرّبش:** خدمات Xray على الخادم بتطلّع عبر Cloudflare WARP المجاني، فالمواقع بتشوف عنوان Cloudflare. ورجوع تلقائي للمباشر لو WARP وقع. علي رفض «المواقع المصرية مباشرة».
 - **خلي بالك:** بيغطّي طرق Xray بس (Reality + طرق Cloudflare). Hysteria2 وAmneziaWG لسه بعنوان Contabo. وأي تشغيل تاني لـ `setup-reality.sh`/`setup-xhttp.sh` بيشيله.
 - **`--test` على الخادم (علي 11:12) ✅:** حساب WARP اتعمل (wgcf)، ومن غير WARP: `warp=off` (عنوان Contabo)، وعبر WARP: `warp=on` بعنوان IPv6 من Cloudflare (`colo=CDG`). الخدمات لسه مااتلمستش.
+- **أول تنفيذ (علي 11:17) ⚠ اتقطع في النص:** بعد «WARP شغّال» على طول «Connection … closed by remote host». السبب: علي داخل SSH **عبر SNI Tunnel نفسه** (Reality)، والسكربت كان بيبدأ بـ `xray-reality` — إعادة تشغيله قطعت النفق فالـ SSH قفل والسكربت مات معاه (SIGHUP). الأرجح إن `xray-reality` اتعدّل واتعاد تشغيله (الإعداد كان عدّى `xray run -test` قبلها) والخدمتين التانيين مااتلمسوش. **الحل ✅:** التنفيذ و`--revert` بيكمّلوا في الخلفية (`setsid nohup`، الناتج في `/root/warp-outbound.log`)، و`xray-reality` بقى آخر خدمة. السكربت بيتعامل مع إعداد اتعدّل قبل كده (بيشيل WARP القديم ويحطه من جديد).
 - **المطلوب من علي:** على الخادم `bash warp-outbound.sh --test` ويبعت الناتج، وبعدين `bash warp-outbound.sh`، وبعدين يفتح yallakora وhttps://www.cloudflare.com/cdn-cgi/trace من الموبايل (متصل بـ Reality).
 
 ### درس: ليه تزييف اسم الموقع بيتكشف، والمرور عبر خدمة كبيرة لأ
