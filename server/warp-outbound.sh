@@ -38,25 +38,28 @@ XRAY=$(command -v xray) || { echo "❌ Xray مش متسطّب"; exit 1; }
 command -v python3 >/dev/null || { echo "❌ محتاج python3"; exit 1; }
 
 # ---- تعديل إعداد Xray (إضافة/شيل WARP) — نفس الكود للتطبيق والرجوع ----
-patch() {  # $1 = add|remove  $2 = ملف الإعداد
-  python3 - "$1" "$2" "$DIR/outbound.json" <<'PY'
+patch() {  # $1 = add|remove  $2 = ملف الإعداد  (الطريقة من $DIR/mode: balancer أو fixed)
+  python3 - "$1" "$2" "$DIR/outbound.json" "$(cat "$DIR/mode" 2>/dev/null || echo balancer)" <<'PY'
 import json, sys
-op, path, ob_path = sys.argv[1], sys.argv[2], sys.argv[3]
+op, path, ob_path, mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 c = json.load(open(path))
 obs = [o for o in c.get("outbounds", []) if o.get("tag") != "warp"]
 r = c.setdefault("routing", {})
-rules = [x for x in r.get("rules", []) if x.get("balancerTag") != "warp-or-direct"]
+rules = [x for x in r.get("rules", []) if x.get("balancerTag") != "warp-or-direct" and x.get("ruleTag") != "warp-or-direct"]
 bal = [b for b in r.get("balancers", []) if b.get("tag") != "warp-or-direct"]
 c.pop("observatory", None) if (c.get("observatory") or {}).get("subjectSelector") == ["warp"] else None
 if op == "add":
     if not any(o.get("tag") == "direct" for o in obs):
         obs.insert(0, {"protocol": "freedom", "tag": "direct"})
     obs.append(json.load(open(ob_path)))
-    # بعد قواعد الحجب الموجودة: كل الباقي يروح WARP، ولو WARP واقع (حسب الفحص) يروح direct
-    rules.append({"type": "field", "network": "tcp,udp", "balancerTag": "warp-or-direct"})
-    bal.append({"tag": "warp-or-direct", "selector": ["warp"], "fallbackTag": "direct"})
-    c["observatory"] = {"subjectSelector": ["warp"], "probeUrl": "https://www.gstatic.com/generate_204",
-                        "probeInterval": "60s", "enableConcurrency": False}
+    # بعد قواعد الحجب الموجودة: كل الباقي يروح WARP
+    if mode == "fixed":   # الفحص الاحتياطي مابيشتغلش على السيرفر ده ← WARP على طول (من غير رجوع تلقائي)
+        rules.append({"type": "field", "network": "tcp,udp", "outboundTag": "warp", "ruleTag": "warp-or-direct"})
+    else:                 # ولو WARP واقع (حسب الفحص كل دقيقة) يروح direct
+        rules.append({"type": "field", "network": "tcp,udp", "balancerTag": "warp-or-direct", "ruleTag": "warp-or-direct"})
+        bal.append({"tag": "warp-or-direct", "selector": ["warp"], "fallbackTag": "direct"})
+        c["observatory"] = {"subjectSelector": ["warp"], "probeUrl": "https://www.cloudflare.com/cdn-cgi/trace",
+                            "probeInterval": "60s", "enableConcurrency": False}
 c["outbounds"] = obs
 r["rules"] = rules
 if bal: r["balancers"] = bal
@@ -107,9 +110,10 @@ t = open(sys.argv[1]).read()
 def g(k): m = re.search(r"^\s*%s\s*=\s*(.+)$" % k, t, re.M); return m.group(1).strip() if m else ""
 addrs = [a.strip() for a in ",".join(re.findall(r"^\s*Address\s*=\s*(.+)$", t, re.M)).split(",") if a.strip()]
 ob = {"protocol": "wireguard", "tag": "warp", "settings": {
+    # ForceIPv6v4: IPv6 الأول — على السيرفر ده IPv4 جوه WARP مابيردش (2026-12-20: التجربة طلعت IPv6 والفحص على IPv4 فشل)
     # noKernelTun: كل خدمة Xray بتعمل WireGuard جوه نفسها (من غير واجهة wg0 في النظام) — من غيره الـ 3 خدمات
     # بيتخانقوا على نفس الواجهة، وكمان مش محتاجين صلاحيات شبكة زيادة
-    "secretKey": g("PrivateKey"), "address": addrs, "mtu": 1280, "domainStrategy": "ForceIPv4", "noKernelTun": True,
+    "secretKey": g("PrivateKey"), "address": addrs, "mtu": 1280, "domainStrategy": "ForceIPv6v4", "noKernelTun": True,
     "peers": [{"publicKey": g("PublicKey"), "endpoint": g("Endpoint") or "engage.cloudflareclient.com:2408",
                "allowedIPs": ["0.0.0.0/0", "::/0"], "keepAlive": 25}]}}
 assert ob["settings"]["secretKey"] and ob["settings"]["peers"][0]["publicKey"], "profile parse failed"
@@ -119,15 +123,19 @@ chmod 600 "$DIR/outbound.json"
 
 # ---- 3) تجربة: Xray مؤقت (SOCKS محلي ← WARP) ونسأل Cloudflare شايفنا إزاي ----
 T=$(mktemp -d)
+# نفس شكل إعداد الخدمات (WARP + الفحص الاحتياطي + direct) عشان نعرف الفحص بيشتغل هنا ولا لأ
 python3 - "$DIR/outbound.json" "$T/c.json" "$TEST_PORT" <<'PY'
 import json, sys
 ob = json.load(open(sys.argv[1]))
-json.dump({"log": {"loglevel": "warning"},
+json.dump({"log": {"loglevel": "info"},
            "inbounds": [{"listen": "127.0.0.1", "port": int(sys.argv[3]), "protocol": "socks", "settings": {"udp": True}}],
-           "outbounds": [ob]}, open(sys.argv[2], "w"))
+           "outbounds": [{"protocol": "freedom", "tag": "direct"}, ob],
+           "routing": {"rules": [{"type": "field", "network": "tcp,udp", "outboundTag": "warp"}]},
+           "observatory": {"subjectSelector": ["warp"], "probeUrl": "https://www.cloudflare.com/cdn-cgi/trace",
+                           "probeInterval": "60s", "enableConcurrency": False}}, open(sys.argv[2], "w"))
 PY
 $XRAY run -c "$T/c.json" >"$T/log" 2>&1 & XP=$!
-sleep 2
+for _ in $(seq 1 12); do grep -q "outbound warp is" "$T/log" && break; sleep 1; done
 DIRECT=$(curl -4 -fsS --max-time 8 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -E '^(ip|warp)=' | tr '\n' ' ' || true)
 VIA=$(curl -fsS --max-time 15 --socks5-hostname 127.0.0.1:$TEST_PORT https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -E '^(ip|warp|colo)=' | tr '\n' ' ' || true)
 kill $XP 2>/dev/null || true; wait $XP 2>/dev/null || true
@@ -136,8 +144,15 @@ echo "  عبر WARP:              ${VIA:-فشل}"
 if ! echo "$VIA" | grep -qE 'warp=(on|plus)'; then
   echo "❌ WARP مااشتغلش من السيرفر — مالمستش أي خدمة. آخر سطور Xray:"; tail -5 "$T/log"; rm -rf "$T"; exit 1
 fi
-rm -rf "$T"
 echo "✓ WARP شغّال — المواقع هتشوف عنوان Cloudflare بدل Contabo"
+if grep -q "outbound warp is alive" "$T/log"; then
+  echo balancer > "$DIR/mode"; echo "✓ الفحص الاحتياطي شغّال — لو WARP وقع، النت يكمّل مباشرة لوحده"
+else
+  echo fixed > "$DIR/mode"
+  echo "⚠ الفحص الاحتياطي مابينجحش هنا — النت هيروح عبر WARP على طول (من غير رجوع تلقائي). السبب من Xray:"
+  grep -iE "observ|warp" "$T/log" | grep -v "Using built-in" | tail -3 | sed 's/^/    /'
+fi
+rm -rf "$T"
 
 if [ "$MODE" = --test ]; then echo "(--test: مالمستش الخدمات)"; status; exit 0; fi
 if [ "$MODE" = --status ]; then status; exit 0; fi
