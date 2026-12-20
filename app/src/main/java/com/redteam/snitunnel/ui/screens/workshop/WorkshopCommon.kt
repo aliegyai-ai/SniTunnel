@@ -31,11 +31,11 @@ import com.redteam.snitunnel.net.payload.Outcome
 import com.redteam.snitunnel.net.payload.PayloadScript
 import com.redteam.snitunnel.profile.ServerProfile
 
-internal val GOOD = Color(0xFF34D399)
-internal val BAD = Color(0xFFF87171)
-internal val WARN = Color(0xFFFBBF24)
-internal val INFO = Color(0xFF60A5FA)
-internal val MARK = Color(0xFFFB923C)
+internal val GOOD = com.redteam.snitunnel.ui.theme.Tone.Teal
+internal val BAD = com.redteam.snitunnel.ui.theme.Tone.Red
+internal val WARN = com.redteam.snitunnel.ui.theme.Tone.Amber
+internal val INFO = com.redteam.snitunnel.ui.theme.Tone.Blue
+internal val MARK = com.redteam.snitunnel.ui.theme.Tone.Rust
 
 internal fun labConfigOf(p: ServerProfile, payload: String = p.plPayload) = LabConfig(
     host = p.plHost.trim(), port = p.plPort, proxy = p.plProxy.trim(),

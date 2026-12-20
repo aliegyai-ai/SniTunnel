@@ -111,9 +111,9 @@ fun CfLanesScreen(onBack: () -> Unit) {
 
 @Composable
 private fun stateColor(s: CfSaver.State): Color = when (s) {
-    CfSaver.State.CURRENT -> Color(0xFF22D3EE)
-    CfSaver.State.READY -> Color(0xFF4ADE80)
-    CfSaver.State.SPENT -> Color(0xFFFBBF24)
+    CfSaver.State.CURRENT -> com.redteam.snitunnel.ui.theme.Tone.Sea
+    CfSaver.State.READY -> com.redteam.snitunnel.ui.theme.Tone.Green
+    CfSaver.State.SPENT -> com.redteam.snitunnel.ui.theme.Tone.Amber
     CfSaver.State.COOLING -> MaterialTheme.colorScheme.error
-    CfSaver.State.EXPERIMENT -> Color(0xFFA78BFA)
+    CfSaver.State.EXPERIMENT -> com.redteam.snitunnel.ui.theme.Tone.Plum
 }

@@ -37,7 +37,7 @@ import com.redteam.snitunnel.ui.screens.SettingsScreen
 import com.redteam.snitunnel.ui.screens.AppPickerScreen
 import com.redteam.snitunnel.ui.screens.CredentialsScreen
 import com.redteam.snitunnel.ui.theme.SniTunnelTheme
-import com.redteam.snitunnel.ui.theme.signalGrid
+import com.redteam.snitunnel.ui.theme.camoBackground
 
 class MainActivity : ComponentActivity() {
     override fun onResume() {
@@ -53,10 +53,18 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         }
-        window.decorView.setBackgroundColor(0xFF0B0C0A.toInt())
+        // 3.0 (التمويه): خلفية رملي؛ شريط الحالة حبر غامق بأيقونات فاتحة، وشريط التنقّل رملي بأيقونات غامقة
+        window.decorView.setBackgroundColor(0xFFE6DCC3.toInt())
+        @Suppress("DEPRECATION")
+        window.statusBarColor = 0xFF2B2A1F.toInt()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = 0xFFE6DCC3.toInt()
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
+        }
         setContent {
             SniTunnelTheme {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().signalGrid()) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().camoBackground()) {
                     androidx.compose.runtime.CompositionLocalProvider(
                         androidx.compose.material3.LocalContentColor provides com.redteam.snitunnel.ui.theme.SigText
                     ) { AppNav() }

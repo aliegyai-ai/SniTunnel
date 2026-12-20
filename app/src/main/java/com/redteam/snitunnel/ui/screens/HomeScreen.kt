@@ -146,7 +146,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     var hintAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(hintAt) { if (hintAt > 0) { delay(3500); hintAt = 0L } }
     val orbBg by androidx.compose.animation.animateColorAsState(
-        when { connected -> SigLime; connecting -> Color(0xFF1A140C); hunting -> SigBg; else -> SigSurface }, tween(300), label = "orbBg")
+        when { connected -> SigLime; connecting -> Color(0xFFEBD3BC); hunting -> SigBg; else -> SigSurface }, tween(300), label = "orbBg")
     val orbFg by androidx.compose.animation.animateColorAsState(
         when { connected -> SigOnLime; holding -> BrandError; connecting -> SigConnect; hunting -> SigLime; status == VpnStatus.ERROR -> BrandError; else -> SigText }, tween(300), label = "orbFg")
     val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
@@ -366,8 +366,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         }
         // 2.95: دوسة عادية وهو بيتصل ← رسالة بدل الإلغاء
         androidx.compose.animation.AnimatedVisibility(hintAt > 0 && connecting) {
-            Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A2E22))
-                .border(1.dp, Color(0xFF3A402C), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SigSurface2)
+                .border(1.dp, SigLine, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Info, null, tint = SigConnect, modifier = Modifier.size(20.dp))

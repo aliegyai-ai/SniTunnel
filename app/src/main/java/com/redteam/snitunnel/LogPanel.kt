@@ -100,7 +100,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (stats.lastError.isNotEmpty()) {
                         val at = synchronized(TIME_FMT) { TIME_FMT.format(Date(stats.lastErrorAt)) }
-                        Text("آخر خطأ ($at): ${stats.lastError}", color = Color(0xFFFF6B6B), fontSize = 12.sp)
+                        Text("آخر خطأ ($at): ${stats.lastError}", color = com.redteam.snitunnel.ui.theme.Tone.Red, fontSize = 12.sp)
                     }
                 }
 

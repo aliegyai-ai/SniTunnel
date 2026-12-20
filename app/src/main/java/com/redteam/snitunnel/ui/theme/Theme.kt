@@ -5,12 +5,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -22,45 +21,77 @@ import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.R
 
 /*
- * هوية «Signal» (3.0): أسود دافي + أخضر ليموني + شبكة خطوط رفيعة، وخط Readex Pro للعربي،
- * وJetBrains Mono للأرقام والعناوين والأسماء التقنية. الأخضر للحاجات المهمة بس:
- * الطريقة النشطة، والزرار الأساسي، والتاب المفتوح.
+ * هوية «التمويه» (3.0 — المرحلة 1): ورق رملي فاتح + زيتوني + حبر غامق، ونقطة حمرا للتحذير.
+ * الخطوط: Cairo للكلام، وLalezar للعناوين الكبيرة، وJetBrains Mono للأرقام والعناوين التقنية.
+ * الأسماء القديمة (Sig…/Brand…) لسه مستخدمة في كل الشاشات، فبقت بتشاور على ألوان التمويه.
+ * كل لون كلام اتقاس على الرملي: تباين 4.5 أو أكتر.
  */
-val SigBg = Color(0xFF0B0C0A)
-val SigSurface = Color(0xFF16180F)
-val SigSurface2 = Color(0xFF1E2115)
-val SigLine = Color(0xFF2C3020)
-val SigText = Color(0xFFF1F5E8)
-val SigMuted = Color(0xFFA9B191)
-val SigLime = Color(0xFFC6F432)
-val SigLimeDim = Color(0xFF2E3A10)
-val SigOnLime = Color(0xFF0B0C0A)
+val CamoSand = Color(0xFFE6DCC3)       // الخلفية
+val CamoPaper = Color(0xFFEFE8D4)      // الكروت
+val CamoPaper2 = Color(0xFFDCD1B3)     // كروت أغمق شوية / حقول
+val CamoKhaki = Color(0xFFA89B6C)      // الخطوط والحدود
+val CamoOlive = Color(0xFF4B5A2A)      // اللون الأساسي
+val CamoOliveDim = Color(0xFFD6CCA6)   // خلفية الحاجة المختارة
+val CamoInk = Color(0xFF2B2A1F)        // الكلام
+val CamoMuted = Color(0xFF625E36)      // الكلام الثانوي
+val CamoRed = Color(0xFFB23A1F)        // خطأ
+val CamoAmber = Color(0xFF80550C)      // تحذير
+val CamoRust = Color(0xFFA3501A)       // جارٍ الاتصال
 
-// الأسماء القديمة لسه مستخدمة في الشاشات — بقت بتشاور على ألوان Signal
+/** ألوان الأدوات والبروتوكولات: هادية وواضحة على الرملي (بدل ألوان النيون بتاعة الخلفية السودا) */
+object Tone {
+    val Olive = CamoOlive
+    val Green = Color(0xFF3E6B2E)
+    val Teal = Color(0xFF2E6B5E)
+    val Sea = Color(0xFF2A6573)
+    val Blue = Color(0xFF3B5F86)
+    val Sky = Color(0xFF4A6B8A)
+    val Plum = Color(0xFF6E4A7A)
+    val Magenta = Color(0xFF84407E)
+    val Rose = Color(0xFF9A3F5C)
+    val Rust = CamoRust
+    val Amber = CamoAmber
+    val Red = CamoRed
+    val Slate = Color(0xFF5C5F55)
+}
+
+val SigBg = CamoSand
+val SigSurface = CamoPaper
+val SigSurface2 = CamoPaper2
+val SigLine = CamoKhaki
+val SigText = CamoInk
+val SigMuted = CamoMuted
+val SigLime = CamoOlive
+val SigLimeDim = CamoOliveDim
+val SigOnLime = CamoSand
+
 val BrandPrimary = SigLime
 val BrandPrimaryDim = SigLimeDim
 val BrandBg = SigBg
 val BrandSurface = SigSurface
 val BrandSurfaceHigh = SigSurface2
-val BrandError = Color(0xFFFF6B5A)
-val BrandWarn = Color(0xFFF4C430)
-/** 2.95: «جارٍ الاتصال» (برتقالي — مختلف عن رادار الصيّاد الأخضر ونقطته الصفرا) */
-val SigConnect = Color(0xFFFF9F45)
+val BrandError = CamoRed
+val BrandWarn = CamoAmber
+/** 2.95: «جارٍ الاتصال» — لون مختلف عن الأساسي */
+val SigConnect = CamoRust
 val BrandSuccess = SigLime
 
-val ReadexFont = FontFamily(
-    Font(R.font.readex_regular, FontWeight.Normal),
-    Font(R.font.readex_medium, FontWeight.Medium),
-    Font(R.font.readex_medium, FontWeight.SemiBold),
-    Font(R.font.readex_bold, FontWeight.Bold)
+/** الكلام: Cairo */
+val CairoFont = FontFamily(
+    Font(R.font.cairo_regular, FontWeight.Normal),
+    Font(R.font.cairo_semibold, FontWeight.Medium),
+    Font(R.font.cairo_semibold, FontWeight.SemiBold),
+    Font(R.font.cairo_bold, FontWeight.Bold)
 )
+/** العناوين الكبيرة: Lalezar (وزن واحد، هو أصلاً تقيل) */
+val TitleFont = FontFamily(Font(R.font.lalezar, FontWeight.Normal))
 val MonoFont = FontFamily(
     Font(R.font.jetbrains_mono_medium, FontWeight.Normal),
     Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
     Font(R.font.jetbrains_mono_bold, FontWeight.Bold)
 )
 
-private val SniTunnelColors = darkColorScheme(
+private val SniTunnelColors = lightColorScheme(
     primary = SigLime,
     onPrimary = SigOnLime,
     primaryContainer = SigLimeDim,
@@ -70,7 +101,7 @@ private val SniTunnelColors = darkColorScheme(
     secondaryContainer = SigLimeDim,
     onSecondaryContainer = SigLime,
     tertiary = SigLime,
-    // الخلفية شفافة: الشبكة بتترسم ورا كل الشاشات (Modifier.signalGrid في الجذر)
+    // الخلفية شفافة: الرملي بيترسم ورا كل الشاشات (Modifier.camoBackground في الجذر)
     background = Color.Transparent,
     onBackground = SigText,
     surface = SigSurface,
@@ -84,25 +115,26 @@ private val SniTunnelColors = darkColorScheme(
     surfaceContainerLow = SigSurface,
     surfaceContainer = SigSurface,
     surfaceContainerHigh = SigSurface2,
-    surfaceContainerHighest = Color(0xFF262A1B),
+    surfaceContainerHighest = Color(0xFFD2C6A5),
     inverseSurface = SigText,
     inverseOnSurface = SigBg,
     error = BrandError,
     onError = SigOnLime,
     outline = SigLine,
     outlineVariant = SigLine,
-    scrim = Color(0xCC0B0C0A)
+    scrim = Color(0x992B2A1F)
 )
 
-private fun TextStyle.r() = copy(fontFamily = ReadexFont)
+private fun TextStyle.r() = copy(fontFamily = CairoFont)
+private fun TextStyle.t() = copy(fontFamily = TitleFont, fontWeight = FontWeight.Normal)
 
 private val SniTunnelTypography = Typography().let { b ->
     Typography(
-        displayLarge = b.displayLarge.r(), displayMedium = b.displayMedium.r(), displaySmall = b.displaySmall.r(),
-        headlineLarge = b.headlineLarge.r(), headlineMedium = b.headlineMedium.r(),
-        headlineSmall = TextStyle(fontFamily = ReadexFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, letterSpacing = (-0.2).sp),
+        displayLarge = b.displayLarge.t(), displayMedium = b.displayMedium.t(), displaySmall = b.displaySmall.t(),
+        headlineLarge = b.headlineLarge.t(), headlineMedium = b.headlineMedium.t(),
+        headlineSmall = TextStyle(fontFamily = TitleFont, fontWeight = FontWeight.Normal, fontSize = 26.sp),
         titleLarge = b.titleLarge.r().copy(fontWeight = FontWeight.Bold),
-        titleMedium = TextStyle(fontFamily = ReadexFont, fontWeight = FontWeight.Bold, fontSize = 15.sp),
+        titleMedium = TextStyle(fontFamily = CairoFont, fontWeight = FontWeight.Bold, fontSize = 15.sp),
         titleSmall = b.titleSmall.r().copy(fontWeight = FontWeight.Bold),
         bodyLarge = b.bodyLarge.r(), bodyMedium = b.bodyMedium.r().copy(fontSize = 14.sp), bodySmall = b.bodySmall.r(),
         labelLarge = b.labelLarge.r().copy(fontWeight = FontWeight.Bold), labelMedium = b.labelMedium.r(),
@@ -116,11 +148,11 @@ val MonoStyle = TextStyle(fontFamily = MonoFont, fontWeight = FontWeight.Medium)
 fun hasArabic(s: CharSequence) = s.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\uFB50'..'\uFDFF' || it in '\uFE70'..'\uFEFF' }
 
 /**
- * خط Mono للأرقام والعناوين بس — لو النص فيه عربي بيرجع Readex،
+ * خط Mono للأرقام والعناوين بس — لو النص فيه عربي بيرجع Cairo،
  * لأن خط Mono مافيهوش حروف عربي فبتتفكك وبتتقلب (مشكلة 14).
  */
 fun mono(text: CharSequence): TextStyle =
-    if (hasArabic(text)) TextStyle(fontFamily = ReadexFont, fontWeight = FontWeight.Medium) else MonoStyle
+    if (hasArabic(text)) TextStyle(fontFamily = CairoFont, fontWeight = FontWeight.Medium) else MonoStyle
 
 private val SniTunnelShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -135,16 +167,8 @@ fun SniTunnelTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = SniTunnelColors, typography = SniTunnelTypography, shapes = SniTunnelShapes, content = content)
 }
 
-/** خلفية Signal: أسود + شبكة خطوط خضرا شفافة كل 24dp */
-fun Modifier.signalGrid(): Modifier = drawBehind {
-    drawRect(SigBg)
-    val step = 24.dp.toPx()
-    val c = SigLime.copy(alpha = 0.035f)
-    var x = 0f
-    while (x < size.width) { drawLine(c, Offset(x, 0f), Offset(x, size.height), 1f); x += step }
-    var y = 0f
-    while (y < size.height) { drawLine(c, Offset(0f, y), Offset(size.width, y), 1f); y += step }
-}
+/** خلفية التمويه: رملي سادة (المشاهد المرسومة بتيجي في المراحل الجاية) */
+fun Modifier.camoBackground(): Modifier = drawBehind { drawRect(SigBg) }
 
 /** المستخدم قافل الأنيميشن من إعدادات الموبايل؟ */
 @Composable

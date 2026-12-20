@@ -35,7 +35,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun sevColor(s: Severity): Color = when (s) { Severity.HIGH -> BrandError; Severity.MEDIUM -> BrandWarn; Severity.LOW -> Color(0xFF7FA7C9) }
+private fun sevColor(s: Severity): Color = when (s) { Severity.HIGH -> BrandError; Severity.MEDIUM -> BrandWarn; Severity.LOW -> com.redteam.snitunnel.ui.theme.Tone.Sky }
 private fun scoreColor(s: Int): Color = when { s >= 80 -> BrandSuccess; s >= 50 -> BrandWarn; else -> BrandError }
 
 /** الكارت اللي في لوحة السيرفر: آخر درجة + زرار يفتح شاشة «أمان السيرفر» */

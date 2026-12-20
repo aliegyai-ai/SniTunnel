@@ -229,18 +229,18 @@ fun NavIcon(glyph: NavGlyph, color: Color, selected: Boolean, spin: Boolean = fa
 }
 
 /**
- * الشريط السفلي (خط Signal): أيقونات رفيعة، وخط ليموني فوق اللي مختار.
- * [connecting]: رادار Connect بيلف · [connected]: نقطة ليموني صغيرة على Connect.
+ * الشريط السفلي (3.0 — التمويه): رملي بخط حبر فوقه، واللي مختار حبر وعريض وفوقه شريط زيتوني.
+ * [connecting]: رادار «اتصال» بيلف · [connected]: نقطة زيتوني صغيرة على «اتصال».
  */
 @Composable
 fun SigNavBar(items: List<NavItem>, selected: String?, connecting: Boolean = false, connected: Boolean = false,
               onClick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().background(SigBg)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(SigLine))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(SigText))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
             items.forEach { item ->
                 val on = item.route == selected
-                val col by animateColorAsState(if (on) SigLime else SigMuted, tween(220), label = "nav")
+                val col by animateColorAsState(if (on) SigText else SigMuted, tween(220), label = "nav")
                 val bar by animateDpAsState(if (on) 28.dp else 0.dp, tween(260), label = "bar")
                 val scale by animateFloatAsState(if (on) 1.06f else 1f, spring(dampingRatio = 0.55f), label = "sc")
                 Column(
@@ -249,8 +249,8 @@ fun SigNavBar(items: List<NavItem>, selected: String?, connecting: Boolean = fal
                             indication = null) { onClick(item.route) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(Modifier.width(bar).height(2.dp).background(SigLime))
-                    Spacer(Modifier.height(9.dp))
+                    Box(Modifier.width(bar).height(3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp)).background(SigLime))
+                    Spacer(Modifier.height(8.dp))
                     Box {
                         NavIcon(item.glyph, col, selected = on, spin = item.glyph == NavGlyph.RADAR && connecting,
                             modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
@@ -260,7 +260,8 @@ fun SigNavBar(items: List<NavItem>, selected: String?, connecting: Boolean = fal
                                 .clip(androidx.compose.foundation.shape.CircleShape).background(SigLime))
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(item.label, style = com.redteam.snitunnel.ui.theme.mono(item.label), fontSize = 11.sp,
+                    Text(item.label, style = com.redteam.snitunnel.ui.theme.mono(item.label), fontSize = 13.sp,
+                        fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
                         letterSpacing = if (com.redteam.snitunnel.ui.theme.hasArabic(item.label)) 0.sp else 0.4.sp, color = col)
                     Spacer(Modifier.height(8.dp))
                 }
