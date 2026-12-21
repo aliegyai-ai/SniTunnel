@@ -27,6 +27,6 @@ fun LogsScreen(onBack: (() -> Unit)? = null, onOpenDiagnostics: () -> Unit = {})
             )
         }
     ) { pad ->
-        Box(Modifier.padding(pad).padding(12.dp)) { LogPanel(startExpanded = true, showTitle = false) }
+        Box(Modifier.padding(pad).padding(12.dp).fillMaxSize()) { LogPanel(startExpanded = true, showTitle = false) }
     }
 }

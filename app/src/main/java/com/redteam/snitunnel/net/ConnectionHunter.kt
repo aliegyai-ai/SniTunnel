@@ -132,6 +132,8 @@ object ConnectionHunter {
         val cfBlocked: Boolean = false,
         /** 2.75: الطرق الجديدة اللي لقاها في البحث ده */
         val found: List<String> = emptyList(),
+        /** 2.99.39: آخر نجاح ينفع تتشغّل عليه «أدوات ما بعد النجاح» بزرار (اسم الطريقة) */
+        val afterWinReady: String? = null,
         /** 2.77: الدايرة الحالية للعرض («الدائرة 3 من 9: مواقع مصرية») */
         val ring: String = "",
         /** 2.77: استهلاك البحث النهارده على الشبكة دي (الحد [HuntRings.DAY_BUDGET]) */
@@ -261,6 +263,28 @@ object ConnectionHunter {
 
     fun isRunning() = job?.isActive == true
 
+    private fun vpnConnected() = com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTED
+
+    /** 2.99.39: آخر نجاح — «أدوات ما بعد النجاح» بقت بزرار (قرار علي) بدل ما تشتغل لوحدها */
+    private class WinCtx(val serverKey: String, val c: Cand, val netKey: String, val serverIp: String)
+    @Volatile private var lastWin: WinCtx? = null
+
+    /**
+     * 2.99.39: «أدوات ما بعد النجاح» بزرار: عناوين احتياطي جنب العنوان الناجح + صحة الخادم + الخادم شاهد + iperf3.
+     * لازم تكون متصل. بترجع null لو بدأت، أو سبب لو ماينفعش.
+     */
+    fun runAfterWin(ctx: Context): String? {
+        val w = lastWin ?: return "لا يوجد نجاح حديث للصيّاد"
+        if (isRunning()) return "انتظر حتى يتوقف الصيّاد"
+        if (!vpnConnected()) return "اتصل أولاً ثم أعد المحاولة"
+        val app = ctx.applicationContext
+        val group = ServerGroups.group(ProfileStore.get(app).profiles.value, CredentialsRepository(app).loadAll())
+            .firstOrNull { it.key == w.serverKey } ?: return "لم يُعثر على الخادم"
+        update { it.copy(afterWinReady = null, status = "أدوات ما بعد النجاح: جارٍ التأكد من ثبات الاتصال…") }
+        afterWin(app, group, w.c, w.netKey, w.serverIp, stableSec = 15)   // انت متصل أصلاً — 15 ثانية كفاية
+        return null
+    }
+
     /**
      * 2.72: التركيبات اللي نجحت على الشبكة دي لنفس السيرفر (بإعدادها الكامل) — الخدمة بتستخدمها في النقل والاحتياطي.
      * الأحدث الأول؛ ComboLife بيرتّبها بالعمر.
@@ -333,6 +357,13 @@ object ConnectionHunter {
             return
         }
         AppLog.i("Hunter", "بدأ الصيّاد لـ ${group.name}: ${bases.size} طريقة أساس")
+        // 2.99.39 (قرار علي: «مش عاوز الصيّاد يشتغل غير لما أنا أشغّله»): بيقف لوحده — لقى طرق، أو اتصلت، أو خلصت الدواير
+        val startedConnected = vpnConnected()
+        fun connectedSinceStart() = !startedConnected && vpnConnected()
+        fun finish(msg: String) {
+            AppLog.i("Hunter", "توقّف الصيّاد: $msg")
+            update { it.copy(running = false, status = msg) }
+        }
         // IP السيرفر: من ملف السيرفر، أو من عنوان Hysteria2/AmneziaWG (دول بيروحوا للسيرفر مباشرة) — في الذاكرة بس
         val serverIp = (listOfNotNull(group.cred?.serverIp) + bases.map { it.serverIp } + bases.map { it.hyServer } + bases.map { it.awgEndpoint })
             .map { it.trim().substringBefore(':') }.firstOrNull { AddressPool.v4(it) != null }.orEmpty()
@@ -356,6 +387,7 @@ object ConnectionHunter {
         // 2.81: اللي نجح أو شغّال — بيتلقّح في الطرق التانية أول الجولة الجاية
         val pollen = ArrayList<ServerProfile>()
         while (currentCoroutineContext().isActive) {
+            if (connectedSinceStart()) { finish("تم الاتصال — توقّف الصيّاد"); return }
             if (!online(app)) {
                 update { it.copy(status = "لا يوجد اتصال بالإنترنت — في الانتظار") }
                 delay(10_000); continue
@@ -372,9 +404,8 @@ object ConnectionHunter {
                 val mb = HuntRings.DAY_BUDGET / (1024 * 1024)
                 update { it.copy(net = netLabel, ring = "", dayBytes = HuntRings.spentToday(app, netKey),
                     status = "بلغ البحث على $netLabel حد $mb ميغابايت لهذا اليوم — يُستأنف غداً أو عند تغيّر الشبكة") }
-                AppLog.i("Hunter", "بلغ حد اليوم ($mb ميغابايت) على $netLabel — في الانتظار")
-                waitFor(app, netKey, 30 * 60_000L, "budget")
-                continue
+                finish("بلغ البحث على $netLabel حد $mb ميغابايت لهذا اليوم — توقّف الصيّاد")
+                return
             }
             val bytes0 = _state.value.bytes
             round++
@@ -408,10 +439,8 @@ object ConnectionHunter {
             if (fams.size >= ENOUGH_FAMILIES) {
                 val names = fams.joinToString(" و") { FAMILY_NAMES[it] ?: it }
                 update { it.copy(net = netLabel, round = round, status = "على $netLabel تعمل $names — يكفي؛ يتأكد منها كل 30 دقيقة") }
-                AppLog.i("Hunter", "كفاية: ${fams.size} أنواع طرق تعمل على $netLabel ($names) — لا بحث عن جديد، تأكد بعد 30 دقيقة")
-                if (waitFor(app, netKey, ENOUGH_WAIT_MS, "enough") == Wake.USER) { HuntRings.resetAll(app, netKey); triedThisNet.clear() }
-                round = 0   // الجولة الجاية = أولى ← فحص سريع للطرق دي
-                continue
+                finish("على $netLabel تعمل $names — يكفي، توقّف الصيّاد")
+                return
             }
             // الخطوة الأولى: فحص المنافذ على الشبكة دي (رخيص — أقل من 10 كيلو)
             val pre = preCheckResult(app, netKey)
@@ -523,6 +552,7 @@ object ConnectionHunter {
                 val useBrain = brainOn(app)
                 while (rest.isNotEmpty()) {
                     if (!currentCoroutineContext().isActive) return true
+                    if (connectedSinceStart()) { finish("تم الاتصال — توقّف الصيّاد"); return true }
                     val k = parallel(netKey)
                     val pick = if (useBrain && rest.size > k) runCatching { brainPick(app, netKey, rest, k) }
                         .onFailure { AppLog.w("Hunter", "العقل: تعذّر الترتيب — يكمل بالترتيب القديم", it) }.getOrNull() else null
@@ -583,6 +613,8 @@ object ConnectionHunter {
                             directKey(c.profile)?.let { winHosts += it }
                             foundNow++
                             newFound(app, serverKey, c, netKey, netLabel)
+                            lastWin = WinCtx(serverKey, c, netKey, serverIp)
+                            update { it.copy(afterWinReady = c.label) }
                             // 2.75.1: نسختين احتياطي من نفس الطريق (تمويه أو عنوان تاني) — فحص سريع بس، عشان النقل لو النسخة دي اتقفلت
                             alternates(app, c, cands, netKey, netLabel, winHosts).forEach { triedThisNet += key(it) }
                         }
@@ -638,30 +670,23 @@ object ConnectionHunter {
                 idle = if (foundNow > 0) 0 else 1
             } else idle = if (foundNow > 0) 0 else idle + 1
             update { it.copy(dayBytes = HuntRings.spentToday(app, netKey)) }
-            // 2.83: انتظار أقصر (2 ← 5 ← 15 دقيقة) — وزرار «ابحث الآن» بيلغيه
-            val gap = when {
-                idle <= 0 -> ROUND_GAP_MS
-                idle == 1 -> 2 * 60_000L
-                idle == 2 -> 5 * 60_000L
-                else -> 15 * 60_000L
-            }
+            // 2.99.39 (قرار علي): مفيش «بحث على فترات» — لقى طرق ← يقف؛ خلصت الدواير (جولة البحث الواسع) ← يقف
             val total = _state.value.found.size
-            update { it.copy(status = when {
-                gap > ROUND_GAP_MS -> "لم تُوجد طرق جديدة في كل الدوائر — الجولة التالية بعد ${minutes(gap / 60_000)}، أو فور تغيّر الشبكة" +
-                    (if (total > 0) " (وُجدت $total طرق جديدة في هذا البحث)" else "")
-                total > 0 -> "انتهت الجولة $round — وُجدت $total طرق جديدة حتى الآن، والبحث مستمر"
-                else -> "انتهت الجولة $round دون طرق جديدة — تبدأ الجولة ${round + 1} الآن"
-            }) }
-            AppLog.i("Hunter", "انتهت الجولة $round (${cands.size} تركيبة) — التالية بعد ${gap / 1000} ثانية")
-            when (waitFor(app, netKey, gap, if (gap > ROUND_GAP_MS) "idle" else "")) {
-                Wake.USER -> {
-                    // «ابحث الآن»: الدواير من الأول على الشبكة دي
-                    HuntRings.resetAll(app, netKey)
-                    idle = 0; deepRing = null; deepNames = emptyList(); deepCf = emptyList(); triedThisNet.clear()
-                    update { it.copy(status = "يبحث الآن من الدائرة الأولى…") }
-                }
-                Wake.CF -> idle = 0
-                else -> {}
+            if (foundNow > 0 || total > 0) {
+                finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «الطرق المجرَّبة»)")
+                return
+            }
+            if (wide) {
+                finish("خلصت كل الدوائر على $netLabel دون طرق جديدة — توقّف الصيّاد. اضغط «ابحث» لتبدأ من جديد")
+                return
+            }
+            update { it.copy(status = "انتهت الجولة $round دون طرق جديدة — تبدأ الجولة ${round + 1} الآن") }
+            AppLog.i("Hunter", "انتهت الجولة $round (${cands.size} تركيبة) — التالية الآن")
+            if (waitFor(app, netKey, ROUND_GAP_MS, "") == Wake.USER) {
+                // «ابحث الآن»: الدواير من الأول على الشبكة دي
+                HuntRings.resetAll(app, netKey)
+                idle = 0; deepRing = null; deepNames = emptyList(); deepCf = emptyList(); triedThisNet.clear()
+                update { it.copy(status = "يبحث الآن من الدائرة الأولى…") }
             }
         }
     }
@@ -1677,16 +1702,17 @@ object ConnectionHunter {
      * (لو وقع في النص الأدوات مابتشتغلش عشان ماتزحمش الاتصال وهو بيقوم)، وبعدين عناوين احتياطي + صحة السيرفر +
      * السيرفر شاهد + iperf3. بيشتغل لوحده (مش جوه job الصيّاد) عشان الصيّاد خلص فعلاً.
      */
-    private fun afterWin(app: Context, group: com.redteam.snitunnel.profile.ServerGroup, c: Cand, netKey: String, serverIp: String) {
+    private fun afterWin(app: Context, group: com.redteam.snitunnel.profile.ServerGroup, c: Cand, netKey: String, serverIp: String,
+                         stableSec: Int = STABLE_SEC) {
         scope.launch {
             fun connected() = com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTED
             val ok = kotlinx.coroutines.withTimeoutOrNull(40_000) { while (!connected()) delay(1000); true } == true
             if (!ok) { AppLog.i("Hunter", "لم يتصل VPN خلال 40 ثانية — أُجِّلت أدوات ما بعد النجاح"); return@launch }
-            if (!isRunning()) update { it.copy(status = "✅ ${it.winner ?: "يعمل"} · جارٍ التأكد من ثبات الاتصال (دقيقتان) قبل أدوات الخادم…") }
-            for (i in 0 until STABLE_SEC) {
+            if (!isRunning()) update { it.copy(status = "جارٍ التأكد من ثبات الاتصال (${stableSec} ثانية) قبل أدوات الخادم…") }
+            for (i in 0 until stableSec) {
                 delay(1000)
                 if (!connected() || isRunning()) {
-                    AppLog.i("Hunter", "لم يثبت الاتصال دقيقتين (انقطع بعد ${i}s) — أُلغيت أدوات ما بعد النجاح")
+                    AppLog.i("Hunter", "لم يثبت الاتصال ${stableSec} ثانية (انقطع بعد ${i}s) — أُلغيت أدوات ما بعد النجاح")
                     if (!isRunning()) update { it.copy(status = "⚠ انقطع الاتصال بعد ${i} ثانية من النجاح — لم تعمل أدوات الخادم") }
                     return@launch
                 }

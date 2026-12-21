@@ -63,7 +63,12 @@ class AppSettings(context: Context) {
 
     /** لو الاتصال فشل أو وقع ومارجعش: الصيّاد يدوّر على تركيبة شغالة لوحده */
     var autoHunt: Boolean
-        get() = sp.getBoolean("auto_hunt", true)
+        // 2.99.39 (قرار علي): الصيّاد مايشتغلش غير لما علي يشغّله — مقفول افتراضياً، واتقفل مرة واحدة عند الترقية
+        get() {
+            if (!sp.getBoolean("hunt_manual_2_99_39", false))
+                sp.edit().putBoolean("auto_hunt", false).putBoolean("hunt_manual_2_99_39", true).apply()
+            return sp.getBoolean("auto_hunt", false)
+        }
         set(v) = sp.edit().putBoolean("auto_hunt", v).apply()
 
     /**

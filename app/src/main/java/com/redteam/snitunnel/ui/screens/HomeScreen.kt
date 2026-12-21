@@ -498,6 +498,14 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Text("✓ وجد الصيّاد: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1,
                 modifier = Modifier.fillMaxWidth().clickable { onOpenTried() })
         }
+        // 2.99.39 (قرار علي): أدوات ما بعد النجاح (عناوين احتياطية/صحة الخادم/الشاهد/iperf) بزرار بس
+        if (!hunting && hunt.afterWinReady != null) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(onClick = {
+                val why = com.redteam.snitunnel.net.ConnectionHunter.runAfterWin(ctx)
+                android.widget.Toast.makeText(ctx, why ?: "بدأت أدوات ما بعد النجاح — تابعها في السجل", android.widget.Toast.LENGTH_LONG).show()
+            }, modifier = Modifier.fillMaxWidth()) { Text("أدوات ما بعد النجاح", fontSize = 13.sp) }
+        }
 
         // ---- الباقة: شريط بيتملى (لو متحددة في الإعدادات) ----
         com.redteam.snitunnel.DataPlan.status(ctx)?.let { dp ->

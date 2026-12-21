@@ -75,8 +75,9 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
     val errorCount = entries.count { it.level == LogLevel.ERROR }
     val warnCount = entries.count { it.level == LogLevel.WARN }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 2.99.39 (#89): في شاشة السجل الكاملة القائمة تاخد الباقي بدل 480dp ثابتة — كانت بتزق أزرار نسخ/مشاركة/مسح برّه الشاشة
+    Card(if (showTitle) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
+        Column(Modifier.padding(12.dp).let { if (showTitle) it else it.fillMaxSize() }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showTitle) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -126,7 +127,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                 }
                 val tf = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
                 LazyColumn(
-                    Modifier.fillMaxWidth().height(if (showTitle) 320.dp else 480.dp)
+                    Modifier.fillMaxWidth().let { if (showTitle) it.height(320.dp) else it.weight(1f) }
                         .background(com.redteam.snitunnel.ui.theme.SigBg, RoundedCornerShape(6.dp))
                         .border(1.dp, com.redteam.snitunnel.ui.theme.SigLine, RoundedCornerShape(6.dp)).padding(10.dp)
                 ) {

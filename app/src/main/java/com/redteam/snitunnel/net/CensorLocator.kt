@@ -245,7 +245,7 @@ object CensorLocator {
         append("الخلاصة: ")
         append(when {
             r.byProto == true -> "TLS نفسه محجوب — الصيّاد يقدّم حيل الاسم، وطرق UDP (Hysteria2 وAmneziaWG) أنسب."
-            r.byName == true -> "الصيّاد يقدّم حيل الاسم: تقسيم ClientHello بأشكال مختلفة وحروف مختلطة وECH."
+            r.byName == true -> "الصيّاد يقدّم حيل الاسم: تقسيم ClientHello بأشكال مختلفة وحروف مختلطة و\u2068ECH\u2069."
             r.byIp == true && r.udpOk == true -> "طرق TCP المباشرة (Reality) لن تعمل الآن، أما Hysteria2 وAmneziaWG فتعمل — هي الأنسب."
             r.byIp == true && r.udpOk == false -> "العنوان مغلق على TCP وUDP — طرق Cloudflare هي الباقية."
             r.byIp == true -> "طرق TCP المباشرة (Reality) لن تعمل الآن — جرّب UDP وCloudflare."

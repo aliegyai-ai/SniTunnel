@@ -112,6 +112,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 val m = withContext(Dispatchers.IO) { ServerPanel.parseMetrics(sh.exec(ServerPanel.METRICS_CMD).out) }
                 prevMetrics = metrics; metrics = m
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e   // 2.99.39: الخروج من الشاشة مش خطأ
                 if (sh.connected) com.redteam.snitunnel.net.ServerFail.record(ctx, "لوحة الخادم", "قراءة القياسات", com.redteam.snitunnel.net.ServerFail.of(e))
                 break
             }
