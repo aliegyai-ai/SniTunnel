@@ -115,6 +115,35 @@ jobs:
           name: keeper-linux
           path: ${{ runner.temp }}/keeper-linux/
 
+      # 2.99.44 (problems.md #94): slipstream — نفق DNS فوق QUIC. المرحلة 1 = أداة «اختبار نفق DNS» بس (مش في الصيّاد).
+      # عميل أندرويد (libslipstream.so) + خادم لينكس بيتنشر مع الإصدار (server/slipstream-setup.sh بينزّله ويتأكد من الـ sha256).
+      # الكاش بيوفّر بناء OpenSSL وpicoquic كل مرة.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/slip/src/target-linux
+            ${{ runner.temp }}/slip/src/target-android
+            ${{ runner.temp }}/slip/src/.pq-linux
+            ${{ runner.temp }}/slip/src/.pq-android
+            ${{ runner.temp }}/slip/cargo-linux
+          key: slipstream-${{ hashFiles('.github/scripts/build-slipstream.sh') }}
+
+      - name: Build slipstream (android arm64 client + linux amd64 server)
+        run: bash .github/scripts/build-slipstream.sh "$RUNNER_TEMP/slip" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a" "$RUNNER_TEMP/slip-linux"
+
+      - name: Test slipstream end to end (client → DNS counter → server → TCP, sha256)
+        timeout-minutes: 6
+        run: |
+          python3 -u .github/scripts/slipstream_e2e.py "$RUNNER_TEMP/slip-linux/slipstream-server-linux-amd64" \
+            "$RUNNER_TEMP/slip-linux/slipstream-client-linux-amd64" /tmp/slip-e2e | tee /tmp/slip.log
+          { echo "### slipstream (نفق DNS)"; grep -E '✓|✗|الوقت' /tmp/slip.log; } >> "$GITHUB_STEP_SUMMARY"
+          rm "$RUNNER_TEMP/slip-linux/slipstream-client-linux-amd64"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slipstream-linux
+          path: ${{ runner.temp }}/slip-linux/
+
       # Nmap للصيّاد (2.70) — من المصدر الرسمي github.com/nmap/nmap (نسخة مثبّتة) لـ arm64 بس.
       # لو البناء فشل، التطبيق بيتبني عادي من غيره والصيّاد بيرجع للفحص الداخلي.
       - uses: actions/cache@v4
@@ -329,6 +358,12 @@ jobs:
           name: keeper-linux
           path: keeper-linux/
 
+      # 2.99.44: خادم slipstream — server/slipstream-setup.sh بينزّله من هنا
+      - uses: actions/download-artifact@v4
+        with:
+          name: slipstream-linux
+          path: slipstream-linux/
+
       # Release واحد لكل رقم نسخة: لما versionName يتغيّر في app/build.gradle بيتعمل v<النسخة> ومعاه الـ APK.
       # الـ commits اللي ماغيّرتش رقم النسخة مابتعملش Release (عشان Obtainium مايبعتش تحديث على كل تعديل صغير).
       - name: Publish GitHub Release (once per version)
@@ -342,7 +377,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG موجود — مفيش Release جديد"; exit 0; fi
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER.apk"
           git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d' > notes.md
-          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 slipstream-linux/slipstream-server-linux-amd64 slipstream-linux/slipstream-server-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
 
       # نسخة تجريبية من فروع phase-*: Pre-release باسم v<النسخة>-test (Obtainium بيتجاهلها افتراضياً)
       - name: Publish test pre-release (phase branches)
@@ -355,7 +390,7 @@ jobs:
           TAG="v$VER-test"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER-test.apk"
-          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
+          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 slipstream-linux/slipstream-server-linux-amd64 slipstream-linux/slipstream-server-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
             --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──

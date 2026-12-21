@@ -23,7 +23,9 @@ class ServerShell(
      * 2.70 (الصيّاد): بدل الجسر، بيدخل على host:port من جوه النفق الشغّال (SOCKS المحلي 127.0.0.1:1080).
      * بيستخدم من [p] بصمة السيرفر بس.
      */
-    private val viaSocks: Pair<String, Int>? = null
+    private val viaSocks: Pair<String, Int>? = null,
+    /** 2.99.44 (#94): اتصال TCP مباشر على host:port (منفذ محلي لنفق DNS مثلاً) — من غير جسر ولا SOCKS، وبصمة [p] بتتأكد */
+    private val direct: Pair<String, Int>? = null
 ) : Closeable {
     companion object {
         const val TAG = "Shell"
@@ -110,11 +112,13 @@ class ServerShell(
     val connected get() = client?.let { it.isConnected && it.isAuthenticated } == true
 
     fun connect() {
-        require(viaSocks != null || p.protocol.sshMode != null) { "Choose an SSH server | اختر خادم SSH" }
+        require(viaSocks != null || direct != null || p.protocol.sshMode != null) { "Choose an SSH server | اختر خادم SSH" }
         require(user.isNotBlank() && (pass.isNotBlank() || key != null)) { "SSH username/password missing | بيانات الدخول غير موجودة" }
         val port: Int
         if (viaSocks != null) {
             port = viaSocks.second
+        } else if (direct != null) {
+            port = direct.second
         } else {
             val b = PayloadSshBridge(
                 host = p.plHost.trim(), port = p.plPort,
@@ -153,7 +157,7 @@ class ServerShell(
             override fun createSocket(h: java.net.InetAddress?, pt: Int, la: java.net.InetAddress?, lp: Int): Socket = createSocket(h, pt)
         }
         try {
-            c.connect(viaSocks?.first ?: "127.0.0.1", port)
+            c.connect(viaSocks?.first ?: direct?.first ?: "127.0.0.1", port)
             c.connection.keepAlive.keepAliveInterval = 15
             var ok = false
             if (key != null) {
@@ -177,6 +181,46 @@ class ServerShell(
         whoami = if (uid != null) id.firstOrNull().orEmpty() else user
         isRoot = uid == 0
         AppLog.i(TAG, "متصل بالخادم كـ $whoami (root=$isRoot key=$viaKey restricted=$restricted)")
+    }
+
+    /**
+     * 2.99.44 (#94): سرعة الطريق نفسه من غير أي خدمة برّه: تنزيل [down] بايت عشوائي من الخادم (head -c من /dev/urandom)
+     * ورفع [up] بايت لـ cat. بيرجّع المدة بالمللي ثانية لكل اتجاه (null = ماخلصش في الوقت).
+     */
+    fun throughput(down: Int, up: Int, timeoutSec: Long = 60): Pair<Long?, Long?> {
+        val c = client ?: throw IllegalStateException("not connected")
+        val deadline = System.currentTimeMillis() + timeoutSec * 1000
+        fun left() = (deadline - System.currentTimeMillis()).coerceAtLeast(1)
+        var downMs: Long? = null
+        var upMs: Long? = null
+        if (down > 0) c.startSession().use { s ->
+            val t = System.currentTimeMillis()
+            val cmd = s.exec("head -c $down /dev/urandom")
+            val buf = ByteArray(16384); var got = 0L
+            val input = cmd.inputStream
+            while (got < down && System.currentTimeMillis() < deadline) {
+                val n = input.read(buf); if (n < 0) break; got += n
+            }
+            if (got >= down) downMs = System.currentTimeMillis() - t
+            runCatching { cmd.join(left(), java.util.concurrent.TimeUnit.MILLISECONDS) }
+        }
+        if (up > 0 && System.currentTimeMillis() < deadline) c.startSession().use { s ->
+            val cmd = s.exec("cat >/dev/null; echo done")
+            val t = System.currentTimeMillis()
+            val rnd = java.util.Random(); val buf = ByteArray(16384); var sent = 0
+            val out = cmd.outputStream
+            while (sent < up && System.currentTimeMillis() < deadline) {
+                rnd.nextBytes(buf); val n = minOf(buf.size, up - sent); out.write(buf, 0, n); sent += n
+            }
+            out.flush(); out.close()
+            val reply = runCatching {
+                val r = cmd.inputStream.bufferedReader()
+                r.readLine()
+            }.getOrNull()
+            if (sent >= up && reply?.trim() == "done") upMs = System.currentTimeMillis() - t
+            runCatching { cmd.join(left(), java.util.concurrent.TimeUnit.MILLISECONDS) }
+        }
+        return downMs to upMs
     }
 
     /** ينفّذ أمر ويرجّع الناتج (stdout + stderr) وكود الخروج */
