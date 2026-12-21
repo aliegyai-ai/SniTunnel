@@ -23,6 +23,7 @@ object ServerFail {
         val m = (e.message.orEmpty() + " " + (e.cause?.message.orEmpty())).trim()
         val l = m.lowercase()
         return when {
+            e is ServerShell.TunnelTriedException -> e.message.orEmpty()
             e is net.schmizz.sshj.userauth.UserAuthException || "exhausted available authentication" in l ->
                 if (user == "root")
                     (if (triedKey) "رفض الخادم الدخول. إن لم تضف مفتاح اللوحة إلى الخادم بعد، اضغط «نسخ أمر التجهيز» والصقه في Termux مرة واحدة."
@@ -34,7 +35,8 @@ object ServerFail {
             "connection refused" in l || e is java.net.ConnectException && "refused" in l ->
                 "الخادم رفض الاتصال على منفذ SSH — خدمة SSH متوقفة أو الفايروول مغلق المنفذ."
             "connection reset" in l || "broken pipe" in l || "eof" in l && "ssh" in l ->
-                "انقطع الاتصال في الطريق (Connection reset) — غالباً تقطع هذه الشبكة SSH. جرّب من داخل النفق أو على واي فاي."
+                (if (ServerShell.tunnelUp()) "انقطع الاتصال في الطريق (Connection reset) — عنوان الخادم أو SSH محجوب على هذه الشبكة."
+                 else "انقطع الاتصال في الطريق (Connection reset) — غالباً تقطع هذه الشبكة SSH. اتصل أولاً ثم أعد المحاولة: الدخول سيمرّ من داخل النفق.")
             "network is unreachable" in l || "no route to host" in l ->
                 "لا يوجد طريق للخادم من هذه الشبكة (No route) — الإنترنت متوقف أو الـ IP محجوب."
             e is java.net.SocketTimeoutException || "timed out" in l || "timeout" in l ->

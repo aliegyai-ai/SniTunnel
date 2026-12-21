@@ -30,7 +30,56 @@ class ServerShell(
 
         /** ترجمة أخطاء الدخول لرسالة مفهومة (2.72: الأسباب كلها في ServerFail) */
         fun explain(e: Throwable, user: String, triedKey: Boolean): String = ServerFail.connect(e, user, triedKey)
+
+        /** 2.99.37: النفق متصل؟ (SOCKS المحلي 127.0.0.1:1080 شغّال) */
+        fun tunnelUp(): Boolean = com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTED
+
+        /** عنوان IP الخادم المباشر من الطرق المحفوظة (مش Cloudflare) — وجهة الدخول من جوه النفق. مابيتحفظش. */
+        fun serverIp(ctx: android.content.Context, p: ServerProfile? = null): String? {
+            val creds = com.redteam.snitunnel.profile.CredentialsRepository(ctx).loadAll()
+            val all = listOfNotNull(p?.serverIp, p?.plHost) + creds.map { it.serverIp } +
+                com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.value.flatMap { listOf(it.serverIp, it.vServer, it.plHost) }
+            return all.map { it.trim().substringBefore(':') }
+                .firstOrNull { AddressPool.v4(it) != null && !AddressPool.isCloudflare(it) }
+        }
+
+        /**
+         * 2.99.37 (#87): يفتح جلسة على الخادم — بطريق [p] نفسه الأول (زي الأول)، ولو فشل والنفق متصل
+         * بيدخل من جوه النفق: IP الخادم:22، وبعدين 127.0.0.1:22 (النفق بيطلع من الخادم نفسه).
+         * كده اللوحة والإعداد التلقائي شغّالين حتى لو عنوان الخادم محجوب على الشبكة. بيشتغل على thread خلفي.
+         * لو كله فشل بيرمي استثناء رسالته مفهومة (ومن غير «جرّب من داخل النفق» لو جرّبناه فعلاً).
+         */
+        fun openSmart(ctx: android.content.Context, p: ServerProfile, user: String, pass: String,
+                      key: java.security.KeyPair?, tag: String = TAG): ServerShell {
+            val first = ServerShell(p, user, pass, key)
+            val direct = try { first.connect(); return first } catch (e: Exception) { runCatching { first.close() }; e }
+            if (direct is net.schmizz.sshj.userauth.UserAuthException || "mismatch" in direct.message.orEmpty().lowercase()) throw direct
+            if (!tunnelUp()) throw direct
+            AppLog.i(tag, "الدخول بطريق «${p.name}» فشل (${ServerFail.connect(direct, user, key != null)}) — جارٍ الدخول من داخل النفق")
+            val targets = listOfNotNull(serverIp(ctx, p)?.let { it to 22 }, "127.0.0.1" to 22)
+            var last: Exception = direct
+            for (t in targets) {
+                val sh = ServerShell(p, user, pass, key, viaSocks = t)
+                try {
+                    sh.connect()
+                    sh.viaTunnel = true
+                    AppLog.i(tag, "دخلت الخادم من داخل النفق ✓ (${if (t.first == "127.0.0.1") "من الخادم نفسه" else "على عنوانه"}:22)")
+                    return sh
+                } catch (e: Exception) {
+                    runCatching { sh.close() }; last = e
+                    if (e is net.schmizz.sshj.userauth.UserAuthException) throw e
+                }
+            }
+            throw TunnelTriedException("الطريق المباشر: ${ServerFail.connect(direct, user, key != null)} — ومن داخل النفق: " +
+                ServerFail.connect(last, user, key != null).replace(" جرّب من داخل النفق أو على واي فاي.", ""), last)
+        }
     }
+
+    /** 2.99.37: فشل حتى من جوه النفق — الرسالة جاهزة */
+    class TunnelTriedException(msg: String, cause: Throwable) : Exception(msg, cause)
+
+    /** 2.99.37: الجلسة دخلت من جوه النفق (مش بطريق الخادم المحفوظ) */
+    var viaTunnel: Boolean = false
 
     /** المستخدم الفعلي على السيرفر (من id -un) */
     var whoami: String = ""

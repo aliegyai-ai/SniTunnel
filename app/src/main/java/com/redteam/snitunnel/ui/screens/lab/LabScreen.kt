@@ -181,7 +181,7 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
                 Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
                     val e = p?.serverErr
                     if (e == null) Dot("لا أخطاء في آخر يوم", SigLime)
-                    else Dot("${e.tool}: خطأ ${ToolPulse.ago(e.at)}", BrandError)
+                    else Dot((if (e.tool == t.title) "" else "${e.tool}: ") + "خطأ ${ToolPulse.ago(e.at)}", BrandError)   // 2.99.37: من غير تكرار اسم الكارت
                 }
             }
             tool("logs")?.let { t ->
@@ -288,6 +288,9 @@ private fun PulseBanner(p: ToolPulse.Pulse, onDoctor: () -> Unit) {
     }
 }
 
+/** 2.99.37: أسماء أقصر للكروت الصغيرة («مسارات Cloudfl…» كانت بتتقص) */
+private val TILE_SHORT = mapOf("lab/cflanes" to "Cloudflare")
+
 @Composable
 private fun Tile(t: LabTool, modifier: Modifier, index: Int, onOpen: (String) -> Unit, sub: String? = null,
                  content: @Composable ColumnScope.() -> Unit) {
@@ -297,7 +300,7 @@ private fun Tile(t: LabTool, modifier: Modifier, index: Int, onOpen: (String) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                Text(TILE_SHORT[t.route] ?: t.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 sub?.let { Text(" — $it", fontSize = 11.sp, color = SigMuted, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }

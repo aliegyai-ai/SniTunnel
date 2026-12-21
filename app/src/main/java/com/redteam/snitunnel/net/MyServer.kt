@@ -138,6 +138,23 @@ object MyServer {
                 AppLog.w(TAG, "فشل الدخول $label — ${e.message}")
             }
         }
+        // 2.99.37 (#87): كل الطرق فشلت والنفق متصل ← من جوه النفق (عنوان الخادم:22، وبعدين 127.0.0.1:22 من الخادم نفسه)
+        if (!auth && ServerShell.tunnelUp()) {
+            for (t in listOf(ip.trim() to 22, "127.0.0.1" to 22)) {
+                val sh = ServerShell(tries.first().second, user.trim(), pass, key, viaSocks = t)
+                try {
+                    sh.connect()
+                    sh.viaTunnel = true
+                    AppLog.i(TAG, "دخلت الخادم من داخل النفق ✓ (مفتاح=${sh.viaKey})")
+                    return Opened(sh, "من داخل النفق", false)
+                } catch (e: Exception) {
+                    runCatching { sh.close() }
+                    if (isAuth(e)) { auth = true; last = "من داخل النفق: " + why(e, user.trim()); break }
+                    last += " — ومن داخل النفق: " + why(e, user.trim())
+                    AppLog.w(TAG, "فشل الدخول من داخل النفق (${if (t.first == "127.0.0.1") "من الخادم نفسه" else "على عنوانه"}) — ${e.message}")
+                }
+            }
+        }
         return Opened(null, last, auth)
     }
 

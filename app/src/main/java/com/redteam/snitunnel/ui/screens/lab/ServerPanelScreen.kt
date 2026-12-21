@@ -89,8 +89,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 val resolved = prof.copy(
                     plProxy = if (book.isAuto(prof.plProxy)) "$best:${prof.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else prof.plProxy,
                     plHost = if (book.isAuto(prof.plHost)) best else prof.plHost)
-                val sh = ServerShell(resolved, user.trim(), pass, panelKey)
-                withContext(Dispatchers.IO) { sh.connect() }
+                // 2.99.37: لو الطريق المحفوظ فشل والنفق متصل ← بيدخل من جوه النفق لوحده
+                val sh = withContext(Dispatchers.IO) { ServerShell.openSmart(ctx, resolved, user.trim(), pass, panelKey, "لوحة الخادم") }
                 prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
                 shell = sh
                 if (!sh.restricted) refreshServices(sh)
@@ -127,7 +127,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
         if (shell != null) IconButton(onClick = { scope.launch { shell?.let { refreshServices(it) } } }) { Icon(Icons.Filled.Refresh, "تحديث") }
     }) {
         if (shell == null) {
-            SectionCard("اتصال", Icons.Filled.Dns, info = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare)، فيعمل حتى لو كان عنوان الخادم محجوباً.\n\n" +
+            SectionCard("اتصال", Icons.Filled.Dns, info = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare). إن فشل وكان التطبيق متصلاً، يدخل من داخل النفق تلقائياً، فيعمل حتى لو كان عنوان الخادم محجوباً.\n\n" +
                 "لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.\n\n" +
                 "الدخول بالمفتاح (موصى به): يمنع الخادم دخول root بكلمة المرور. أنشئ مفتاحاً للوحة مرة واحدة وأضِفه إلى الخادم بأمر جاهز.") {
                 if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أولاً.", error = true)
@@ -164,7 +164,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             }
         } else {
             val sh = shell!!
-            Text("متصل كـ ${sh.whoami}${if (sh.isRoot) " ✓" else ""} · ${if (sh.viaKey) "بالمفتاح" else "بكلمة المرور"}",
+            Text("متصل كـ ${sh.whoami}${if (sh.isRoot) " ✓" else ""} · ${if (sh.viaKey) "بالمفتاح" else "بكلمة المرور"}" +
+                (if (sh.viaTunnel) " · من داخل النفق" else ""),
                 fontSize = 12.sp, color = if (sh.isRoot) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
             if (sh.restricted) Hint("هذا الحساب (${sh.whoami}) مقبول للنفق فقط ولا يملك صلاحية تنفيذ الأوامر. اقطع الاتصال (Disconnect) وادخل بـ root بالمفتاح.", error = true)
             else if (!sh.isRoot) Hint("أنت متصل بمستخدم غير root — إعادة تشغيل الخدمات تحتاج sudo بدون كلمة مرور.", error = true)

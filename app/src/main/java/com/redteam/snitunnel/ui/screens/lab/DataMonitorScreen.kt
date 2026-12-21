@@ -134,7 +134,7 @@ fun DataMonitorScreen(onBack: () -> Unit) {
         if (l == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else {
             val total = l.sumOf { it.bytes }
-            Text("Total: ${formatBytes(total)}", style = MaterialTheme.typography.titleMedium)
+            Text("الإجمالي: ${formatBytes(total)}", style = MaterialTheme.typography.titleMedium)
             Hint("التطبيقات التي تمر عبر النفق تُحسب باسمها. «SNI Tunnel» = حمل النفق الإضافي واختبارات المختبر. " +
                 "اضغط على تطبيق لفتح إعداداته وتقييد بيانات الخلفية.")
             if (l.isEmpty()) Hint("لا يوجد استهلاك في هذه الفترة.")

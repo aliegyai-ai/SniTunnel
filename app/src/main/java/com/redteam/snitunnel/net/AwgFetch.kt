@@ -31,9 +31,11 @@ object AwgFetch {
             plProxy = if (book.isAuto(ssh.plProxy)) "$best:${ssh.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else ssh.plProxy,
             plHost = if (book.isAuto(ssh.plHost)) best else ssh.plHost)
         val key = PanelKey.get(ctx)
-        val sh = ServerShell(resolved, user.trim(), pass, key)
+        // 2.99.37: من جوه النفق لو الطريق المحفوظ فشل
+        val sh = try { ServerShell.openSmart(ctx, resolved, user.trim(), pass, key, TAG) } catch (e: Exception) {
+            return Result(null, null, ServerFail.record(ctx, TAG, "الدخول للخادم", ServerShell.explain(e, user.trim(), key != null)))
+        }
         return try {
-            sh.connect()
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString("user_${ssh.id}", user.trim()).putString("pass_${ssh.id}", pass).apply()
             if (sh.restricted) return Result(null, null, ServerFail.record(ctx, TAG, "جلب إعداد AmneziaWG", "الحساب لا يملك صلاحية تنفيذ الأوامر — استخدم root"))
