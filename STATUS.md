@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-21 08:31** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-21 08:40** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.36** (versionCode 169)، آخر تعديل 2026-12-21 08:23.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.36** (versionCode 169)، آخر تعديل 2026-12-21 08:31.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.35-test** — 2026-12-21 08:31.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.36-test** — 2026-12-21 08:39.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 220 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 221 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **87** (أعلى رقم مستخدم في كل الفروع: 86).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.36 (169) | 2026-12-21 08:23 | 2.99.36: أدوات الصيّاد — 4 أشكال تقسيم، ECH عبر Cloudflare، ومحدِّد ا… | +220 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50742474989) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.36 (169) | 2026-12-21 08:31 | docs: CI ✅ لـ 2.99.35 [skip ci] | +221 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50742474989) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −7 | — | ✅ آخر تعديل فيه توثيق |
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.36-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.36-test) | تجريبي (Pre-release) | 2026-12-21 08:39 |
 | [v2.99.35-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.35-test) | تجريبي (Pre-release) | 2026-12-21 08:31 |
 | [v2.99.34-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.34-test) | تجريبي (Pre-release) | 2026-12-21 06:56 |
 | [v2.99.33-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.33-test) | تجريبي (Pre-release) | 2026-12-21 05:41 |
@@ -46,10 +47,10 @@
 | [v2.99.31-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.31-test) | تجريبي (Pre-release) | 2026-12-20 23:26 |
 | [v2.99.30-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.30-test) | تجريبي (Pre-release) | 2026-12-20 22:55 |
 | [v2.99.29-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.29-test) | تجريبي (Pre-release) | 2026-12-20 22:30 |
-| [v2.99.28-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.28-test) | تجريبي (Pre-release) | 2026-12-20 21:12 |
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-21 08:31 · `086a8e7` · docs: CI ✅ لـ 2.99.35 [skip ci]
 - 2026-12-21 08:23 · `8298d60` · 2.99.36: أدوات الصيّاد — 4 أشكال تقسيم، ECH عبر Cloudflare، ومحدِّد الرقيب بالـ TTL (#86)
 - 2026-12-21 08:13 · `f76c0c6` · 2.99.35: تصليحات الواجهة من سكرينات 2.99.34 — problems #85
 - 2026-12-21 06:57 · `483719d` · docs: نتيجة CI لـ 2.99.34 ✅ — problems #83 و#84 [skip ci]
@@ -61,7 +62,6 @@
 - 2026-12-21 04:46 · `efe821f` · docs: تقرير علي — الجلسة الدائمة على Hysteria2 ✅ — problems #77 [skip ci]
 - 2026-12-20 23:28 · `a19b7f7` · docs: نتيجة CI لـ 2.99.31 ✅ — problems #80 [skip ci]
 - 2026-12-20 23:09 · `f17b69b` · 2.99.31: عقل الصيّاد (HunterBrain) + أيقونة الحرباية — problems #80 و#78
-- 2026-12-20 22:38 · `ec09b67` · 2.99.30: شكل «التمويه» — المرحلة 4: حرباية لكل خادم، «بلا لون بعد»، طبيب الشبكة، والديل فوق الشريط — problems #78
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
