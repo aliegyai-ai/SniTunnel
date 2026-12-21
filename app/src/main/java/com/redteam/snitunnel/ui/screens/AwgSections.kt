@@ -78,19 +78,14 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     )
 
     SectionCard("الاتصال", Icons.Filled.Lan) {
+        // 2.99.32: مربعات صغيرة بدل أزرار الكبسولة — الكلام كان بيتكسّر حرف حرف
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { showFetch = true }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("من الخادم", fontSize = 13.sp)
-            }
-            OutlinedButton(onClick = { fileLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(".conf File", fontSize = 13.sp)
-            }
-            OutlinedButton(onClick = {
+            ActionTile("من الخادم", Icons.Filled.CloudDownload, Modifier.weight(1f)) { showFetch = true }
+            ActionTile("ملف .conf", Icons.Filled.FileOpen, Modifier.weight(1f)) { fileLauncher.launch(arrayOf("*/*")) }
+            ActionTile("لصق", Icons.Filled.ContentPaste, Modifier.weight(1f)) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                 if (text.isBlank()) notice = "الحافظة فارغة" to true else applyText(text)
-            }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("لصق", fontSize = 13.sp)
             }
         }
         notice?.let { (msg, err) -> Hint(msg, error = err) }

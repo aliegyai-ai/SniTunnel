@@ -375,7 +375,7 @@ private fun ServerCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ProtoTag(st.short, active)
                     Spacer(Modifier.width(8.dp))
-                    Text(p.name, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
+                    Text(p.cardName(), fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
                 Text(p.displayAddress(), style = MonoStyle, fontSize = 11.sp, maxLines = 1,

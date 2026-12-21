@@ -662,14 +662,14 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
     }
     SectionCard("إعداد سريع", Icons.Filled.AutoAwesome, subtitle = "ابدأ من رابط أو اختر نوع الاتصال") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
+            ActionTile("لصق رابط", Icons.Filled.ContentPaste, Modifier.weight(1f)) {
                 val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 fromText(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty())
-            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text("لصق رابط") }
-            OutlinedButton(onClick = {
+            }
+            ActionTile("مسح رمز QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) {
                 scan.launch(com.journeyapps.barcodescanner.ScanOptions().setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
                     .setBeepEnabled(false).setOrientationLocked(false))
-            }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("مسح رمز QR") }
+            }
         }
         msg?.let { Hint(it) }
         Text("نوع الاتصال", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

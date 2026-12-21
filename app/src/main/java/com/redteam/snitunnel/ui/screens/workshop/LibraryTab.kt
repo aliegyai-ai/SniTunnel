@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.AppSettings
 import com.redteam.snitunnel.net.payload.PayloadIO
 import com.redteam.snitunnel.ui.components.SectionCard
+import com.redteam.snitunnel.ui.components.ActionTile
 
 @Composable
 internal fun LibraryTab(
@@ -91,13 +92,9 @@ internal fun LibraryTab(
             OutlinedTextField(importText, { importText = it; preview = null }, label = { Text("النص") }, minLines = 3, maxLines = 8,
                 textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { clip.getText()?.text?.let { importText = it; preview = PayloadIO.import(it) } }) {
-                    Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(4.dp)); Text("لصق")
-                }
-                OutlinedButton(onClick = { openFile.launch(arrayOf("application/json", "text/*")) }) {
-                    Icon(Icons.Filled.FileOpen, null); Spacer(Modifier.width(4.dp)); Text("من ملف")
-                }
-                FilledTonalButton(onClick = { preview = PayloadIO.import(importText) }, enabled = importText.isNotBlank()) { Text("قراءة") }
+                ActionTile("لصق", Icons.Filled.ContentPaste, Modifier.weight(1f)) { clip.getText()?.text?.let { importText = it; preview = PayloadIO.import(it) } }
+                ActionTile("من ملف", Icons.Filled.FileOpen, Modifier.weight(1f)) { openFile.launch(arrayOf("application/json", "text/*")) }
+                ActionTile("قراءة", Icons.Filled.Visibility, Modifier.weight(1f), enabled = importText.isNotBlank()) { preview = PayloadIO.import(importText) }
             }
             preview?.let { pr ->
                 if (pr.items.isEmpty()) Text("لم أجد حمولة في النص.", color = BAD, fontSize = 12.sp)

@@ -46,6 +46,24 @@ fun ServerProfile.displayAddress(): String = when {
     else -> "$serverIp:$port"
 }
 
+/**
+ * 2.99.32: الاسم اللي يظهر جنب شارة البروتوكول — بدون تكرار البروتوكول نفسه
+ * («خادمي · AmneziaWG» → «خادمي»، «خادمي · VLESS · WS · CF» → «WS · CF»)، عشان مايتقصّش.
+ */
+fun ServerProfile.cardName(): String {
+    val tag = protocol.style().short
+    val parts = name.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }.mapNotNull { seg ->
+        when {
+            seg.equals(tag, true) -> null
+            seg.startsWith("$tag ", true) -> seg.substring(tag.length).trim()
+            else -> seg
+        }
+    }
+    val mine = com.redteam.snitunnel.net.MyServer.PREFIX.removeSuffix(" · ")
+    val out = if (parts.size > 1 && parts.first() == mine) parts.drop(1) else parts
+    return out.joinToString(" · ").ifBlank { name }
+}
+
 /** آخر نتائج الاختبار — تبقى أثناء التنقل بين الشاشات */
 object TestCache {
     val results = MutableStateFlow<Map<String, TestResult>>(emptyMap())

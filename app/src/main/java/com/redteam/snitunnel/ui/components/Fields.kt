@@ -187,6 +187,27 @@ fun Hint(text: String, error: Boolean = false) {
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/**
+ * 2.99.32: زرار صغير مربّع (أيقونة فوق كلمة) — للصفوف اللي فيها 2–3 أزرار جنب بعض.
+ * OutlinedButton العادي بيسيب 24dp فراغ من كل جنب، فالكلمة بتتكسّر حرف حرف والزرار يبقى دايرة.
+ */
+@Composable
+fun ActionTile(label: String, icon: ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 64.dp),
+        shape = RoundedCornerShape(8.dp), color = c.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, c.outline.copy(alpha = if (enabled) 1f else 0.4f))) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = if (enabled) c.primary else c.outline)
+            Spacer(Modifier.height(4.dp))
+            Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = if (enabled) c.onSurface else c.outline)
+        }
+    }
+}
+
 /** خانة رقمية (منفذ…): تسمح بمسح الرقم وكتابة غيره، وتبعت القيمة بس لما تبقى رقم صحيح */
 @Composable
 fun NumberComboField(
