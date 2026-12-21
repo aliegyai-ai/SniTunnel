@@ -45,6 +45,10 @@ class SshVpnService : VpnService() {
          * 2.99.3: «حد السرعة» لأي طريقة — منع QUIC ومخزن Xray وحد AmneziaWG وBrutal بيتحددوا وقت بداية الاتصال.
          */
         const val ACTION_HY_RECONFIGURE = "com.redteam.snitunnel.HY_RECONFIGURE"
+        /** 2.99.41: قوائم «خارج التمويه» اتغيّرت ← تتطبّق فوراً من غير قطع النفق */
+        const val ACTION_REAPPLY_APPS = "com.redteam.snitunnel.REAPPLY_APPS"
+        /** 2.99.41: زرار الإشعار «اكشف التطبيق الحالي» — بيكشف (أو يرجّع للتمويه) آخر تطبيق كان قدامك */
+        const val ACTION_EXPOSE_FG = "com.redteam.snitunnel.EXPOSE_FG"
 
         /** بيتنادى من الإعدادات — مابيعملش حاجة لو مش متصل (الإعداد الجديد بيتطبّق مع الاتصال الجاي) */
         fun reconfigureTunnel(ctx: android.content.Context, onlyHysteria: Boolean) {
@@ -122,6 +126,85 @@ class SshVpnService : VpnService() {
         }
     }
 
+    /** إعداد واجهة TUN (المسارات + DNS + التطبيقات) — بيتبني وقت الاتصال، و2.99.41 من تاني لما «خارج التمويه» تتغيّر */
+    private fun tunBuilder(manager: TunnelManager, cfg: TunnelConfig, st: com.redteam.snitunnel.AppSettings): Builder {
+        val builder = Builder()
+            .setSession("SNI Tunnel")
+            .setMtu(mtu)
+            .addAddress("10.0.0.2", 32)
+        applyRoutes(builder, st)
+        // DNS: لو udpgw DNS شغال → DNS حقيقي بيعدّي جوه udpgw ويتحل على السيرفر،
+        // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
+        val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
+            .ifEmpty { if (cfg.lite) listOf(LITE_DNS) else emptyList() }
+        if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria || manager.usesAwg)) {
+            // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
+            customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
+        } else if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
+        applyPerApp(builder, st)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+        return builder
+    }
+
+    @Volatile private var tunCfg: TunnelConfig? = null
+    /** نوع الشبكة اللي واجهة TUN اتبنت بقايمته ("cell" / "wifi") */
+    @Volatile private var tunType = ""
+    private val tunLock = Any()
+
+    /**
+     * 2.99.41 (problems.md #91): «خارج التمويه» من غير قطع — المحرّك (Xray/Hysteria2/…) والجلسة مع الخادم زي ما هم،
+     * وبنبني واجهة TUN جديدة بالقايمة الجديدة ونشغّل tun2socks عليها ونقفل القديمة. أندرويد بيحوّل التطبيقات على الواجهة الجديدة
+     * على طول؛ الاتصالات المفتوحة جوه التطبيقات بتتعاد (ثانية تقريباً) لكن مفيش اتصال جديد بالخادم.
+     */
+    private fun reapplyApps(why: String) = thread(name = "reapply-apps") {
+        synchronized(tunLock) {
+            val tm = tunnelManager; val cfg = tunCfg; val old = tunFd
+            if (!shouldRun || !nativeRunning || tm == null || cfg == null || old == null || VpnStatus.CONNECTED != VpnStateHolder.status.value) {
+                AppLog.i(TAG, "خارج التمويه: لا يوجد اتصال قائم الآن — تُطبَّق القائمة عند الاتصال ($why)")
+                return@synchronized
+            }
+            try {
+                val fd = tunBuilder(tm, cfg, com.redteam.snitunnel.AppSettings(this)).establish()
+                    ?: throw IllegalStateException("فشل إنشاء واجهة TUN جديدة")
+                val port = if (keeperActive) HEV_PORT else tm.socksPort
+                val path = writeTproxyConfig(port, tm.udpOverUdpgw, !tm.dnsViaUdpgw)
+                sampleTraffic()
+                try { TProxyService.TProxyStopService() } catch (_: Throwable) {}
+                nativeRunning = false
+                tunFd = fd
+                var ok = TProxyService.TProxyStartService(path, fd.fd)
+                if (!ok) { Thread.sleep(300); ok = TProxyService.TProxyStartService(path, fd.fd) }
+                try { old.close() } catch (_: Exception) {}
+                if (!ok) { AppLog.e(TAG, "خارج التمويه: فشل تشغيل tun2socks على الواجهة الجديدة — إعادة اتصال"); return@synchronized }
+                nativeRunning = true
+                AppLog.i(TAG, "خارج التمويه: طُبِّقت القائمة دون قطع النفق ($why)")
+            } catch (e: Exception) {
+                AppLog.w(TAG, "خارج التمويه: تعذّر التطبيق الآن — تُطبَّق من الاتصال التالي", e)
+            }
+        }
+    }
+
+    /** 2.99.41: زرار الإشعار — آخر تطبيق كان قدامك يتكشف، ولو مكشوف أصلاً يرجع للتمويه */
+    private fun exposeForeground() = thread(name = "expose-fg") {
+        val pkg = com.redteam.snitunnel.ui.screens.CamoApps.foreground(this)
+        val main = android.os.Handler(mainLooper)
+        fun toast(t: String) = main.post { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show() }
+        if (pkg == null) {
+            toast(if (com.redteam.snitunnel.ui.screens.CamoApps.hasUsage(this)) "لم أعرف التطبيق الذي كان أمامك — افتحه ثم اضغط الزر مرة أخرى"
+                else "يحتاج الزر صلاحية «الوصول إلى بيانات الاستخدام» — امنحها من صفحة «خارج التمويه»")
+            return@thread
+        }
+        val st = com.redteam.snitunnel.AppSettings(this)
+        val type = com.redteam.snitunnel.ui.screens.CamoApps.type(this)
+        val cur = st.bypassApps(type)
+        val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        val expose = pkg !in cur
+        st.setBypassApps(type, if (expose) cur + pkg else cur - pkg)
+        toast(if (expose) "كُشف «$label»: يخرج الآن بعنوانك الحقيقي" else "عاد «$label» إلى التمويه: يمرّ عبر النفق")
+        AppLog.i(TAG, "من الإشعار: ${if (expose) "كُشف" else "عاد إلى التمويه"} $label")
+        reapplyApps("من الإشعار")
+    }
+
     private fun applyPerApp(b: Builder, st: com.redteam.snitunnel.AppSettings) {
         val list = st.perAppList
         when {
@@ -133,6 +216,7 @@ class SshVpnService : VpnService() {
                     list.forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
                 // 2.99.34: «خارج التمويه» — قايمة نوع الشبكة الحالية (داتا / واي فاي)
                 val type = if (com.redteam.snitunnel.NetworkMemory.current(this).first.startsWith("wifi")) "wifi" else "cell"
+                tunType = type
                 val bypass = st.bypassApps(type) - packageName - (if (st.perAppMode == "exclude") list else emptySet())
                 bypass.forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
                 if (bypass.isNotEmpty()) com.redteam.snitunnel.AppLog.i("VPN", "خارج التمويه (${if (type == "wifi") "واي فاي" else "بيانات الجوال"}): ${bypass.size} تطبيقاً خارج النفق")
@@ -180,6 +264,14 @@ class SshVpnService : VpnService() {
             ACTION_HY_RECONFIGURE -> {
                 if (worker != null && shouldRun)
                     hyReconfigure = maxOf(hyReconfigure, if (intent.getBooleanExtra("onlyHysteria", true)) 1 else 2)
+                return START_NOT_STICKY
+            }
+            ACTION_REAPPLY_APPS -> {
+                if (worker != null && shouldRun) reapplyApps("تغيّرت القائمة")
+                return START_NOT_STICKY
+            }
+            ACTION_EXPOSE_FG -> {
+                if (worker != null && shouldRun) exposeForeground()
                 return START_NOT_STICKY
             }
             ACTION_DISCONNECT -> {
@@ -371,22 +463,8 @@ class SshVpnService : VpnService() {
                 // 2) واجهة TUN
                 val st = com.redteam.snitunnel.AppSettings(this)
                 mtu = st.mtu
-                val builder = Builder()
-                    .setSession("SNI Tunnel")
-                    .setMtu(mtu)
-                    .addAddress("10.0.0.2", 32)
-                applyRoutes(builder, st)
-                // DNS: لو udpgw DNS شغال → DNS حقيقي بيعدّي جوه udpgw ويتحل على السيرفر،
-                // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
-                val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
-                    .ifEmpty { if (cfg.lite) listOf(LITE_DNS) else emptyList() }
-                if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria || manager.usesAwg)) {
-                    // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
-                    customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
-                } else if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
-
-                applyPerApp(builder, st)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+                val builder = tunBuilder(manager, cfg, st)
+                tunCfg = cfg
 
                 val fd = builder.establish() ?: throw IllegalStateException("فشل إنشاء واجهة TUN")
                 tunFd = fd
@@ -551,6 +629,11 @@ class SshVpnService : VpnService() {
                 }
                 activeCfg = reconnect(activeCfg)
                 healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                // 2.99.41 (#91): واي فاي ↔ بيانات وقوائم «خارج التمويه» مختلفة ← تتطبّق قايمة الشبكة الجديدة من غير قطع
+                val typeNow = if (newNet.startsWith("wifi")) "wifi" else "cell"
+                val st2 = com.redteam.snitunnel.AppSettings(this)
+                if (tunType.isNotEmpty() && typeNow != tunType && st2.bypassApps(typeNow) != st2.bypassApps(tunType))
+                    reapplyApps("انتقال إلى ${if (typeNow == "wifi") "الواي فاي" else "بيانات الجوال"}")
                 continue
             }
             // ٣) كشف الاتصال الميت: لو مفيش بيانات نازلة من 25 ثانية نبعت طلب صغير عبر النفق كل 30 ثانية
@@ -715,13 +798,14 @@ class SshVpnService : VpnService() {
         keeper = null
         val tm = tunnelManager ?: return
         val fd = tunFd ?: return
-        try {
+        synchronized(tunLock) { try {
+            val fd2 = tunFd ?: fd
             val path = writeTproxyConfig(tm.socksPort, tm.udpOverUdpgw, !tm.dnsViaUdpgw)
             stopStaleTun2socks("الانتقال إلى المحرّك مباشرة", force = true)
             Thread.sleep(300)
-            if (TProxyService.TProxyStartService(path, fd.fd)) nativeRunning = true
+            if (TProxyService.TProxyStartService(path, fd2.fd)) nativeRunning = true
             else AppLog.e(TAG, "فشل إعادة تشغيل tun2socks على المحرّك مباشرة")
-        } catch (e: Exception) { AppLog.e(TAG, "فشل إعادة تشغيل tun2socks", e) }
+        } catch (e: Exception) { AppLog.e(TAG, "فشل إعادة تشغيل tun2socks", e) } }
     }
 
     /** طلب HTTP صغير جداً عبر SOCKS المحلي (يعني عبر النفق فعلاً) — رد 204 = النفق شغال */
@@ -791,6 +875,7 @@ class SshVpnService : VpnService() {
             .setContentIntent(tapIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .addAction(Notification.Action.Builder(null, "اكشف التطبيق الحالي", svc(ACTION_EXPOSE_FG, 13)).build())
             .addAction(Notification.Action.Builder(null, "Switch server", svc(ACTION_SWITCH, 11)).build())
             .addAction(Notification.Action.Builder(null, "Disconnect", svc(ACTION_DISCONNECT, 12)).build())
             .build()

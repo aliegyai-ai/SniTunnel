@@ -93,7 +93,32 @@ object CamoApps {
             .sortedBy { it.label.lowercase() }
     }
 
-    private fun hasUsage(ctx: Context): Boolean = runCatching {
+    /**
+     * 2.99.41 (problems.md #91): آخر تطبيق كان قدامك (في آخر دقيقتين) — لزرار الإشعار «اكشف التطبيق الحالي».
+     * محتاج صلاحية الوصول لبيانات الاستخدام. بنستبعد تطبيقنا وواجهة النظام وشاشة البداية (اللي بتظهر لما تسحب الإشعارات).
+     */
+    fun foreground(ctx: Context): String? {
+        if (!hasUsage(ctx)) return null
+        return runCatching {
+            val um = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
+            val home = ctx.packageManager.queryIntentActivities(
+                android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)
+                .map { it.activityInfo.packageName }.toSet()
+            val skip = home + setOf(ctx.packageName, "com.android.systemui", "android")
+            val now = System.currentTimeMillis()
+            val ev = um.queryEvents(now - 120_000, now)
+            val e = android.app.usage.UsageEvents.Event()
+            var last: String? = null
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                @Suppress("DEPRECATION")
+                if (e.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND && e.packageName !in skip) last = e.packageName
+            }
+            last
+        }.getOrNull()
+    }
+
+    fun hasUsage(ctx: Context): Boolean = runCatching {
         val ops = ctx.getSystemService(AppOpsManager::class.java)
         val m = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
@@ -183,6 +208,15 @@ fun CamoAppsScreen(onBack: () -> Unit) {
         out = next; st.setBypassApps(type, next); moved = moved + pkg
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
+    // 2.99.41 (#91): متصل وغيّرت قايمة الشبكة الحالية ← تتطبّق من غير قطع النفق (بعد ثانية ونص من آخر تحريك عشان تحريكات ورا بعض = تطبيق واحد)
+    var applied by remember(type) { mutableStateOf(initial) }
+    LaunchedEffect(out) {
+        if (!vpnOn || type != CamoApps.type(ctx) || out == applied) return@LaunchedEffect
+        kotlinx.coroutines.delay(1500)
+        applied = out
+        runCatching { ctx.startService(android.content.Intent(ctx, com.redteam.snitunnel.vpn.SshVpnService::class.java)
+            .setAction(com.redteam.snitunnel.vpn.SshVpnService.ACTION_REAPPLY_APPS)) }
+    }
 
     Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
@@ -193,7 +227,8 @@ fun CamoAppsScreen(onBack: () -> Unit) {
                 "التطبيقات «المكشوفة» تخرج من النفق بعنوانك الحقيقي وتظهر بألوانها.\n\n" +
                 "• لتحريك تطبيق: اضغط عليه، أو اضغط مطوّلاً واسحبه إلى المنطقة الأخرى.\n" +
                 "• لكل نوع شبكة قائمة: ما تكشفه على بيانات الجوال لا يُكشف على الواي فاي.\n" +
-                "• يُطبَّق من الاتصال التالي، وعند التبديل بين الواي فاي والبيانات يلزم إعادة الاتصال.\n\n" +
+                "• يُطبَّق فوراً دون قطع النفق (تُعاد اتصالات التطبيقات المفتوحة خلال ثانية)، وعند الانتقال بين الواي فاي والبيانات تُطبَّق قائمة الشبكة الجديدة تلقائياً.\n" +
+                "• من الإشعار: زر «اكشف التطبيق الحالي» يكشف آخر تطبيق كان أمامك، أو يعيده إلى التمويه (يحتاج صلاحية الوصول إلى بيانات الاستخدام).\n\n" +
                 "مفيد مع: تطبيقات البنوك والدفع وشركة الاتصالات (تحتاج عنواناً مصرياً)، وتطبيقات باقات «سوشيال» على البيانات.") })
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -214,7 +249,8 @@ fun CamoAppsScreen(onBack: () -> Unit) {
                 Text("وضع «التطبيقات المحددة فقط» مفعّل في الإعدادات (وكيل لكل تطبيق)، وهذه القوائم لا تعمل معه.",
                     fontSize = 12.sp, color = BrandWarn, modifier = Modifier.padding(12.dp))
             }
-            if (vpnOn && out != initial) Text("التغييرات تُطبَّق من الاتصال التالي.", fontSize = 12.sp, color = SigMuted)
+            if (vpnOn && out != initial && type != CamoApps.type(ctx))
+                Text("تُطبَّق قائمة ${if (type == "wifi") "الواي فاي" else "بيانات الجوال"} عند الانتقال إليها.", fontSize = 12.sp, color = SigMuted)
 
             val list = apps
             if (list == null) {
