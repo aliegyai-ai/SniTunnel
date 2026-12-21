@@ -637,7 +637,7 @@ internal fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
                     tint = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.width(10.dp))
                 Text("$port", Modifier.weight(1f), color = if (r.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-                Text(if (r.ok) "${r.totalMs} ms" else "✗", fontSize = 12.sp,
+                Text(if (r.ok) "\u2066${r.totalMs} ms\u2069" else "✗", fontSize = 12.sp,
                     color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
             }
         }
@@ -751,7 +751,7 @@ internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWo
                     tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(host, Modifier.weight(1f))
-                Text("${r.totalMs} ms", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+                Text("\u2066${r.totalMs} ms\u2069", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
             }
         }
     }

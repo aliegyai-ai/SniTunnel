@@ -107,7 +107,7 @@ fun DoctorScreen(onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Row {
                             Text(c.title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            if (c.state != State.RUNNING && c.ms > 0) Text("${c.ms} ms", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (c.state != State.RUNNING && c.ms > 0) Text("\u2066${c.ms} ms\u2069", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(c.detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

@@ -93,7 +93,7 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
 
         // ── ما الذي يزعجك؟ ──
         com.redteam.snitunnel.ui.components.SectionLabel("ما الذي يزعجك؟", Modifier.padding(top = 6.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SYMPTOMS.forEachIndexed { i, s ->
                 val on = symptom == i
                 Text(s.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
@@ -135,7 +135,6 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
                 Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
                     val d = p?.doctor
                     if (d == null || d.total == 0) {
-                        Spacer(Modifier.weight(1f))
                         Text("لم تُفحص هذه الشبكة بعد", fontSize = 12.sp, color = SigMuted)
                     } else {
                         Gauge(d.ok, d.total, Modifier.fillMaxWidth().height(70.dp).padding(top = 6.dp))
@@ -260,6 +259,9 @@ private val SYMPTOMS = listOf(
         "lab/report" to "أرسل التقرير إن تكرّر")),
 )
 
+/** 2.99.35: اسم الشبكة الإنجليزي جوه جملة عربية — يتعزل عشان مايتلخبطش («Mobile data · Vodafone») */
+private fun iso(t: String) = "\u2068$t\u2069"
+
 @Composable
 private fun PulseBanner(p: ToolPulse.Pulse, onDoctor: () -> Unit) {
     val l = p.last
@@ -273,9 +275,9 @@ private fun PulseBanner(p: ToolPulse.Pulse, onDoctor: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(when {
-                l == null -> "لم تتصل على «${p.netLabel}» بعد"
-                l.ok -> "آخر اتصال على «${p.netLabel}» نجح"
-                else -> "آخر محاولة على «${p.netLabel}» فشلت"
+                l == null -> "لم تتصل على ${iso(p.netLabel)} بعد"
+                l.ok -> "آخر اتصال على ${iso(p.netLabel)} نجح"
+                else -> "آخر محاولة على ${iso(p.netLabel)} فشلت"
             }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SigOnLime, maxLines = 2)
             Text((l?.let { "${it.name} · ${ToolPulse.ago(it.at)}" } ?: "اضغط «اتصال» في الشاشة الرئيسية") +
                 (if (bad) " · اضغط لفتح طبيب الشبكة" else ""),
@@ -288,7 +290,8 @@ private fun PulseBanner(p: ToolPulse.Pulse, onDoctor: () -> Unit) {
 private fun Tile(t: LabTool, modifier: Modifier, index: Int, onOpen: (String) -> Unit, sub: String? = null,
                  content: @Composable ColumnScope.() -> Unit) {
     com.redteam.snitunnel.ui.components.SigCard(modifier.heightIn(min = 84.dp).riseIn(index), onClick = { onOpen(t.route) }) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // 2.99.35: fillMaxWidth بدل fillMaxSize — كارت السرعة كان بياكل الطول كله ويخفي مراقب البيانات
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))

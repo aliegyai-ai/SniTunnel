@@ -186,13 +186,14 @@ private fun MethodRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ProtoTag(st.short, active); Spacer(Modifier.width(8.dp))
-                    Text(p.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(p.cardName(), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))   // 2.99.35: كان بيعدّي فوق الـ ms
                 }
                 Text(p.displayAddress(), style = MonoStyle, fontSize = 11.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             when {
                 testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
-                result?.ok == true -> Text("${result.totalMs} ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SigLime)
+                result?.ok == true -> Text("\u2066${result.totalMs} ms\u2069", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SigLime)
                 result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandError)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "تعديل", tint = SigMuted) }

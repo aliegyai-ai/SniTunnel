@@ -128,7 +128,7 @@ fun HunterScreen(onBack: () -> Unit) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             if (h.mbps != null) Text(mbps(h.mbps), fontSize = 12.sp, color = BrandSuccess)
-                            Text("${h.ms} ms", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("\u2066${h.ms} ms\u2069", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     HorizontalDivider()
@@ -294,7 +294,7 @@ fun TournamentScreen(onBack: () -> Unit) {
                         r == null -> Text("في الانتظار", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         r.ok -> Column(horizontalAlignment = Alignment.End) {
                             Text(mbps(r.mbps), color = BrandSuccess, fontSize = 13.sp)
-                            Text("${r.latencyMs} ms", fontSize = 11.sp)
+                            Text("\u2066${r.latencyMs} ms\u2069", fontSize = 11.sp)
                         }
                         else -> Text("فشل", color = BrandError, fontSize = 12.sp)
                     }

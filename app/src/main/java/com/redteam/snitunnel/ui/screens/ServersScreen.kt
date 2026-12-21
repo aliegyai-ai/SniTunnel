@@ -392,7 +392,7 @@ private fun ServerCard(
             Spacer(Modifier.width(8.dp))
             when {
                 testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
-                result?.ok == true -> Text("${result.totalMs} ms", style = MonoStyle, fontSize = 12.sp,
+                result?.ok == true -> Text("\u2066${result.totalMs} ms\u2069", style = MonoStyle, fontSize = 12.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = SigLime)
                 result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = BrandError)
