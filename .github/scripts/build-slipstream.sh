@@ -58,12 +58,13 @@ export PATH="$NDK_BIN:$PATH"
 build_android() { cargo build --release --locked -p slipstream-client --target aarch64-linux-android --features "${FEATS%%,slipstream-server*}"; }
 if ! build_android; then
   # أداة NDK الخاصة بـ CMake ممكن ماتلاقيش OpenSSL برّه الـ sysroot — نديها المسارات صريحة ونعيد
-  INST=$(ls -d "$CARGO_TARGET_DIR"/aarch64-linux-android/release/build/openssl-sys-*/out/openssl-build/install 2>/dev/null | head -1)
-  [ -n "$INST" ] || { echo "!! OpenSSL لأندرويد مااتبناش"; exit 1; }
-  echo "إعادة بمسارات OpenSSL صريحة: $INST"
+  CRYPTO=$(find "$CARGO_TARGET_DIR/aarch64-linux-android/release/build" -path '*openssl-sys-*' -name libcrypto.a 2>/dev/null | head -1 || true)
+  [ -n "$CRYPTO" ] || { echo "!! OpenSSL لأندرويد مااتبناش"; find "$CARGO_TARGET_DIR" -name 'libcrypto*' 2>/dev/null | head; exit 1; }
+  LIBDIR=$(dirname "$CRYPTO"); INST=$(dirname "$LIBDIR")
+  echo "إعادة بمسارات OpenSSL صريحة: $LIBDIR"
   rm -rf "$PICOQUIC_BUILD_DIR"
   export OPENSSL_ROOT_DIR="$INST" OPENSSL_INCLUDE_DIR="$INST/include" \
-         OPENSSL_CRYPTO_LIBRARY="$INST/lib/libcrypto.a" OPENSSL_SSL_LIBRARY="$INST/lib/libssl.a" OPENSSL_USE_STATIC_LIBS=TRUE
+         OPENSSL_CRYPTO_LIBRARY="$CRYPTO" OPENSSL_SSL_LIBRARY="$LIBDIR/libssl.a" OPENSSL_USE_STATIC_LIBS=TRUE
   build_android
 fi
 cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/slipstream-client" "$JNI/libslipstream.so"
