@@ -58,7 +58,7 @@ export PATH="$NDK_BIN:$PATH"
 build_android() { cargo build --release --locked -p slipstream-client --target aarch64-linux-android --features "${FEATS%%,slipstream-server*}"; }
 if ! build_android; then
   # أداة NDK الخاصة بـ CMake ممكن ماتلاقيش OpenSSL برّه الـ sysroot — نديها المسارات صريحة ونعيد
-  CRYPTO=$(find "$CARGO_TARGET_DIR/aarch64-linux-android/release/build" -path '*openssl-sys-*' -name libcrypto.a 2>/dev/null | head -1 || true)
+  CRYPTO=$(find "$CARGO_TARGET_DIR/aarch64-linux-android/release/build" -path '*openssl-sys*' -path '*install/lib*' -name libcrypto.a 2>/dev/null | head -1 || true)
   [ -n "$CRYPTO" ] || { echo "!! OpenSSL لأندرويد مااتبناش"; find "$CARGO_TARGET_DIR" -name 'libcrypto*' 2>/dev/null | head; exit 1; }
   LIBDIR=$(dirname "$CRYPTO"); INST=$(dirname "$LIBDIR")
   echo "إعادة بمسارات OpenSSL صريحة: $LIBDIR"
