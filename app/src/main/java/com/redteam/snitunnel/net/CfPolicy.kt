@@ -238,9 +238,27 @@ object CfPolicy {
      * 13 و5.7 ميجا — يعني القفل مش بالضرورة «حصة موقع». كل القفلات اللي بتحصل في 3 دقايق = حدث واحد، ومعاه السياق اللي
      * يفرّق بين الفرضيات. القيم السالبة = مش معروفة (أحداث قبل 2.99.17).
      */
-    data class Event(val at: Long, val sites: Int, val bytes: Long, val sessionMs: Long, val conns10m: Int)
+    data class Event(val at: Long, val sites: Int, val bytes: Long, val sessionMs: Long, val conns10m: Int,
+                     /** 2.99.43 (problems.md #93): أكبر اتصال واحد (بايت) وأطوله (ms) على المواقع المقفولة وقت القفل — -1 = مش معروف */
+                     val maxConnBytes: Long = -1, val maxConnMs: Long = -1)
 
-    enum class Factor(val ar: String) { BYTES("الحجم الكلي"), SESSION("مدة النفق"), CONNS("الاتصالات الجديدة في 10 دقائق") }
+    enum class Factor(val ar: String) {
+        BYTES("الحجم الكلي"), SESSION("مدة النفق"), CONNS("الاتصالات الجديدة في 10 دقائق"),
+        CONN_BYTES("حجم أكبر اتصال واحد"), CONN_TIME("مدة أطول اتصال واحد")
+    }
+
+    /** 2.99.43: اتصال واحد عبر الوسيط — [end] = 0 لو لسه مفتوح */
+    data class Conn(val start: Long, val end: Long, val bytes: Long)
+
+    /**
+     * 2.99.43 (#93): أكبر اتصال واحد وأطوله من الاتصالات اللي كانت شغّالة وقت القفل (مفتوحة، أو اتقفلت في آخر [windowMs] —
+     * القفل نفسه بيموّتها قبل ما نعرف). (-1, -1) لو مفيش.
+     */
+    fun connStats(conns: List<Conn>, now: Long, windowMs: Long = 3 * MIN): Pair<Long, Long> {
+        val live = conns.filter { it.end == 0L || now - it.end <= windowMs }
+        if (live.isEmpty()) return -1L to -1L
+        return live.maxOf { it.bytes } to live.maxOf { (if (it.end == 0L) now else it.end) - it.start }
+    }
 
     /** كل عامل ومعامل اختلافه عبر الأحداث (الأصغر = الأثبت = الأرجح إنه السبب) — محتاج 3 أحداث معروفة القيمة */
     fun factors(events: List<Event>): List<Pair<Factor, Double>> {
@@ -248,6 +266,8 @@ object CfPolicy {
             Factor.BYTES to events.map { it.bytes }.filter { it > 0 },
             Factor.SESSION to events.map { it.sessionMs }.filter { it > 0 },
             Factor.CONNS to events.map { it.conns10m.toLong() }.filter { it > 0 },
+            Factor.CONN_BYTES to events.map { it.maxConnBytes }.filter { it > 0 },
+            Factor.CONN_TIME to events.map { it.maxConnMs }.filter { it > 0 },
         )
         return vals.mapNotNull { (f, xs) -> if (xs.size < 3) null else cv(xs).takeIf { !it.isNaN() }?.let { f to it } }.sortedBy { it.second }
     }

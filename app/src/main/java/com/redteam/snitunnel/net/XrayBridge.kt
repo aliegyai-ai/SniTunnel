@@ -248,6 +248,7 @@ class XrayBridge(
 
     private fun relayOne(c: Socket) {
         var r: Socket? = null
+        var rec: CfSaver.ConnRec? = null
         try {
             c.tcpNoDelay = true
             val up = try { connectTarget() } catch (e: Exception) {
@@ -257,29 +258,34 @@ class XrayBridge(
             r = up
             upstreams += up
             if (saverOn) CfSaver.onConnect()   // 2.99.17: سياق أحداث القفل
+            // 2.99.43 (#93): حجم ومدة الاتصال الواحد
+            rec = if (saverOn) CfSaver.connStart(up.inetAddress?.hostAddress) else null
             // 2.99.11: عدّاد وضع التوفير لكل عنوان (نسخة الـ VPN بس)
             val cnt = if (limited) up.inetAddress?.hostAddress else null
             // 2.99.13: أولوية التفاعلي — الاتصال اللي يعدّي 2 ميجا (فيديو/تحميل) بياخد نص حد وضع التوفير
             val pacer = if (cnt != null && saverOn) BulkPacer() else null
-            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream(), if (limited) SpeedLimit.Dir.DOWN else null, cnt, pacer); runCatching { c.shutdownOutput() } },
+            val rc = rec
+            val t = Thread({ pipe(up.getInputStream(), c.getOutputStream(), if (limited) SpeedLimit.Dir.DOWN else null, cnt, pacer, rc); runCatching { c.shutdownOutput() } },
                 "xray-relay-down").apply { isDaemon = true; start() }
-            pipe(c.getInputStream(), up.getOutputStream(), if (limited) SpeedLimit.Dir.UP else null, cnt); runCatching { up.shutdownOutput() }
+            pipe(c.getInputStream(), up.getOutputStream(), if (limited) SpeedLimit.Dir.UP else null, cnt, rec = rc); runCatching { up.shutdownOutput() }
             t.join()
         } catch (e: Exception) {
             AppLog.w(TAG, "وسيط: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             runCatching { c.close() }; runCatching { r?.close() }
             r?.let { upstreams -= it }
+            CfSaver.connEnd(rec)
         }
     }
 
     private fun pipe(i: java.io.InputStream, o: java.io.OutputStream, dir: SpeedLimit.Dir? = null, cnt: String? = null,
-                     pacer: BulkPacer? = null) {
+                     pacer: BulkPacer? = null, rec: CfSaver.ConnRec? = null) {
         val buf = ByteArray(32 * 1024)
         try {
             while (true) {
                 val n = i.read(buf, 0, SpeedLimit.chunk(dir, buf.size)); if (n < 0) break
                 if (cnt != null && saverOn) CfSaver.add(cnt, n)
+                rec?.bytes?.addAndGet(n.toLong())   // الاتجاهين على نفس العدّاد
                 pacer?.after(n)
                 SpeedLimit.take(dir, n)
                 o.write(buf, 0, n); o.flush()

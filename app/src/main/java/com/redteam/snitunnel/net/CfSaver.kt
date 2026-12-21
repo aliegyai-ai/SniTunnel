@@ -302,6 +302,33 @@ object CfSaver {
         synchronized(connTimes) { connTimes.addLast(now); while (connTimes.isNotEmpty() && now - connTimes.first > 10 * CfPolicy.MIN) connTimes.removeFirst() }
     }
     private fun conns10m(now: Long) = synchronized(connTimes) { connTimes.count { now - it <= 10 * CfPolicy.MIN } }
+
+    /** 2.99.43 (problems.md #93): كل اتصال عبر الوسيط بحجمه ومدته — عشان نعرف القفل على الاتصال الواحد ولا على العنوان */
+    class ConnRec(val ip: String, val start: Long) {
+        val bytes = java.util.concurrent.atomic.AtomicLong()
+        @Volatile var end = 0L
+    }
+    private val conns = ArrayList<ConnRec>()
+
+    fun connStart(ip: String?): ConnRec? {
+        if (!engaged || ip.isNullOrBlank()) return null
+        val now = System.currentTimeMillis()
+        val r = ConnRec(ip, now)
+        synchronized(conns) {
+            conns.removeAll { it.end > 0 && now - it.end > 10 * CfPolicy.MIN }
+            if (conns.size > 400) conns.removeAt(0)
+            conns += r
+        }
+        return r
+    }
+
+    fun connEnd(r: ConnRec?) { r?.end = System.currentTimeMillis() }
+
+    /** أكبر/أطول اتصال على عناوين الموقع ده (للحدث) */
+    private fun connStatsFor(n: String, site: String, now: Long): Pair<Long, Long> {
+        val mine = synchronized(conns) { conns.filter { siteOf(n, it.ip) == site }.map { CfPolicy.Conn(it.start, it.end, it.bytes.get()) } }
+        return CfPolicy.connStats(mine, now)
+    }
     private fun isExperiment() = st(net).lanes[current]?.experiment == true
     fun capUpKbps() = if (!engaged) 0 else CfPolicy.UP_KBPS
 
@@ -454,7 +481,7 @@ object CfSaver {
         l.learn = l.used >= CfPolicy.LEARN_MIN_BYTES
         l.pre = l.used <= 0
         val nIps = s.ipsOf(site).size
-        val kind = recordEvent(n, s, l.used, now)
+        val kind = recordEvent(n, s, l.used, now, if (engaged && n == net) connStatsFor(n, site, now) else -1L to -1L)
         if (l.learn) {
             synchronized(s) { s.blocks += Block(l.used, l.activeMs, now); while (s.blocks.size > MAX_OBS) s.blocks.removeAt(0) }
             AppLog.w(TAG, "${label(site)} أُغلق بعد ${mb(l.used)} ميغابايت و${CfPolicy.dur(l.activeMs)} استعمال${if (l.experiment) " (تجربة القياس)" else ""}" +
@@ -482,15 +509,16 @@ object CfSaver {
      * 2.99.17: قفلة ← «حدث قفل». لو فيه حدث في آخر 3 دقايق (موقع تاني اتقفل معاه) بيتضم له، غير كده حدث جديد بسياقه:
      * مدة الجلسة، والاتصالات الجديدة في 10 دقايق. (الحجم = استهلاك المواقع المقفولة.)
      */
-    private fun recordEvent(n: String, s: NetSt, bytes: Long, now: Long): CfPolicy.BlockKind = synchronized(s) {
+    private fun recordEvent(n: String, s: NetSt, bytes: Long, now: Long, cs: Pair<Long, Long>): CfPolicy.BlockKind = synchronized(s) {
         val last = s.events.lastOrNull()
         val kind = CfPolicy.blockKind(bytes, last?.let { now - it.at })
         val on = engaged && n == net
-        fun ctx() = CfPolicy.Event(now, 1, bytes, if (on && engagedAt > 0) now - engagedAt else -1, if (on) conns10m(now) else -1)
+        fun ctx() = CfPolicy.Event(now, 1, bytes, if (on && engagedAt > 0) now - engagedAt else -1, if (on) conns10m(now) else -1, cs.first, cs.second)
         when (kind) {
             // 2.99.19: استهلاك صفر = مقفول من قبل غالباً — مش حدث (problems.md #69)
             CfPolicy.BlockKind.PRE -> s.preCount++
-            CfPolicy.BlockKind.JOIN -> s.events[s.events.size - 1] = last!!.copy(sites = last.sites + 1, bytes = last.bytes + bytes)
+            CfPolicy.BlockKind.JOIN -> s.events[s.events.size - 1] = last!!.copy(sites = last.sites + 1, bytes = last.bytes + bytes,
+                maxConnBytes = maxOf(last.maxConnBytes, cs.first), maxConnMs = maxOf(last.maxConnMs, cs.second))
             CfPolicy.BlockKind.QUIET -> {
                 val q = s.quiet.lastOrNull()
                 // اتنين «بلا استهلاك» في 3 دقايق = قفلة واحدة لأكتر من موقع
@@ -759,6 +787,10 @@ object CfSaver {
         return lines.joinToString("\n")
     }
 
+    /** حدث محفوظ — قبل 2.99.43 كان 5 خانات (من غير أكبر/أطول اتصال) */
+    private fun evOf(a: JSONArray) = CfPolicy.Event(a.getLong(0), a.getInt(1), a.getLong(2), a.getLong(3), a.getInt(4),
+        a.optLong(5, -1), a.optLong(6, -1))
+
     /** 2.99.17: جدول أحداث القفل + الفرضيات (الأثبت الأول) */
     fun eventLines(s: NetSt): List<String> {
         val ev = synchronized(s) { s.events.toList() }
@@ -767,7 +799,9 @@ object CfSaver {
             "• ${java.text.SimpleDateFormat("dd/MM HH:mm", Locale.US).format(java.util.Date(e.at))}: " +
                 (if (e.sites > 0) "${e.sites} موقع" else "؟ موقع") + " · ${mb(e.bytes)} ميغابايت · " +
                 (if (e.sessionMs > 0) "النفق ${CfPolicy.dur(e.sessionMs)}" else "النفق ؟") + " · " +
-                (if (e.conns10m >= 0) "${e.conns10m} اتصال جديد/10 دقائق" else "الاتصالات ؟")
+                (if (e.conns10m >= 0) "${e.conns10m} اتصال جديد/10 دقائق" else "الاتصالات ؟") +
+                // 2.99.43 (#93)
+                (if (e.maxConnBytes >= 0) " · أكبر اتصال ${mb(e.maxConnBytes)} ميغابايت في ${CfPolicy.dur(e.maxConnMs.coerceAtLeast(0))}" else "")
         }.toMutableList()
         val f = CfPolicy.factors(ev)
         out += if (f.isEmpty()) "الفرضيات: تحتاج 3 أحداث بسياق معروف (لديك ${ev.count { it.sessionMs > 0 }})"
@@ -820,10 +854,10 @@ object CfSaver {
 
     private fun loadEvents(j: JSONObject, s: NetSt) {
         // 2.99.19
-        j.optJSONArray("qv")?.let { q -> for (i in 0 until q.length()) q.getJSONArray(i).let { s.quiet += CfPolicy.Event(it.getLong(0), it.getInt(1), it.getLong(2), it.getLong(3), it.getInt(4)) } }
+        j.optJSONArray("qv")?.let { q -> for (i in 0 until q.length()) q.getJSONArray(i).let { s.quiet += evOf(it) } }
         s.preCount = j.optInt("pc")
         val a = j.optJSONArray("ev")
-        if (a != null) { for (i in 0 until a.length()) a.getJSONArray(i).let { s.events += CfPolicy.Event(it.getLong(0), it.getInt(1), it.getLong(2), it.getLong(3), it.getInt(4)) }; return }
+        if (a != null) { for (i in 0 until a.length()) a.getJSONArray(i).let { s.events += evOf(it) }; return }
         // قبل 2.99.17: أحداث من القفلات المدمجة (السياق مجهول)
         synchronized(s) { CfPolicy.mergeBlocks(s.blocks.toList()) }.forEach { b -> s.events += CfPolicy.Event(b.at, -1, b.bytes, -1, -1) }
     }
@@ -879,8 +913,8 @@ object CfSaver {
                 val ev = synchronized(s) { s.events.toList() }
                 val qv = synchronized(s) { s.quiet.toList() }
                 o.put(n, JSONObject().put("lanes", ls).put("ips", ips)
-                    .put("ev", JSONArray(ev.map { JSONArray(listOf(it.at, it.sites, it.bytes, it.sessionMs, it.conns10m)) }))
-                    .put("qv", JSONArray(qv.map { JSONArray(listOf(it.at, it.sites, it.bytes, it.sessionMs, it.conns10m)) }))
+                    .put("ev", JSONArray(ev.map { JSONArray(listOf(it.at, it.sites, it.bytes, it.sessionMs, it.conns10m, it.maxConnBytes, it.maxConnMs)) }))
+                    .put("qv", JSONArray(qv.map { JSONArray(listOf(it.at, it.sites, it.bytes, it.sessionMs, it.conns10m, it.maxConnBytes, it.maxConnMs)) }))
                     .put("pc", s.preCount)
                     .put("blocks", JSONArray(bl.map { JSONArray(listOf(it.bytes, it.activeMs, it.at)) }))
                     .put("cools", JSONArray(co.map { JSONArray(listOf(it.lowMs, it.highMs)) }))

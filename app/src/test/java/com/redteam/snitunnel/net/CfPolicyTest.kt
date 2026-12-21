@@ -231,4 +231,29 @@ class CfPolicyTest {
         assertEquals("40 دقيقة", CfPolicy.dur(40 * MIN))
         assertEquals("2.5 ساعة", CfPolicy.dur((2.5 * HOUR).toLong()))
     }
+
+    // 2.99.43 (problems.md #93): أكبر/أطول اتصال واحد وقت القفل
+    @Test fun connStatsOnlyLiveOrJustEnded() {
+        val now = 100 * MIN
+        val c = listOf(
+            CfPolicy.Conn(now - 26 * MIN, 0, 70 * MB),             // مفتوح: 26 دقيقة و70 ميجا
+            CfPolicy.Conn(now - 40 * MIN, now - 2 * MIN, 5 * MB),  // اتقفل من دقيقتين (القفل موّته): 38 دقيقة
+            CfPolicy.Conn(now - 60 * MIN, now - 20 * MIN, 300 * MB), // خلص من 20 دقيقة — مالوش دعوة
+        )
+        val (b, ms) = CfPolicy.connStats(c, now)
+        assertEquals(70 * MB, b)
+        assertEquals(38 * MIN, ms)
+        assertEquals(-1L to -1L, CfPolicy.connStats(emptyList(), now))
+    }
+
+    @Test fun factorsIncludeSingleConnection() {
+        // نفس أكبر اتصال تقريباً (30 ميجا) والحجم الكلي متغيّر ← «حجم أكبر اتصال واحد» الأثبت
+        val ev = listOf(
+            CfPolicy.Event(0, 1, 95 * MB, 20 * MIN, 40, 31 * MB, 9 * MIN), CfPolicy.Event(0, 2, 40 * MB, 50 * MIN, 300, 29 * MB, 30 * MIN),
+            CfPolicy.Event(0, 1, 34 * MB, 5 * MIN, 120, 30 * MB, 2 * MIN))
+        assertEquals(CfPolicy.Factor.CONN_BYTES, CfPolicy.factors(ev).first().first)
+        // أحداث قديمة (من غير القياس) مابتدخلش في العامل الجديد
+        val old = ev.map { it.copy(maxConnBytes = -1, maxConnMs = -1) }
+        assertTrue(CfPolicy.factors(old).none { it.first == CfPolicy.Factor.CONN_BYTES || it.first == CfPolicy.Factor.CONN_TIME })
+    }
 }
