@@ -757,7 +757,7 @@ class SshVpnService : VpnService() {
         val st = VpnStateHolder.stats.value
         val name = com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.name ?: "SNI Tunnel"
         val text = when (VpnStateHolder.status.value) {
-            VpnStatus.CONNECTED -> "↓ ${com.redteam.snitunnel.formatBytes(st.rxRate)}/s  ↑ ${com.redteam.snitunnel.formatBytes(st.txRate)}/s"
+            VpnStatus.CONNECTED -> "↓ ${com.redteam.snitunnel.formatRate(st.rxRate)}  ↑ ${com.redteam.snitunnel.formatRate(st.txRate)}"
             VpnStatus.CONNECTING -> "Connecting… | جارٍ الاتصال"
             else -> VpnStateHolder.message.value
         }

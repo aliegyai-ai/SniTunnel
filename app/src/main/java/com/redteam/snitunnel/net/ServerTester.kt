@@ -104,7 +104,7 @@ object ServerTester {
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
             protector = noProtect, nativeLibDir = nativeLibDir,
-            workDir = ctx.cacheDir.absolutePath, socksPort = port
+            workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true
         )
         val t0 = System.nanoTime()
         try {
@@ -153,7 +153,7 @@ object ServerTester {
             catch (e: Exception) { return LightResult(false, 0, null, 0, e.describe()) }
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = nativeLibDir,
-            workDir = ctx.cacheDir.absolutePath, socksPort = port)
+            workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
         try {
             try { mgr.connect(cfg) } catch (e: Exception) { return LightResult(false, 0, null, 0, "لم يتصل: ${e.describe()}") }
             val latency = try { httpsLatency(port) } catch (e: Exception) {
@@ -208,7 +208,7 @@ object ServerTester {
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
             protector = noProtect, nativeLibDir = nativeLibDir,
-            workDir = ctx.cacheDir.absolutePath, socksPort = port)
+            workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
         var bytes = 0L; var sitesOk = 0; var tried = 0; var badPoints = 0
         val okHosts = HashSet<String>()
         val t0 = System.currentTimeMillis()

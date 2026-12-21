@@ -93,6 +93,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                 val sh = withContext(Dispatchers.IO) { ServerShell.openSmart(ctx, resolved, user.trim(), pass, panelKey, "لوحة الخادم") }
                 prefs.edit().putString("user_${prof.id}", user.trim()).putString("pass_${prof.id}", pass).apply()
                 shell = sh
+                com.redteam.snitunnel.net.ServerFail.ok(ctx, "لوحة الخادم")   // 2.99.38: الكارت يقول «آخر دخول ✓»
                 if (!sh.restricted) refreshServices(sh)
             } catch (e: Exception) {
                 error = com.redteam.snitunnel.net.ServerFail.record(ctx, "لوحة الخادم", "الدخول للخادم", ServerShell.explain(e, user.trim(), panelKey != null))
@@ -260,8 +261,8 @@ private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
         }
         if (cpu != null) LinearProgressIndicator(progress = { cpu / 100f }, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Stat("↓ In", rxRate?.let { "${formatBytes(it)}/s" } ?: "…")
-            Stat("↑ Out", txRate?.let { "${formatBytes(it)}/s" } ?: "…")
+            Stat("↓ In", rxRate?.let { com.redteam.snitunnel.formatRate(it) } ?: "…")
+            Stat("↑ Out", txRate?.let { com.redteam.snitunnel.formatRate(it) } ?: "…")
         }
         Text("Load ${m.load} · ${m.cpus} CPU · RAM ${m.memUsed}/${m.memTotal} MB · Disk ${m.disk}", fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -273,7 +274,7 @@ private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
 @Composable
 private fun Stat(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

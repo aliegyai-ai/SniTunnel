@@ -97,6 +97,14 @@ object CfIps {
             .sortedByDescending { m[it]?.lastOk ?: 0 }
     }
 
+    /** 2.99.38: عناوين Cloudflare اللي نجحت على الشبكة دي ومش مستبعدة دلوقتي (الأحدث الأول) — لمحدِّد الرقيب */
+    fun goodNow(n: Int = 5): List<String> {
+        val m = map() ?: return emptyList()
+        val now = System.currentTimeMillis()
+        return m.entries.filter { (_, st) -> st.deadUntil <= now && now - st.lastOk < GOOD_FOR_MS }
+            .sortedByDescending { it.value.lastOk }.map { it.key }.take(n)
+    }
+
     /** الأهداف من غير الميتة — ولو كلها ميتة بترجع كلها (يمكن الشبكة اتغيّرت) */
     fun <T> alive(targets: List<T>, ipOf: (T) -> String): List<T> {
         val keep = targets.filterNot { isDead(ipOf(it)) }

@@ -39,6 +39,8 @@ object ToolPulse {
         val hours: List<Double>,
         val bookWorking: Int, val bookTotal: Int,
         val serverErr: ServerFail.Entry?,
+        /** 2.99.38: آخر دخول ناجح للوحة الخادم (0 = ولا مرة) */
+        val panelOkAt: Long = 0L,
         val cfOn: Boolean, val cfEngaged: Boolean,
     )
 
@@ -82,14 +84,15 @@ object ToolPulse {
             if (all == 0) -1.0 else ok.toDouble() / all
         }
         val book = runCatching { AddressBook.ranked(ctx, net) }.getOrDefault(emptyList())
-        val err = ServerFail.recent(ctx).firstOrNull()?.takeIf { System.currentTimeMillis() - it.at < 86_400_000L }
+        // 2.99.38: الخطأ يفضل ظاهر بس لو مافيش نجاح للأداة نفسها بعده
+        val err = ServerFail.recent(ctx).firstOrNull()?.takeIf { System.currentTimeMillis() - it.at < 86_400_000L && it.at > ServerFail.lastOk(ctx, it.tool) }
         return Pulse(
             netLabel = label, last = last, doctor = doctor(ctx, net),
             speed = speed, speedNet = sp?.net.orEmpty(),
             dataToday = runCatching { DataPlan.today(ctx) }.getOrDefault(0L), planPct = plan?.percent, planWarn = plan?.warn == true,
             hours = hours,
             bookWorking = book.count { e -> (e.on(net)?.ok ?: 0) > 0 && !e.hiddenOn(net) }, bookTotal = book.size,
-            serverErr = err,
+            serverErr = err, panelOkAt = ServerFail.lastOk(ctx, "لوحة الخادم"),
             cfOn = runCatching { CfSaver.enabled(ctx) }.getOrDefault(false), cfEngaged = CfSaver.engaged,
         )
     }

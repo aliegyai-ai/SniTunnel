@@ -100,7 +100,7 @@ object EngineBench {
         val libDir = ctx.applicationInfo.nativeLibraryDir
         ServerTester.nativeLibDir = libDir
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = libDir,
-            workDir = ctx.cacheDir.absolutePath, socksPort = port)
+            workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
         val before = children(port).keys
         val t0 = System.nanoTime()
         try {

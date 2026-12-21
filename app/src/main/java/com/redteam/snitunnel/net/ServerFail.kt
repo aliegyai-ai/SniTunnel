@@ -124,6 +124,13 @@ object ServerFail {
     fun check(ctx: Context?, tool: String, step: String, r: ServerShell.Exec?, e: Throwable? = null, timeoutSec: Long = 25): String? =
         exec(r, e, timeoutSec)?.let { record(ctx, tool, step, it) }
 
+    /** 2.99.38: الأداة نجحت (دخول اللوحة مثلاً) — أخطاءها اللي قبل كده مابقتش «حالية» في كارت الأدوات */
+    fun ok(ctx: Context, tool: String) =
+        ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putLong("ok_$tool", System.currentTimeMillis()).apply()
+
+    fun lastOk(ctx: Context, tool: String): Long =
+        ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE).getLong("ok_$tool", 0L)
+
     fun recent(ctx: Context): List<Entry> = runCatching {
         val a = JSONArray(ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("list", "[]"))
         (0 until a.length()).map { i -> a.getJSONObject(i).let {

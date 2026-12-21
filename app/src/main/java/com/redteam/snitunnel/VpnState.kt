@@ -126,6 +126,9 @@ fun formatDuration(ms: Long): String {
 /** 2.99.37: معزول LTR (\u2066…\u2069) عشان «161.3 MB» ماتتقلبش جوه جملة عربية («MB 161.3 اليوم») */
 fun formatBytes(b: Long): String = "\u2066" + formatBytesRaw(b) + "\u2069"
 
+/** 2.99.38: سرعة «3.6 KB/s» كلها حتة واحدة معزولة — كانت «/3.6 KB» و«s» على سطر لوحدها */
+fun formatRate(b: Long): String = "\u2066" + formatBytesRaw(b) + "/s\u2069"
+
 fun formatBytesRaw(b: Long): String = when {
     b < 1024 -> "$b B"
     b < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", b / 1024.0)

@@ -40,6 +40,8 @@ object CensorLocator {
     private const val MAX_TTL = 20
     private const val FRESH = 12 * 3600_000L
     private const val BENIGN = "www.cloudflare.com"
+    /** 2.99.38: مواقع كبيرة ماحدش بيقفلها — هدف لفحص الاسم لو كل عناوين Cloudflare مقفولة */
+    private val BIG_SITES = listOf("www.google.com", "www.youtube.com", "www.microsoft.com")
 
     /** أسماء معروف إنها محجوبة في مصر (أي واحد يكفي) — الفحص بيجرّبها بالترتيب لحد ما يلاقي واحد محجوب */
     private val KNOWN_BLOCKED = listOf("www.aljazeera.net", "www.madamasr.com", "www.hrw.org", "www.torproject.org",
@@ -50,17 +52,23 @@ object CensorLocator {
         val byName: Boolean?, val byIp: Boolean?, val byProto: Boolean?,
         val blockedName: String?, val censorHop: Int?, val serverHop: Int?,
         /** القطع بإيه: reset (حقن RST) / closed (قفل) / silent (إسقاط صامت) */
-        val mode: String?, val residual: Boolean?
+        val mode: String?, val residual: Boolean?,
+        /** 2.99.38: UDP لعنوان الخادم شغّال (Hysteria2 أو AmneziaWG اتصلوا في آخر 6 ساعات) */
+        val udpOk: Boolean? = null,
+        /** على إيه اتعمل فحص الاسم: "cf" أو اسم موقع كبير (www.google.com…) */
+        val via: String? = null
     ) {
         fun json(): JSONObject = JSONObject().put("at", at).apply {
             byName?.let { put("byName", it) }; byIp?.let { put("byIp", it) }; byProto?.let { put("byProto", it) }
             blockedName?.let { put("name", it) }; censorHop?.let { put("censor", it) }; serverHop?.let { put("server", it) }
             mode?.let { put("mode", it) }; residual?.let { put("residual", it) }
+            udpOk?.let { put("udpOk", it) }; via?.let { put("via", it) }
         }
         companion object {
             fun from(o: JSONObject) = Result(o.optLong("at"),
                 o.optB("byName"), o.optB("byIp"), o.optB("byProto"), o.optString("name").ifBlank { null },
-                o.optI("censor"), o.optI("server"), o.optString("mode").ifBlank { null }, o.optB("residual"))
+                o.optI("censor"), o.optI("server"), o.optString("mode").ifBlank { null }, o.optB("residual"),
+                o.optB("udpOk"), o.optString("via").ifBlank { null })
             private fun JSONObject.optB(k: String) = if (has(k)) optBoolean(k) else null
             private fun JSONObject.optI(k: String) = if (has(k)) optInt(k) else null
         }
@@ -123,34 +131,44 @@ object CensorLocator {
         val netKey = NetworkMemory.current(ctx).first
         val net = underlying(ctx)
         val v4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
-        val cfAddrs = (AddressBook.hosts(ctx, 12).filter { it.matches(v4) }.take(3) +
-            listOf("104.16.0.1", "104.18.0.1", "172.67.0.1")).distinct()
         val creds = CredentialsRepository(ctx).loadAll()
         val domain = creds.firstOrNull { it.domain.isNotBlank() }?.domain?.trim()?.lowercase()
         val serverIp = (creds.map { it.serverIp } + ProfileStore.get(ctx).profiles.value.flatMap { listOf(it.serverIp, it.vServer) })
             .map { it.trim().substringBefore(':') }.firstOrNull { it.matches(v4) && !AddressPool.isCloudflare(it) }
 
-        // 1) عنوان Cloudflare يرد على الاسم العادي
-        onStep("البحث عن عنوان Cloudflare يردّ…")
-        var target: String? = null; var anyTcp = false
+        // 1) هدف يرد على اسم عادي. 2.99.38: الأول عناوين Cloudflare اللي شغّالة فعلاً على الشبكة دي،
+        //    ولو مفيش (فودافون بيقفلها بعد الاستهلاك) مواقع كبيرة باسمها هي — فاحص الأسماء بيقرا الاسم أياً كانت الوجهة.
+        onStep("البحث عن عنوان يردّ…")
+        val cfAddrs = (CfIps.goodNow(4) + AddressBook.hosts(ctx, 12).filter { it.matches(v4) }.take(2) +
+            listOf("104.16.0.1", "104.18.0.1")).distinct()
+        var target: String? = null; var benign = BENIGN; var via: String? = null; var anyTcp = false
         for (a in cfAddrs) {
             val r = probe(net, a, BENIGN, null)
             if (r != Reply.NOCONNECT) anyTcp = true
-            if (r == Reply.DATA) { target = a; break }
+            if (r == Reply.DATA) { target = a; via = "cf"; break }
+        }
+        if (target == null) for (site in BIG_SITES) {
+            onStep("تجربة عنوان $site…")
+            val ip = runCatching { (net?.getAllByName(site) ?: java.net.InetAddress.getAllByName(site)) }.getOrNull()
+                ?.firstOrNull { it is java.net.Inet4Address }?.hostAddress ?: continue
+            val r = probe(net, ip, site, null)
+            if (r != Reply.NOCONNECT) anyTcp = true
+            if (r == Reply.DATA) { target = ip; benign = site; via = site; break }
         }
         val byIp = serverIp?.let { ip ->
-            onStep("فحص عنوان خادمك المباشر…")
+            onStep("فحص عنوان خادمك المباشر (TCP)…")
             listOf(443, 22).none { p -> connect(net, ip, p, 5000)?.also { runCatching { it.close() } } != null }
         }
+        val udpOk = udpRecently(ctx, netKey)
         if (target == null) {
-            val r = Result(System.currentTimeMillis(), null, byIp, if (anyTcp) true else null, null, null, null, null, null)
-            AppLog.w(TAG, if (anyTcp) "TLS لا يمر إلى أي عنوان Cloudflare رغم أن TCP يصل — حجب بالبروتوكول" else "لا يصل أي عنوان Cloudflare")
+            val r = Result(System.currentTimeMillis(), null, byIp, if (anyTcp) true else null, null, null, null, null, null, udpOk, null)
+            AppLog.w(TAG, if (anyTcp) "TLS لا يمر إلى أي عنوان رغم أن TCP يصل — حجب بالبروتوكول" else "لا يصل أي عنوان (Cloudflare ولا المواقع الكبيرة) عبر TCP")
             return@withContext save(ctx, netKey, r)
         }
 
         // 2) بُعد الخادم (قبل أي اسم محجوب، عشان الحجب المتبقّي مايبوّظش القياس)
         onStep("قياس بُعد الخادم بالقفزات…")
-        val serverHop = CensorMath.serverHop(sweep(net, target, BENIGN))
+        val serverHop = CensorMath.serverHop(sweep(net, target, benign))
 
         // 3) اسم محجوب: نطاقك الأول، وبعدين الأسماء المعروفة (القطع لازم يتكرر مرتين)
         var blocked: String? = null; var fullReply: Reply? = null
@@ -163,7 +181,7 @@ object CensorLocator {
             blocked = n; fullReply = r1; break
         }
         if (blocked == null) {
-            val r = Result(System.currentTimeMillis(), false, byIp, false, null, null, serverHop, null, null)
+            val r = Result(System.currentTimeMillis(), false, byIp, false, null, null, serverHop, null, null, udpOk, via)
             return@withContext save(ctx, netKey, r)
         }
 
@@ -174,11 +192,20 @@ object CensorLocator {
 
         // 5) حجب متبقٍّ؟
         onStep("فحص الحجب المتبقّي…")
-        val residual = probe(net, target, BENIGN, null) != Reply.DATA
+        val residual = probe(net, target, benign, null) != Reply.DATA
 
         val r = Result(System.currentTimeMillis(), true, byIp, false,
-            if (blocked == domain) "نطاقك" else blocked, censorHop, serverHop, mode, residual)
+            if (blocked == domain) "نطاقك" else blocked, censorHop, serverHop, mode, residual, udpOk, via)
         save(ctx, netKey, r)
+    }
+
+    /** UDP لعنوان الخادم: Hysteria2 أو AmneziaWG اتصل على الشبكة دي في آخر 6 ساعات؟ (null = مااتجرّبوش) */
+    private fun udpRecently(ctx: Context, netKey: String): Boolean? {
+        val stats = NetworkMemory.stats(ctx, netKey)
+        val udp = ProfileStore.get(ctx).profiles.value.filter { it.protocol.isHysteria || it.protocol.isAwg }
+            .mapNotNull { stats[it.id] }.filter { it.tried }
+        if (udp.isEmpty()) return null
+        return udp.any { System.currentTimeMillis() - it.lastOkAt < 6 * 3600_000L }
     }
 
     private fun save(ctx: Context, netKey: String, r: Result): Result {
@@ -191,9 +218,18 @@ object CensorLocator {
 
     fun text(r: Result): String = buildString {
         fun mark(b: Boolean?) = when (b) { true -> "✗ محجوب"; false -> "✓ يمرّ"; null -> "– لم يُفحص" }
-        appendLine("بالاسم (SNI): ${mark(r.byName)}" + (r.blockedName?.let { " — مثال: \u2068$it\u2069" } ?: ""))
-        appendLine("بالعنوان (IP خادمك): ${mark(r.byIp)}")
+        val noTarget = r.byName == null && r.byProto != true
+        appendLine("بالاسم (SNI): " + (if (noTarget) "– لم يُفحص: لم يردّ أي عنوان (Cloudflare ولا المواقع الكبيرة)" else mark(r.byName)) +
+            (r.blockedName?.let { " — مثال: \u2068$it\u2069" } ?: ""))
+        // 2.99.38: الفحص المباشر TCP بس — وUDP من آخر اتصال Hysteria2/AmneziaWG (كان بيقول «محجوب» وHysteria2 شغّال)
+        appendLine("عنوان خادمك عبر TCP: ${mark(r.byIp)}")
+        appendLine("عنوان خادمك عبر UDP: " + when (r.udpOk) {
+            true -> "✓ يمرّ (اتصل Hysteria2 أو AmneziaWG مؤخراً)"
+            false -> "✗ لم يتصل Hysteria2 ولا AmneziaWG في آخر 6 ساعات"
+            null -> "– لم يُجرَّب على هذه الشبكة"
+        })
         appendLine("بالبروتوكول (TLS): ${mark(r.byProto)}")
+        r.via?.takeIf { it != "cf" }?.let { appendLine("فُحص الاسم على عنوان \u2068$it\u2069 (عناوين Cloudflare مغلقة الآن)") }
         r.serverHop?.let { appendLine("بُعد الخادم: \u2066$it\u2069 قفزة") }
         if (r.byName == true) {
             appendLine(when (r.mode) {
@@ -206,12 +242,14 @@ object CensorLocator {
                 ?: if (r.mode == "silent") "لا يمكن تحديده — الإسقاط الصامت لا يترك أثراً بالقفزات" else "لم يتحدد (القطع غير ثابت)")
             if (r.residual == true) appendLine("⚠ حجب متبقٍّ: بعد اسم محجوب يُقطع العنوان كله لفترة — الصيّاد يبدّل العناوين بعد كل فشل")
         }
-        append("ماذا يفعل الصيّاد: ")
+        append("الخلاصة: ")
         append(when {
-            r.byProto == true -> "يقدّم طرق UDP (Hysteria2 وAmneziaWG) والاتصال المباشر."
-            r.byName == true -> "يقدّم حيل الاسم: تقسيم ClientHello بأشكال مختلفة وحروف مختلطة وECH."
-            r.byIp == true -> "يتجنّب الطرق المباشرة ويقدّم Cloudflare."
-            else -> "لا حجب بالاسم على هذه الشبكة — الترتيب العادي."
+            r.byProto == true -> "TLS نفسه محجوب — الصيّاد يقدّم حيل الاسم، وطرق UDP (Hysteria2 وAmneziaWG) أنسب."
+            r.byName == true -> "الصيّاد يقدّم حيل الاسم: تقسيم ClientHello بأشكال مختلفة وحروف مختلطة وECH."
+            r.byIp == true && r.udpOk == true -> "طرق TCP المباشرة (Reality) لن تعمل الآن، أما Hysteria2 وAmneziaWG فتعمل — هي الأنسب."
+            r.byIp == true && r.udpOk == false -> "العنوان مغلق على TCP وUDP — طرق Cloudflare هي الباقية."
+            r.byIp == true -> "طرق TCP المباشرة (Reality) لن تعمل الآن — جرّب UDP وCloudflare."
+            else -> "لا حجب بالاسم على هذه الشبكة."
         })
     }
 }

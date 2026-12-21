@@ -180,7 +180,9 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
             tool("lab/panel")?.let { t ->
                 Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
                     val e = p?.serverErr
-                    if (e == null) Dot("لا أخطاء في آخر يوم", SigLime)
+                    val okAt = p?.panelOkAt ?: 0L
+                    if (e == null && okAt > 0 && System.currentTimeMillis() - okAt < 86_400_000L) Dot("آخر دخول ${ToolPulse.ago(okAt)} ✓", SigLime)
+                    else if (e == null) Dot("لا أخطاء في آخر يوم", SigLime)
                     else Dot((if (e.tool == t.title) "" else "${e.tool}: ") + "خطأ ${ToolPulse.ago(e.at)}", BrandError)   // 2.99.37: من غير تكرار اسم الكارت
                 }
             }

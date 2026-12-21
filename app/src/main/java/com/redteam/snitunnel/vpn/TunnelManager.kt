@@ -36,8 +36,12 @@ class TunnelManager(
     /** منفذ SOCKS المحلي — 1080 للاتصال، ومنفذ حر لكل اختبار */
     val socksPort: Int = 1080,
     /** 2.94: الـ VPN بس بيلتزم بـ «حد السرعة» — الصيّاد والاختبارات وقياس المحرّكات لأ */
-    private val speedLimited: Boolean = false
+    private val speedLimited: Boolean = false,
+    /** 2.99.38: تجربة (الصيّاد والاختبارات) — فشلها متوقع، فبيتسجّل «تحذير» مش «خطأ» عشان عدّاد الأخطاء يبقى للأعطال الحقيقية */
+    private val trial: Boolean = false
 ) {
+    private fun failLog(msg: String, e: Throwable?) = if (trial) AppLog.w(TAG, "تجربة: $msg", e) else AppLog.e(TAG, msg, e)
+
     /** تحذير من آخر اتصال — بيتعرض لو الترافيك مامرّش */
     @Volatile var lastWarning: String? = null
         private set
@@ -144,7 +148,7 @@ class TunnelManager(
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
             AppLog.i(TAG, "نجح Hysteria2 خلال ${lastConnectMs}ms")
         } catch (e: Exception) {
-            AppLog.e(TAG, "فشل Hysteria2 — ${bridge.diag()}", e)
+            failLog("فشل Hysteria2 — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
             throw e
         }
@@ -171,7 +175,7 @@ class TunnelManager(
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
             AppLog.i(TAG, "نجح AmneziaWG خلال ${lastConnectMs}ms (مصافحة ${bridge.handshakeMs}ms)")
         } catch (e: Exception) {
-            AppLog.e(TAG, "فشل AmneziaWG — ${bridge.diag()}", e)
+            failLog("فشل AmneziaWG — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
             throw e
         }
@@ -300,7 +304,7 @@ class TunnelManager(
         } catch (e: Exception) {
             val took = (System.nanoTime() - t0) / 1_000_000
             val diag = bridge.diag()
-            AppLog.e(TAG, "فشل وضع WebSocket بعد ${took}ms — الجسر: $diag", e)
+            failLog("فشل وضع WebSocket بعد ${took}ms — الجسر: $diag", e)
             try { client.disconnect() } catch (_: Exception) {}
             try { bridge.stop() } catch (_: Exception) {}
             throw IOException("${e.describe()} | WS[$diag]", e)
@@ -378,7 +382,7 @@ class TunnelManager(
         } catch (e: Exception) {
             val took = (System.nanoTime() - t0) / 1_000_000
             val diag = bridge.diag()
-            AppLog.e(TAG, "فشل وضع Payload بعد ${took}ms — الجسر: $diag", e)
+            failLog("فشل وضع Payload بعد ${took}ms — الجسر: $diag", e)
             try { client.disconnect() } catch (_: Exception) {}
             try { bridge.stop() } catch (_: Exception) {}
             throw IOException("${e.describe()} | Payload[$diag]", e)
@@ -433,7 +437,7 @@ class TunnelManager(
             lastConnectMs = (System.nanoTime() - t0) / 1_000_000
             AppLog.i(TAG, "نجح Xray — أول طلب عبر النفق خد ${ms}ms")
         } catch (e: Exception) {
-            AppLog.e(TAG, "فشل Xray — ${bridge.diag()}", e)
+            failLog("فشل Xray — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
             val fb = cfg.sshFallback
             if (fb != null) {
