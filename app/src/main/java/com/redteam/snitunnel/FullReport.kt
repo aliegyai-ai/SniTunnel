@@ -157,6 +157,12 @@ object FullReport {
                 appendLine("--- وضع التوفير على طرق Cloudflare ---")
                 appendLine(it)
             }
+            // 2.99.36: آخر «محدِّد الرقيب» على الشبكة الحالية
+            com.redteam.snitunnel.net.CensorLocator.last(ctx)?.let {
+                appendLine()
+                appendLine("--- آخر محدِّد الرقيب ---")
+                appendLine(com.redteam.snitunnel.net.CensorLocator.text(it).trim())
+            }
             prefs.getString("cfdiag", null)?.let {
                 appendLine()
                 appendLine("--- آخر تشخيص Cloudflare ---")

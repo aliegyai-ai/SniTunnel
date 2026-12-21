@@ -95,6 +95,8 @@ object ConfigBuilder {
             vMux = p.vMux,
             vFragment = p.vFragment,
             vSniMixed = p.vSniMixed,
+            vFragMode = p.vFragMode,
+            vEch = p.vEch,
             vProto = outs.joinToString("+") { it.proto },
             xrayOuts = outs,
             sshFallback = fallback,

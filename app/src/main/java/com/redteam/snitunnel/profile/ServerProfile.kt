@@ -165,6 +165,10 @@ data class ServerProfile(
     val vFragment: Boolean = false,
     /** حروف الـ SNI كبيرة وصغيرة مختلطة (yT3.GgPhT.cOm) — الفلتر اللي بيقارن الاسم حرفياً مابيتعرفش عليه */
     val vSniMixed: Boolean = false,
+    /** 2.99.36: شكل التقسيم ("" = إعداد الحيل العام، أو tiny/slow/split/tiny2 — [com.redteam.snitunnel.net.TlsTricks.FRAG_MODES]) */
+    val vFragMode: String = "",
+    /** 2.99.36: ECH — اسم الموقع الحقيقي يتشفّر (بيشتغل مع Cloudflare)، وXray بيجيب الإعداد من DoH */
+    val vEch: Boolean = false,
     /** payload بيتبعت قبل اتصال Xray — نفس فكرة ssh80 (اختياري) */
     val vPayload: String = "",
     val vTrojanPath: String = "/trojan",
@@ -222,7 +226,7 @@ data class ServerProfile(
         put("ssPassword", ssPassword); put("ssMethod", ssMethod); put("ssCertRaw", ssCertRaw)
         put("vServer", vServer); put("vPort", vPort); put("vUuid", vUuid); put("vPath", vPath); put("vSecurity", vSecurity)
         put("vHost", vHost); put("vSni", vSni); put("vPassword", vPassword)
-        put("vMux", vMux); put("vFragment", vFragment); put("vSniMixed", vSniMixed); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
+        put("vMux", vMux); put("vFragment", vFragment); put("vSniMixed", vSniMixed); put("vFragMode", vFragMode); put("vEch", vEch); put("vPayload", vPayload); put("vTrojanPath", vTrojanPath)
         put("vSsPath", vSsPath); put("smartSshId", smartSshId)
         put("vNetwork", vNetwork); put("vServiceName", vServiceName); put("vFlow", vFlow); put("vFp", vFp)
         put("vAlpn", vAlpn); put("vPbk", vPbk); put("vSid", vSid); put("vSpx", vSpx)
@@ -312,6 +316,8 @@ data class ServerProfile(
             vMux = o.optBoolean("vMux", true),
             vFragment = o.optBoolean("vFragment", false),
             vSniMixed = o.optBoolean("vSniMixed", false),
+            vFragMode = o.optString("vFragMode", ""),
+            vEch = o.optBoolean("vEch", false),
             vPayload = o.optString("vPayload", ""),
             vTrojanPath = o.optString("vTrojanPath", "/trojan"),
             vSsPath = o.optString("vSsPath", "/ss"),

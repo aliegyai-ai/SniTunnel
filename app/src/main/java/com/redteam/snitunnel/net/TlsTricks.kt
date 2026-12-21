@@ -22,6 +22,26 @@ object TlsTricks {
 
     val PACKET_OPTIONS = listOf("tlshello", "1-1", "1-2", "1-3", "1-5")
 
+    /**
+     * 2.99.36: أشكال تقسيم إضافية يختار بينها عقل الصيّاد (problems.md #86). الافتراضي (فاضي) = إعداد الحيل العام.
+     * tiny: قطع 1–3 بايت (الاسم بيتوزّع على قطع كتير) · slow: قطع متوسطة بتأخير أطول (رقيب بيستنى وقت قصير)
+     * split: أول 3 كتابات TCP بدل الـ ClientHello بس · tiny2: قطع 5–15 من غير تأخير (أسرع)
+     */
+    val FRAG_MODES = mapOf(
+        "tiny" to Triple("tlshello", "1-3", "1-2"),
+        "slow" to Triple("tlshello", "20-40", "30-60"),
+        "split" to Triple("1-3", "10-30", "5-10"),
+        "tiny2" to Triple("tlshello", "5-15", "0"),
+    )
+
+    fun fragFor(mode: String): org.json.JSONObject {
+        val (p, l, i) = FRAG_MODES[mode] ?: Triple(fragPackets, fragLength, fragInterval)
+        return org.json.JSONObject().put("packets", p).put("length", l).put("interval", i)
+    }
+
+    /** 2.99.36: DoH اللي Xray بيجيب منه إعداد ECH */
+    const val ECH_DOH = "https://1.1.1.1/dns-query"
+
     fun load(ctx: Context) {
         val sp = ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         fragPackets = sp.getString("frag_packets", "tlshello")?.takeIf { it in PACKET_OPTIONS } ?: "tlshello"

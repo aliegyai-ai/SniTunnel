@@ -171,6 +171,14 @@ def main(out_dir):
             observatory={"subjectSelector": ["proxy-"], "probeURL": "http://www.gstatic.com/generate_204",
                          "probeInterval": "30s", "enableConcurrency": True}),
     }
+    # 2.99.36: أشكال التقسيم الجديدة (TlsTricks.FRAG_MODES) + ECH (TlsTricks.ECH_DOH)
+    for m, (pk, ln, iv) in {"tiny": ("tlshello", "1-3", "1-2"), "slow": ("tlshello", "20-40", "30-60"),
+                            "split": ("1-3", "10-30", "5-10"), "tiny2": ("tlshello", "5-15", "0")}.items():
+        fm = {"tag": "frag", "protocol": "freedom", "settings": {"fragment": {"packets": pk, "length": ln, "interval": iv}}}
+        files["vless-ws-tls-fragment-" + m] = cfg([out("vless", UUID, stream("ws", "tls", alpn=["http/1.1"], frag=True))], [fm])
+    ech_st = stream("ws", "tls", alpn=["http/1.1"])
+    ech_st["tlsSettings"].update({"echConfigList": "https://1.1.1.1/dns-query"})
+    files["vless-ws-tls-ech"] = cfg([out("vless", UUID, ech_st)])
     pin = os.urandom(32).hex()
     files["hysteria-xray-hop-obfs-limit"] = hy("20000-40000", rnd_pass(), 500, 1000, pin)
     files["hysteria-xray-down-limit-only"] = hy("", "", 0, 1000, pin)

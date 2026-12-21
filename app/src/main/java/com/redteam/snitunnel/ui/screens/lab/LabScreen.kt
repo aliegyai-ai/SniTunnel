@@ -39,6 +39,7 @@ data class LabTool(val route: String, val title: String, val desc: String, val i
 val LAB_TOOLS = listOf(
     // تشخيص
     LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق، وتشخيص Cloudflare", Icons.Outlined.MedicalServices, com.redteam.snitunnel.ui.theme.Tone.Green),
+    LabTool("lab/censor", "محدِّد الرقيب", "أين يقع الحجب بالقفزات، وهل هو بالاسم أم بالعنوان أم بالبروتوكول", Icons.Outlined.MyLocation, com.redteam.snitunnel.ui.theme.Tone.Rose),
     LabTool("lab/diary", "مفكرة الشبكة", "أي طريقة تعمل في أي ساعة", Icons.Outlined.CalendarMonth, com.redteam.snitunnel.ui.theme.Tone.Green),
     LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، والمحرّكات", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Sea),
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, com.redteam.snitunnel.ui.theme.Tone.Slate),
@@ -241,6 +242,7 @@ private class Symptom(val title: String, val steps: List<Pair<String, String>>)
 private val SYMPTOMS = listOf(
     Symptom("لا يتصل", listOf(
         "lab/doctor" to "يفحص الشبكة ويجرّب كل الطرق · دقيقة تقريباً",
+        "lab/censor" to "يحدّد نوع الحجب ومكانه، ويخبر الصيّاد بأي حيلة يبدأ · 20 ثانية",
         "lab/camo" to "إن كان تطبيق واحد فقط لا يعمل (بنك مثلاً): أخرِجه من النفق",
         "lab/rings" to "إن كانت كل الطرق مغلقة: يبحث الصيّاد عن عنوان جديد",
         "lab/panel" to "يتأكد أن الخدمات تعمل على الخادم",

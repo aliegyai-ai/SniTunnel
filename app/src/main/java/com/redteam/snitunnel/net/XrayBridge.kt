@@ -68,6 +68,10 @@ class XrayBridge(
     private val fragment: Boolean = false,
     /** SNI بحروف مختلطة (أو لو مفعّل للكل من حيل TLS) */
     private val sniMixed: Boolean = false,
+    /** 2.99.36: شكل التقسيم (فاضي = الإعداد العام) */
+    private val fragMode: String = "",
+    /** 2.99.36: ECH (TLS بس، مش Reality) */
+    private val ech: Boolean = false,
     /** 2.94: النسخة بتاعة الـ VPN بس بتلتزم بـ «حد السرعة» ([SpeedLimit]) — الصيّاد وأدوات القياس لأ */
     private val limited: Boolean = false
 ) {
@@ -350,7 +354,9 @@ class XrayBridge(
                 s.put("tlsSettings", JSONObject()
                     .put("serverName", serverName)
                     .put("fingerprint", st.fingerprint.ifBlank { "chrome" })
-                    .apply { if (alpn.isNotEmpty()) put("alpn", JSONArray(alpn)) })
+                    .apply { if (alpn.isNotEmpty()) put("alpn", JSONArray(alpn)) }
+                    // 2.99.36: ECH — Xray بيسأل DoH عن سجل HTTPS بتاع الاسم (Cloudflare بيرجّع إعداد cloudflare-ech.com)
+                    .apply { if (ech) put("echConfigList", TlsTricks.ECH_DOH) })
             }
             "reality" -> s.put("realitySettings", JSONObject()
                 .put("serverName", serverName)
@@ -440,8 +446,7 @@ class XrayBridge(
             if (adRule != null) put(AdBlock.outbound())
             // مخرج التقسيم: كل مخارج البروكسي بتطلع من خلاله (dialerProxy) فأول رسالة TLS تتقسم
             if (fragOn) put(JSONObject().put("tag", FRAG_TAG).put("protocol", "freedom")
-                .put("settings", JSONObject().put("fragment", JSONObject()
-                    .put("packets", TlsTricks.fragPackets).put("length", TlsTricks.fragLength).put("interval", TlsTricks.fragInterval)))
+                .put("settings", JSONObject().put("fragment", TlsTricks.fragFor(fragMode)))
                 .apply { if (smallSndBuf) put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt", sndBufOpt()))) })
         }
         val root = JSONObject()

@@ -39,7 +39,7 @@ object ComboLife {
         p.protocol.isAwg -> "awg|${p.awgEndpoint.trim()}|${p.awgI1Mode}|${if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else ""}"
         p.protocol.isGoose -> "goose"
         p.protocol.isXray -> "x|${p.protocol.name}|${p.vServer.trim()}|${p.vPort}|${p.vNetwork}|${p.vSecurity}|${p.vSni.ifBlank { p.vHost }.trim()}|" +
-            "${p.vFragment}|${p.vSniMixed}|${p.vFp}"
+            "${p.vFragment}|${p.vSniMixed}|${p.vFp}|${p.vFragMode}|${p.vEch}"
         else -> "o|${p.protocol.name}|${p.plProxy.trim()}|${p.plHost.trim()}|${p.plPort}|${p.serverIp.trim()}"
     }
 

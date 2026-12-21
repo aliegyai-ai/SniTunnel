@@ -53,6 +53,8 @@ data class TunnelConfig(
     val vMux: Boolean = true,
     val vFragment: Boolean = false,
     val vSniMixed: Boolean = false,
+    val vFragMode: String = "",
+    val vEch: Boolean = false,
     /** إعدادات النقل والتأمين لـ Xray (ws/grpc/xhttp/… + tls/reality) */
     val stream: com.redteam.snitunnel.net.XrayStream = com.redteam.snitunnel.net.XrayStream(),
     /** مخارج Xray (واحد أو أكتر لـ Auto) */

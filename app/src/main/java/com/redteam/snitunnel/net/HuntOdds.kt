@@ -151,7 +151,8 @@ object HuntOdds {
     fun ipKey(host: String): String = host.trim().lowercase().let { h -> if (AddressPool.v4(h) != null) HuntPlanner.key24(h) else "h:$h" }
 
     /** مفتاح حيلة TLS من الإعداد نفسه */
-    fun trickKey(fragment: Boolean, mixed: Boolean, fp: String): String =
-        listOfNotNull("frag".takeIf { fragment }, "mix".takeIf { mixed }, "fp".takeIf { fp.equals("randomized", true) })
+    fun trickKey(fragment: Boolean, mixed: Boolean, fp: String, fragMode: String = "", ech: Boolean = false): String =
+        listOfNotNull((if (fragMode.isBlank()) "frag" else "frag:$fragMode").takeIf { fragment }, "mix".takeIf { mixed },
+            "fp".takeIf { fp.equals("randomized", true) }, "ech".takeIf { ech })
             .joinToString("+").ifBlank { "none" }
 }

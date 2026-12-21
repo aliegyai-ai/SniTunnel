@@ -226,6 +226,14 @@ object ConnectionHunter {
         Cand(c.base, c.profile.copy(vFragment = true), "${c.label} · Fragment", "حيلة TLS", false, c.host, c.port, trick = true),
         Cand(c.base, c.profile.copy(vFragment = true, vSniMixed = true), "${c.label} · Fragment + SNI مختلط", "حيلة TLS", false, c.host, c.port, trick = true),
         Cand(c.base, c.profile.copy(vFp = "randomized"), "${c.label} · بصمة عشوائية", "حيلة TLS", false, c.host, c.port, trick = true)
+    ) + (
+        // 2.99.36 (أدوات الصيّاد): أشكال تقسيم أكتر — العقل بيعرف لوحده أنهي بيعدّي على كل شبكة
+        TlsTricks.FRAG_MODES.keys.map { m ->
+            Cand(c.base, c.profile.copy(vFragment = true, vFragMode = m), "${c.label} · Fragment ($m)", "حيلة TLS", false, c.host, c.port, trick = true)
+        } +
+        // ECH: Cloudflare بس (الاسم الحقيقي بيتشفّر جوه اسم Cloudflare العام)
+        listOfNotNull(Cand(c.base, c.profile.copy(vEch = true), "${c.label} · ECH", "حيلة TLS", false, c.host, c.port, trick = true)
+            .takeIf { c.cf && c.profile.vSecurity.equals("tls", true) && !isH3(c.profile) })
     )
 
     /**
@@ -713,7 +721,7 @@ object ConnectionHunter {
         }
         val port = when { c.port > 0 -> c.port; fam == "hy" -> p.hyPort; fam == "reality" -> p.vPort; else -> 0 }
         val viaHost = (c.cf || c.trick) && c.host.isNotBlank()
-        val trick = if (viaHost) HuntOdds.trickKey(p.vFragment, p.vSniMixed, p.vFp) else "none"
+        val trick = if (viaHost) HuntOdds.trickKey(p.vFragment, p.vSniMixed, p.vFp, p.vFragMode, p.vEch) else "none"
         // المصدر من غير أرقام (مثلاً «جار …» أو «دائرة: …») عشان يتجمّع
         val src = c.why.substringBefore(':').filter { !it.isDigit() && it != '.' }.trim().take(24)
         return HunterBrain.Arm(key(c), family(p), fam, if (viaHost) c.host.trim() else "", port, trick, c.name.trim(), src, c.ring, stages)
@@ -1037,7 +1045,7 @@ object ConnectionHunter {
                 c.host.isNotBlank() && (c.cf || c.trick) ->
                     HuntOdds.sample(app, netKey, HuntOdds.IP, HuntOdds.ipKey(c.host), rnd, prior(c.why)) *
                         HuntOdds.sample(app, netKey, HuntOdds.PORT, c.port.toString(), rnd) *
-                        HuntOdds.sample(app, netKey, HuntOdds.TRICK, HuntOdds.trickKey(c.profile.vFragment, c.profile.vSniMixed, c.profile.vFp), rnd, 0.6)
+                        HuntOdds.sample(app, netKey, HuntOdds.TRICK, HuntOdds.trickKey(c.profile.vFragment, c.profile.vSniMixed, c.profile.vFp, c.profile.vFragMode, c.profile.vEch), rnd, 0.6)
                 c.nameKind.isNotEmpty() -> HuntOdds.sample(app, netKey, HuntOdds.NAME, "${c.nameKind}:${c.name}", rnd)
                 else -> 0.5
             }
@@ -1080,7 +1088,7 @@ object ConnectionHunter {
         update { it.copy(tried = it.tried + 1) }
         val ipK = HuntOdds.ipKey(c.host)
         val portK = c.port.toString()
-        val trK = HuntOdds.trickKey(c.profile.vFragment, c.profile.vSniMixed, c.profile.vFp)
+        val trK = HuntOdds.trickKey(c.profile.vFragment, c.profile.vSniMixed, c.profile.vFp, c.profile.vFragMode, c.profile.vEch)
         fun odds(r: Double) {
             if ((c.cf || c.trick) && c.host.isNotBlank()) {
                 HuntOdds.record(app, netKey, HuntOdds.IP, ipK, r)
@@ -1362,7 +1370,7 @@ object ConnectionHunter {
         val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
         // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
         val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL" || HunterTools.tlsBlocked(app, netKey) ||
-            sniFilter(app, netKey))
+            sniFilter(app, netKey) || CensorLocator.nameFilter(app, netKey))   // 2.99.36: محدِّد الرقيب
             cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried && !skipped(it, known, winHosts) }
         else emptyList()
         val directF = fresh(direct)
