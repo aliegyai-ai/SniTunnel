@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-21 12:15** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-21 12:33** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.39** (versionCode 172)، آخر تعديل 2026-12-21 12:15.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.38-test** — 2026-12-21 11:07.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.39-test** — 2026-12-21 12:33.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 227 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **90** (أعلى رقم مستخدم في كل الفروع: 89).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.39 (172) | 2026-12-21 12:15 | 2.99.39: import fillMaxSize في LogPanel | +227 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50778236123) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.39 (172) | 2026-12-21 12:15 | 2.99.39: import fillMaxSize في LogPanel | +227 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50778236123) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.39-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.39-test) | تجريبي (Pre-release) | 2026-12-21 12:33 |
 | [v2.99.38-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.38-test) | تجريبي (Pre-release) | 2026-12-21 11:07 |
 | [v2.99.37-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.37-test) | تجريبي (Pre-release) | 2026-12-21 09:27 |
 | [v2.99.36-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.36-test) | تجريبي (Pre-release) | 2026-12-21 08:39 |
@@ -46,11 +47,21 @@
 | [v2.99.34-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.34-test) | تجريبي (Pre-release) | 2026-12-21 06:56 |
 | [v2.99.33-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.33-test) | تجريبي (Pre-release) | 2026-12-21 05:41 |
 | [v2.99.32-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.32-test) | تجريبي (Pre-release) | 2026-12-21 05:09 |
-| [v2.99.31-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.31-test) | تجريبي (Pre-release) | 2026-12-20 23:26 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-21 12:15 · `48eca78` · 2.99.39: import fillMaxSize في LogPanel
+- 2026-12-21 11:57 · `7cdf296` · 2.99.39: الصيّاد يدوي بس + أدوات ما بعد النجاح بزرار + تصليحات ECH/اللوحة/السجل (#89)
+- 2026-12-21 11:07 · `1699ede` · docs: CI ✅ لـ 2.99.38 [skip ci]
+- 2026-12-21 10:50 · `44a8845` · 2.99.38: محدِّد الرقيب يفحص الاسم على عناوين شغّالة ويفصل TCP/UDP، سرعة /s معزولة، كارت اللوحة بعد النجاح، وتجارب الصيّاد تحذير مش خطأ (#88)
+- 2026-12-21 09:27 · `f1b57f5` · docs: CI ✅ لـ 2.99.37 [skip ci]
+- 2026-12-21 09:10 · `6bf79d1` · 2.99.37: لوحة الخادم وجلب AmneziaWG وخادمي من جوه النفق لو العنوان محجوب + تصليحات صفحة الأدوات (#87)
+- 2026-12-21 08:39 · `0550d69` · docs: CI ✅ لـ 2.99.36 [skip ci]
+- 2026-12-21 08:31 · `086a8e7` · docs: CI ✅ لـ 2.99.35 [skip ci]
+- 2026-12-21 08:23 · `8298d60` · 2.99.36: أدوات الصيّاد — 4 أشكال تقسيم، ECH عبر Cloudflare، ومحدِّد الرقيب بالـ TTL (#86)
+- 2026-12-21 08:13 · `f76c0c6` · 2.99.35: تصليحات الواجهة من سكرينات 2.99.34 — problems #85
+- 2026-12-21 06:57 · `483719d` · docs: نتيجة CI لـ 2.99.34 ✅ — problems #83 و#84 [skip ci]
+- 2026-12-21 06:39 · `f0625d0` · 2.99.34: «خارج التمويه» + أيقونات من جسم الحرباية + ثيم فاتح وألوان طبيعة — problems #83 و#84
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
