@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-21 20:43** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-21 21:01** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.45** (versionCode 178)، آخر تعديل 2026-12-21 20:43.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.44-test** — 2026-12-21 19:49.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.45-test** — 2026-12-21 21:00.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 245 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **95** (أعلى رقم مستخدم في كل الفروع: 94).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.45 (178) | 2026-12-21 20:43 | ci: slipstream build — work with cache-restored src dir (#94) | +245 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50872306677) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.45 (178) | 2026-12-21 20:43 | ci: slipstream build — work with cache-restored src dir (#94) | +245 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50872306677) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.45-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.45-test) | تجريبي (Pre-release) | 2026-12-21 21:00 |
 | [v2.99.44-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.44-test) | تجريبي (Pre-release) | 2026-12-21 19:49 |
 | [v2.99.43-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.43-test) | تجريبي (Pre-release) | 2026-12-21 18:50 |
 | [v2.99.42-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.42-test) | تجريبي (Pre-release) | 2026-12-21 16:31 |
@@ -46,11 +47,21 @@
 | [v2.99.40-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.40-test) | تجريبي (Pre-release) | 2026-12-21 13:39 |
 | [v2.99.39-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.39-test) | تجريبي (Pre-release) | 2026-12-21 12:33 |
 | [v2.99.38-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.38-test) | تجريبي (Pre-release) | 2026-12-21 11:07 |
-| [v2.99.37-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.37-test) | تجريبي (Pre-release) | 2026-12-21 09:27 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-21 20:43 · `09efdd1` · ci: slipstream build — work with cache-restored src dir (#94)
+- 2026-12-21 20:24 · `cb26cd4` · 2.99.45: DNS tunnel test — more resolvers, multipath combo, plain probe first (#94)
+- 2026-12-21 20:21 · `b30e9cd` · docs: first slipstream results on Vodafone data [skip ci]
+- 2026-12-21 20:15 · `ee8e6c8` · docs: slipstream server setup ran on the server ✅ [skip ci]
+- 2026-12-21 19:50 · `a007e20` · docs: 2.99.44 CI ✅ [skip ci]
+- 2026-12-21 19:33 · `4195a26` · ci: slipstream android — find vendored OpenSSL in new cargo build-dir layout (#94)
+- 2026-12-21 19:27 · `07b3313` · ci: slipstream android — pass vendored OpenSSL paths to picoquic CMake on retry (#94)
+- 2026-12-21 19:17 · `a99ae99` · 2.99.44: slipstream phase 1 — DNS tunnel test tool + server script (#94)
+- 2026-12-21 18:52 · `cdf9918` · docs: 2.99.43 CI ✅ [skip ci]
+- 2026-12-21 18:33 · `fa20a35` · 2.99.43: قياس أكبر/أطول اتصال واحد في أحداث قفل Cloudflare (#93)
+- 2026-12-21 17:07 · `2eddee1` · docs: keeper-setup على الخادم ✅ (2.99.42) [skip ci]
+- 2026-12-21 16:35 · `07c34bb` · docs: 2.99.42 CI ✅ [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
