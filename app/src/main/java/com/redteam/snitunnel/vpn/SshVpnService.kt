@@ -251,21 +251,28 @@ class SshVpnService : VpnService() {
         // 2.99.22 (problems.md #72): البدائل بترتيب الطرق — Reality ← Hysteria2 ← AmneziaWG ← Cloudflare (واحد من كل نوع،
         // حتى لو مانجحش قبل كده على الشبكة دي)، وبعدهم اللي نجح قبل كده على الشبكة دي
         val others = if (!st.autoFallback) emptyList() else {
-            val ids = store.profiles.value.filter { it.id != profile.id && it.protocol.implemented }.map { it.id }
+            val ids0 = store.profiles.value.filter { it.id != profile.id && it.protocol.implemented }.map { it.id }
+            val ids = skipDead(ids0, net)   // 2.99.40 (#90): «لا تعمل هنا» مابتتجرّبش كبديل
             val ranked = com.redteam.snitunnel.NetworkMemory.rank(this, ids, net).mapNotNull { store.get(it) }
             val primary = ranked.filter { routeRank(it) < 9 }.sortedBy { routeRank(it) }.distinctBy { routeRank(it) }
             val proven = ranked.filter { com.redteam.snitunnel.NetworkMemory.stat(this, it.id, net).ok > 0 }
             (primary + proven).distinctBy { it.id }.take(4)
         }
+        // 2.99.40 (problems.md #90): «خطة الساعة» — لو المختار UDP وUDP عادةً مقفول في الساعة دي على الشبكة دي
+        // (من مفكرة الشبكة)، نبدأ بأحسن طريقة TCP نجحت في نفس الساعة، والمختار بعدها على طول
+        val base = listOf(profile) + others
+        val first = if (st.autoFallback) hourPlan(profile, net, store) else null
+        val ordered = if (first == null) base else listOf(first) + base.filter { it.id != first.id }
         // Reality تلقائي: كل خادم بيتجرّب بأكتر من اسم يوتيوب (3 للمختار، 2 للبديل) بترتيب الشبكة دي
-        val attempts = (listOf(profile) + others).flatMapIndexed { i, p ->
+        val attempts = ordered.flatMap { p ->
+            val i = base.indexOfFirst { it.id == p.id }.let { if (it < 0) base.size else it }   // 0 = المختار، غيره = بديل
             if (!com.redteam.snitunnel.net.RealitySni.isAuto(p)) listOf(i to p)
             else com.redteam.snitunnel.net.RealitySni.order(this, net).take(if (i == 0) 3 else 2).map { n -> i to p.copy(vSni = n) }
         }
         var lastErr: Exception? = null
         attempts.forEachIndexed { k, (i, p) ->
             if (!shouldRun) throw InterruptedException()
-            val cfg = if (k == 0 && p === profile) cfg0 else try { buildCfg(p) } catch (e: Exception) { lastErr = e; return@forEachIndexed }
+            val cfg = if (p === profile) cfg0 else try { buildCfg(p) } catch (e: Exception) { lastErr = e; return@forEachIndexed }
             if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) AppLog.i(TAG, "Reality · SNI ${p.vSni} (${p.name})")
             if (i > 0 && attempts.getOrNull(k - 1)?.first != i) {
                 AppLog.w(TAG, "↪ بديل تلقائي: ${p.name} (${routeName(p)})")
@@ -736,7 +743,7 @@ class SshVpnService : VpnService() {
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
         val all = store.profiles.value.filter { it.protocol.implemented }
         if (all.size < 2) return null
-        val ranked = com.redteam.snitunnel.NetworkMemory.rank(this, all.map { it.id }, memNet).filter { it != memProfileId }
+        val ranked = com.redteam.snitunnel.NetworkMemory.rank(this, skipDead(all.map { it.id }, memNet), memNet).filter { it != memProfileId }
         val next = ranked.firstOrNull()?.let { store.get(it) } ?: return null
         val cfg = try { buildCfg(next) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${next.name}", e); return null }
         AppLog.i(TAG, "تبديل إلى ${next.name}")
@@ -1112,6 +1119,47 @@ class SshVpnService : VpnService() {
 
     /** السيرفر اللي بعده في ترتيب الشبكة الحالية (الأنجح الأول) — بيلف من الأول لو جرّبنا الكل */
     /** 2.99.22: ترتيب الطرق — 0 Reality · 1 Hysteria2 · 2 AmneziaWG · 3 عبر Cloudflare · 9 الباقي */
+    /**
+     * 2.99.40 (problems.md #90): «خطة الساعة». لو [chosen] Hysteria2/AmneziaWG، وفي الساعة دي على الشبكة دي طرق UDP
+     * فشلت 3 مرات على الأقل ونجاحها ≤ 20% ([com.redteam.snitunnel.net.RouteMath.udpBadAtHour])، بيرجّع أحسن طريقة TCP نجحت
+     * في نفس الساعة (نسبتها ≥ 50%) — غير كده null والترتيب زي ما هو.
+     */
+    private fun hourPlan(chosen: ServerProfile, net: String, store: com.redteam.snitunnel.profile.ProfileStore): ServerProfile? {
+        if (!(chosen.protocol.isHysteria || chosen.protocol.isAwg)) return null
+        val h = com.redteam.snitunnel.NetDiary.hourNow()
+        val grid = runCatching { com.redteam.snitunnel.NetDiary.grid(this, net) }.getOrNull() ?: return null
+        val profs = store.profiles.value.filter { it.protocol.implemented }
+        val cells = profs.mapNotNull { p ->
+            grid[p.id]?.getOrNull(h)?.let { c ->
+                com.redteam.snitunnel.net.RouteMath.HourCell(p.id, p.protocol.isHysteria || p.protocol.isAwg, c.ok, c.fail)
+            }
+        }
+        if (!com.redteam.snitunnel.net.RouteMath.udpBadAtHour(cells)) return null
+        val alive = cells.filter { !com.redteam.snitunnel.NetworkMemory.isDead(this, it.id, net) }
+        val id = com.redteam.snitunnel.net.RouteMath.bestTcpAtHour(alive) ?: run {
+            AppLog.i(TAG, "خطة الساعة: UDP عادةً محجوب الساعة ${"%02d".format(h)} على هذه الشبكة، ولا توجد طريقة TCP نجحت في هذه الساعة — الترتيب كما هو")
+            return null
+        }
+        val p = store.get(id) ?: return null
+        AppLog.i(TAG, "خطة الساعة: UDP عادةً محجوب الساعة ${"%02d".format(h)} على هذه الشبكة — نبدأ بـ ${p.name} ثم ${chosen.name}")
+        return p
+    }
+
+    /**
+     * 2.99.40 (problems.md #90): يشيل الطرق اللي «لا تعمل هنا» على الشبكة دي من البدائل (وبيكتب مرة في السجل).
+     * لو كلهم ميتين بيرجّع القايمة زي ما هي — أحسن من مفيش بديل خالص.
+     */
+    private val deadLogged = java.util.Collections.synchronizedSet(HashSet<String>())
+    private fun skipDead(ids: List<String>, net: String): List<String> {
+        val dead = ids.filter { com.redteam.snitunnel.NetworkMemory.isDead(this, it, net) }.toSet()
+        if (dead.isEmpty() || dead.size == ids.size) return ids
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        val fresh = dead.filter { deadLogged.add("$net|$it") }
+        if (fresh.isNotEmpty()) AppLog.i(TAG, "تُتخطّى كبديل (لم تنجح قط على هذه الشبكة وفشلت مرتين أو أكثر — تُجرَّب ثانيةً بعد " +
+            "${com.redteam.snitunnel.net.RouteMath.DEAD_DAYS} أيام): " + fresh.mapNotNull { store.get(it)?.name }.joinToString("، "))
+        return ids.filter { it !in dead }
+    }
+
     private fun routeRank(p: ServerProfile): Int = when {
         com.redteam.snitunnel.net.RealitySni.isReality(p) -> 0
         p.protocol.isHysteria -> 1
@@ -1132,7 +1180,7 @@ class SshVpnService : VpnService() {
     private fun nextFallback(tried: MutableSet<String>): Pair<ServerProfile, TunnelConfig>? {
         if (!com.redteam.snitunnel.AppSettings(this).autoFallback) return null
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
-        val ids = store.profiles.value.filter { it.protocol.implemented }.map { it.id }
+        val ids = skipDead(store.profiles.value.filter { it.protocol.implemented }.map { it.id }, memNet)
         if (ids.size < 2) return null
         var ranked = com.redteam.snitunnel.NetworkMemory.rank(this, ids, memNet).filter { it !in tried }
         if (ranked.isEmpty()) {

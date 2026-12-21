@@ -9,14 +9,13 @@ import org.json.JSONObject
  * 2.99.22 (problems.md #72): اسم SNI تلقائي لـ Reality من [YtNames.ALL] (يوتيوب، ومن 2.99.23 جوجل ومواقع تانية — #74).
  *
  * - خادم Reality بيبقى «تلقائي» لو الـ SNI المحفوظ فيه من أسماء يوتيوب (أي اسم تاني = يدوي وثابت).
- * - لكل شبكة: نجاح/فشل/أسرع وقت لكل اسم. الترتيب: اللي نجح الأول (الأسرع قبل)، بعدين اللي مااتجرّبش
- *   بترتيب [YtNames.ALL]، وفي الآخر اللي فشل مرتين ورا بعض في آخر 30 دقيقة.
+ * - لكل شبكة: نجاح/فشل/أسرع وقت لكل اسم. الترتيب (من 2.99.40): بنسبة النجاح المنعّمة، وفي الآخر اللي فشل مرتين ورا بعض
+ *   في آخر 30 دقيقة — [RouteMath.sniOrder].
  * - الاتصال والإعادة بيجرّبوا الأسماء بالترتيب ده؛ ونتيجة أداة المختبر بتتسجّل هنا كمان.
  */
 object RealitySni {
     private const val TAG = "RealitySni"
     private const val PREF = "reality_sni"
-    private const val FAIL_WINDOW_MS = 30 * 60_000L
 
     data class St(val ok: Int = 0, val fail: Int = 0, val streak: Int = 0, val ms: Long = 0, val at: Long = 0, val failAt: Long = 0)
 
@@ -36,17 +35,17 @@ object RealitySni {
         return YtNames.ALL.associateWith { parse(o.optJSONObject(it)) }
     }
 
-    private fun blocked(s: St, now: Long) = s.streak >= 2 && now - s.failAt < FAIL_WINDOW_MS
+    private fun blocked(s: St, now: Long) = RouteMath.sniBlocked(s.math(), now)
 
-    /** الأسماء بالترتيب اللي هتتجرّب بيه على الشبكة دي */
-    fun order(ctx: Context, net: String, now: Long = System.currentTimeMillis()): List<String> {
-        val st = stats(ctx, net)
-        return YtNames.ALL.withIndex().sortedWith(compareBy(
-            { if (blocked(st.getValue(it.value), now)) 2 else if (st.getValue(it.value).ok > 0 && st.getValue(it.value).streak == 0) 0 else 1 },
-            { st.getValue(it.value).let { s -> if (s.ok > 0 && s.streak == 0) s.ms else 0L } },
-            { it.index }
-        )).map { it.value }
-    }
+    private fun St.math() = RouteMath.NameSt(ok, fail, streak, ms, failAt)
+
+    /**
+     * الأسماء بالترتيب اللي هتتجرّب بيه على الشبكة دي.
+     * 2.99.40 (problems.md #90): بنسبة النجاح ([RouteMath.sniOrder]) — قبل كده «آخر محاولة نجحت» كانت بتسبق كل حاجة،
+     * فاسم نجح 4 وفشل 18 كان بيتجرّب قبل اسم نجح 12 وفشل 3 لمجرد إن الأخير فشل آخر مرة.
+     */
+    fun order(ctx: Context, net: String, now: Long = System.currentTimeMillis()): List<String> =
+        RouteMath.sniOrder(YtNames.ALL, stats(ctx, net).mapValues { it.value.math() }, now)
 
     /** نفس الخادم بأول اسم في الترتيب — لو مش تلقائي بيرجع زي ما هو */
     fun pick(ctx: Context, p: ServerProfile, net: String): ServerProfile =

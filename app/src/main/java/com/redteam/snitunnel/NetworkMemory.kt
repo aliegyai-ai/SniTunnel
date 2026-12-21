@@ -234,6 +234,14 @@ object NetworkMemory {
             .thenByDescending { st[it]?.score ?: 50 })
     }
 
+    /**
+     * 2.99.40 (problems.md #90): «لا تعمل هنا» — عمرها ما نجحت على الشبكة دي وفشلت مرتين على الأقل، وآخر فشل من أقل من
+     * [com.redteam.snitunnel.net.RouteMath.DEAD_DAYS] أيام. البديل التلقائي بيتخطّاها، وبعد المدة بترجع تتجرّب لوحدها.
+     * (من إحصائيات الشبكة كلها، مش فترة اليوم)
+     */
+    fun isDead(ctx: Context, profileId: String, net: String = current(ctx).first, now: Long = System.currentTimeMillis()): Boolean =
+        stat(ctx, profileId, net).let { com.redteam.snitunnel.net.RouteMath.isDead(it.ok, it.fail, it.lastFailAt, now) }
+
     /** أحسن سيرفر نجح فعلاً على الشبكة دي (لو موجود) */
     fun best(ctx: Context, ids: List<String>, net: String = current(ctx).first): String? {
         val st = effective(ctx, net)

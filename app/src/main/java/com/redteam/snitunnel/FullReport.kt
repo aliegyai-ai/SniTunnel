@@ -98,6 +98,31 @@ object FullReport {
             appendLine(VpnStateHolder.stats.value.summary(System.currentTimeMillis()))
             active?.let { appendLine("الطريقة المختارة: ${it.name} · ${it.protocol.label} · ${it.displayAddress()}") }
             appendLine()
+            // 2.99.40 (problems.md #90): الأخطاء والتحذيرات مجمّعة — السجل تحت بيتقصّ من أقدمه، فالأخطاء القديمة كانت بتضيع من التقرير
+            run {
+                val now = System.currentTimeMillis()
+                val lines = AppLog.entries.value.filter { it.level != LogLevel.INFO }.map {
+                    com.redteam.snitunnel.net.RouteMath.Line(it.time, it.level == LogLevel.ERROR, it.tag, it.msg)
+                }
+                val since = now - 24 * 3_600_000L
+                val g = com.redteam.snitunnel.net.RouteMath.groups(lines, since)
+                val oldest = AppLog.entries.value.firstOrNull()?.time ?: now
+                val hm = SimpleDateFormat("HH:mm", Locale.US)
+                appendLine("--- الأخطاء والتحذيرات — آخر 24 ساعة (مجمّعة) ---")
+                val hourAgo = now - 3_600_000L
+                val e1 = lines.count { it.error && it.time >= hourAgo }; val w1 = lines.count { !it.error && it.time >= hourAgo }
+                val e24 = g.filter { it.error }.sumOf { it.count }; val w24 = g.filter { !it.error }.sumOf { it.count }
+                appendLine("آخر ساعة: $e1 خطأ · $w1 تحذير | آخر 24 ساعة: $e24 خطأ · $w24 تحذير" +
+                    if (oldest > since) " (السجل المحفوظ يبدأ ${fmt.format(Date(oldest))})" else "")
+                if (g.isEmpty()) appendLine("لا شيء")
+                val errs = g.filter { it.error }.take(10); val warns = g.filter { !it.error }.take(8)
+                (errs + warns).forEach { x ->
+                    appendLine("• ${if (x.error) "خطأ" else "تحذير"} · ${x.tag} · ×${x.count} · آخرها ${hm.format(Date(x.lastAt))}: ${x.example}")
+                }
+                val more = g.size - errs.size - warns.size
+                if (more > 0) appendLine("… و$more نوع آخر")
+                appendLine()
+            }
             appendLine("--- الطرق على هذه الشبكة ---")
             val st = NetworkMemory.stats(ctx, netKey)
             // النتيجة بالكلام (مش ✓1 ✗1 ~0) عشان العربي والأرقام مايتلخبطوش في السطر،
@@ -105,7 +130,10 @@ object FullReport {
             profiles.forEach { p ->
                 val s = st[p.id]
                 appendLine("• ${p.name} [${p.protocol.label}] ${p.displayAddress()} → " +
-                    (if (s == null || !s.tried) "لم تُجرَّب" else "نجح ${s.ok} · فشل ${s.fail} · انقطع ${s.drops} · \u200E${s.avgConnectMs}ms"))
+                    (if (s == null || !s.tried) "لم تُجرَّب" else "نجح ${s.ok} · فشل ${s.fail} · انقطع ${s.drops} · \u200E${s.avgConnectMs}ms") +
+                    // 2.99.40 (#90): البديل التلقائي بيتخطّاها لحد التاريخ ده
+                    (if (s != null && com.redteam.snitunnel.net.RouteMath.isDead(s.ok, s.fail, s.lastFailAt, System.currentTimeMillis()))
+                        " · لا تعمل هنا (تُتخطّى حتى ${fmt.format(Date(com.redteam.snitunnel.net.RouteMath.deadUntil(s.lastFailAt)))})" else ""))
             }
             val hunt = ConnectionHunter.state.value
             if (hunt.serverKey.isNotBlank()) {
