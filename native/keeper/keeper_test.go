@@ -682,3 +682,50 @@ func TestWakeKeepsHealthyCarrier(t *testing.T) {
 	}
 	t.Logf("✓ 3 صحيانات والحامل فضل هو هو")
 }
+
+// 2.99.42 (problems.md #92): عنوان AmneziaWG الداخلي مش موجود وقت التشغيل (الخادم عمل إعادة تشغيل وawg0 لسه ماقامش):
+// keeper لازم يشتغل على 127.0.0.1 ويلحق العنوان التاني لما يبقى متاح — بدل ما يقع كله.
+func TestLateSecondAddress(t *testing.T) {
+	blocker, err := net.Listen("tcp", "127.0.0.1:0") // العنوان التاني «مش متاح» (محجوز)
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := blocker.Addr().String()
+	scfg := defaultServerConfig()
+	scfg.listen = "127.0.0.1:0," + late
+	scfg.retryEvery = 100 * time.Millisecond
+	scfg.logf = t.Logf
+	sv := newServer(scfg)
+	if err := sv.start(); err != nil {
+		t.Fatalf("keeper وقع بسبب العنوان التاني: %v", err)
+	}
+	defer sv.close()
+	if c, err := net.Dial("tcp", sv.ln.Addr().String()); err != nil {
+		t.Fatalf("العنوان الأول مش شغّال: %v", err)
+	} else {
+		c.Close()
+	}
+	blocker.Close() // «awg0 قام»
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		sv.mu.Lock()
+		n := len(sv.lns)
+		sv.mu.Unlock()
+		if n == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("keeper ماسمعش على العنوان التاني بعد ما بقى متاح")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if _, err := net.Listen("tcp", late); err == nil {
+		t.Fatal("العنوان التاني فاضي — keeper مش ماسكه")
+	}
+	// العنوان الأول لازم يقع لو مش متاح (ده 127.0.0.1 — لو مش شغّال يبقى فيه مشكلة حقيقية)
+	bad := newServer(serverConfig{listen: late, logf: t.Logf})
+	if err := bad.start(); err == nil {
+		bad.close()
+		t.Fatal("المفروض يرفض لو العنوان الأول مش متاح")
+	}
+}

@@ -20,6 +20,7 @@ type serverConfig struct {
 	idle         time.Duration // مفيش أي حاجة من الموبايل المدة دي ← الحامل ميت
 	maxSessions  int
 	allowPrivate bool // للاختبار بس: يسمح بالاتصال بـ 127.0.0.1 والشبكات الداخلية
+	retryEvery   time.Duration // عنوان مش متاح وقت التشغيل ← يتجرّب كل المدة دي (0 = 10 ثواني)
 	lim          sessionLimits
 	logf         func(string, ...any)
 }
@@ -57,45 +58,101 @@ func newServer(cfg serverConfig) *server {
 }
 
 func (sv *server) start() error {
+	addrs := []string{}
 	for _, a := range strings.Split(sv.cfg.listen, ",") {
-		if a = strings.TrimSpace(a); a == "" {
-			continue
+		if a = strings.TrimSpace(a); a != "" {
+			addrs = append(addrs, a)
 		}
-		ln, err := net.Listen("tcp", a)
-		if err != nil {
-			for _, l := range sv.lns {
-				l.Close()
-			}
-			return err
-		}
-		if sv.ln == nil {
-			sv.ln = ln
-		}
-		sv.lns = append(sv.lns, ln)
-		go func() {
-			for {
-				c, err := ln.Accept()
-				if err != nil {
-					return
-				}
-				go sv.carrier(c)
-			}
-		}()
 	}
-	if sv.ln == nil {
+	if len(addrs) == 0 {
 		return errors.New("مفيش عنوان يسمع عليه")
+	}
+	// أول عنوان (127.0.0.1 — Xray وHysteria2) لازم يشتغل. الباقي (عنوان AmneziaWG الداخلي) ممكن يكون لسه مش موجود
+	// (الخادم لسه عامل إعادة تشغيل و awg0 ماقامش، أو awg-setup.sh بيعيد الواجهة): بدل ما keeper كله يقع،
+	// بيكمّل على الأول ويحاول على الباقي كل retryEvery (2.99.42 — problems.md #92)
+	ln, err := net.Listen("tcp", addrs[0])
+	if err != nil {
+		return err
+	}
+	sv.addListener(ln)
+	for _, a := range addrs[1:] {
+		if ln, err := net.Listen("tcp", a); err == nil {
+			sv.addListener(ln)
+		} else {
+			sv.logf("مش قادر أسمع على %s (%v) — هحاول كل %s", a, err, sv.retryEvery())
+			go sv.retryListen(a)
+		}
 	}
 	go sv.watch()
 	return nil
 }
 
+func (sv *server) retryEvery() time.Duration {
+	if sv.cfg.retryEvery > 0 {
+		return sv.cfg.retryEvery
+	}
+	return 10 * time.Second
+}
+
+func (sv *server) logf(f string, a ...any) {
+	if sv.cfg.logf != nil {
+		sv.cfg.logf(f, a...)
+	}
+}
+
+func (sv *server) retryListen(a string) {
+	t := time.NewTicker(sv.retryEvery())
+	defer t.Stop()
+	for {
+		select {
+		case <-sv.stop:
+			return
+		case <-t.C:
+		}
+		ln, err := net.Listen("tcp", a)
+		if err != nil {
+			continue
+		}
+		if !sv.addListener(ln) {
+			return
+		}
+		sv.logf("بقيت أسمع على %s", a)
+		return
+	}
+}
+
+// addListener بيضيف العنوان ويبدأ يستقبل عليه — false لو الخادم اتقفل خلاص
+func (sv *server) addListener(ln net.Listener) bool {
+	sv.mu.Lock()
+	if sv.stopped {
+		sv.mu.Unlock()
+		ln.Close()
+		return false
+	}
+	if sv.ln == nil {
+		sv.ln = ln
+	}
+	sv.lns = append(sv.lns, ln)
+	sv.mu.Unlock()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go sv.carrier(c)
+		}
+	}()
+	return true
+}
+
 func (sv *server) close() {
 	close(sv.stop)
+	sv.mu.Lock()
+	sv.stopped = true
 	for _, l := range sv.lns {
 		l.Close()
 	}
-	sv.mu.Lock()
-	sv.stopped = true
 	all := sv.sessions
 	sv.sessions = map[[16]byte]*srvSession{}
 	for _, ss := range all {

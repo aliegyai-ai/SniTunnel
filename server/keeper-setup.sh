@@ -73,8 +73,28 @@ selftest() {
   echo "  فحص ✗ — آخر سطور:"; tail -5 /tmp/keeper-selftest.log | sed 's/^/    /'; return 1
 }
 
+# 2.99.42 (problems.md #92): الموبايل على AmneziaWG بيكلّم keeper على عنوان الخادم جوه النفق (واجهة awg0)، وده بيعدّي
+# على جدار ufw كأنه جاي من برّه ← بيترمي (deny incoming). القاعدة دي بتفتح 7443 على awg0 بس — مش للنت.
+AWG_IF=awg0
+ufw_on() { command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; }
+awg_fw() {  # $1 = add|remove
+  if [ "$1" = add ]; then
+    [ -n "$(awg_addr)" ] || return 0
+    if ufw_on; then
+      ufw allow in on $AWG_IF to any port $PORT proto tcp comment 'keeper via AmneziaWG' >/dev/null && \
+        echo "✓ الجدار: $PORT/tcp مسموح على $AWG_IF بس (من جوه نفق AmneziaWG)"
+    else echo "ℹ ufw مش شغّال — مفيش قاعدة جدار محتاجة"; fi
+  else
+    ufw_on && ufw delete allow in on $AWG_IF to any port $PORT proto tcp >/dev/null 2>&1 && echo "↩ اتشالت قاعدة الجدار على $AWG_IF" || true
+  fi
+}
+
 status() {
   echo "keeper: $(systemctl is-active keeper 2>/dev/null || true) — بيسمع على: $(ss -ltn 2>/dev/null | awk '{print $4}' | grep ":$PORT\$" | tr '\n' ' ')"
+  if [ -n "$(awg_addr)" ] && ufw_on; then
+    if ufw status 2>/dev/null | grep -q "$PORT/tcp on $AWG_IF"; then echo "  الجدار: $PORT/tcp على $AWG_IF ✓"
+    else echo "  الجدار: ✗ $PORT مقفول على $AWG_IF — الجلسة الدائمة مش هتشتغل فوق AmneziaWG (شغّل السكربت تاني)"; fi
+  fi
   for e in $CONFIGS; do f=${e%%:*}; u=${e##*:}
     [ -f "$f" ] || { echo "  $u: (مش موجود)"; continue; }
     if has_keeper "$f"; then echo "  $u: keeper ✓ ($(systemctl is-active "$u" 2>/dev/null || true))"; else echo "  $u: من غير keeper"; fi
@@ -115,6 +135,7 @@ apply_xray() {  # $1 = add|remove
 if [ "$MODE" = --revert ]; then
   systemctl disable --now keeper >/dev/null 2>&1 && echo "↩ keeper اتوقف" || true
   rm -f "$UNIT"; systemctl daemon-reload
+  awg_fw remove
   apply_xray remove
   rm -f "$BIN"
   status; exit 0
@@ -142,7 +163,7 @@ OUT=direct
 cat > "$UNIT" <<EOF
 [Unit]
 Description=keeper — الجلسة الدائمة (SniTunnel)
-After=network-online.target
+After=network-online.target awg-quick@awg0.service
 Wants=network-online.target
 
 [Service]
@@ -162,7 +183,10 @@ EOF
 systemctl daemon-reload
 systemctl enable keeper >/dev/null 2>&1
 
-# ---- 3) Xray ----
+# ---- 3) الجدار (AmneziaWG) ----
+awg_fw add
+
+# ---- 4) Xray ----
 apply_xray add
 systemctl restart keeper && sleep 2
 
