@@ -21,6 +21,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.font.FontWeight
+import com.redteam.snitunnel.ui.theme.SigLime
+import com.redteam.snitunnel.ui.theme.SigLimeDim
+import com.redteam.snitunnel.ui.theme.SigLine
+import com.redteam.snitunnel.ui.theme.SigMuted
+import com.redteam.snitunnel.ui.theme.SigOnLime
+import com.redteam.snitunnel.ui.theme.SigSurface
+import com.redteam.snitunnel.ui.theme.SigText
+import com.redteam.snitunnel.ui.theme.BrandError
+import com.redteam.snitunnel.ui.theme.BrandWarn
 
 /** أداة في المختبر */
 data class LabTool(val route: String, val title: String, val desc: String, val icon: ImageVector, val color: Color)
@@ -47,10 +58,29 @@ val LAB_TOOLS = listOf(
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit) {
-    // 2.87 (طلب علي): كروت أيقونة واسم بس (3 في الصف)، والأدوات اللي مالهاش خادم مناسب بتستخبى،
-    // والنادرة تحت «المزيد» مقفولة
+    // 2.99.33 (طلب علي: «عاوز شيء مبتكر عبقري مناسب»): الصفحة بقت «لوحة عدّادات حيّة» + «ما الذي يزعجك؟».
+    // كل أداة أساسية بتوري آخر قراءة ليها على الشبكة دي، والباقي كلمات صغيرة تحت.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
+    val hasPayload = profiles.any { it.protocol.usesPayload }
+    val hasAwg = profiles.any { it.protocol.isAwg }
+    val all = (LAB_TOOLS + extraTools).filter { t ->
+        when (t.route) {
+            "lab/payload" -> hasPayload
+            "lab/awg" -> hasAwg
+            else -> true
+        }
+    }
+    val pulse by androidx.compose.runtime.produceState<ToolPulse.Pulse?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ToolPulse.read(ctx) }.getOrNull() }
+    }
+    val logs by com.redteam.snitunnel.AppLog.entries.collectAsState()
+    val (errs, warns) = remember(logs.size) { ToolPulse.logErrors() }
+    var symptom by com.redteam.snitunnel.ui.components.rememberKept<Int?>("Lab.symptom") { null }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -58,73 +88,288 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
         Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("الأدوات", style = MaterialTheme.typography.headlineSmall)
         }
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
-        val hasPayload = profiles.any { it.protocol.usesPayload }
-        val hasAwg = profiles.any { it.protocol.isAwg }
-        val all = (LAB_TOOLS + extraTools).filter { t ->
-            when (t.route) {
-                "lab/payload" -> hasPayload
-                "lab/awg" -> hasAwg
-                else -> true
+        pulse?.let { PulseBanner(it) { onOpen("lab/doctor") } }
+
+        // ── ما الذي يزعجك؟ ──
+        com.redteam.snitunnel.ui.components.SectionLabel("ما الذي يزعجك؟", Modifier.padding(top = 6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SYMPTOMS.forEachIndexed { i, s ->
+                val on = symptom == i
+                Text(s.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                    color = if (on) SigOnLime else SigText,
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(if (on) SigLime else SigSurface)
+                        .border(1.dp, if (on) SigLime else SigLine, RoundedCornerShape(20.dp))
+                        .clickable { symptom = if (on) null else i }
+                        .padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
+        symptom?.let { si ->
+            val s = SYMPTOMS[si]
+            com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth(), border = SigLime) {
+                Text("جرّب بالترتيب", fontSize = 12.sp, color = SigMuted, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp))
+                s.steps.forEachIndexed { n, (route, why) ->
+                    val t = all.firstOrNull { it.route == route } ?: return@forEachIndexed
+                    Row(Modifier.fillMaxWidth().clickable { onOpen(route) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("${n + 1}", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 18.sp, color = SigLime,
+                            modifier = Modifier.width(26.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(why, fontSize = 12.sp, color = SigMuted, lineHeight = 16.sp)
+                        }
+                        Icon(Icons.Filled.ChevronLeft, null, tint = SigMuted)
+                    }
+                }
+            }
+        }
+
+        // ── عدّادات حيّة ──
+        val p = pulse
         var idx = 0
-        @Composable
-        fun Grid(tools: List<LabTool>) {
-            tools.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { t ->
-                        val i = idx++
-                        com.redteam.snitunnel.ui.components.SigCard(
-                            Modifier.weight(1f).height(96.dp).riseIn(i), onClick = { onOpen(t.route) }) {
-                            Column(Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                Icon(t.icon, null, tint = com.redteam.snitunnel.ui.theme.SigLime, modifier = Modifier.size(24.dp))
-                                Spacer(Modifier.height(10.dp))
-                                Text(t.title, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 2,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 16.sp)
-                            }
+        fun tool(route: String) = all.firstOrNull { it.route == route }
+        com.redteam.snitunnel.ui.components.SectionLabel("على هذه الشبكة", Modifier.padding(top = 6.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            tool("lab/doctor")?.let { t ->
+                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
+                    val d = p?.doctor
+                    if (d == null || d.total == 0) {
+                        Spacer(Modifier.weight(1f))
+                        Text("لم تُفحص هذه الشبكة بعد", fontSize = 12.sp, color = SigMuted)
+                    } else {
+                        Gauge(d.ok, d.total, Modifier.fillMaxWidth().height(70.dp).padding(top = 6.dp))
+                        Text("${d.ok} سليم" + (if (d.warn > 0) " · ${d.warn} تحذير" else "") + (if (d.fail > 0) " · ${d.fail} عطل" else ""),
+                            fontSize = 12.sp, color = if (d.fail > 0) BrandError else SigMuted, maxLines = 1)
+                        Text(ToolPulse.ago(d.at), fontSize = 11.sp, color = SigMuted)
+                    }
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tool("lab/speed")?.let { t ->
+                    Tile(t, Modifier.fillMaxWidth(), idx++, onOpen) {
+                        val s = p?.speed
+                        if (s == null) Text("لم تُقَس بعد", fontSize = 12.sp, color = SigMuted)
+                        else {
+                            Big(String.format(java.util.Locale.US, "%.1f", s.first), "Mbps")
+                            Text((if (s.second) "عبر النفق" else "مباشر") + " · " + ToolPulse.ago(s.third),
+                                fontSize = 11.sp, color = SigMuted, maxLines = 1)
                         }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-        }
-        TOOL_GROUPS.forEach { (title, routes) ->
-            val tools = all.filter { it.route in routes }
-            if (tools.isEmpty()) return@forEach
-            com.redteam.snitunnel.ui.components.SectionLabel(title, Modifier.padding(top = 6.dp))
-            Grid(tools)
-        }
-        // «المزيد»: كل اللي مش في المجموعات (الإعداد التلقائي، ورشة الحمولات، اختبار AmneziaWG، DNS Resolvers…)
-        val more = all.filter { t -> TOOL_GROUPS.none { t.route in it.second } }
-        if (more.isNotEmpty()) {
-            var open by com.redteam.snitunnel.ui.components.rememberKept("Lab.more") { false }
-            com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth().padding(top = 8.dp), onClick = { open = !open }) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("المزيد · ${more.size}", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                        if (!open) Text(more.joinToString(" · ") { it.title }, fontSize = 12.sp, maxLines = 1,
-                            color = com.redteam.snitunnel.ui.theme.SigMuted, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                tool("lab/data")?.let { t ->
+                    Tile(t, Modifier.fillMaxWidth(), idx++, onOpen) {
+                        val pct = p?.planPct
+                        if (pct != null) Bar(pct / 100f, if (p?.planWarn == true) BrandError else SigLime)
+                        Text("اليوم " + com.redteam.snitunnel.formatBytes(p?.dataToday ?: 0) +
+                            (if (pct != null) " · الباقة $pct%" else ""), fontSize = 12.sp, color = SigMuted, maxLines = 1)
                     }
-                    Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = com.redteam.snitunnel.ui.theme.SigMuted)
                 }
             }
-            if (open) Grid(more)
+        }
+        tool("lab/diary")?.let { t ->
+            Tile(t, Modifier.fillMaxWidth(), idx++, onOpen, sub = "متى تعمل الطرق خلال اليوم") {
+                val hours = p?.hours
+                if (hours == null || hours.all { it < 0 }) Text("لا اتصالات مسجّلة على هذه الشبكة بعد", fontSize = 12.sp, color = SigMuted)
+                else HourStrip(hours)
+            }
+        }
+
+        com.redteam.snitunnel.ui.components.SectionLabel("الخادم والعناوين", Modifier.padding(top = 6.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            tool("lab/panel")?.let { t ->
+                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
+                    val e = p?.serverErr
+                    if (e == null) Dot("لا أخطاء في آخر يوم", SigLime)
+                    else Dot("${e.tool}: خطأ ${ToolPulse.ago(e.at)}", BrandError)
+                }
+            }
+            tool("logs")?.let { t ->
+                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
+                    when {
+                        errs > 0 -> Dot("$errs خطأ في آخر ساعة", BrandError)
+                        warns > 0 -> Dot("$warns تحذير في آخر ساعة", BrandWarn)
+                        else -> Dot("هادئ في آخر ساعة", SigLime)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            tool("lab/book")?.let { t ->
+                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
+                    if (p == null || p.bookTotal == 0) Text("فارغ", fontSize = 12.sp, color = SigMuted)
+                    else Big("${p.bookWorking}", "يعمل من ${p.bookTotal}")
+                }
+            }
+            tool("lab/cflanes")?.let { t ->
+                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
+                    when {
+                        p == null -> {}
+                        p.cfEngaged -> Dot("التوفير يعمل الآن", SigLime)
+                        p.cfOn -> Dot("التوفير جاهز", SigMuted)
+                        else -> Dot("التوفير متوقف", SigMuted)
+                    }
+                }
+            }
+        }
+
+        // ── بقية الأدوات: كلمات صغيرة ──
+        val rest = all.filter { it.route !in LIVE_ROUTES }
+        if (rest.isNotEmpty()) {
+            com.redteam.snitunnel.ui.components.SectionLabel("بقية الأدوات", Modifier.padding(top = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rest.forEach { t ->
+                    Row(Modifier.clip(RoundedCornerShape(20.dp)).background(SigSurface)
+                        .border(1.dp, SigLine, RoundedCornerShape(20.dp)).clickable { onOpen(t.route) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(t.title, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(16.dp))
     }
 }
 
-/** ترتيب الأدوات في مجموعات (Tools) */
-private val TOOL_GROUPS = listOf(
-    "تشخيص" to setOf("lab/doctor", "lab/diary", "lab/speed", "lab/report"),
-    "متابعة" to setOf("tried", "lab/rings", "lab/book", "lab/cflanes", "lab/panel", "logs", "lab/data"),
-    // 2.99.21: تجربة Reality بأسماء يوتيوب ظاهرة لحد ما Reality يبقى الوضع الأساسي (problems.md #71)
-    "تجربة" to setOf("lab/reality", "lab/light")
-    // الباقي (الإعداد التلقائي، ورشة الحمولات، اختبار AmneziaWG، DNS Resolvers) تحت «المزيد»
+/** الأدوات اللي ليها عدّاد حي */
+private val LIVE_ROUTES = setOf("lab/doctor", "lab/speed", "lab/data", "lab/diary", "lab/panel", "logs", "lab/book", "lab/cflanes")
+
+private class Symptom(val title: String, val steps: List<Pair<String, String>>)
+
+/** «ما الذي يزعجك؟»: كل مشكلة ← الأدوات بالترتيب اللي يجرّبها علي */
+private val SYMPTOMS = listOf(
+    Symptom("لا يتصل", listOf(
+        "lab/doctor" to "يفحص الشبكة ويجرّب كل الطرق · دقيقة تقريباً",
+        "lab/rings" to "إن كانت كل الطرق مغلقة: يبحث الصيّاد عن عنوان جديد",
+        "lab/panel" to "يتأكد أن الخدمات تعمل على الخادم",
+        "lab/report" to "إن لم يعمل بعد: أرسل التقرير")),
+    Symptom("بطيء", listOf(
+        "lab/speed" to "يقارن سرعة الشبكة المباشرة بسرعة النفق",
+        "lab/light" to "زمن الاستجابة والسرعة بـ 2 ميغابايت فقط",
+        "lab/cflanes" to "إن كان البطء بعد استهلاك معيّن: حدّ Cloudflare")),
+    Symptom("الباقة تنفد بسرعة", listOf(
+        "lab/data" to "أي تطبيق يستهلك الباقة أكثر",
+        "lab/cflanes" to "وضع التوفير: حصة كل عنوان")),
+    Symptom("ينقطع كثيراً", listOf(
+        "lab/diary" to "هل الانقطاع في ساعات معيّنة من اليوم؟",
+        "logs" to "سبب كل انقطاع بالوقت",
+        "lab/report" to "أرسل التقرير إن تكرّر")),
 )
+
+@Composable
+private fun PulseBanner(p: ToolPulse.Pulse, onDoctor: () -> Unit) {
+    val l = p.last
+    val bad = l != null && !l.ok
+    val bg = if (bad) com.redteam.snitunnel.ui.theme.CamoRust else SigLime
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(bg)
+        .then(if (bad) Modifier.clickable(onClick = onDoctor) else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        com.redteam.snitunnel.ui.components.ChameleonIcon(
+            com.redteam.snitunnel.ui.components.ChameleonArt.KhakiSkin, Modifier.size(44.dp, 30.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(when {
+                l == null -> "لم تتصل على «${p.netLabel}» بعد"
+                l.ok -> "آخر اتصال على «${p.netLabel}» نجح"
+                else -> "آخر محاولة على «${p.netLabel}» فشلت"
+            }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SigOnLime, maxLines = 2)
+            Text((l?.let { "${it.name} · ${ToolPulse.ago(it.at)}" } ?: "اضغط «اتصال» في الشاشة الرئيسية") +
+                (if (bad) " · اضغط لفتح طبيب الشبكة" else ""),
+                fontSize = 12.sp, color = SigOnLime.copy(alpha = 0.85f), maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun Tile(t: LabTool, modifier: Modifier, index: Int, onOpen: (String) -> Unit, sub: String? = null,
+                 content: @Composable ColumnScope.() -> Unit) {
+    com.redteam.snitunnel.ui.components.SigCard(modifier.heightIn(min = 84.dp).riseIn(index), onClick = { onOpen(t.route) }) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                sub?.let { Text(" — $it", fontSize = 11.sp, color = SigMuted, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Big(value: String, unit: String) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(value, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 24.sp, color = SigLime)
+        Spacer(Modifier.width(6.dp))
+        Text(unit, fontSize = 11.sp, color = SigMuted, modifier = Modifier.padding(bottom = 4.dp))
+    }
+}
+
+@Composable
+private fun Dot(text: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(text, fontSize = 12.sp, color = SigMuted, maxLines = 2, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun Bar(f: Float, color: Color) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(SigLimeDim)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(f.coerceIn(0f, 1f)).background(color))
+    }
+}
+
+/** نصف دايرة: السليم من الكل */
+@Composable
+private fun Gauge(ok: Int, total: Int, modifier: Modifier) {
+    val track = SigLimeDim; val fill = if (ok == total) SigLime else if (ok * 2 >= total) BrandWarn else BrandError
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val sw = 10.dp.toPx()
+            val d = minOf(size.width, size.height * 2) - sw
+            val tl = androidx.compose.ui.geometry.Offset((size.width - d) / 2, size.height - d / 2 - sw / 2)
+            val sz = androidx.compose.ui.geometry.Size(d, d)
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawArc(track, 180f, 180f, false, tl, sz, style = st)
+            if (total > 0) drawArc(fill, 180f, 180f * ok / total, false, tl, sz, style = st)
+        }
+        Text("$ok/$total", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 18.sp)
+    }
+}
+
+/** 24 مربع: كل ساعة بلون نسبة النجاح؛ الساعة الحالية ليها إطار */
+@Composable
+private fun HourStrip(hours: List<Double>) {
+    val now = com.redteam.snitunnel.NetDiary.hourNow()
+    // RTL: الصف بيبدأ من اليمين — نخلّي الساعات من الشمال لليمين زي الساعة
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                hours.forEachIndexed { h, r ->
+                    val c = when {
+                        r < 0 -> Color.Transparent
+                        r >= 0.5 -> SigLime.copy(alpha = (0.35f + 0.65f * r.toFloat()))
+                        else -> BrandError.copy(alpha = (0.35f + 0.65f * (1 - r.toFloat())))
+                    }
+                    Box(Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(2.dp)).background(c)
+                        .border(if (h == now) 1.5.dp else 0.5.dp, if (h == now) SigText else SigLine, RoundedCornerShape(2.dp)))
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                listOf("00", "06", "12", "18", "24").forEachIndexed { i, s ->
+                    Text(s, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 9.sp, color = SigMuted)
+                    if (i < 4) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
 
 /** تبويبات أداة مدموجة (مثلاً السرعة + ترتيب السيرفرات): LabScaffold بيرسمها تحت العنوان */
 class ToolTabs(val title: String, val titles: List<String>, val selected: Int, val onSelect: (Int) -> Unit)

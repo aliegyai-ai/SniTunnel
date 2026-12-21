@@ -66,6 +66,9 @@ object DataPlan {
         return start to c.timeInMillis
     }
 
+    /** 2.99.33: استهلاك النهارده عبر النفق على الداتا (لصفحة الأدوات) */
+    fun today(ctx: Context, now: Long = System.currentTimeMillis()): Long = sp(ctx).getLong(dayKey(now), 0) + pending.get()
+
     fun status(ctx: Context, now: Long = System.currentTimeMillis()): Status? {
         val q = ctx.quotaGb
         if (q <= 0f) return null

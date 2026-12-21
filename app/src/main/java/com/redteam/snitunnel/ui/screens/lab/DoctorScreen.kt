@@ -46,6 +46,7 @@ fun DoctorScreen(onBack: () -> Unit) {
             }
             report = r; checks = r.checks; running = false
             com.redteam.snitunnel.FullReport.saveDoctor(ctx, NetworkDoctor.reportText(r, netLabel))
+            ToolPulse.saveDoctor(ctx, NetworkMemory.current(ctx).first, r)   // 2.99.33: رقم الطبيب في صفحة الأدوات
         }
     }
 
