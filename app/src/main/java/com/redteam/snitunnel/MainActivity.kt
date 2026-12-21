@@ -179,6 +179,7 @@ fun AppNav() {
             }
             composable("lab/tournament") { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) }
             composable("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/camo") { com.redteam.snitunnel.ui.screens.CamoAppsScreen(onBack = { nav.popBackStack() }) }   // 2.99.34
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
             composable("lab/light") { com.redteam.snitunnel.ui.screens.lab.LightTestScreen(onBack = { nav.popBackStack() }) }   // 2.99.24
             composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21
@@ -189,7 +190,7 @@ fun AppNav() {
             composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             composable("settings") {
-                SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") })
+                SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") }, onOpenCamo = { nav.navigate("lab/camo") })
             }
             composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
             composable("credentials") { CredentialsScreen(onBack = { nav.popBackStack() }) }

@@ -213,10 +213,7 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
     SigCard(Modifier.fillMaxWidth(), border = SigLime) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(contentAlignment = Alignment.Center) {
-                    Radar(64.dp, running = running)
-                    Icon(Icons.Filled.TravelExplore, null, tint = SigLime, modifier = Modifier.size(22.dp))
-                }
+                com.redteam.snitunnel.ui.components.HunterEye(56.dp, running = running)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("الصيّاد", fontSize = 17.sp, fontWeight = FontWeight.Bold)

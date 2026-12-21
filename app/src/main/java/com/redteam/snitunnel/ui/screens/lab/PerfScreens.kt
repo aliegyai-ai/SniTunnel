@@ -214,7 +214,7 @@ fun SpeedScreen(onBack: () -> Unit) {
             }
         }
         if (history.size > 1) {
-            SectionCard("السجل التاريخي", Icons.Filled.ShowChart, subtitle = "رمادي = مباشر · بنفسجي = عبر النفق") {
+            SectionCard("السجل التاريخي", Icons.Filled.ShowChart, subtitle = "رمادي = مباشر · زيتوني = عبر النفق") {
                 val items = history.take(12).reversed()
                 val maxV = (items.flatMap { listOfNotNull(it.directMbps, it.tunnelMbps) }.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
                 val grey = MaterialTheme.colorScheme.outline

@@ -49,6 +49,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/cflanes", "مسارات Cloudflare", "وضع التوفير: حصة كل عنوان، وما تعلّمه التطبيق، وتجربة قياس الحد", Icons.Outlined.Timeline, com.redteam.snitunnel.ui.theme.Tone.Sea),
     LabTool("lab/panel", "لوحة الخادم", "حالة الخادم وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Outlined.Terminal, com.redteam.snitunnel.ui.theme.Tone.Amber),
     LabTool("logs", "السجلات", "سجل الأحداث مع فلترة بالمستوى والفئة", Icons.Outlined.ReceiptLong, com.redteam.snitunnel.ui.theme.Tone.Slate),
+    LabTool("lab/camo", "خارج التمويه", "تطبيقات تخرج من النفق بعنوانك الحقيقي، لكل شبكة", Icons.Outlined.Visibility, com.redteam.snitunnel.ui.theme.Tone.Olive),
     LabTool("lab/data", "مراقب البيانات", "أي تطبيق يستهلك باقتك أكثر", Icons.Outlined.DataUsage, com.redteam.snitunnel.ui.theme.Tone.Rose),
     // معامل
     LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, com.redteam.snitunnel.ui.theme.Tone.Teal),
@@ -241,6 +242,7 @@ private class Symptom(val title: String, val steps: List<Pair<String, String>>)
 private val SYMPTOMS = listOf(
     Symptom("لا يتصل", listOf(
         "lab/doctor" to "يفحص الشبكة ويجرّب كل الطرق · دقيقة تقريباً",
+        "lab/camo" to "إن كان تطبيق واحد فقط لا يعمل (بنك مثلاً): أخرِجه من النفق",
         "lab/rings" to "إن كانت كل الطرق مغلقة: يبحث الصيّاد عن عنوان جديد",
         "lab/panel" to "يتأكد أن الخدمات تعمل على الخادم",
         "lab/report" to "إن لم يعمل بعد: أرسل التقرير")),
@@ -250,6 +252,7 @@ private val SYMPTOMS = listOf(
         "lab/cflanes" to "إن كان البطء بعد استهلاك معيّن: حدّ Cloudflare")),
     Symptom("الباقة تنفد بسرعة", listOf(
         "lab/data" to "أي تطبيق يستهلك الباقة أكثر",
+        "lab/camo" to "أخرِج تطبيقات باقة «سوشيال» من النفق لتُحسب من باقتها",
         "lab/cflanes" to "وضع التوفير: حصة كل عنوان")),
     Symptom("ينقطع كثيراً", listOf(
         "lab/diary" to "هل الانقطاع في ساعات معيّنة من اليوم؟",

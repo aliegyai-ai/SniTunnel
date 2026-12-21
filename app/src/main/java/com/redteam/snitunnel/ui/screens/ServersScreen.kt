@@ -197,7 +197,7 @@ fun ServersScreen(
                     TextButton(enabled = profiles.isNotEmpty() && testingIds.isEmpty(), onClick = { test(profiles) }) {
                         Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("اختبار الكل")
                     }
-                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "الإعدادات") }
+                    IconButton(onClick = onSettings) { com.redteam.snitunnel.ui.components.SettingsGlyph("الإعدادات") }
                 }
             )
         },

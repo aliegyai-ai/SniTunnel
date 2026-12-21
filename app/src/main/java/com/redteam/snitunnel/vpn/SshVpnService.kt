@@ -131,6 +131,11 @@ class SshVpnService : VpnService() {
                 try { b.addDisallowedApplication(packageName) } catch (_: Exception) {}
                 if (st.perAppMode == "exclude")
                     list.forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
+                // 2.99.34: «خارج التمويه» — قايمة نوع الشبكة الحالية (داتا / واي فاي)
+                val type = if (com.redteam.snitunnel.NetworkMemory.current(this).first.startsWith("wifi")) "wifi" else "cell"
+                val bypass = st.bypassApps(type) - packageName - (if (st.perAppMode == "exclude") list else emptySet())
+                bypass.forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
+                if (bypass.isNotEmpty()) com.redteam.snitunnel.AppLog.i("VPN", "خارج التمويه (${if (type == "wifi") "واي فاي" else "بيانات الجوال"}): ${bypass.size} تطبيقاً خارج النفق")
             }
         }
     }

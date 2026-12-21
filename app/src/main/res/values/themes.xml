@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 2.99.34: أول ما التطبيق يفتح يبان رملي بدل الشاشة السودا (Theme.Material الغامق القديم) -->
+    <style name="Theme.SniTunnel" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/camo_sand</item>
+        <item name="android:statusBarColor">@color/camo_ink</item>
+        <item name="android:navigationBarColor">@color/camo_sand</item>
+        <item name="android:colorPrimary">@color/camo_olive</item>
+        <item name="android:colorAccent">@color/camo_olive</item>
+    </style>
+</resources>

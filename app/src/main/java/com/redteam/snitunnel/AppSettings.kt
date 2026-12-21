@@ -34,6 +34,13 @@ class AppSettings(context: Context) {
         get() = sp.getStringSet("per_app_list", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("per_app_list", v).apply()
 
+    /**
+     * 2.99.34 «خارج التمويه»: تطبيقات بره النفق لكل نوع شبكة ("cell" / "wifi").
+     * بتشتغل مع «كل التطبيقات» و«تجاوز المحددة» (مش مع «المحددة فقط»)، وبتتطبّق من الاتصال الجاي.
+     */
+    fun bypassApps(type: String): Set<String> = sp.getStringSet("bypass_$type", emptySet())?.toSet() ?: emptySet()
+    fun setBypassApps(type: String, v: Set<String>) = sp.edit().putStringSet("bypass_$type", v).apply()
+
     /** وضع Lite: off | always. (2.96: «dnstt» — تلقائي مع DNSTT — بقى off لأن DNSTT اتشال) */
     var liteMode: String
         get() = (sp.getString("lite_mode", "off") ?: "off").let { if (it == "dnstt") "off" else it }

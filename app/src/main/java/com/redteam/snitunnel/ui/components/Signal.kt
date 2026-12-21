@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.composed
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.geometry.Offset
@@ -187,45 +189,37 @@ fun NavIcon(glyph: NavGlyph, color: Color, selected: Boolean, spin: Boolean = fa
         val t = rememberInfiniteTransition(label = "spin")
         t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "a").value
     } else 0f
+    // 2.99.34: أيقونات من جسم الحرباية (CamoGlyphs) — العين بتدوّر وقت الاتصال
+    val fill by animateFloatAsState(if (selected) 1f else 0f, tween(260), label = "fill")
+    val spread by animateFloatAsState(if (selected) 1.15f else 1f, spring(dampingRatio = 0.5f), label = "spr")
     Canvas(modifier.size(24.dp)) {
         val u = size.minDimension / 24f
-        val sw = Stroke(width = 1.75f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        val c = Offset(12f * u, 12f * u)
-        when (glyph) {
-            NavGlyph.RADAR -> {
-                val r1 = 9f * u; val r2 = 4.6f * u
-                if (sweepA > 0f) rotate(angle, c) {
-                    drawArc(color.copy(alpha = 0.28f * sweepA), startAngle = -112f, sweepAngle = 64f, useCenter = true,
-                        topLeft = Offset(c.x - r1, c.y - r1), size = androidx.compose.ui.geometry.Size(2 * r1, 2 * r1))
-                }
-                // الحلقة الخارجية بفتحة عند النقطة
-                drawArc(color, startAngle = -26f, sweepAngle = 316f, useCenter = false,
-                    topLeft = Offset(c.x - r1, c.y - r1), size = androidx.compose.ui.geometry.Size(2 * r1, 2 * r1), style = sw)
-                drawCircle(color.copy(alpha = 0.55f), r2, c, style = sw)
-                drawCircle(color, 1.7f * u, c)
-                val ba = Math.toRadians(-48.0)
-                drawCircle(color, 1.9f * u, Offset(c.x + r1 * Math.cos(ba).toFloat(), c.y + r1 * Math.sin(ba).toFloat()))
-            }
-            NavGlyph.SERVERS -> {
-                val rr = androidx.compose.ui.geometry.CornerRadius(2.2f * u)
-                listOf(4f, 13.5f).forEach { y ->
-                    drawRoundRect(color, Offset(3.5f * u, y * u), androidx.compose.ui.geometry.Size(17f * u, 6.5f * u), rr, style = sw)
-                    drawCircle(color, 1.15f * u, Offset(7f * u, (y + 3.25f) * u))
-                    drawLine(color.copy(alpha = 0.55f), Offset(11f * u, (y + 3.25f) * u), Offset(16.5f * u, (y + 3.25f) * u),
-                        strokeWidth = 1.75f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                }
-            }
-            NavGlyph.TOOLS -> {
-                // تلات منظّمات (سلايدرات)
-                listOf(6f to 15.5f, 12f to 8f, 18f to 13f).forEach { (y, k) ->
-                    drawLine(color.copy(alpha = 0.55f), Offset(3.5f * u, y * u), Offset(20.5f * u, y * u),
-                        strokeWidth = 1.75f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawCircle(SigBg, 2.6f * u, Offset(k * u, y * u))
-                    drawCircle(color, 2.4f * u, Offset(k * u, y * u), style = sw)
-                }
+        with(CamoGlyphs) {
+            when (glyph) {
+                NavGlyph.RADAR -> eye(color, u, maxOf(fill, sweepA * 0.5f),
+                    look = if (spin) angle else if (selected) 0f else 200f, centered = selected && !spin)
+                NavGlyph.SERVERS -> skins(color, u, fill, spread)
+                NavGlyph.TOOLS -> lens(color, u, fill)
             }
         }
     }
+}
+
+/** 2.99.34: عين الحرباية الكبيرة (بدل الرادار القديم في كارت الصيّاد): الحدقة بتلف تدوّر وهو بيصطاد */
+@Composable
+fun HunterEye(size: Dp, running: Boolean, modifier: Modifier = Modifier) {
+    val still = reducedMotion()
+    val look = if (running && !still) {
+        val t = rememberInfiniteTransition(label = "eye")
+        t.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing)), label = "l").value
+    } else 200f
+    Canvas(modifier.size(size)) { with(CamoGlyphs) { eye(SigLime, this@Canvas.size.minDimension / 24f, if (running) 1f else 0.4f, look, centered = !running) } }
+}
+
+/** 2.99.34: زرار الإعدادات = ترس أسنانه ورق (بيلف لفّة خفيفة لما يتضغط) */
+@Composable
+fun SettingsGlyph(desc: String, color: Color = SigText, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp).semantics { contentDescription = desc }) { with(CamoGlyphs) { gear(color, size.minDimension / 24f, 0f) } }
 }
 
 /**

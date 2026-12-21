@@ -40,15 +40,16 @@ val CamoRust = Color(0xFFA3501A)       // جارٍ الاتصال
 
 /** ألوان الأدوات والبروتوكولات: هادية وواضحة على الرملي (بدل ألوان النيون بتاعة الخلفية السودا) */
 object Tone {
+    // 2.99.34: كل الألوان من الطبيعة (طحلب، ورق، لحاء، طين) — مفيش أزرق/بنفسجي/وردي صناعي
     val Olive = CamoOlive
-    val Green = Color(0xFF3E6B2E)
-    val Teal = Color(0xFF2E6B5E)
-    val Sea = Color(0xFF2A6573)
-    val Blue = Color(0xFF3B5F86)
-    val Sky = Color(0xFF4A6B8A)
-    val Plum = Color(0xFF6E4A7A)
-    val Magenta = Color(0xFF84407E)
-    val Rose = Color(0xFF9A3F5C)
+    val Green = Color(0xFF3E6B2E)     // ورق أخضر
+    val Teal = Color(0xFF3F6B5A)      // طحلب
+    val Sea = Color(0xFF45665F)       // أخضر رمادي
+    val Blue = Color(0xFF4E6468)      // حجر مبلول
+    val Sky = Color(0xFF66746A)       // أشنة
+    val Plum = Color(0xFF6B4F35)      // لحاء
+    val Magenta = Color(0xFF7A4A2C)   // طين
+    val Rose = Color(0xFF8C4A33)      // طوب
     val Rust = CamoRust
     val Amber = CamoAmber
     val Red = CamoRed

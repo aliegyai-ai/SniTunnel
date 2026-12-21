@@ -279,7 +279,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "إضافة خادم") }
             Box {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, if (backupDue) "الإعدادات — لم تُحفظ نسخة احتياطية حديثة" else "الإعدادات")
+                    com.redteam.snitunnel.ui.components.SettingsGlyph(if (backupDue) "الإعدادات — لم تُحفظ نسخة احتياطية حديثة" else "الإعدادات")
                 }
                 if (backupDue) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(9.dp)
                     .clip(CircleShape).background(BrandWarn))
@@ -450,6 +450,15 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     }
                 }
             }
+            // 2.99.34 «خارج التمويه»: كام تطبيق بره النفق على نوع الشبكة ده
+            val camoOut = remember(connected) {
+                val t = com.redteam.snitunnel.ui.screens.CamoApps.type(ctx)
+                t to com.redteam.snitunnel.AppSettings(ctx).bypassApps(t).size
+            }
+            if (camoOut.second > 0) Text("${camoOut.second} من التطبيقات مكشوفة خارج النفق على " +
+                (if (camoOut.first == "wifi") "الواي فاي" else "بيانات الجوال") + " ›",
+                fontSize = 12.sp, color = SigMuted,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpen("lab/camo") }.padding(horizontal = 4.dp, vertical = 2.dp))
         }
 
         // ---- أرقام الجلسة: وهو متصل بس ----

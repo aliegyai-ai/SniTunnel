@@ -26,7 +26,7 @@ import com.redteam.snitunnel.ui.components.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}) {
+fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}, onOpenCamo: () -> Unit = {}) {
     val ctx = LocalContext.current
     val s = remember { AppSettings(ctx) }
     var mtu by remember { mutableStateOf(s.mtu.toString()) }
@@ -145,6 +145,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
                     OutlinedButton(onClick = onOpenApps, modifier = Modifier.fillMaxWidth()) {
                         Text("اختيار التطبيقات (${s.perAppList.size})")
                     }
+                }
+                // 2.99.34
+                OutlinedButton(onClick = onOpenCamo, modifier = Modifier.fillMaxWidth()) {
+                    Text("خارج التمويه — قائمة لكل شبكة ›")
                 }
             }
 
