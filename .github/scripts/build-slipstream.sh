@@ -19,9 +19,10 @@ SLIP_SHA=7de506b222c83ae97a19a618e33fe26899af1bd5
 FEATS="slipstream-client/openssl-vendored,slipstream-client/picoquic-minimal-build,slipstream-server/openssl-vendored,slipstream-server/picoquic-minimal-build"
 
 mkdir -p "$WORK" "$JNI" "$OUT"
-if [ ! -d "$WORK/src/.git" ]; then git clone -q "$SLIP_REPO" "$WORK/src"; fi
-cd "$WORK/src"
-git fetch -q origin "$SLIP_SHA" 2>/dev/null || true
+# الكاش بيرجّع مجلدات البناء جوه src قبل الاستنساخ، فبنعمل git init جوه المجلد الموجود بدل clone
+mkdir -p "$WORK/src"; cd "$WORK/src"
+[ -d .git ] || { git init -q; git remote add origin "$SLIP_REPO"; }
+git fetch -q --depth 1 origin "$SLIP_SHA"
 git checkout -q -f "$SLIP_SHA"
 [ "$(git rev-parse HEAD)" = "$SLIP_SHA" ] || { echo "!! commit مش مطابق"; exit 1; }
 git submodule update --init --recursive --depth 1   # vendor/picoquic بالـ commit المثبّت في المستودع نفسه
