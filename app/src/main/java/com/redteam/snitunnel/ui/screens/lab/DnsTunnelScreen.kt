@@ -34,6 +34,7 @@ fun DnsTunnelScreen(onBack: () -> Unit) {
     var picked by rememberKept("DnsTun.picked") { resolvers.map { it.key }.toSet() }
     var domain by rememberKept("DnsTun.domain") { DnsTunnelTest.domain(ctx) }
     var running by rememberKept("DnsTun.running") { false }
+    var together by rememberKept("DnsTun.together") { true }
     var current by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf(emptyList<DnsTunnelTest.Result>()) }
     val missing = remember { DnsTunnelTest.engineMissing(ctx) }
@@ -49,6 +50,13 @@ fun DnsTunnelScreen(onBack: () -> Unit) {
                 val x = withContext(Dispatchers.IO) { DnsTunnelTest.run(ctx, r) }
                 out += x; results = out.toList()
             }
+            // 2.99.45: الطرق اللي نجحت مع بعض في نفق واحد (كل resolver مسار)
+            val good = out.filter { it.ok && it.downKbps != null }.sortedByDescending { it.downKbps }.map { it.resolver }.take(4)
+            if (together && good.size >= 2) {
+                current = "الطرق الناجحة معاً"
+                val x = withContext(Dispatchers.IO) { DnsTunnelTest.runCombo(ctx, good) }
+                out += x; results = out.toList()
+            }
             current = null
             withContext(Dispatchers.IO) { DnsTunnelTest.save(ctx, net, out) }
             running = false
@@ -56,7 +64,9 @@ fun DnsTunnelScreen(onBack: () -> Unit) {
     }
 
     LabScaffold("اختبار نفق DNS", onBack, info = "يجرّب نفق slipstream (بيانات داخل استعلامات DNS) إلى خادمك، عبر أكثر من طريق: " +
-        "DNS مزوّد الشبكة، وGoogle، وCloudflare، ومباشرةً إلى الخادم على المنفذ \u206653\u2069. لكل طريق: هل يصل، وكم سرعته، " +
+        "DNS مزوّد الشبكة، وخوادم DNS عامة (Google وCloudflare وQuad9 وOpenDNS وAdGuard)، ومباشرةً إلى الخادم على المنفذ \u206653\u2069. " +
+        "قبل النفق يُرسَل استعلام عادي واحد ليُعرف هل الطريق نفسه محجوب أم أن استعلامات الأنفاق فقط هي التي تُرمى. " +
+        "وفي النهاية تُجرَّب الطرق الناجحة معاً في نفق واحد لجمع سرعتها. لكل طريق: هل يصل، وكم سرعته، " +
         "وكم يستهلك من الباقة مقابل كل ميغابايت. القياس داخل SSH على خادمك نفسه، ولا يغيّر اتصالك الحالي. " +
         "يحتاج أن يكون سكربت server/slipstream-setup.sh قد شُغِّل على الخادم.") {
         SectionCard("الطرق", Icons.Outlined.Dns, subtitle = "حوالي \u2066320\u2069 كيلوبايت بيانات لكل طريق، والاستهلاك الفعلي يظهر في النتيجة") {
@@ -68,6 +78,10 @@ fun DnsTunnelScreen(onBack: () -> Unit) {
                     Checkbox(r.key in picked, { on -> picked = if (on) picked + r.key else picked - r.key }, enabled = !running)
                     Text(r.label + if (r.key == "direct") "" else " \u2066(${r.addr})\u2069", fontSize = 14.sp)
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(together, { together = it }, enabled = !running)
+                Text("بعدها: جرّب الطرق الناجحة معاً في نفق واحد", fontSize = 14.sp)
             }
             Button(onClick = { start() }, enabled = !running && !missing && picked.isNotEmpty() && domain.contains('.'),
                 modifier = Modifier.fillMaxWidth()) { Text("ابدأ الاختبار") }
@@ -99,9 +113,14 @@ fun DnsTunnelScreen(onBack: () -> Unit) {
 
 private fun detail(x: DnsTunnelTest.Result): String {
     fun n(d: Double, p: Int = 0) = String.format(Locale.US, "%.${p}f", d)
+    val plain = when {
+        x.resolver.key == "combo" -> "${x.paths} طرق في نفق واحد\n"
+        x.plainMs != null -> "الاستعلام العادي يمر (\u2066${x.plainMs} ms\u2069)\n"
+        else -> ""
+    }
     val traffic = "\u2066${x.queries}\u2069 استعلام · \u2066${x.answers}\u2069 رد · \u2066${n(x.wireBytes / 1024.0)}\u2069 كيلوبايت على الشبكة"
-    if (!x.ok) return "${x.note}\n$traffic"
-    return buildString {
+    if (!x.ok) return plain + "${x.note}\n$traffic"
+    return plain + buildString {
         append("يصل خلال \u2066${n((x.sshMs ?: 0) / 1000.0, 1)}\u2069 ثانية")
         x.downKbps?.let { append(" · تنزيل \u2066${n(it)}\u2069 كيلوبت/ث") }
         x.upKbps?.let { append(" · رفع \u2066${n(it)}\u2069 كيلوبت/ث") }

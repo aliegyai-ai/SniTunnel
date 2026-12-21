@@ -54,7 +54,12 @@ object DnsTunnelTest {
         val answers: Long = 0,
         /** البيانات الفعلية اللي اتنقلت فعلاً في القياس */
         val payloadBytes: Long = 0,
-        val note: String = ""
+        val note: String = "",
+        /** 2.99.45: الفحص العادي قبل النفق — زمن الرد بالمللي ثانية (null = مفيش رد) */
+        val plainMs: Long? = null,
+        val plainRcode: String? = null,
+        /** 2.99.45: كام طريق مع بعض (1 = طريق واحد) */
+        val paths: Int = 1
     ) {
         /** كل 1 ميغابايت بيانات بيصرف كام من الباقة */
         val overhead: Double? get() = if (payloadBytes > 0) wireBytes.toDouble() / payloadBytes else null
@@ -72,7 +77,11 @@ object DnsTunnelTest {
     fun resolvers(ctx: Context): List<Resolver> = buildList {
         carrierDns(ctx)?.let { add(Resolver("carrier", "DNS مزوّد الشبكة", it)) }
         add(Resolver("google", "Google", "8.8.8.8"))
+        add(Resolver("google2", "Google الثاني", "8.8.4.4"))
         add(Resolver("cloudflare", "Cloudflare", "1.1.1.1"))
+        add(Resolver("quad9", "Quad9", "9.9.9.9"))
+        add(Resolver("opendns", "OpenDNS", "208.67.222.222"))
+        add(Resolver("adguard", "AdGuard", "94.140.14.14"))
         ServerShell.serverIp(ctx)?.let { add(Resolver("direct", "مباشر إلى الخادم", it)) }
     }
 
@@ -145,18 +154,69 @@ object DnsTunnelTest {
         override fun close() { closed = true; runCatching { local.close() }; runCatching { up.close() } }
     }
 
+    /**
+     * 2.99.45: فحص عادي قبل النفق — استعلام A واحد (www.google.com للـ resolvers، واسم عشوائي تحت النطاق لما يكون
+     * الطريق مباشر للخادم لأنه مش resolver). بيفرّق بين «الطريق كله مقفول» و«الأنفاق بس اللي بتترمي».
+     */
+    fun plainProbe(addr: String, name: String, timeoutMs: Int = 3000): Pair<Long?, String?> = try {
+        val id = java.util.Random().nextInt(65536)
+        val out = java.io.ByteArrayOutputStream()
+        out.write(byteArrayOf((id shr 8).toByte(), id.toByte(), 1, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        name.trimEnd('.').split('.').forEach { l -> out.write(l.length); out.write(l.toByteArray()) }
+        out.write(byteArrayOf(0, 0, 1, 0, 1))
+        val q = out.toByteArray()
+        DatagramSocket().use { s ->
+            s.soTimeout = timeoutMs
+            s.connect(InetSocketAddress(InetAddress.getByName(addr), 53))
+            val t = System.currentTimeMillis()
+            s.send(DatagramPacket(q, q.size))
+            val buf = ByteArray(1500); val pk = DatagramPacket(buf, buf.size)
+            var got: Pair<Long?, String?> = null to null
+            while (System.currentTimeMillis() - t < timeoutMs) {
+                s.receive(pk)
+                if (pk.length >= 4 && (buf[0].toInt() and 255) == (id shr 8) && (buf[1].toInt() and 255) == (id and 255)) {
+                    val rc = buf[3].toInt() and 15
+                    got = (System.currentTimeMillis() - t) to when (rc) { 0 -> "NOERROR"; 2 -> "SERVFAIL"; 3 -> "NXDOMAIN"; 5 -> "REFUSED"; else -> "rcode=$rc" }
+                    break
+                }
+            }
+            got
+        }
+    } catch (_: Exception) { null to null }
+
+    /** 2.99.45: كل الطرق اللي نجحت مع بعض (QUIC متعدد المسارات — كل resolver مسار) */
+    fun combo(rs: List<Resolver>) = Resolver("combo", "الطرق الناجحة معاً (${rs.joinToString(" + ") { it.label }})", rs.joinToString(",") { it.addr })
+
     /** بيشتغل على thread خلفي. [timeoutSec] للطريق الواحد كله. */
     fun run(ctx: Context, r: Resolver, timeoutSec: Long = 90): Result {
+        val plain = plainProbe(r.addr, if (r.key == "direct") "p${System.nanoTime() % 1000000}.${domain(ctx)}" else "www.google.com")
+        if (plain.first == null)
+            return Result(r, false, plainMs = null,
+                note = if (r.key == "direct") "لا رد من الخادم على المنفذ \u206653\u2069 حتى على استعلام عادي — الحزم تُرمى في الطريق"
+                       else "الطريق نفسه محجوب — حتى الاستعلام العادي (www.google.com) بلا رد، فلم يُجرَّب النفق")
+        return runPaths(ctx, r, listOf(r), timeoutSec).copy(plainMs = plain.first, plainRcode = plain.second)
+    }
+
+    /** 2.99.45: أكتر من طريق مع بعض في نفس النفق */
+    fun runCombo(ctx: Context, rs: List<Resolver>, timeoutSec: Long = 90): Result = runPaths(ctx, combo(rs), rs, timeoutSec)
+
+    private fun runPaths(ctx: Context, r: Resolver, paths: List<Resolver>, timeoutSec: Long): Result {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, BIN)
         if (!bin.exists()) return Result(r, false, note = "مكوّن نفق DNS غير موجود في هذه النسخة — حدّث التطبيق")
         val login = sshLogin(ctx)
             ?: return Result(r, false, note = "لا توجد طريقة SSH ببيانات دخول محفوظة — افتح «لوحة الخادم» وسجّل الدخول مرة")
         val (ssh, cred, key) = login
         val dom = domain(ctx)
-        val target = try { InetSocketAddress(InetAddress.getByName(r.addr), r.port) }
+        val targets = try { paths.map { InetSocketAddress(InetAddress.getByName(it.addr), it.port) } }
             catch (e: Exception) { return Result(r, false, note = "عنوان غير صالح") }
 
-        val relay = try { Relay(target) } catch (e: Exception) { return Result(r, false, note = "تعذّر فتح منفذ محلي: ${e.message}") }
+        val relays = mutableListOf<Relay>()
+        try { targets.forEach { relays += Relay(it) } } catch (e: Exception) {
+            relays.forEach { it.close() }
+            return Result(r, false, note = "تعذّر فتح منفذ محلي: ${e.message}")
+        }
+        fun queries() = relays.sumOf { it.queries.get() }
+        fun answers() = relays.sumOf { it.answers.get() }
         val tcpPort = java.net.ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val t0 = System.currentTimeMillis()
         val readyAt = AtomicLong(0)
@@ -169,12 +229,14 @@ object DnsTunnelTest {
             runCatching { proc?.destroyForcibly() }; runCatching { sh?.close() }
         }.apply { isDaemon = true }
         fun counted(base: Result) = base.copy(
-            wireBytes = relay.upBytes.get() + relay.downBytes.get(),
-            queries = relay.queries.get(), answers = relay.answers.get(),
+            wireBytes = relays.sumOf { it.upBytes.get() + it.downBytes.get() },
+            queries = queries(), answers = answers(), paths = paths.size,
             readyMs = readyAt.get().takeIf { it > 0 }?.minus(t0))
         try {
-            val pb = ProcessBuilder(bin.absolutePath, "--domain", dom, "--resolver", "127.0.0.1:${relay.port}",
-                "--tcp-listen-host", "127.0.0.1", "--tcp-listen-port", tcpPort.toString())
+            val args = mutableListOf(bin.absolutePath, "--domain", dom)
+            relays.forEach { args += listOf("--resolver", "127.0.0.1:${it.port}") }
+            args += listOf("--tcp-listen-host", "127.0.0.1", "--tcp-listen-port", tcpPort.toString())
+            val pb = ProcessBuilder(args)
                 .redirectErrorStream(true).directory(ctx.cacheDir)
             pb.environment()["RUST_LOG"] = "info"
             val p = pb.start(); proc = p
@@ -197,7 +259,9 @@ object DnsTunnelTest {
             // SSH بيستنى لحد ما QUIC يكمّل (العميل بيقبل TCP ويخلّيه مستني)
             val shell = ServerShell(ssh, cred.first, cred.second, key, direct = "127.0.0.1" to tcpPort); sh = shell
             try { shell.connect() } catch (e: Exception) {
-                val why = if (relay.answers.get() == 0L) "لم يصل أي رد DNS من هذا الطريق (${relay.queries.get()} استعلام بلا رد) — الطريق محجوب أو الخادم لا يرد على $dom"
+                val why = if (answers() == 0L) (if (paths.size == 1 && paths[0].key != "direct")
+                        "الاستعلام العادي يمر، لكن استعلامات النفق بلا رد (${queries()} استعلام) — هذا الطريق يرمي استعلامات الأنفاق"
+                        else "لم يصل أي رد DNS (${queries()} استعلام بلا رد) — الطريق محجوب أو الخادم لا يرد على $dom")
                     else if (readyAt.get() == 0L) "وصلت ردود DNS لكن اتصال QUIC لم يكتمل — غالباً الردود تُقطع أو تُعدَّل"
                     else ServerShell.explain(e, cred.first, key != null)
                 return counted(Result(r, false, note = why))
@@ -223,7 +287,7 @@ object DnsTunnelTest {
             guard.interrupt()
             runCatching { sh?.close() }
             proc?.let { runCatching { it.destroy() }; if (runCatching { !it.waitFor(2, TimeUnit.SECONDS) }.getOrDefault(true)) runCatching { it.destroyForcibly() } }
-            relay.close()
+            relays.forEach { it.close() }
         }
     }
 
@@ -231,7 +295,12 @@ object DnsTunnelTest {
     fun line(x: Result): String {
         fun f(d: Double) = String.format(java.util.Locale.US, "%.0f", d)
         val traffic = "${x.queries} استعلام/${x.answers} رد · ${String.format(java.util.Locale.US, "%.0f", x.wireBytes / 1024.0)} كيلوبايت على الشبكة"
-        return "${x.resolver.label}: " + if (x.ok) buildString {
+        val plain = when {
+            x.resolver.key == "combo" -> ""
+            x.plainMs != null -> " · الاستعلام العادي ${x.plainMs}ms ${x.plainRcode.orEmpty()}"
+            else -> ""
+        }
+        return "${x.resolver.label}$plain: " + if (x.ok) buildString {
             append("✓ يصل في ${(x.sshMs ?: 0) / 1000.0}ث")
             x.downKbps?.let { append(" · تنزيل ${f(it)} كيلوبت/ث") }
             x.upKbps?.let { append(" · رفع ${f(it)} كيلوبت/ث") }
