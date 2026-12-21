@@ -37,7 +37,8 @@ object DnsTunnelTest {
     const val DOWN = 256 * 1024
     const val UP = 64 * 1024
 
-    data class Resolver(val key: String, val label: String, val addr: String, val port: Int = 53)
+    /** [small] = 2.99.46: نطاق «الردود الصغيرة» (خادم slipstream-small: كل رد ≤ 512 بايت تقريباً) */
+    data class Resolver(val key: String, val label: String, val addr: String, val port: Int = 53, val small: Boolean = false)
 
     data class Result(
         val resolver: Resolver,
@@ -68,6 +69,9 @@ object DnsTunnelTest {
     fun domain(ctx: Context): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("domain", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_DOMAIN
 
+    /** 2.99.46: نطاق «الردود الصغيرة» = نفس النطاق بأول جزء s (t.snitunnel.site ← s.snitunnel.site) */
+    fun smallDomain(ctx: Context): String = "s." + domain(ctx).substringAfter('.')
+
     fun setDomain(ctx: Context, d: String) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("domain", d.trim().trimEnd('.')).apply()
 
@@ -75,7 +79,11 @@ object DnsTunnelTest {
 
     /** طرق DNS المتاحة على الشبكة دي */
     fun resolvers(ctx: Context): List<Resolver> = buildList {
-        carrierDns(ctx)?.let { add(Resolver("carrier", "DNS مزوّد الشبكة", it)) }
+        val carrier = carrierDns(ctx)
+        carrier?.let { add(Resolver("carrier", "DNS مزوّد الشبكة", it)) }
+        // 2.99.46: نفس الطريق بردود صغيرة — هل DNS فودافون بيرمي الردود الكبيرة؟
+        carrier?.let { add(Resolver("carrier_s", "DNS مزوّد الشبكة · ردود صغيرة", it, small = true)) }
+        add(Resolver("google_s", "Google · ردود صغيرة", "8.8.8.8", small = true))
         add(Resolver("google", "Google", "8.8.8.8"))
         add(Resolver("google2", "Google الثاني", "8.8.4.4"))
         add(Resolver("cloudflare", "Cloudflare", "1.1.1.1"))
@@ -206,7 +214,7 @@ object DnsTunnelTest {
         val login = sshLogin(ctx)
             ?: return Result(r, false, note = "لا توجد طريقة SSH ببيانات دخول محفوظة — افتح «لوحة الخادم» وسجّل الدخول مرة")
         val (ssh, cred, key) = login
-        val dom = domain(ctx)
+        val dom = if (paths.first().small) smallDomain(ctx) else domain(ctx)
         val targets = try { paths.map { InetSocketAddress(InetAddress.getByName(it.addr), it.port) } }
             catch (e: Exception) { return Result(r, false, note = "عنوان غير صالح") }
 
