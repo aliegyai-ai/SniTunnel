@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-21 19:50** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-21 20:24** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.44** (versionCode 177)، آخر تعديل 2026-12-21 19:33.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.45** (versionCode 178)، آخر تعديل 2026-12-21 20:24.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.44-test** — 2026-12-21 19:49.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 240 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 244 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **95** (أعلى رقم مستخدم في كل الفروع: 94).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.44 (177) | 2026-12-21 19:33 | ci: slipstream android — find vendored OpenSSL in new cargo build-dir… | +240 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50859062478) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.45 (178) | 2026-12-21 20:24 | 2.99.45: DNS tunnel test — more resolvers, multipath combo, plain pro… | +244 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50868728679) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -50,18 +50,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-21 19:33 · `4195a26` · ci: slipstream android — find vendored OpenSSL in new cargo build-dir layout (#94)
-- 2026-12-21 19:27 · `07b3313` · ci: slipstream android — pass vendored OpenSSL paths to picoquic CMake on retry (#94)
-- 2026-12-21 19:17 · `a99ae99` · 2.99.44: slipstream phase 1 — DNS tunnel test tool + server script (#94)
-- 2026-12-21 18:52 · `cdf9918` · docs: 2.99.43 CI ✅ [skip ci]
-- 2026-12-21 18:33 · `fa20a35` · 2.99.43: قياس أكبر/أطول اتصال واحد في أحداث قفل Cloudflare (#93)
-- 2026-12-21 17:07 · `2eddee1` · docs: keeper-setup على الخادم ✅ (2.99.42) [skip ci]
-- 2026-12-21 16:35 · `07c34bb` · docs: 2.99.42 CI ✅ [skip ci]
-- 2026-12-21 16:13 · `9cc3242` · 2.99.42: الجلسة الدائمة فوق AmneziaWG — قاعدة ufw على awg0 + keeper مايقعش + إعادة محاولة (#92)
-- 2026-12-21 14:05 · `0061d2c` · docs: 2.99.41 CI ✅ [skip ci]
-- 2026-12-21 13:47 · `17697f8` · 2.99.41: «خارج التمويه» من غير قطع + زرار الإشعار + server/ssh-harden.sh (#91)
-- 2026-12-21 13:42 · `fa8ca52` · docs: 2.99.40 CI ✅ [skip ci]
-- 2026-12-21 13:22 · `d31be37` · 2.99.40: أخطاء مجمّعة في التقرير + Reality بنسبة النجاح + خطة الساعة + تخطّي الطرق الميتة (#90)
+- 2026-12-21 20:24 · `cb26cd4` · 2.99.45: DNS tunnel test — more resolvers, multipath combo, plain probe first (#94)
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
