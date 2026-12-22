@@ -2,7 +2,7 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-22 15:22** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-22 15:25** (توقيت القاهرة)
 
 ## الخلاصة
 
@@ -51,6 +51,17 @@
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-22 15:22 · `9458e53` · ci: Google tunnel e2e downloads from the internet (Xray 26 blocks private targets itself) (#97)
+- 2026-12-22 15:17 · `6fa41b4` · ci: Google tunnel e2e — fail the step on error, wait for ports, dump logs (#97)
+- 2026-12-22 14:57 · `6e28d3f` · 2.99.49: Google tunnel phase 1 — Xray on Cloud Run (deploy script + CI e2e) and lab test tool (#97)
+- 2026-12-22 13:19 · `b2a7482` · docs: 2.99.48 CI ✅ [skip ci]
+- 2026-12-22 12:56 · `467c252` · 2.99.48: usage meter + «Prune» screen suggesting unused tools/methods (#96)
+- 2026-12-22 11:43 · `cb2c690` · docs: fix APK size [skip ci]
+- 2026-12-22 11:43 · `f064df3` · docs: 2.99.47 CI ✅ [skip ci]
+- 2026-12-22 11:22 · `14961f3` · 2.99.47: prune — remove DNS tunnel (slipstream) and on-device Nmap; tools page in 4 sections (#95)
+- 2026-12-22 06:23 · `7bf8096` · docs: 2.99.46 decisive Vodafone result: carrier resolver drops all tunnel queries [skip ci]
+- 2026-12-22 06:16 · `b704a72` · docs: 2.99.46 first Vodafone results (inconclusive) [skip ci]
+- 2026-12-22 06:12 · `0bb5b3c` · docs: 2.99.46 server run ✅ [skip ci]
+- 2026-12-22 06:10 · `1cdd5fb` · server: slipstream-setup.sh exited silently on re-run (grep + pipefail) [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
