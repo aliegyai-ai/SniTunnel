@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-22 23:19** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-22 23:43** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.51** (versionCode 184)، آخر تعديل 2026-12-22 23:18.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.50-test** — 2026-12-22 22:14.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.51-test** — 2026-12-22 23:43.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 272 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **102** (أعلى رقم مستخدم في كل الفروع: 101).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.51 (184) | 2026-12-22 23:18 | 2.99.51: «توأم فودافون» — جدول مين بيعدّي من إيه، والتقسيم شغّال على … | +272 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51172507084) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.51 (184) | 2026-12-22 23:18 | 2.99.51: «توأم فودافون» — جدول مين بيعدّي من إيه، والتقسيم شغّال على … | +272 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51172507084) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.51-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.51-test) | تجريبي (Pre-release) | 2026-12-22 23:43 |
 | [v2.99.50-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.50-test) | تجريبي (Pre-release) | 2026-12-22 22:14 |
 | [v2.99.49-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.49-test) | تجريبي (Pre-release) | 2026-12-22 21:18 |
 | [v2.99.48-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.48-test) | تجريبي (Pre-release) | 2026-12-22 13:13 |
@@ -46,11 +47,21 @@
 | [v2.99.46-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.46-test) | تجريبي (Pre-release) | 2026-12-22 00:26 |
 | [v2.99.45-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.45-test) | تجريبي (Pre-release) | 2026-12-21 21:00 |
 | [v2.99.44-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.44-test) | تجريبي (Pre-release) | 2026-12-21 19:49 |
-| [v2.99.43-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.43-test) | تجريبي (Pre-release) | 2026-12-21 18:50 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-22 23:18 · `f2518ef` · 2.99.51: «توأم فودافون» — جدول مين بيعدّي من إيه، والتقسيم شغّال على Reality (#101)
+- 2026-12-22 22:16 · `8e9c512` · 2.99.50: توثيق نجاح CI للمحقّق (#100) [skip ci]
+- 2026-12-22 21:53 · `65dbfd8` · 2.99.50: التركيبات المرتاحة تفضل في الآخر حتى مع حكم المحقّق، وقياس حِمل الشاهد (#100)
+- 2026-12-22 21:51 · `d03658c` · 2.99.50: «المحقّق» — نوع الحجب إيه بالظبط قبل ما الصيّاد يبدأ (#100)
+- 2026-12-22 21:03 · `aa25a87` · docs: تهدية الفيديو اتركّبت على الخادم ✅ (#99) [skip ci]
+- 2026-12-22 20:58 · `97778eb` · server: video-shaper.sh بيقول بوضوح لو التهدية ماتركّبتش على خدمة (#99)
+- 2026-12-22 20:56 · `ef9dfd4` · docs: تهدية الفيديو CI ✅ (#99) [skip ci]
+- 2026-12-22 20:35 · `8d1fc4d` · server: تهدية الفيديو على الخادم، المرحلة 1 — native/shaper + video-shaper.sh (#99)
+- 2026-12-22 16:47 · `3a2dbc7` · docs: Gcore CDN اتجرّب واتلغى (#98) [skip ci]
+- 2026-12-22 15:41 · `1ab457d` · docs: 2.99.49 CI ✅ [skip ci]
+- 2026-12-22 15:22 · `9458e53` · ci: Google tunnel e2e downloads from the internet (Xray 26 blocks private targets itself) (#97)
+- 2026-12-22 15:17 · `6fa41b4` · ci: Google tunnel e2e — fail the step on error, wait for ports, dump logs (#97)
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
