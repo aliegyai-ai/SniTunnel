@@ -47,8 +47,8 @@ done
 
 ufw_on() { command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; }
 # العنوان اللي الحزم بتوصل عليه (مش 0.0.0.0: systemd-resolved ماسك 127.0.0.53:53 والربط على الكل بيتعارض معاه)
-HOST=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
-SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}'); SSH_PORT=${SSH_PORT:-22}
+HOST=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}' || true)
+SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}' || true); SSH_PORT=${SSH_PORT:-22}
 
 nat53() { iptables -t nat -S PREROUTING 2>/dev/null | grep -E -- '-p udp .*--dport 53( |$)' | grep -v slipstream-small || true; }
 
@@ -171,7 +171,7 @@ for T in iptables ip6tables; do
   "$T" -t nat -S PREROUTING 2>/dev/null | grep -E -- '-p udp .*--dport 53( |$)' | while IFS= read -r rule; do
     # shellcheck disable=SC2086
     "$T" -t nat ${rule/-A /-D } 2>/dev/null || true
-  done
+  done || true   # 2.99.46: لو مفيش تحويلات (تشغيل تاني) grep بيرجّع 1 ومع pipefail السكربت كان بيقف من غير ولا كلمة
 done
 [ -f "$STATE/hy2-53" ] && echo "✓ اتشال تحويل UDP 53 → Hysteria2 (محفوظ للرجوع)"
 # خدمات dnstt القديمة (لو حد رجّعها) — بتمسك 53
@@ -184,7 +184,7 @@ fi
 
 # 2) slipstream-server من إصدارات GitHub
 API=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=30")
-URL=$(echo "$API" | grep -o "https://[^\"]*/$ASSET\"" | tr -d '"' | head -1)
+URL=$(echo "$API" | grep -o "https://[^\"]*/$ASSET\"" | tr -d '"' | head -1 || true)
 [ -n "$URL" ] || { echo "❌ مالقيتش $ASSET في إصدارات $REPO"; exit 1; }
 T=$(mktemp -d)
 curl -fsSL "$URL" -o "$T/s"
