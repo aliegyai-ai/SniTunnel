@@ -115,6 +115,20 @@ jobs:
           name: keeper-linux
           path: ${{ runner.temp }}/keeper-linux/
 
+      # shaper — تهدية الفيديو على الخادم (problems.md #99). للخادم بس، مش جوه التطبيق. server/video-shaper.sh بينزّله من الإصدار.
+      - name: Build shaper (linux amd64 for the server)
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/shaper-linux"
+          cd "$GITHUB_WORKSPACE/native/shaper"
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -buildid=" -o "$RUNNER_TEMP/shaper-linux/shaper-linux-amd64" ./
+          cd "$RUNNER_TEMP/shaper-linux" && sha256sum shaper-linux-amd64 > shaper-linux-amd64.sha256 && cat shaper-linux-amd64.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shaper-linux
+          path: ${{ runner.temp }}/shaper-linux/
+
       # 2.99.47 (علي: «موافق»): slipstream (نفق DNS، problems.md #94) اتشال — DNS فودافون بطّل يعدّي استعلامات النفق. البناء القديم في تاريخ الملف.
       # 2.99.47 (علي: «موافق»): Nmap للصيّاد اتشال (libnmap.so — 3.7 ميجا) — الصيّاد بيفحص المنافذ بنفسه. البناء القديم في تاريخ الملف.
 
@@ -304,6 +318,19 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -o /tmp/keeper-linux .
           python3 -u "$GITHUB_WORKSPACE/.github/scripts/keeper_xray_e2e.py" /tmp/xray-linux /tmp/keeper-linux /tmp/keeper-e2e
 
+      # تهدية الفيديو (problems.md #99): البرنامج لوحده، وبعدين السلسلة كاملة بـ Xray وkeeper حقيقيين،
+      # وبعدين السكربت نفسه على systemd حقيقي (تركيب، سرعة، إيقاف، قتل المنظّم، رجوع).
+      - name: Test video shaper — unit, full chain through real Xray, real install
+        timeout-minutes: 8
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE/native/shaper"
+          go vet ./...
+          go test -race -count=2 ./...
+          CGO_ENABLED=0 go build -trimpath -o /tmp/shaper-linux .
+          python3 -u "$GITHUB_WORKSPACE/.github/scripts/shaper_xray_e2e.py" /tmp/xray-linux /tmp/keeper-linux /tmp/shaper-linux /tmp/shaper-e2e
+          sudo CI=true GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_WORKSPACE/.github/scripts/shaper_install_test.sh" /tmp/xray-linux /tmp/shaper-linux
+
   # ── النشر: بعد ما البناء والاختبارات ينجحوا الاتنين ──
   publish:
     needs: [build, test]
@@ -324,6 +351,12 @@ jobs:
           name: keeper-linux
           path: keeper-linux/
 
+      # تهدية الفيديو على الخادم — server/video-shaper.sh بينزّله من هنا (problems.md #99)
+      - uses: actions/download-artifact@v4
+        with:
+          name: shaper-linux
+          path: shaper-linux/
+
       # Release واحد لكل رقم نسخة: لما versionName يتغيّر في app/build.gradle بيتعمل v<النسخة> ومعاه الـ APK.
       # الـ commits اللي ماغيّرتش رقم النسخة مابتعملش Release (عشان Obtainium مايبعتش تحديث على كل تعديل صغير).
       - name: Publish GitHub Release (once per version)
@@ -337,7 +370,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG موجود — مفيش Release جديد"; exit 0; fi
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER.apk"
           git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d' > notes.md
-          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
 
       # نسخة تجريبية من فروع phase-*: Pre-release باسم v<النسخة>-test (Obtainium بيتجاهلها افتراضياً)
       - name: Publish test pre-release (phase branches)
@@ -350,7 +383,7 @@ jobs:
           TAG="v$VER-test"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER-test.apk"
-          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
+          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
             --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──

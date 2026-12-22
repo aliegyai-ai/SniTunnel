@@ -188,6 +188,10 @@ awg_fw add
 
 # ---- 4) Xray ----
 apply_xray add
+# تهدية الفيديو تاني لو متركّبة — السكربت ده بيغيّر إعداد Xray (problems.md #99)
+if [ -x /usr/local/sbin/video-shaper ]; then
+  echo "↻ تهدية الفيديو…"; VIDEO_BG=1 /usr/local/sbin/video-shaper --repatch || true
+fi
 systemctl restart keeper && sleep 2
 
 echo

@@ -168,3 +168,8 @@ $L80
 
 اللينكات محفوظة في: $DIR/links.txt
 EOF
+
+# تهدية الفيديو تاني لو متركّبة — السكربت ده بيغيّر إعداد Xray (problems.md #99)
+if [ -x /usr/local/sbin/video-shaper ]; then
+  echo "↻ تهدية الفيديو…"; VIDEO_BG=1 /usr/local/sbin/video-shaper --repatch || true
+fi

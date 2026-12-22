@@ -223,3 +223,8 @@ if [ -f /usr/local/etc/warp/outbound.json ]; then
   if [ -f "$W" ]; then echo; echo "↻ إضافة WARP تاني…"; WARP_BG=1 bash "$W"
   else echo "⚠ WARP كان متركّب واتشال — شغّل warp-outbound.sh تاني"; fi
 fi
+
+# تهدية الفيديو تاني لو متركّبة — السكربت ده بيغيّر إعداد Xray (problems.md #99)
+if [ -x /usr/local/sbin/video-shaper ]; then
+  echo "↻ تهدية الفيديو…"; VIDEO_BG=1 /usr/local/sbin/video-shaper --repatch || true
+fi

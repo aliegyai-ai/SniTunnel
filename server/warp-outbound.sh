@@ -234,6 +234,11 @@ for e in $CONFIGS; do f=${e%%:*}; u=${e##*:}
   else echo "❌ $u وقف بعد التعديل — رجّعت النسخة"; cp -a "$(ls -t "$f".bak-warp-* | head -1)" "$f"; systemctl restart "$u"; fi
 done
 
+# تهدية الفيديو تاني لو متركّبة — السكربت ده بيغيّر إعداد Xray (problems.md #99)
+if [ -x /usr/local/sbin/video-shaper ]; then
+  echo "↻ تهدية الفيديو…"; VIDEO_BG=1 /usr/local/sbin/video-shaper --repatch || true
+fi
+
 echo
 status
 cat <<EOF
