@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-22 22:13** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-22 22:15** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.50** (versionCode 183)، آخر تعديل 2026-12-22 21:53.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.50-test** — 2026-12-22 22:13.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.50-test** — 2026-12-22 22:14.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 270 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **101** (أعلى رقم مستخدم في كل الفروع: 100).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.50 (183) | 2026-12-22 21:53 | 2.99.50: التركيبات المرتاحة تفضل في الآخر حتى مع حكم المحقّق، وقياس ح… | +270 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51154431673) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.50 (183) | 2026-12-22 21:53 | 2.99.50: التركيبات المرتاحة تفضل في الآخر حتى مع حكم المحقّق، وقياس ح… | +270 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51154431673) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -39,7 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
-| [v2.99.50-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.50-test) | تجريبي (Pre-release) | 2026-12-22 22:13 |
+| [v2.99.50-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.50-test) | تجريبي (Pre-release) | 2026-12-22 22:14 |
 | [v2.99.49-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.49-test) | تجريبي (Pre-release) | 2026-12-22 21:18 |
 | [v2.99.48-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.48-test) | تجريبي (Pre-release) | 2026-12-22 13:13 |
 | [v2.99.47-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.47-test) | تجريبي (Pre-release) | 2026-12-22 11:39 |
