@@ -64,5 +64,14 @@ for x in /usr/local/bin/snitunnel-shaper /usr/local/sbin/video-shaper /usr/local
   [ ! -e "$x" ] || die "$x لسه موجود بعد الرجوع"; done
 ok "الرجوع: إعداد Xray زي الأصل ومفيش أي ملف فاضل"
 
+# إعداد Xray بيرفضه: لازم الملف يفضل زي ما هو والسكربت يقول إنه ماتركّبش (مش «خلصنا»)
+sed 's#"direct"#"direct", "settings": {"domainStrategy": "غلط"}#' "$O/orig.json" > "$F"; cp "$F" "$O/bad.json"
+if xray run -test -c "$F" >/dev/null 2>&1; then die "إعداد الاختبار المفروض يترفض"; fi
+if bash "$ROOT/server/video-shaper.sh" > "$O/out" 2>&1; then die "قال إنه نجح على إعداد مرفوض"; fi
+has "ماتركّبتش على: xray-reality"; hasnt "خلصنا"
+cmp -s "$F" "$O/bad.json" || die "الملف اتغيّر مع إن Xray رفضه"
+run video-shaper --revert
+ok "إعداد Xray مرفوض: الملف فضل زي ما هو، والسكربت قال بوضوح إنه ماتركّبش"
+
 systemctl stop xray-reality
 rm -rf /etc/systemd/system/xray-reality.service "$(dirname "$F")" /usr/local/bin/xray "$O"; systemctl daemon-reload

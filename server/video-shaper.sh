@@ -312,6 +312,14 @@ sleep 2
 echo
 status
 route_test || true
+miss=""
+for e in $CONFIGS; do f=${e%%:*}
+  if [ -f "$f" ] && ! has_video "$f"; then miss="$miss ${e##*:}"; fi
+done
+if [ -n "$miss" ]; then
+  echo; echo "⚠ التهدية ماتركّبتش على:$miss — إعدادها رجع زي ما كان والفيديو فيها على طريقه العادي. ابعت السطور اللي فوق."
+  exit 1
+fi
 cat <<EOF
 
 ✅ خلصنا. افتح يوتيوب (الجودة «تلقائي») وشوف العدّاد:  video-shaper --status
