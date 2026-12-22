@@ -11,11 +11,9 @@ case "$UUID" in *[!0-9a-fA-F-]*|"") echo "UUID غلط" >&2; exit 1;; esac
 case "$WSPATH" in /*) ;; *) echo "WSPATH لازم يبدأ بـ /" >&2; exit 1;; esac
 case "$WSPATH" in *[!0-9a-zA-Z/_-]*) echo "WSPATH فيه حروف مش مسموحة" >&2; exit 1;; esac
 case "$PORT" in *[!0-9]*|"") echo "PORT غلط" >&2; exit 1;; esac
-# العناوين الداخلية (منها خادم بيانات جوجل 169.254.169.254) ممنوعة — إلا في اختبار CI (ALLOW_LOCAL=1)
-if [ "${ALLOW_LOCAL:-0}" = 1 ]; then RULES='[]'; else
+# العناوين الداخلية (منها خادم بيانات جوجل 169.254.169.254) ممنوعة — Xray 26 بيمنعها لوحده، ودي احتياط فوقه
 RULES='[{"type":"field","ip":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8","169.254.0.0/16","100.64.0.0/10","fc00::/7","fe80::/10","::1/128"],"outboundTag":"block"},
  {"type":"field","domain":["full:metadata.google.internal","full:metadata"],"outboundTag":"block"}]'
-fi
 cat > "$CFG" <<JSON
 {"log": {"loglevel": "warning"},
  "inbounds": [{"listen": "0.0.0.0", "port": $PORT, "protocol": "vless",
