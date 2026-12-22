@@ -262,7 +262,8 @@ jobs:
       - name: Test Google tunnel image (server/cloudrun) — VLESS · WebSocket end to end
         timeout-minutes: 12
         run: |
-          bash .github/scripts/cloudrun_e2e.sh /tmp/xray-linux | tee /tmp/gtun.log
+          set -o pipefail
+          bash .github/scripts/cloudrun_e2e.sh /tmp/xray-linux 2>&1 | tee /tmp/gtun.log
           { echo "### نفق جوجل (صورة Cloud Run)"; grep -E '✓|✗' /tmp/gtun.log; } >> "$GITHUB_STEP_SUMMARY"
 
       # 2.99 (علي: «موافق»): عميل Hysteria2 الأصلي (libhysteria.so — 9 ميجا) اتشال من التطبيق — Hysteria2 بقى بمحرّك Xray

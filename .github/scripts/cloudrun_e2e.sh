@@ -10,7 +10,14 @@ W=$(mktemp -d)
 UUID=$(cat /proc/sys/kernel/random/uuid)
 WSP=/e2e$RANDOM
 cleanup() { docker rm -f gtun-a gtun-b >/dev/null 2>&1 || true; kill $(jobs -p) 2>/dev/null || true; }
-trap cleanup EXIT
+dump() {
+  echo "── سجل الحاوية (a) ──"; docker logs gtun-a 2>&1 | tail -20 || true
+  echo "── سجل الحاوية (b) ──"; docker logs gtun-b 2>&1 | tail -10 || true
+  for f in "$W"/c*.log; do echo "── $(basename "$f") ──"; tail -20 "$f"; done
+  docker ps -a | head
+}
+trap 'rc=$?; [ $rc -ne 0 ] && dump; cleanup' EXIT
+waitport() { for _ in $(seq 1 40); do (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0; sleep 0.5; done; echo "✗ المنفذ $1 مافتحش"; return 1; }
 
 docker build -q -t gtun "$(dirname "$0")/../../server/cloudrun" >/dev/null
 echo "✓ الصورة اتبنت"
@@ -29,10 +36,11 @@ client() {  # $1 منفذ الحاوية، $2 منفذ socks، $3 المسار
 JSON
   "$XRAY" run -c "$W/c$2.json" > "$W/c$2.log" 2>&1 &
 }
+waitport 18090; waitport 18080; waitport 18082
 client 18080 18081 "$WSP"
 client 18082 18083 "$WSP"
 client 18080 18084 "/wrong"
-sleep 3
+waitport 18081; waitport 18083; waitport 18084
 
 t0=$(date +%s.%N)
 curl -fsS --max-time 60 --socks5-hostname 127.0.0.1:18081 http://127.0.0.1:18090/blob -o "$W/got"
