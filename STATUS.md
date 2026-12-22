@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-22 00:26** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-22 11:22** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.46** (versionCode 179)، آخر تعديل 2026-12-22 00:08.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.47** (versionCode 180)، آخر تعديل 2026-12-22 11:22.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.46-test** — 2026-12-22 00:26.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 249 commit ووراه بـ 0.
-- **رقم المشكلة الجاي في `docs/problems.md`:** **95** (أعلى رقم مستخدم في كل الفروع: 94).
+  - `phase-5-ui` قدّام main بـ 255 commit ووراه بـ 0.
+- **رقم المشكلة الجاي في `docs/problems.md`:** **96** (أعلى رقم مستخدم في كل الفروع: 95).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.46 (179) | 2026-12-22 00:08 | 2.99.46: slipstream small-response variant to test Vodafone's resolve… | +249 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/50910933245) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.47 (180) | 2026-12-22 11:22 | 2.99.47: prune — remove DNS tunnel (slipstream) and on-device Nmap; t… | +255 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51021154021) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -50,18 +50,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-22 00:08 · `0d5c3e8` · 2.99.46: slipstream small-response variant to test Vodafone's resolver (#94)
-- 2026-12-21 22:25 · `71e18da` · docs: 2.99.45 full results on Vodafone [skip ci]
-- 2026-12-21 22:07 · `fd8e416` · docs: 2.99.45 first results (partial) [skip ci]
-- 2026-12-21 21:03 · `ce9bf22` · docs: 2.99.45 CI ✅ [skip ci]
-- 2026-12-21 20:43 · `09efdd1` · ci: slipstream build — work with cache-restored src dir (#94)
-- 2026-12-21 20:24 · `cb26cd4` · 2.99.45: DNS tunnel test — more resolvers, multipath combo, plain probe first (#94)
-- 2026-12-21 20:21 · `b30e9cd` · docs: first slipstream results on Vodafone data [skip ci]
-- 2026-12-21 20:15 · `ee8e6c8` · docs: slipstream server setup ran on the server ✅ [skip ci]
-- 2026-12-21 19:50 · `a007e20` · docs: 2.99.44 CI ✅ [skip ci]
-- 2026-12-21 19:33 · `4195a26` · ci: slipstream android — find vendored OpenSSL in new cargo build-dir layout (#94)
-- 2026-12-21 19:27 · `07b3313` · ci: slipstream android — pass vendored OpenSSL paths to picoquic CMake on retry (#94)
-- 2026-12-21 19:17 · `a99ae99` · 2.99.44: slipstream phase 1 — DNS tunnel test tool + server script (#94)
+- 2026-12-22 11:22 · `14961f3` · 2.99.47: prune — remove DNS tunnel (slipstream) and on-device Nmap; tools page in 4 sections (#95)
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
