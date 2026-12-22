@@ -178,6 +178,8 @@ object ConnectionHunter {
     @Volatile private var verdict: InvestigatorRules.Verdict? = null
     /** المتأخّر في الجولة دي (خدمته واقفة على الخادم مثلاً) — مابيتقدّمش حتى لو الشبكة بتعدّيه */
     @Volatile private var lateKinds: Set<String> = emptySet()
+    /** التركيبات المرتاحة (فصلت مرتين أو فشلت في التأكيد) — بتفضل في الآخر خالص حتى لو الحكم في صفها */
+    @Volatile private var restingKeys: Set<String> = emptySet()
 
     /** 2.82: منافذ Reality البديلة (كلها بتتحوّل لـ 443 على الخادم لو السكربتات اتشغّلت — المقفول بيتكشف بفحص المنفذ) */
     private val REALITY_ALT_PORTS = listOf(2053, 2083, 2087, 2096, 5228, 5223, 993, 995, 465, 587, 8883)
@@ -549,7 +551,11 @@ object ConnectionHunter {
                 .filter { key(it) !in triedThisNet && !skipped(it, known, winHosts) }
             // 2.99.50: المتوقّع يعدّي الأول، وبعده اللي مانعرفش عنه، والمتوقّع يتحجب في الآخر (مفيش حاجة بتتشال)
             lateKinds = later.keys.toSet()
-            if (verdict != null) cands = cands.sortedBy(::classOf)
+            if (verdict != null) {
+                val t = System.currentTimeMillis()
+                restingKeys = cands.filter { ComboLife.stat(app, netKey, it.profile).resting(t) }.map { key(it) }.toSet()
+                cands = cands.sortedBy(::classOf)
+            }
             update { it.copy(nearMiss = muts.size) }
             update { it.copy(skipped = skippedLine()) }
             AppLog.i("Hunter", "$ringLine — ${cands.size} تركيبة" + skippedLine().let { if (it.isBlank()) "" else " · $it" })
@@ -1280,8 +1286,9 @@ object ConnectionHunter {
         return on
     }
 
-    /** 0 = متوقّع يعدّي · 1 = مانعرفش · 2 = متوقّع يتحجب ([InvestigatorRules.rank]) */
+    /** 0 = متوقّع يعدّي · 1 = مانعرفش · 2 = متوقّع يتحجب ([InvestigatorRules.rank]) · 3 = مرتاحة */
     private fun classOf(c: Cand): Int {
+        if (key(c) in restingKeys) return 3
         val r = InvestigatorRules.rank(verdict, wayOf(c))
         val late = (c.base.protocol.isHysteria && "hy" in lateKinds) || (c.base.protocol.isAwg && "awg" in lateKinds)
         return if (late) maxOf(r, 1) else r
