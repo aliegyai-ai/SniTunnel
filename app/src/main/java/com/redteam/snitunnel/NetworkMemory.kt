@@ -205,7 +205,7 @@ object NetworkMemory {
     }
 
     fun recordSuccess(ctx: Context, net: String, profileId: String, connectMs: Long) = run {
-        NetDiary.record(ctx, net, profileId, true); recordSuccess0(ctx, net, profileId, connectMs)
+        NetDiary.record(ctx, net, profileId, true); UsageMeter.method(ctx, profileId, true); recordSuccess0(ctx, net, profileId, connectMs)
     }
 
     private fun recordSuccess0(ctx: Context, net: String, profileId: String, connectMs: Long) = update(ctx, net, profileId) {
@@ -214,7 +214,7 @@ object NetworkMemory {
     }
 
     fun recordFailure(ctx: Context, net: String, profileId: String) = run {
-        NetDiary.record(ctx, net, profileId, false); recordFailure0(ctx, net, profileId)
+        NetDiary.record(ctx, net, profileId, false); UsageMeter.method(ctx, profileId, false); recordFailure0(ctx, net, profileId)
     }
 
     private fun recordFailure0(ctx: Context, net: String, profileId: String) = update(ctx, net, profileId) {

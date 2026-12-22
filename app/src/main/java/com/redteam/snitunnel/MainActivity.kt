@@ -85,6 +85,13 @@ fun AppNav() {
     val nav: NavHostController = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
+    // 2.99.48: عدّاد «التقليم» — كل فتحة لأداة من الأدوات (محلي بس)
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(route) {
+        val r = route ?: return@LaunchedEffect
+        if (r != com.redteam.snitunnel.ui.screens.lab.PRUNE_ROUTE && com.redteam.snitunnel.ui.screens.lab.LAB_TOOLS.any { it.route == r })
+            UsageMeter.tool(appCtx, r)
+    }
     fun go(r: String) = nav.navigate(r) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true; restoreState = true
@@ -181,6 +188,7 @@ fun AppNav() {
             composable("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }
             composable("lab/censor") { com.redteam.snitunnel.ui.screens.lab.CensorScreen(onBack = { nav.popBackStack() }) }   // 2.99.36
             composable("lab/camo") { com.redteam.snitunnel.ui.screens.CamoAppsScreen(onBack = { nav.popBackStack() }) }   // 2.99.34
+            composable(com.redteam.snitunnel.ui.screens.lab.PRUNE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.PruneScreen(onBack = { nav.popBackStack() }) }   // 2.99.48
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
             composable("lab/light") { com.redteam.snitunnel.ui.screens.lab.LightTestScreen(onBack = { nav.popBackStack() }) }   // 2.99.24
             composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21

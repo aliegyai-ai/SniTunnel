@@ -57,6 +57,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
     LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, com.redteam.snitunnel.ui.theme.Tone.Magenta),
     LabTool("lab/light", "اختبار خفيف", "زمن الاستجابة والسرعة بـ 2 ميغابايت فقط", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Olive),
+    LabTool(PRUNE_ROUTE, "التقليم", "ما لم تستخدمه من الأدوات والطرق، وإخفاؤه", Icons.Outlined.ContentCut, com.redteam.snitunnel.ui.theme.Tone.Slate),   // 2.99.48
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
 )
 
@@ -69,7 +70,9 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
     val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
     val hasPayload = profiles.any { it.protocol.usesPayload }
     val hasAwg = profiles.any { it.protocol.isAwg }
+    val hidden = remember { com.redteam.snitunnel.UsageMeter.hiddenTools(ctx) }   // 2.99.48: المخفية من «التقليم»
     val all = (LAB_TOOLS + extraTools).filter { t ->
+        if (t.route in hidden) return@filter false
         when (t.route) {
             "lab/payload" -> hasPayload
             "lab/awg" -> hasAwg
@@ -229,6 +232,26 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
                 Icon(if (labOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = SigMuted)
             }
             if (labOpen) ToolChips(labTools, onOpen)
+        }
+
+        // 2.99.48: «التقليم» — بعد 14 يوم بيقول عدد اللي ماستخدمتوش
+        tool(PRUNE_ROUTE)?.let { t ->
+            val ready = remember { com.redteam.snitunnel.UsageMeter.ready(ctx) }
+            val unused = remember { all.count { it.route != PRUNE_ROUTE && com.redteam.snitunnel.UsageMeter.toolOpens(ctx, it.route) == 0 } }
+            com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth().padding(top = 4.dp),
+                border = if (ready && unused > 0) SigLime else SigLine, onClick = { onOpen(t.route) }) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(if (ready) "أدوات لم تفتحها منذ \u2066${com.redteam.snitunnel.UsageMeter.DAYS}\u2069 يوماً: \u2066$unused\u2069 — راجِعها"
+                             else "يجمع استخدامك على هاتفك فقط · اليوم \u2066${com.redteam.snitunnel.UsageMeter.days(ctx)}\u2069 من \u2066${com.redteam.snitunnel.UsageMeter.DAYS}\u2069",
+                            fontSize = 12.sp, color = SigMuted)
+                    }
+                    Icon(Icons.Filled.ChevronLeft, null, tint = SigMuted)
+                }
+            }
         }
         Spacer(Modifier.height(16.dp))
     }

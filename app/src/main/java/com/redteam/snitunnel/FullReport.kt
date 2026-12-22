@@ -163,6 +163,12 @@ object FullReport {
                 l.forEach { appendLine(it) }
             }
             appendLine()
+            appendLine("--- التقليم (الاستخدام على الهاتف) ---")   // 2.99.48
+            runCatching {
+                UsageMeter.reportLines(ctx, com.redteam.snitunnel.ui.screens.lab.LAB_TOOLS.associate { it.route to it.title },
+                    com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.value.map { it.id to it.name })
+            }.getOrDefault(emptyList()).forEach { appendLine(it) }
+            appendLine()
             appendLine("--- دفتر العناوين ---")
             val counts = AddressBook.items.value.groupingBy { AddressBook.displayHealth(it, netKey) }.eachCount()
             appendLine(counts.entries.sortedByDescending { it.key.rank }.joinToString(" · ") { "${it.key}: ${it.value}" })
