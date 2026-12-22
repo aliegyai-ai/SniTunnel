@@ -2,23 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-22 15:16** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-22 15:17** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.49** (versionCode 182)، آخر تعديل 2026-12-22 14:57.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.49** (versionCode 182)، آخر تعديل 2026-12-22 15:17.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.49-test** — 2026-12-22 15:16.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 260 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 261 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **98** (أعلى رقم مستخدم في كل الفروع: 97).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.49 (182) | 2026-12-22 14:57 | 2.99.49: Google tunnel phase 1 — Xray on Cloud Run (deploy script + C… | +260 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51063277620) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.49 (182) | 2026-12-22 15:17 | ci: Google tunnel e2e — fail the step on error, wait for ports, dump … | +261 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51067230406) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -50,18 +50,7 @@
 
 ## آخر التعديلات على `phase-5-ui`
 
-- 2026-12-22 14:57 · `6e28d3f` · 2.99.49: Google tunnel phase 1 — Xray on Cloud Run (deploy script + CI e2e) and lab test tool (#97)
-- 2026-12-22 13:19 · `b2a7482` · docs: 2.99.48 CI ✅ [skip ci]
-- 2026-12-22 12:56 · `467c252` · 2.99.48: usage meter + «Prune» screen suggesting unused tools/methods (#96)
-- 2026-12-22 11:43 · `cb2c690` · docs: fix APK size [skip ci]
-- 2026-12-22 11:43 · `f064df3` · docs: 2.99.47 CI ✅ [skip ci]
-- 2026-12-22 11:22 · `14961f3` · 2.99.47: prune — remove DNS tunnel (slipstream) and on-device Nmap; tools page in 4 sections (#95)
-- 2026-12-22 06:23 · `7bf8096` · docs: 2.99.46 decisive Vodafone result: carrier resolver drops all tunnel queries [skip ci]
-- 2026-12-22 06:16 · `b704a72` · docs: 2.99.46 first Vodafone results (inconclusive) [skip ci]
-- 2026-12-22 06:12 · `0bb5b3c` · docs: 2.99.46 server run ✅ [skip ci]
-- 2026-12-22 06:10 · `1cdd5fb` · server: slipstream-setup.sh exited silently on re-run (grep + pipefail) [skip ci]
-- 2026-12-22 00:28 · `22074fc` · docs: 2.99.46 CI ✅ [skip ci]
-- 2026-12-22 00:08 · `0d5c3e8` · 2.99.46: slipstream small-response variant to test Vodafone's resolver (#94)
+- 2026-12-22 15:17 · `6fa41b4` · ci: Google tunnel e2e — fail the step on error, wait for ports, dump logs (#97)
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
