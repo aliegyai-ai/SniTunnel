@@ -121,6 +121,11 @@ object HunterTools {
             if (u.optString("51443") == "BLOCKED") out["awg"] = "UDP 51443 يُغلق في الطريق"
             if (u.optString("53") == "BLOCKED") out["hy53"] = "UDP 53 يُغلق في الطريق"
         }
+        // 2.99.50: المحقّق شاف الطريق مفتوح ← كلام طبيب الشبكة والشاهد القديم عن UDP مالوش لازمة
+        Investigator.verdict(app, netKey)?.let { v ->
+            if (InvestigatorRules.udpOpen(v)) out.remove("hy")
+            if (InvestigatorRules.rank(v, InvestigatorRules.Way(InvestigatorRules.Path.AWG, -1)) == 0) out.remove("awg")
+        }
         val h = health(app, serverKey)
         if (h != null && System.currentTimeMillis() - h.optLong("at") < HEALTH_MAX_AGE) {
             val units = h.optJSONObject("units") ?: JSONObject()
@@ -344,6 +349,26 @@ object HunterTools {
         }
     }
 
+    /**
+     * 2.99.50 (المحقّق): أمر قراءة على الخادم — من جوه النفق لو متصل، وإلا بالدخول المباشر. null = ماقدرناش ندخل.
+     */
+    fun askServer(app: Context, group: ServerGroup, serverIp: String, cmd: String): String? {
+        val sh = if (ServerShell.tunnelUp()) openThroughTunnel(app, group, serverIp) else runCatching { openDirect(app, group) }.getOrNull()
+        return sh?.let { s -> try { s.execRoot(cmd, 20).out } catch (e: Exception) { null } finally { runCatching { s.close() } } }
+    }
+
+    private fun openDirect(app: Context, group: ServerGroup): ServerShell? {
+        val ssh = sshProfile(group) ?: return null
+        val (user, pass) = AwgFetch.savedLogin(app, ssh.id)
+        val key = PanelKey.get(app)
+        if (pass.isBlank() && key == null) return null
+        val best = AddressBook.hosts(app, 1).firstOrNull() ?: "www.speedtest.net"
+        val sh = ServerShell(ssh.copy(
+            plProxy = if (AddressBook.isAuto(ssh.plProxy)) "$best:${ssh.plProxy.substringAfter(':', "").toIntOrNull() ?: 80}" else ssh.plProxy,
+            plHost = if (AddressBook.isAuto(ssh.plHost)) best else ssh.plHost), user, pass, key)
+        return try { sh.connect(); if (sh.restricted) { sh.close(); null } else sh } catch (e: Exception) { runCatching { sh.close() }; null }
+    }
+
     private fun sshProfile(group: ServerGroup): ServerProfile? =
         group.profiles.firstOrNull { it.protocol.sshMode != null && !it.protocol.isDnstt }
 
@@ -390,7 +415,7 @@ object HunterTools {
         echo '#LYNIS'; grep -E '^(warning|suggestion)\[\]=' /root/.snt-lynis/report.dat 2>/dev/null | head -80
         echo '#NMAP'; grep -o 'Ports: .*' $HDIR/nmap.gnmap 2>/dev/null | head -3; [ -f $HDIR/nmap.gnmap ] && echo "age ${'$'}(( ${'$'}(date +%s) - ${'$'}(stat -c %Y $HDIR/nmap.gnmap) ))"
         echo '#NUCLEI'; grep -o '"template-id":"[^"]*"' $HDIR/nuclei.jsonl 2>/dev/null | sort -u | head -20
-        echo '#HAVE'; command -v nmap >/dev/null 2>&1 && echo nmap; [ -x $TOOLS_DIR/nuclei ] && echo nuclei; command -v tcpdump >/dev/null 2>&1 && echo tcpdump; command -v iperf3 >/dev/null 2>&1 && echo iperf3; [ -x $TOOLS_DIR/RealiTLScanner ] && echo rts; [ -f /root/.snt-lynis/report.dat ] && echo lynis; true
+        echo '#HAVE'; [ -S /run/snitunnel-witness/sock ] && echo witness; command -v nmap >/dev/null 2>&1 && echo nmap; [ -x $TOOLS_DIR/nuclei ] && echo nuclei; command -v tcpdump >/dev/null 2>&1 && echo tcpdump; command -v iperf3 >/dev/null 2>&1 && echo iperf3; [ -x $TOOLS_DIR/RealiTLScanner ] && echo rts; [ -f /root/.snt-lynis/report.dat ] && echo lynis; true
     """.trimIndent()
 
     private fun readHealth(sh: ServerShell): JSONObject? {
@@ -441,6 +466,9 @@ object HunterTools {
 
     fun health(app: Context, serverKey: String): JSONObject? =
         sp(app).getString("health_$serverKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /** 2.99.50: آخر كشف على الخادم لقى خدمة «الشاهد» شغّالة؟ */
+    fun hasWitness(app: Context, serverKey: String) = health(app, serverKey)?.let { "witness" in arr(it, "have") } == true
 
     private fun arr(o: JSONObject, k: String): List<String> =
         o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()

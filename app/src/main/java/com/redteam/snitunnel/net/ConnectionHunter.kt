@@ -9,6 +9,7 @@ import com.redteam.snitunnel.NetworkMemory
 import com.redteam.snitunnel.profile.CredentialsRepository
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ProtocolType
+import com.redteam.snitunnel.profile.ServerGroup
 import com.redteam.snitunnel.profile.ServerGroups
 import com.redteam.snitunnel.profile.ServerProfile
 import kotlinx.coroutines.CoroutineScope
@@ -150,7 +151,10 @@ object ConnectionHunter {
         /** 2.83: سبب التخطّي في الجولة للعرض */
         val skipped: String = "",
         /** 2.99.31: سطر «عقل الصيّاد» للعرض (اتعلّم من كام تجربة، أوضح إشارة، تغيّر الحجب، وقف الجولة بدري) */
-        val brain: String = ""
+        val brain: String = "",
+        /** 2.99.50: سطر «المحقّق» (نوع الحجب على الشبكة دي)، وتفاصيله لزرار ⓘ */
+        val detective: String = "",
+        val detectiveMore: String = ""
     )
 
     /** 2.72: تقدّم التأكيد للعرض */
@@ -170,6 +174,10 @@ object ConnectionHunter {
     private val dropSecs = java.util.concurrent.ConcurrentLinkedDeque<Int>()
     /** 2.82: سطر «الخادم شاهد» للشبكة الحالية */
     @Volatile private var witnessNote = ""
+    /** 2.99.50: حكم المحقّق على الشبكة الحالية (null = مفيش حكم ينفع نرتّب بيه) */
+    @Volatile private var verdict: InvestigatorRules.Verdict? = null
+    /** المتأخّر في الجولة دي (خدمته واقفة على الخادم مثلاً) — مابيتقدّمش حتى لو الشبكة بتعدّيه */
+    @Volatile private var lateKinds: Set<String> = emptySet()
 
     /** 2.82: منافذ Reality البديلة (كلها بتتحوّل لـ 443 على الخادم لو السكربتات اتشغّلت — المقفول بيتكشف بفحص المنفذ) */
     private val REALITY_ALT_PORTS = listOf(2053, 2083, 2087, 2096, 5228, 5223, 993, 995, 465, 587, 8883)
@@ -396,8 +404,8 @@ object ConnectionHunter {
             if (netKey != lastNet) {
                 triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false
                 deepRing = null; deepNames = emptyList(); deepCf = emptyList(); idle = 0
-                nearMiss.clear(); pollen.clear(); whyCount.clear(); dropSecs.clear(); witnessNote = ""
-                update { it.copy(traits = "", nearMiss = 0) }
+                nearMiss.clear(); pollen.clear(); whyCount.clear(); dropSecs.clear(); witnessNote = ""; verdict = null
+                update { it.copy(traits = "", nearMiss = 0, detective = "", detectiveMore = "") }
             }
             // 2.77: الحد اليومي لكل شبكة (قرار علي: 50 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
             if (HuntRings.overBudget(app, netKey)) {
@@ -414,11 +422,14 @@ object ConnectionHunter {
                 quickCheck(app, netKey, netLabel)
                 // 2.81: اللي طلع شغّال الآن على الشبكة دي ← تلقيح
                 TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.forEach { pollen += it.profile }
-                // 2.82: الخادم شاهد (مرة كل 6 ساعات لكل شبكة)
-                update { it.copy(status = "الخادم شاهد: هل تصل طلبات هذه الشبكة إلى الخادم؟…") }
-                val w = runCatching { HunterTools.witnessBeforeHunt(app, group, netKey, serverIp) }.getOrNull()
-                witnessNote = witnessNoteOf(w)
-                if (w != null) update { it.copy(bytes = it.bytes + 30_000, traits = traitsLine()) }
+                // 2.99.50 (#100): المحقّق — نوع الحجب هنا إيه بالظبط (لو خدمة الشاهد متركّبة على الخادم)
+                if (!investigate(app, group, bases, netKey, netLabel, serverIp)) {
+                    // 2.82: الخادم شاهد (مرة كل 6 ساعات لكل شبكة)
+                    update { it.copy(status = "الخادم شاهد: هل تصل طلبات هذه الشبكة إلى الخادم؟…") }
+                    val w = runCatching { HunterTools.witnessBeforeHunt(app, group, netKey, serverIp) }.getOrNull()
+                    witnessNote = witnessNoteOf(w)
+                    if (w != null) update { it.copy(bytes = it.bytes + 30_000, traits = traitsLine()) }
+                }
             }
             // 2.75.1: «معروف» بالطريق (النوع + المدخل) مش بالتمويه — اسم SNI أو عنوان Cloudflare تاني مش طريقة جديدة
             // 2.77 (قرار علي): «معروف» = طريق شغّال على الشبكة دي بس. اللي وقف هنا أو اشتغل على شبكة تانية بيتدوّر له
@@ -490,7 +501,7 @@ object ConnectionHunter {
             val udpLive = TriedMethods.load(app).any { it.netKey == netKey && it.live() && (it.profile.protocol.isHysteria || it.profile.protocol.isAwg) }
             // 2.84: لو أي منفذ Hysteria2 ردّ على فحص QUIC، UDP مفتوح
             val quicAny = quicOk(app, netKey).values.any { it }
-            val udpBlocked = !udpLive && !quicAny && (udpDead || net0?.optString("udp") == "FAIL" || net0?.optString("quic") == "FAIL")
+            val udpBlocked = !udpLive && !quicAny && !InvestigatorRules.udpOpen(verdict) && (udpDead || net0?.optString("udp") == "FAIL" || net0?.optString("quic") == "FAIL")
             val hasUdp = bases.any { it.protocol.isHysteria || it.protocol.isAwg }
             val udpNow = !udpBlocked || round % UDP_EVERY == 1
             val udpNote = if (hasUdp && udpBlocked && !udpNow) {
@@ -533,6 +544,12 @@ object ConnectionHunter {
                 cands = muts + cands.filter { key(it) !in mk }
                 AppLog.i("Hunter", "${seeds.size} محاولة قرّبت من النجاح — ${muts.size} نسخة معدّلة أول الجولة")
             }
+            // 2.99.50: اسم الخادم ممنوع هنا ← Reality بأسماء تانية من القايمة التلقائية
+            if (InvestigatorRules.nameFilter(verdict)) cands = cands + otherNames(bases, verdict)
+                .filter { key(it) !in triedThisNet && !skipped(it, known, winHosts) }
+            // 2.99.50: المتوقّع يعدّي الأول، وبعده اللي مانعرفش عنه، والمتوقّع يتحجب في الآخر (مفيش حاجة بتتشال)
+            lateKinds = later.keys.toSet()
+            if (verdict != null) cands = cands.sortedBy(::classOf)
             update { it.copy(nearMiss = muts.size) }
             update { it.copy(skipped = skippedLine()) }
             AppLog.i("Hunter", "$ringLine — ${cands.size} تركيبة" + skippedLine().let { if (it.isBlank()) "" else " · $it" })
@@ -755,10 +772,18 @@ object ConnectionHunter {
 
     /** الدفعة الجاية من أول [BRAIN_WINDOW] في [rest] — والمؤشّر لأحسن واحدة (سالب = مابقاش فيه حاجة تستاهل) */
     private fun brainPick(app: Context, netKey: String, rest: List<Cand>, k: Int): Pair<List<Cand>, Double> {
-        val win = rest.take(BRAIN_WINDOW)
-        val byId = win.associateBy { key(it) }
-        val r = brain(app).rank(brainCtx(netKey), win.map(::armOf), Random(), batch = k)
-        return r.take(k).mapNotNull { byId[it.arm.id] } to (r.firstOrNull()?.index ?: 1.0)
+        // 2.99.50: العقل بيختار جوه أعلى درجة من حكم المحقّق — وينزل للي بعدها لو شاف إن مابقاش فيها حاجة تستاهل
+        val groups = if (verdict == null) listOf(rest) else rest.groupBy(::classOf).toSortedMap().values
+        var first: Pair<List<Cand>, Double>? = null
+        for (g in groups) {
+            val win = g.take(BRAIN_WINDOW)
+            val byId = win.associateBy { key(it) }
+            val r = brain(app).rank(brainCtx(netKey), win.map(::armOf), Random(), batch = k)
+            val p = r.take(k).mapNotNull { byId[it.arm.id] } to (r.firstOrNull()?.index ?: 1.0)
+            if (p.second >= 0 || roundTried < BRAIN_MIN_ROUND) return p
+            if (first == null) first = p
+        }
+        return first ?: (rest.take(k) to 1.0)
     }
 
     private fun brainObserve(app: Context, netKey: String, arm: HunterBrain.Arm, passed: Int, failed: Boolean) {
@@ -1232,6 +1257,57 @@ object ConnectionHunter {
     }
 
     /** 2.82: معنى «الخادم شاهد» في سطر: الطلب بيوصل والرد بيتحجب، ولا مابيوصلش أصلاً */
+    // ---------- 2.99.50 (#100): المحقّق ----------
+
+    /** true = المحقّق شغّال على الخادم ده (سواء حكم أو مستني تقرير) — false = الطريقة القديمة */
+    private suspend fun investigate(app: Context, group: ServerGroup, bases: List<ServerProfile>, netKey: String, netLabel: String, serverIp: String): Boolean {
+        update { it.copy(status = "المحقّق: يسأل خادمك عمّا يصل إليه من $netLabel…") }
+        fun show() {
+            val f = Investigator.last(app, netKey) ?: run { verdict = null; update { it.copy(detective = "", detectiveMore = "") }; return }
+            verdict = f.verdict.takeIf { it.usable }
+            update { it.copy(detective = f.line, detectiveMore = f.more()) }
+        }
+        val changed = runCatching { brain(app).shiftAt(netKey) }.getOrDefault(0L)
+        val t0 = System.currentTimeMillis()
+        val on = try {
+            Investigator.beforeHunt(app, group, bases, netKey, serverIp, changed) { if (NetworkMemory.current(app).first == netKey) show() }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { AppLog.w("Hunter", "المحقّق: تعذّر العمل — يكمل الصيّاد كالمعتاد", e); false }
+        if (on) {
+            Investigator.last(app, netKey)?.takeIf { it.at >= t0 }?.let { f -> update { it.copy(bytes = it.bytes + (f.kb * 1024).toLong()) } }
+            show()
+        }
+        return on
+    }
+
+    /** 0 = متوقّع يعدّي · 1 = مانعرفش · 2 = متوقّع يتحجب ([InvestigatorRules.rank]) */
+    private fun classOf(c: Cand): Int {
+        val r = InvestigatorRules.rank(verdict, wayOf(c))
+        val late = (c.base.protocol.isHysteria && "hy" in lateKinds) || (c.base.protocol.isAwg && "awg" in lateKinds)
+        return if (late) maxOf(r, 1) else r
+    }
+
+    /** الطريقة زي ما الشبكة بتشوفها — عشان نعرف حكم المحقّق عليها */
+    private fun wayOf(c: Cand): InvestigatorRules.Way {
+        val p = c.profile
+        return when {
+            p.protocol.isHysteria -> InvestigatorRules.Way(InvestigatorRules.Path.HYSTERIA, if (p.hyHop.isBlank()) p.hyPort else 0, obfs = p.hyObfs.isNotBlank())
+            p.protocol.isAwg -> InvestigatorRules.Way(InvestigatorRules.Path.AWG, p.awgEndpoint.substringAfterLast(':', "").toIntOrNull() ?: 0)
+            p.protocol == ProtocolType.SSH_TLS -> InvestigatorRules.Way(InvestigatorRules.Path.DIRECT_TLS, p.plPort, p.plSni.trim())
+            isDirectTcp(p) -> InvestigatorRules.Way(InvestigatorRules.Path.DIRECT_TLS, p.vPort, p.vSni.trim(), trick = c.trick)
+            else -> InvestigatorRules.Way(InvestigatorRules.Path.OTHER)
+        }
+    }
+
+    /** Reality بأول 4 أسماء غير الاسم الممنوع (الأسماء اليدوية مابتتغيّرش) */
+    private fun otherNames(bases: List<ServerProfile>, v: InvestigatorRules.Verdict?): List<Cand> =
+        bases.filter { RealitySni.isAuto(it) }.take(1).flatMap { b ->
+            YtNames.ALL.filter { !it.equals(v?.name, true) && !it.equals(b.vSni.trim(), true) }.take(4).map { n ->
+                val p = b.copy(vSni = n)
+                Cand(b, p, "${ComboLife.routeLabel(p)} · SNI $n", "اسم آخر", false)
+            }
+        }
+
     private fun witnessNoteOf(w: JSONObject?): String {
         if (w == null || w.has("missing")) return ""
         val t = w.optJSONObject("tcp") ?: return ""
@@ -1394,7 +1470,7 @@ object ConnectionHunter {
         val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
         // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
         val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL" || HunterTools.tlsBlocked(app, netKey) ||
-            sniFilter(app, netKey) || CensorLocator.nameFilter(app, netKey))   // 2.99.36: محدِّد الرقيب
+            sniFilter(app, netKey) || CensorLocator.nameFilter(app, netKey) || InvestigatorRules.nameFilter(verdict))   // 2.99.36: محدِّد الرقيب
             cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried && !skipped(it, known, winHosts) }
         else emptyList()
         val directF = fresh(direct)

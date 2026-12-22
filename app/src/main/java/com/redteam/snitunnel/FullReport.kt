@@ -197,6 +197,12 @@ object FullReport {
                 appendLine("--- آخر محدِّد الرقيب ---")
                 appendLine(com.redteam.snitunnel.net.CensorLocator.text(it).trim())
             }
+            // 2.99.50: المحقّق على الشبكة الحالية
+            com.redteam.snitunnel.net.Investigator.report(ctx, NetworkMemory.current(ctx).first)?.let {
+                appendLine()
+                appendLine("--- المحقّق ---")
+                appendLine(it)
+            }
             prefs.getString("cfdiag", null)?.let {
                 appendLine()
                 appendLine("--- آخر تشخيص Cloudflare ---")

@@ -93,6 +93,7 @@ ufw allow "$HOP_RANGE/udp" >/dev/null 2>&1 || true
 ufw allow 443/udp >/dev/null 2>&1 || true
 systemctl enable hysteria-server >/dev/null 2>&1 || true
 systemctl restart hysteria-server
+systemctl try-restart snitunnel-witness >/dev/null 2>&1 || true   # الشاهد (#100) مفتاحه مشتق من السر اللي هنا
 sleep 2
 
 if ! systemctl is-active --quiet hysteria-server; then

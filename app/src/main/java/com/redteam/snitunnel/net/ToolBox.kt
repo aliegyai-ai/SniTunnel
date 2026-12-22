@@ -93,7 +93,9 @@ object ToolBox {
     fun has(ctx: Context, lib: String) = bin(ctx, lib).canExecute()
 
     /** بيشغّل الأداة بمهلة حقيقية (القراية في thread لوحدها عشان المهلة تشتغل حتى لو البرنامج علّق) */
-    fun run(ctx: Context, lib: String, args: List<String>, timeoutSec: Long, dir: File? = null): Out? {
+    fun run(ctx: Context, lib: String, args: List<String>, timeoutSec: Long, dir: File? = null,
+            /** 2.99.50: لأي سر — مايظهرش في سطر الأوامر */
+            env: Map<String, String> = emptyMap()): Out? {
         if (!has(ctx, lib)) return null
         return try {
             val home = File(ctx.filesDir, "toolhome").apply { mkdirs() }
@@ -101,6 +103,7 @@ object ToolBox {
                 .directory(dir ?: home).redirectErrorStream(true)
             pb.environment()["HOME"] = home.absolutePath
             pb.environment()["TMPDIR"] = ctx.cacheDir.absolutePath
+            pb.environment().putAll(env)
             val p = pb.start()
             runCatching { p.outputStream.close() }   // لا يوجد إدخال (CloudflareSpeedTest مثلاً بيستنى Enter لو لقى terminal)
             val sb = StringBuilder()

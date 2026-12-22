@@ -82,6 +82,7 @@ EOF
 systemctl daemon-reload
 systemctl enable xray-xhttp >/dev/null 2>&1
 systemctl restart xray-xhttp
+systemctl try-restart snitunnel-witness >/dev/null 2>&1 || true   # الشاهد (#100) مفتاحه مشتق من السر اللي هنا
 
 # ---- 4) توصيل المسار ----
 # إزالة أي إضافة قديمة في Caddy (نسخة السكريبت الأولى كانت بتحطها هناك)

@@ -215,6 +215,11 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 }
             }
             if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
+            // 2.99.50: المحقّق — نوع الحجب هنا وبأي طرق سيبدأ الصيّاد
+            if (hunt.detective.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(hunt.detective, fontSize = 12.sp, lineHeight = 17.sp, color = SigLime, modifier = Modifier.weight(1f))
+                com.redteam.snitunnel.ui.components.InfoButton("المحقّق", hunt.detectiveMore)
+            }
             if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 11.sp, color = BrandWarn, maxLines = 3)
             // 2.99.31: عقل الصيّاد — اتعلّم إيه على الشبكة دي
             if (hunt.brain.isNotBlank()) Text(hunt.brain, fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.Tone.Olive, maxLines = 4)

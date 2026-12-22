@@ -15,6 +15,8 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+
+	"snitunnel/witness"
 )
 
 func main() {
@@ -25,6 +27,8 @@ func main() {
 	lg := log.New(os.Stderr, "keeper ", log.LstdFlags)
 	logf := func(f string, a ...any) { lg.Printf(f, a...) }
 	switch os.Args[1] {
+	case "witness": // «المحقّق» — بيتشغّل من الصيّاد (net/Investigator.kt)
+		witness.Main(os.Args[2:])
 	case "client":
 		cfg := defaultClientConfig()
 		fs := flag.NewFlagSet("client", flag.ExitOnError)

@@ -129,6 +129,20 @@ jobs:
           name: shaper-linux
           path: ${{ runner.temp }}/shaper-linux/
 
+      # witness — «الشاهد» على الخادم (problems.md #100). جهة الموبايل («المحقّق») جوه libkeeper.so. server/witness.sh بينزّله من الإصدار.
+      - name: Build witness (linux amd64 for the server)
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/witness-linux"
+          cd "$GITHUB_WORKSPACE/native/witness"
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -buildid=" -o "$RUNNER_TEMP/witness-linux/witness-linux-amd64" ./cmd/witness
+          cd "$RUNNER_TEMP/witness-linux" && sha256sum witness-linux-amd64 > witness-linux-amd64.sha256 && cat witness-linux-amd64.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: witness-linux
+          path: ${{ runner.temp }}/witness-linux/
+
       # 2.99.47 (علي: «موافق»): slipstream (نفق DNS، problems.md #94) اتشال — DNS فودافون بطّل يعدّي استعلامات النفق. البناء القديم في تاريخ الملف.
       # 2.99.47 (علي: «موافق»): Nmap للصيّاد اتشال (libnmap.so — 3.7 ميجا) — الصيّاد بيفحص المنافذ بنفسه. البناء القديم في تاريخ الملف.
 
@@ -331,6 +345,22 @@ jobs:
           python3 -u "$GITHUB_WORKSPACE/.github/scripts/shaper_xray_e2e.py" /tmp/xray-linux /tmp/keeper-linux /tmp/shaper-linux /tmp/shaper-e2e
           sudo CI=true GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_WORKSPACE/.github/scripts/shaper_install_test.sh" /tmp/xray-linux /tmp/shaper-linux
 
+      # المحقّق والشاهد (problems.md #100): اختبارات البرنامج، ومعمل حزم حقيقية (كل أنواع الحجب — أي حكم غلط بيوقّف البناء)،
+      # وخادم Hysteria2 الرسمي على نفس المنفذ، وبعدين السكربت نفسه على systemd حقيقي.
+      - name: Test investigator — unit, packet lab, next to real Hysteria2, real install
+        timeout-minutes: 10
+        run: |
+          set -eo pipefail   # من غيرها فشل المعمل كان هيستخبى ورا tee
+          cd "$GITHUB_WORKSPACE/native/witness"
+          go vet ./... && GOOS=android GOARCH=arm64 go vet .
+          go test -race -count=2 ./...
+          CGO_ENABLED=0 go build -trimpath -o /tmp/witness-linux ./cmd/witness
+          L="$GITHUB_WORKSPACE/.github/scripts/witness_lab.py"
+          sudo python3 -u "$L" /tmp/witness-linux | tee /tmp/witness.log
+          sudo python3 -u "$L" /tmp/witness-linux --hysteria /tmp/hy-linux | tee -a /tmp/witness.log
+          { echo "### المحقّق"; sed 's/^/- /' /tmp/witness.log; } >> "$GITHUB_STEP_SUMMARY"
+          sudo CI=true GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_WORKSPACE/.github/scripts/witness_install_test.sh" /tmp/witness-linux
+
   # ── النشر: بعد ما البناء والاختبارات ينجحوا الاتنين ──
   publish:
     needs: [build, test]
@@ -357,6 +387,12 @@ jobs:
           name: shaper-linux
           path: shaper-linux/
 
+      # الشاهد على الخادم — server/witness.sh بينزّله من هنا (problems.md #100)
+      - uses: actions/download-artifact@v4
+        with:
+          name: witness-linux
+          path: witness-linux/
+
       # Release واحد لكل رقم نسخة: لما versionName يتغيّر في app/build.gradle بيتعمل v<النسخة> ومعاه الـ APK.
       # الـ commits اللي ماغيّرتش رقم النسخة مابتعملش Release (عشان Obtainium مايبعتش تحديث على كل تعديل صغير).
       - name: Publish GitHub Release (once per version)
@@ -370,7 +406,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG موجود — مفيش Release جديد"; exit 0; fi
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER.apk"
           git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d' > notes.md
-          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 witness-linux/witness-linux-amd64 witness-linux/witness-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
 
       # نسخة تجريبية من فروع phase-*: Pre-release باسم v<النسخة>-test (Obtainium بيتجاهلها افتراضياً)
       - name: Publish test pre-release (phase branches)
@@ -383,7 +419,7 @@ jobs:
           TAG="v$VER-test"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER-test.apk"
-          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
+          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 witness-linux/witness-linux-amd64 witness-linux/witness-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
             --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──

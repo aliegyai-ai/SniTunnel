@@ -180,6 +180,7 @@ EOF
 systemctl daemon-reload
 systemctl enable xray-reality >/dev/null 2>&1
 systemctl restart xray-reality
+systemctl try-restart snitunnel-witness >/dev/null 2>&1 || true   # الشاهد (#100) مفتاحه مشتق من السر اللي هنا
 
 # ---- 6) أسطر في توزيع nginx (لو موجود) ----
 if [ "$MODE" = mux ]; then
