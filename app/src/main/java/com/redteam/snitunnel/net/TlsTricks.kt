@@ -34,6 +34,9 @@ object TlsTricks {
         "tiny2" to Triple("tlshello", "5-15", "0"),
     )
 
+    /** 2.99.51: المستخدم غيّر إعداد التقسيم العام؟ — جدول «التوأم» اتعمل بالإعداد الافتراضي بس */
+    val fragCustom get() = fragPackets != "tlshello" || fragLength != "100-200" || fragInterval != "10-20"
+
     fun fragFor(mode: String): org.json.JSONObject {
         val (p, l, i) = FRAG_MODES[mode] ?: Triple(fragPackets, fragLength, fragInterval)
         return org.json.JSONObject().put("packets", p).put("length", l).put("interval", i)

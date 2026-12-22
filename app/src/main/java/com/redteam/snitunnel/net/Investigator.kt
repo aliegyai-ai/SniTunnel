@@ -173,6 +173,7 @@ object Investigator {
 
     /** للتقرير الشامل */
     fun report(ctx: Context, netKey: String): String? = last(ctx, netKey)?.let {
-        "${it.line}\n${InvestigatorRules.details(it.verdict, it.facts)}\nخام: ${it.facts}\nقبل ${(System.currentTimeMillis() - it.at) / 60_000} دقيقة"
+        "${it.line}\n${InvestigatorRules.details(it.verdict, it.facts)}\nخام: ${it.facts}\nقبل ${(System.currentTimeMillis() - it.at) / 60_000} دقيقة" +
+            ConnectionHunter.twinReport(ctx, netKey)?.let { t -> "\n$t" }.orEmpty()
     }
 }

@@ -323,6 +323,7 @@ jobs:
       - name: Test keeper — session survives real outages (90 s, 5 min) + through real Xray
         timeout-minutes: 12
         run: |
+          set -eo pipefail   # 2.99.51 (#101): من غيرها فشل الاختبار الطويل كان بيستخبى ورا tee
           cd "$GITHUB_WORKSPACE/native/keeper"
           go vet ./...
           go test -race -count=3 ./...
@@ -360,6 +361,24 @@ jobs:
           sudo python3 -u "$L" /tmp/witness-linux --hysteria /tmp/hy-linux | tee -a /tmp/witness.log
           { echo "### المحقّق"; sed 's/^/- /' /tmp/witness.log; } >> "$GITHUB_STEP_SUMMARY"
           sudo CI=true GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_WORKSPACE/.github/scripts/witness_install_test.sh" /tmp/witness-linux
+
+      # «توأم فودافون» (problems.md #101، docs/twin-design.md): كل طرق التطبيق بمحرّكاتها الحقيقية × أنواع الحجب، 5 مرات.
+      # من غير حجب لازم كله ينجح، وأي طريقة كانت بتعدّي من نوع حجب (app/src/main/assets/twin.tsv) وبقت بتتقفل ← البناء بيقف.
+      - name: Vodafone twin — real engines against every blocking type, compared with the table in the app
+        timeout-minutes: 15
+        run: |
+          set -eo pipefail
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q nginx-light libnginx-mod-stream >/dev/null
+          sudo systemctl stop nginx 2>/dev/null || true
+          cd "$GITHUB_WORKSPACE/native/awgsocks"
+          sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # نفس المكتبات اللي في التطبيق
+          go vet ./...
+          CGO_ENABLED=0 go build -trimpath -o /tmp/awgsocks-linux ./
+          CGO_ENABLED=0 go build -trimpath -o /tmp/awg-lab-server ./labserver
+          sudo python3 -u "$GITHUB_WORKSPACE/.github/scripts/twin_lab.py" --xray /tmp/xray-linux --hysteria /tmp/hy-linux \
+            --awg /tmp/awgsocks-linux --awg-server /tmp/awg-lab-server \
+            --check "$GITHUB_WORKSPACE/app/src/main/assets/twin.tsv" | tee /tmp/twin.log
+          { echo "### توأم فودافون"; cat /tmp/twin.log; } >> "$GITHUB_STEP_SUMMARY"
 
   # ── النشر: بعد ما البناء والاختبارات ينجحوا الاتنين ──
   publish:

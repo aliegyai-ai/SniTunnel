@@ -161,6 +161,9 @@ def main(out_dir):
         "vless-grpc-tls": cfg([out("vless", UUID, stream("grpc", "tls", alpn=["h2"]), mux=False)]),
         "vless-reality-vision": cfg([out("vless", UUID, stream("tcp", "reality", sni="www.microsoft.com", pbk=pbk, sid=sid),
                                          flow="xtls-rprx-vision", mux=False)]),
+        # 2.99.51 (#101): التقسيم على Reality
+        "vless-reality-vision-fragment": cfg([out("vless", UUID, stream("tcp", "reality", sni="www.google.com", pbk=pbk, sid=sid, frag=True),
+                                                  flow="xtls-rprx-vision", mux=False)], [frag]),
         "auto-balancer-blockquic": cfg(
             [out("vless", UUID, stream("ws", "tls", alpn=["http/1.1"])),
              out("trojan", tro, stream("ws", "tls", path="/trojan", alpn=["http/1.1"]))],

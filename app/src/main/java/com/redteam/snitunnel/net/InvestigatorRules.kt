@@ -15,8 +15,13 @@ object InvestigatorRules {
 
     enum class Path { HYSTERIA, AWG, DIRECT_TLS, OTHER }
 
-    /** طريقة زي ما الشبكة بتشوفها. [port] = 0 لو بيتنقّل بين منافذ. [name] = فاضي لو بيتغيّر لوحده */
-    data class Way(val path: Path, val port: Int = 0, val name: String = "", val obfs: Boolean = false, val trick: Boolean = false)
+    /**
+     * طريقة زي ما الشبكة بتشوفها. [port] = 0 لو بيتنقّل بين منافذ. [name] = فاضي لو بيتغيّر لوحده.
+     * [frag] (2.99.51) = شكل تقسيم أول رسالة ([TlsTricks.FRAG_MODES]، فاضي = الافتراضي، null = من غير تقسيم).
+     * [reality] = false لـ SSH-TLS: شكل أول رسالة مختلف، فمش في جدول التوأم.
+     */
+    data class Way(val path: Path, val port: Int = 0, val name: String = "", val obfs: Boolean = false, val trick: Boolean = false,
+                   val frag: String? = null, val reality: Boolean = true)
 
     private val UDP_ALL = setOf("udp_up", "udp_down", "udp_first", "udp_first_ok", "udp_big")
 
@@ -35,10 +40,10 @@ object InvestigatorRules {
             "tcp_up" in rules || "tcp_down" in rules -> true
             "tcp_443" in rules && w.port == v.tcpPort -> true
             "sni_reset" in rules || "sni_drop" in rules -> when {
-                w.name.isBlank() || w.trick -> null
+                w.name.isBlank() || w.trick || w.frag != null -> null
                 else -> w.name.equals(v.name, true)
             }
-            "sni_other" in rules -> if (w.name.equals(v.name, true)) false else null
+            "sni_other" in rules -> if (w.name.equals(v.name, true) && w.frag == null) false else null   // متقسّمة: ممكن يمنع اللي مايعرفش يقراه
             else -> false
         }
         Path.OTHER -> null

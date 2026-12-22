@@ -64,7 +64,7 @@ class XrayBridge(
     private val blockQuic: Boolean = false,
     /** توزيع الاتصالات على أكتر من عنوان ناجح */
     private val multi: Boolean = false,
-    /** Fragment: Xray بيقسّم الـ ClientHello (TLS بس) */
+    /** Fragment: Xray بيقسّم الـ ClientHello (TLS وReality) */
     private val fragment: Boolean = false,
     /** SNI بحروف مختلطة (أو لو مفعّل للكل من حيل TLS) */
     private val sniMixed: Boolean = false,
@@ -87,8 +87,11 @@ class XrayBridge(
     private val h3 get() = stream.network == "xhttp" && stream.tls &&
         stream.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() } == listOf("h3")
 
-    /** التقسيم ليه معنى بس مع TLS على TCP (من غير TLS مفيش SNI يتقري، وعلى QUIC مفيش TCP يتقسم) */
-    private val fragOn get() = fragment && stream.security == "tls" && !h3
+    /**
+     * التقسيم ليه معنى بس مع TLS على TCP (من غير TLS مفيش SNI يتقري، وعلى QUIC مفيش TCP يتقسم).
+     * 2.99.51 (problems.md #101): وReality كمان — أول رسالة فيه TLS عادية فيها الاسم. كان متساب، فأي تقسيم عليه ماكانش بيعمل حاجة.
+     */
+    private val fragOn get() = fragment && (stream.security == "tls" || stream.security == "reality") && !h3
     private val wsPath get() = outs.firstOrNull()?.path ?: "/"
     private val wsHost get() = stream.host
     private val tls get() = stream.tls

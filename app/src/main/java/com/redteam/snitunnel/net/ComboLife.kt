@@ -51,7 +51,7 @@ object ComboLife {
         p.protocol.isHysteria -> "hy|${p.hyServer.trim()}|${p.hyPort}"
         p.protocol.isAwg -> "awg|${p.awgEndpoint.trim()}"
         p.protocol.isGoose -> "goose"
-        p.protocol.isXray && p.vSecurity.equals("reality", true) -> "x|reality|${p.vServer.trim()}|${p.vPort}"
+        p.protocol.isXray && p.vSecurity.equals("reality", true) -> "x|reality|${p.vServer.trim()}|${p.vPort}" + if (RealitySni.isFree(p)) "|free" else ""
         p.protocol.isXray -> "x|${p.protocol.name}|${p.vNetwork.ifBlank { "ws" }}|${p.vSecurity.lowercase()}|${p.vPort}"
         else -> "o|${p.protocol.name}|${p.plPort}|${p.serverIp.trim()}"
     }
@@ -61,7 +61,7 @@ object ComboLife {
         p.protocol.isHysteria -> "Hysteria2 · UDP ${p.hyPort}"
         p.protocol.isAwg -> "AmneziaWG"
         p.protocol.isGoose -> "GooseRelay"
-        p.protocol.isXray && p.vSecurity.equals("reality", true) -> "VLESS · Reality · ${p.vPort}"
+        p.protocol.isXray && p.vSecurity.equals("reality", true) -> "VLESS · Reality · ${p.vPort}" + if (RealitySni.isFree(p)) " · اسم حر" else ""
         p.protocol.isXray -> "${if (p.protocol == ProtocolType.SHADOWSOCKS) "Shadowsocks" else p.protocol.label} · " +
             "${when (p.vNetwork.ifBlank { "ws" }) { "ws" -> "WS"; "xhttp" -> if (p.vAlpn.trim() == "h3") "XHTTP · HTTP/3" else "XHTTP"; "grpc" -> "gRPC"; else -> p.vNetwork.uppercase() }} · " +
             "${if (p.vSecurity.equals("none", true)) "بدون TLS" else "TLS"} · ${p.vPort} (Cloudflare)"
@@ -73,6 +73,7 @@ object ComboLife {
         p.protocol.isHysteria -> p.hySni.trim()
         p.protocol.isAwg -> if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else p.awgI1Mode
         p.protocol.isXray && !p.vSecurity.equals("reality", true) -> p.vServer.trim() + (if (p.vFragment) " (Fragment)" else "")
+        RealitySni.isFree(p) -> p.vSni.trim()
         else -> ""
     }
 
@@ -81,7 +82,7 @@ object ComboLife {
         p.protocol.isHysteria -> "Hysteria2 · ${p.hyPort} · ${p.hySni}"
         p.protocol.isAwg -> "AmneziaWG · " + (if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni else p.awgI1Mode)
         p.protocol.isGoose -> "GooseRelay"
-        p.protocol.isXray -> "${p.protocol.label} · ${p.vServer}:${p.vPort}" +
+        p.protocol.isXray -> "${p.protocol.label} · ${p.vServer}:${p.vPort}" + (if (RealitySni.isFree(p)) " · اسم حر" else "") +
             (if (p.vFragment) " · Fragment" else "") + (if (p.vSniMixed) " · SNI مختلط" else "")
         else -> p.protocol.label
     }

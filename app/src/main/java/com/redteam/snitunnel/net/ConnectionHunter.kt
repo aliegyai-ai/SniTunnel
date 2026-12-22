@@ -176,6 +176,14 @@ object ConnectionHunter {
     @Volatile private var witnessNote = ""
     /** 2.99.50: حكم المحقّق على الشبكة الحالية (null = مفيش حكم ينفع نرتّب بيه) */
     @Volatile private var verdict: InvestigatorRules.Verdict? = null
+    /** 2.99.51 (#101): «توأم فودافون» — بيرتّب جوه درجة المحقّق، وبيتعلّم من كل محاولة (null = مفيش حكم أو النوع مش في الجدول) */
+    @Volatile private var twin: Twin.Belief? = null
+    @Volatile private var twinTable: Twin.Table? = null
+    /** آخر حكم للمحقّق حتى لو «غير معروف» — نتايج المحاولات بتتسجّل بيه في التقرير عشان النوع الجديد يتضاف للتوأم */
+    @Volatile private var lastVerdict: InvestigatorRules.Verdict? = null
+    @Volatile private var detectiveBase = ""
+    /** مفتاح الطريقة في التوأم ← نتايجها على الشبكة دي بالترتيب («✗✓») */
+    private val twinTries = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** المتأخّر في الجولة دي (خدمته واقفة على الخادم مثلاً) — مابيتقدّمش حتى لو الشبكة بتعدّيه */
     @Volatile private var lateKinds: Set<String> = emptySet()
     /** التركيبات المرتاحة (فصلت مرتين أو فشلت في التأكيد) — بتفضل في الآخر خالص حتى لو الحكم في صفها */
@@ -407,6 +415,7 @@ object ConnectionHunter {
                 triedThisNet.clear(); lastNet = netKey; round = 0; udpDead = false
                 deepRing = null; deepNames = emptyList(); deepCf = emptyList(); idle = 0
                 nearMiss.clear(); pollen.clear(); whyCount.clear(); dropSecs.clear(); witnessNote = ""; verdict = null
+                twin = null; lastVerdict = null; twinTries.clear()
                 update { it.copy(traits = "", nearMiss = 0, detective = "", detectiveMore = "") }
             }
             // 2.77: الحد اليومي لكل شبكة (قرار علي: 50 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
@@ -432,6 +441,9 @@ object ConnectionHunter {
                     witnessNote = witnessNoteOf(w)
                     if (w != null) update { it.copy(bytes = it.bytes + 30_000, traits = traitsLine()) }
                 }
+                // 2.99.51: اللي الفحص السريع لسه مأكّده شغّال هنا = دليل للتوأم
+                TriedMethods.load(app).filter { it.netKey == netKey && it.live() && System.currentTimeMillis() - it.liveAt < TWIN_FRESH_MS }
+                    .forEach { twinSee(app, netKey, it.profile, true) }
             }
             // 2.75.1: «معروف» بالطريق (النوع + المدخل) مش بالتمويه — اسم SNI أو عنوان Cloudflare تاني مش طريقة جديدة
             // 2.77 (قرار علي): «معروف» = طريق شغّال على الشبكة دي بس. اللي وقف هنا أو اشتغل على شبكة تانية بيتدوّر له
@@ -549,12 +561,14 @@ object ConnectionHunter {
             // 2.99.50: اسم الخادم ممنوع هنا ← Reality بأسماء تانية من القايمة التلقائية
             if (InvestigatorRules.nameFilter(verdict)) cands = cands + otherNames(bases, verdict)
                 .filter { key(it) !in triedThisNet && !skipped(it, known, winHosts) }
+            // 2.99.51 (#101): وReality مع تقسيم أول رسالة — بعد الطرق العادية
+            cands = cands + splitNames(bases, verdict).filter { key(it) !in triedThisNet && !skipped(it, known, winHosts) }
             // 2.99.50: المتوقّع يعدّي الأول، وبعده اللي مانعرفش عنه، والمتوقّع يتحجب في الآخر (مفيش حاجة بتتشال)
             lateKinds = later.keys.toSet()
             if (verdict != null) {
                 val t = System.currentTimeMillis()
                 restingKeys = cands.filter { ComboLife.stat(app, netKey, it.profile).resting(t) }.map { key(it) }.toSet()
-                cands = cands.sortedBy(::classOf)
+                cands = cands.sortedBy(::tierOf)
             }
             update { it.copy(nearMiss = muts.size) }
             update { it.copy(skipped = skippedLine()) }
@@ -576,6 +590,7 @@ object ConnectionHunter {
                     if (!currentCoroutineContext().isActive) return true
                     if (connectedSinceStart()) { finish("تم الاتصال — توقّف الصيّاد"); return true }
                     val k = parallel(netKey)
+                    if (twin != null) rest.sortBy(::tierOf)   // 2.99.51: كل محاولة بتغيّر رأي التوأم
                     val pick = if (useBrain && rest.size > k) runCatching { brainPick(app, netKey, rest, k) }
                         .onFailure { AppLog.w("Hunter", "العقل: تعذّر الترتيب — يكمل بالترتيب القديم", it) }.getOrNull() else null
                     if (pick != null && roundTried >= BRAIN_MIN_ROUND && pick.second < 0 && brain(app).observations(netKey) >= BRAIN_MIN_OBS) {
@@ -768,7 +783,7 @@ object ConnectionHunter {
         }
         val port = when { c.port > 0 -> c.port; fam == "hy" -> p.hyPort; fam == "reality" -> p.vPort; else -> 0 }
         val viaHost = (c.cf || c.trick) && c.host.isNotBlank()
-        val trick = if (viaHost) HuntOdds.trickKey(p.vFragment, p.vSniMixed, p.vFp, p.vFragMode, p.vEch) else "none"
+        val trick = if (viaHost || p.vFragment) HuntOdds.trickKey(p.vFragment, p.vSniMixed, p.vFp, p.vFragMode, p.vEch) else "none"
         // المصدر من غير أرقام (مثلاً «جار …» أو «دائرة: …») عشان يتجمّع
         val src = c.why.substringBefore(':').filter { !it.isDigit() && it != '.' }.trim().take(24)
         return HunterBrain.Arm(key(c), family(p), fam, if (viaHost) c.host.trim() else "", port, trick, c.name.trim(), src, c.ring, stages)
@@ -779,7 +794,7 @@ object ConnectionHunter {
     /** الدفعة الجاية من أول [BRAIN_WINDOW] في [rest] — والمؤشّر لأحسن واحدة (سالب = مابقاش فيه حاجة تستاهل) */
     private fun brainPick(app: Context, netKey: String, rest: List<Cand>, k: Int): Pair<List<Cand>, Double> {
         // 2.99.50: العقل بيختار جوه أعلى درجة من حكم المحقّق — وينزل للي بعدها لو شاف إن مابقاش فيها حاجة تستاهل
-        val groups = if (verdict == null) listOf(rest) else rest.groupBy(::classOf).toSortedMap().values
+        val groups = if (verdict == null) listOf(rest) else rest.groupBy(::tierOf).toSortedMap().values
         var first: Pair<List<Cand>, Double>? = null
         for (g in groups) {
             val win = g.take(BRAIN_WINDOW)
@@ -1001,7 +1016,8 @@ object ConnectionHunter {
 
     /** 2.89: «عنوان ناجح = تركيبة واحدة» للمباشر: Reality أو Hysteria2 على عنوان الخادم (أي منفذ) */
     private fun directKey(p: ServerProfile): String? = when {
-        p.protocol.isXray && p.vSecurity.equals("reality", true) && p.vServer.isNotBlank() -> "d|reality|" + p.vServer.trim().lowercase()
+        p.protocol.isXray && p.vSecurity.equals("reality", true) && p.vServer.isNotBlank() ->
+            (if (RealitySni.isFree(p)) "d|free|" else "d|reality|") + p.vServer.trim().lowercase()   // 2.99.51: «الاسم الحر» طريق لوحده
         p.protocol.isHysteria && p.hyServer.isNotBlank() -> "d|hy|" + p.hyServer.trim().substringBefore(',').substringBefore(':').lowercase()
         else -> null
     }
@@ -1161,6 +1177,7 @@ object ConnectionHunter {
             if (p0.why != AddressPool.Why.OK) {
                 noteWhy(p0.why)
                 pendingReach += netKey to arm
+                twinSee(app, netKey, c.profile, false)
                 push(Attempt(c.label, 1, false, "المنفذ لم يرد · ${whyLabel(p0.why)}")); return Outcome.PORT
             }
             brainAlive.incrementAndGet()
@@ -1207,6 +1224,7 @@ object ConnectionHunter {
         update { it.copy(bytes = it.bytes + COST_FULL) }
         val t0 = System.currentTimeMillis()
         val r = ServerTester.test(c.profile)
+        twinSee(app, netKey, c.profile, r.ok)
         val tun = arm.stages.indexOf(HunterBrain.Stage.TUNNEL)
         // النفق وقع ومرحلة الاسم ماتفحصتش (نوع نقل من غير فحص مصافحة) ← مانعرفش وقع فين: الوصول بس
         if (!r.ok && c.cf && !tlsKnown) brainObserve(app, netKey, arm, 1, false)
@@ -1269,9 +1287,12 @@ object ConnectionHunter {
     private suspend fun investigate(app: Context, group: ServerGroup, bases: List<ServerProfile>, netKey: String, netLabel: String, serverIp: String): Boolean {
         update { it.copy(status = "المحقّق: يسأل خادمك عمّا يصل إليه من $netLabel…") }
         fun show() {
-            val f = Investigator.last(app, netKey) ?: run { verdict = null; update { it.copy(detective = "", detectiveMore = "") }; return }
+            val f = Investigator.last(app, netKey) ?: run { verdict = null; twin = null; update { it.copy(detective = "", detectiveMore = "") }; return }
             verdict = f.verdict.takeIf { it.usable }
-            update { it.copy(detective = f.line, detectiveMore = f.more()) }
+            detectiveBase = f.more()
+            if (f.verdict != lastVerdict || twin == null) twinStart(app, f.verdict)
+            update { it.copy(detective = f.line) }
+            twinShow(app, netKey)
         }
         val changed = runCatching { brain(app).shiftAt(netKey) }.getOrDefault(0L)
         val t0 = System.currentTimeMillis()
@@ -1286,33 +1307,91 @@ object ConnectionHunter {
         return on
     }
 
+    // ---------- 2.99.51 (#101): توأم فودافون ----------
+
+    private const val TWIN_FRESH_MS = 10 * 60_000L
+
+    /** حكم جديد ← الأشكال الممكنة من الجدول، وعليها كل اللي اتجرّب هنا لحد دلوقتي */
+    private fun twinStart(app: Context, v: InvestigatorRules.Verdict) {
+        lastVerdict = v
+        twin = runCatching {
+            val t = twinTable ?: Twin.parse(app.assets.open("twin.tsv").bufferedReader().use { it.readText() }).also { twinTable = it }
+            Twin.belief(t, v)
+        }.onFailure { AppLog.w("Hunter", "التوأم: تعذّرت قراءة الجدول — يكمل الصيّاد بترتيب المحقّق", it) }.getOrNull()
+        twin?.let { b -> twinTries.forEach { (m, r) -> r.forEach { b.see(m, it == '✓') } } }
+    }
+
+    /** نتيجة محاولة حقيقية. خدمة واقفة على الخادم ← فشلها مش دليل على الحجب */
+    private fun twinSee(app: Context, netKey: String, p: ServerProfile, ok: Boolean) {
+        val v = lastVerdict ?: return
+        if (!ok && isLate(p)) return
+        val m = Twin.methodOf(wayOf(p), v) ?: return
+        twinTries.merge(m, if (ok) "✓" else "✗") { a, b -> (a + b).takeLast(6) }
+        twin?.see(m, ok)
+        twinShow(app, netKey)
+    }
+
+    private fun twinShow(app: Context, netKey: String) {
+        val t = twin?.text().orEmpty()
+        update { it.copy(detectiveMore = listOf(detectiveBase, t).filter { x -> x.isNotBlank() }.joinToString("\n\n")) }
+        val tries = twinTries.toSortedMap().entries.joinToString(" · ") { "${it.key} ${it.value}" }
+        sp(app).edit().putString("twin_$netKey", listOf(t, if (tries.isBlank()) "" else "نتائج التجارب بمفاتيح التوأم: $tries",
+            if (lastVerdict?.status == "unknown") "نوع حجب جديد: هذه التفاصيل تكفي لإضافته إلى التوأم." else "").filter { it.isNotBlank() }.joinToString("\n")).apply()
+    }
+
+    /** للتقرير الشامل */
+    fun twinReport(ctx: Context, netKey: String): String? = sp(ctx.applicationContext).getString("twin_$netKey", null)?.takeIf { it.isNotBlank() }
+
     /** 0 = متوقّع يعدّي · 1 = مانعرفش · 2 = متوقّع يتحجب ([InvestigatorRules.rank]) · 3 = مرتاحة */
     private fun classOf(c: Cand): Int {
         if (key(c) in restingKeys) return 3
-        val r = InvestigatorRules.rank(verdict, wayOf(c))
-        val late = (c.base.protocol.isHysteria && "hy" in lateKinds) || (c.base.protocol.isAwg && "awg" in lateKinds)
-        return if (late) maxOf(r, 1) else r
+        val r = InvestigatorRules.rank(verdict, wayOf(c.profile, c.trick))
+        return if (isLate(c.base)) maxOf(r, 1) else r
     }
 
+    /** 2.99.51: درجة المحقّق الأول، وجواها ترتيب التوأم، وجواه الطرق العادية قبل «الاسم الحر» */
+    private fun tierOf(c: Cand): Int {
+        val k = classOf(c)
+        val t = if (k == 3) 0 else twin?.rank(wayOf(c.profile, c.trick)) ?: 0
+        return k * 6 + t * 2 + if (RealitySni.isReality(c.profile) && c.profile.vFragment) 1 else 0
+    }
+
+    private fun isLate(p: ServerProfile) = (p.protocol.isHysteria && "hy" in lateKinds) || (p.protocol.isAwg && "awg" in lateKinds)
+
     /** الطريقة زي ما الشبكة بتشوفها — عشان نعرف حكم المحقّق عليها */
-    private fun wayOf(c: Cand): InvestigatorRules.Way {
-        val p = c.profile
+    private fun wayOf(p: ServerProfile, trick: Boolean = false): InvestigatorRules.Way {
         return when {
             p.protocol.isHysteria -> InvestigatorRules.Way(InvestigatorRules.Path.HYSTERIA, if (p.hyHop.isBlank()) p.hyPort else 0, obfs = p.hyObfs.isNotBlank())
             p.protocol.isAwg -> InvestigatorRules.Way(InvestigatorRules.Path.AWG, p.awgEndpoint.substringAfterLast(':', "").toIntOrNull() ?: 0)
-            p.protocol == ProtocolType.SSH_TLS -> InvestigatorRules.Way(InvestigatorRules.Path.DIRECT_TLS, p.plPort, p.plSni.trim())
-            isDirectTcp(p) -> InvestigatorRules.Way(InvestigatorRules.Path.DIRECT_TLS, p.vPort, p.vSni.trim(), trick = c.trick)
+            p.protocol == ProtocolType.SSH_TLS -> InvestigatorRules.Way(InvestigatorRules.Path.DIRECT_TLS, p.plPort, p.plSni.trim(), reality = false)
+            isDirectTcp(p) -> InvestigatorRules.Way(InvestigatorRules.Path.DIRECT_TLS, p.vPort, p.vSni.trim(), trick = trick,
+                frag = p.vFragMode.trim().ifEmpty { if (TlsTricks.fragCustom) "custom" else "" }.takeIf { p.vFragment })
             else -> InvestigatorRules.Way(InvestigatorRules.Path.OTHER)
         }
     }
 
-    /** Reality بأول 4 أسماء غير الاسم الممنوع (الأسماء اليدوية مابتتغيّرش) */
+    /** Reality بـ 4 أسماء غير الاسم الممنوع (الأسماء اليدوية مابتتغيّرش). 2.99.51: الرابع من جوجل — لو يوتيوب كله هو الممنوع */
     private fun otherNames(bases: List<ServerProfile>, v: InvestigatorRules.Verdict?): List<Cand> =
         bases.filter { RealitySni.isAuto(it) }.take(1).flatMap { b ->
-            YtNames.ALL.filter { !it.equals(v?.name, true) && !it.equals(b.vSni.trim(), true) }.take(4).map { n ->
+            fun free(l: List<String>) = l.filter { !it.equals(v?.name, true) && !it.equals(b.vSni.trim(), true) }
+            (free(YtNames.YOUTUBE).take(3) + free(YtNames.GOOGLE).take(1)).map { n ->
                 val p = b.copy(vSni = n)
                 Cand(b, p, "${ComboLife.routeLabel(p)} · SNI $n", "اسم آخر", false)
             }
+        }
+
+    /**
+     * 2.99.51 (#101): Reality وأول رسالة متقسّمة. باسم جوجل («اسم حر») دايماً، عشان يبقى فيه طريق شغّال لو أسماء يوتيوب اتقفلت؛
+     * وبالاسم الممنوع نفسه لو المحقّق قال إن الحجب بالاسم. أول واحد ينجح بيوقف الباقي ([skipped]).
+     * "split" مش هنا: في التوأم مابيعدّيش من حاجة الباقي مابيعدّيش منها.
+     */
+    private fun splitNames(bases: List<ServerProfile>, v: InvestigatorRules.Verdict?): List<Cand> =
+        bases.filter { RealitySni.isAuto(it) }.take(1).flatMap { b ->
+            val names = listOfNotNull(YtNames.GOOGLE.first(), v?.name?.takeIf { InvestigatorRules.nameFilter(v) && it.lowercase() in YtNames.YOUTUBE })
+            names.flatMap { n -> listOf("tiny2", "tiny", "slow", "").map { m ->
+                val p = b.copy(vSni = n, vFragment = true, vFragMode = m, vSniMixed = false)
+                Cand(b, p, "${ComboLife.routeLabel(p)} · $n · Fragment" + if (m.isEmpty()) "" else " ($m)", "تقسيم أول رسالة", false)
+            } }
         }
 
     private fun witnessNoteOf(w: JSONObject?): String {

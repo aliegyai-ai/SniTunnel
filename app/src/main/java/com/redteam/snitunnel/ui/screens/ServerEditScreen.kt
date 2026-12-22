@@ -523,7 +523,8 @@ private fun XraySections(
         }
         if (p.protocol != ProtocolType.SHADOWSOCKS) {
             SwitchRow("Mux", p.vMux, "تجميع الاتصالات في خطوط قليلة لتسريع فتح الصفحات") { onChange(p.copy(vMux = it)) }
-            if (p.vSecurity.equals("tls", true))
+            // 2.99.51 (#101): التقسيم بقى شغّال على Reality كمان
+            if (p.vSecurity.equals("tls", true) || p.vSecurity.equals("reality", true))
                 SwitchRow("Fragment", p.vFragment, "يقسّم أول رسالة TLS إلى أجزاء صغيرة لكي لا يقرأ مرشّح الشبكة اسم الموقع — جرّبه إن كان TLS ينقطع") { onChange(p.copy(vFragment = it)) }
                 SwitchRow("SNI بحروف مختلطة", p.vSniMixed, "يكتب اسم الموقع بحروف كبيرة وصغيرة (yT3.GgPhT.cOm) — بعض المرشّحات تقارن الاسم حرفياً فلا تتعرّف عليه") { onChange(p.copy(vSniMixed = it)) }
         }

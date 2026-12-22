@@ -20,7 +20,13 @@ object RealitySni {
     data class St(val ok: Int = 0, val fail: Int = 0, val streak: Int = 0, val ms: Long = 0, val at: Long = 0, val failAt: Long = 0)
 
     fun isReality(p: ServerProfile) = p.protocol.isXray && p.vSecurity == "reality"
-    fun isAuto(p: ServerProfile) = isReality(p) && p.vSni.trim().lowercase() in YtNames.ALL
+    fun isAuto(p: ServerProfile) = isReality(p) && p.vSni.trim().lowercase() in YtNames.ALL && !isFree(p)
+
+    /**
+     * 2.99.51 (problems.md #101): «اسم حر» — Reality باسم مش من يوتيوب وأول رسالة متقسّمة. ده طريق لوحده: بيفضل شغّال لو أسماء
+     * يوتيوب اتقفلت، وبيقع لو الشبكة بقت تجمّع الأجزاء. واسمه ثابت (التلقائي كان هيرجّعه لاسم يوتيوب).
+     */
+    fun isFree(p: ServerProfile) = isReality(p) && p.vFragment && p.vSni.trim().lowercase().let { it.isNotEmpty() && it !in YtNames.YOUTUBE }
 
     private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     private fun load(ctx: Context, net: String): JSONObject =
