@@ -449,7 +449,6 @@ object ConnectionHunter {
                 preCheck(app, netKey, bases, serverIp)
             } else {
                 update { it.copy(preCheck = preCheckLine(pre)) }
-                if (NmapRunner.available(app)) ToolBox.Log.set("Nmap", ToolBox.St.SKIP, "نتيجة فحص المنافذ محفوظة من أقل من 30 دقيقة")
             }
             // 1) طبيب الشبكة: إيه المحجوب هنا (كل 30 دقيقة لكل شبكة) + 2.71: dnsx
             if (!HunterTools.netFresh(app, netKey)) {
@@ -1555,13 +1554,7 @@ object ConnectionHunter {
         val hosts = preHosts(app, netKey, bases)
         val cfPorts = (TLS_PORTS + PLAIN_PORTS).distinct()
         suspend fun probe(host: String, ports: List<Int>): Map<Int, Boolean> = coroutineScope {
-            // 2.70: Nmap لو موجود (فحص واحد لكل المنافذ)، ولو فشل بنرجع للفحص الداخلي
-            if (NmapRunner.available(app)) {
-                update { it.copy(bytes = it.bytes + COST_TCP * ports.size) }
-                ToolBox.Log.track("Nmap", "جارٍ فحص ${ports.size} منفذاً", { m -> "مفتوح: ${m.filterValues { it }.keys.sorted().joinToString(" ").ifBlank { "-" }}" }) {
-                    NmapRunner.openPorts(app, listOf(host), ports, timeoutSec = 25)?.let { m -> m[host] ?: m.values.firstOrNull() }
-                }?.let { return@coroutineScope it }
-            }
+            // 2.99.47: Nmap اتشال من التطبيق (3.7 ميجا) — الفحص الداخلي بس
             ports.chunked(8).flatMap { chunk ->
                 update { it.copy(bytes = it.bytes + COST_TCP * chunk.size) }
                 chunk.map { p -> async { p to (AddressPool.check(host, p, 1500) != null) } }.awaitAll()
@@ -1686,7 +1679,6 @@ object ConnectionHunter {
     private val LATER_LABEL = mapOf("hy" to "Hysteria2", "hy53" to "UDP 53", "awg" to "AmneziaWG", "goose" to "GooseRelay", "cf" to "Cloudflare")
 
     private fun toolsLine(app: Context, netKey: String, serverKey: String, later: Map<String, String>): String = listOf(
-        (if (NmapRunner.available(app)) "Nmap ✓" else "Nmap ✗ (فحص داخلي)"),
         HunterTools.netLine(HunterTools.netResult(app, netKey)),
         HunterTools.dnsLine(HunterTools.dnsResult(app, netKey)),
         HunterTools.tlsLine(HunterTools.tlsResult(app, netKey)),

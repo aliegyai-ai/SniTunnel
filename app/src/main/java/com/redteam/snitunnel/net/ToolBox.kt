@@ -35,7 +35,7 @@ object ToolBox {
     data class Row(val name: String, val st: St, val note: String = "", val at: Long = System.currentTimeMillis())
 
     /** الترتيب اللي بيظهر بيه */
-    val ORDER = listOf("Nmap", "Xray TLS ping", CF_SCAN, DNS_SCAN, TLS_SCAN, QUIC_SCAN, "طبيب الشبكة",
+    val ORDER = listOf("Xray TLS ping", CF_SCAN, DNS_SCAN, TLS_SCAN, QUIC_SCAN, "طبيب الشبكة",
         "Lynis (الخادم)", "Nuclei (الخادم)", "tcpdump (الخادم)", "RealiTLScanner (الخادم)", "iperf3")
 
     object Log {
@@ -61,7 +61,7 @@ object ToolBox {
 
         /** أول الجولة: كل أداة مش موجودة بتتعلّم «—»، والباقي «·» لحد ما تشتغل */
         fun reset(ctx: Context, serverHave: List<String>?) {
-            val local = mapOf("Nmap" to "nmap", "Xray TLS ping" to "xray", CF_SCAN to ENGINE, DNS_SCAN to ENGINE,
+            val local = mapOf("Xray TLS ping" to "xray", CF_SCAN to ENGINE, DNS_SCAN to ENGINE,
                 TLS_SCAN to ENGINE, QUIC_SCAN to ENGINE, "iperf3" to "iperf3")
             val server = mapOf("Lynis (الخادم)" to "lynis", "Nuclei (الخادم)" to "nuclei", "tcpdump (الخادم)" to "tcpdump",
                 "RealiTLScanner (الخادم)" to "rts")

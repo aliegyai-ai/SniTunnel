@@ -68,13 +68,12 @@ object HunterTools {
         val domain = domain(app)
         // 2.96: قراية الشهادة بقت من غير Nmap (TLS بتاع أندرويد) — فبتشتغل حتى لو Nmap مش موجود
         if (cfHost != null && domain != null) {
-            val issuer = runCatching { NmapRunner.certIssuer(app, cfHost, domain) }.getOrNull()
+            val issuer = runCatching { certIssuer(cfHost, domain) }.getOrNull()
             if (issuer != null) {
                 val known = KNOWN_CA.any { issuer.lowercase().contains(it) }
                 o.put("mitm", !known)
                 if (!known) AppLog.w(TAG, "شهادة غريبة على Cloudflare: $issuer — غالباً هناك من يفكّ TLS على هذه الشبكة")
             }
-            if (NmapRunner.available(app)) o.put("nmap", true)
         }
         // 2.72 (#5): لو كل الفحوص فشلت (ولا واحد نجح) غالباً النت نفسه واقع — النتيجة مابتتحفظش عشان مانحكمش على الشبكة غلط
         val states = m.values.map { it.name }
@@ -171,14 +170,27 @@ object HunterTools {
 
     // ---------- 2) عناوين احتياطي ----------
 
-    /** فلتر Nmap لـ SimilarFinder: بيسيب بس العناوين اللي فيها 443 أو 80 مفتوح. null = Nmap مش متاح */
-    fun nmapPrefilter(app: Context): ((List<String>) -> Set<String>?)? {
-        if (!NmapRunner.available(app)) return null
-        return { ips ->
-            NmapRunner.openPorts(app, ips, listOf(443, 80), timeoutSec = 30)
-                ?.filterValues { it.values.any { o -> o } }?.keys
+    /**
+     * مين مصدر شهادة TLS على host:443 باسم [sni] — null لو مافيش رد. 2.96: بـ TLS بتاع أندرويد :
+     * بنقبل أي شهادة عشان نقراها بس (مفيش بيانات بتتبعت)، والناتج زي «CN=R3,O=Let's Encrypt,C=US».
+     */
+    private fun certIssuer(host: String, sni: String): String? = runCatching {
+        val trustAll = object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(c: Array<out java.security.cert.X509Certificate>?, a: String?) {}
+            override fun checkServerTrusted(c: Array<out java.security.cert.X509Certificate>?, a: String?) {}
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
         }
-    }
+        val sc = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), null) }
+        java.net.Socket().use { raw ->
+            raw.connect(java.net.InetSocketAddress(host, 443), 8000)
+            raw.soTimeout = 8000
+            (sc.socketFactory.createSocket(raw, sni, 443, false) as javax.net.ssl.SSLSocket).use { s ->
+                s.sslParameters = s.sslParameters.apply { serverNames = listOf(javax.net.ssl.SNIHostName(sni)) }
+                s.startHandshake()
+                (s.session.peerCertificates.firstOrNull() as? java.security.cert.X509Certificate)?.issuerX500Principal?.name
+            }
+        }
+    }.onFailure { AppLog.i(TAG, "لم تُقرأ شهادة $host باسم $sni: ${it.javaClass.simpleName}") }.getOrNull()
 
     // ---------- 4 و5) بعد النجاح: السيرفر من جوه النفق ----------
 
@@ -198,7 +210,7 @@ object HunterTools {
         var backups = 0
         if (full && host != null && AddressPool.v4(host) != null) {
             onLine("جارٍ البحث عن عناوين احتياطية بجوار $host…")
-            val r = runCatching { SimilarFinder.find(app, host, prefilter = nmapPrefilter(app)) }.getOrNull()
+            val r = runCatching { SimilarFinder.find(app, host) }.getOrNull()
             if (r != null) {
                 backups = r.server.size
                 onBytes(r.tried * 40_000L)

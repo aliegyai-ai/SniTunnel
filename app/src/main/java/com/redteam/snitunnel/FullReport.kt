@@ -162,11 +162,6 @@ object FullReport {
                 appendLine("--- أدوات الصيّاد ---")
                 l.forEach { appendLine(it) }
             }
-            com.redteam.snitunnel.net.DnsTunnelTest.last(ctx)?.let {
-                appendLine()
-                appendLine("--- آخر اختبار لنفق DNS ---")
-                appendLine(it)
-            }
             appendLine()
             appendLine("--- دفتر العناوين ---")
             val counts = AddressBook.items.value.groupingBy { AddressBook.displayHealth(it, netKey) }.eachCount()
