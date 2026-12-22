@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-22 21:53** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-22 22:13** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.50** (versionCode 183)، آخر تعديل 2026-12-22 21:53.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.49-test** — 2026-12-22 21:18.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.50-test** — 2026-12-22 22:13.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 270 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **101** (أعلى رقم مستخدم في كل الفروع: 100).
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.50-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.50-test) | تجريبي (Pre-release) | 2026-12-22 22:13 |
 | [v2.99.49-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.49-test) | تجريبي (Pre-release) | 2026-12-22 21:18 |
 | [v2.99.48-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.48-test) | تجريبي (Pre-release) | 2026-12-22 13:13 |
 | [v2.99.47-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.47-test) | تجريبي (Pre-release) | 2026-12-22 11:39 |
@@ -46,11 +47,21 @@
 | [v2.99.45-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.45-test) | تجريبي (Pre-release) | 2026-12-21 21:00 |
 | [v2.99.44-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.44-test) | تجريبي (Pre-release) | 2026-12-21 19:49 |
 | [v2.99.43-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.43-test) | تجريبي (Pre-release) | 2026-12-21 18:50 |
-| [v2.99.42-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.42-test) | تجريبي (Pre-release) | 2026-12-21 16:31 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-22 21:53 · `65dbfd8` · 2.99.50: التركيبات المرتاحة تفضل في الآخر حتى مع حكم المحقّق، وقياس حِمل الشاهد (#100)
+- 2026-12-22 21:51 · `d03658c` · 2.99.50: «المحقّق» — نوع الحجب إيه بالظبط قبل ما الصيّاد يبدأ (#100)
+- 2026-12-22 21:03 · `aa25a87` · docs: تهدية الفيديو اتركّبت على الخادم ✅ (#99) [skip ci]
+- 2026-12-22 20:58 · `97778eb` · server: video-shaper.sh بيقول بوضوح لو التهدية ماتركّبتش على خدمة (#99)
+- 2026-12-22 20:56 · `ef9dfd4` · docs: تهدية الفيديو CI ✅ (#99) [skip ci]
+- 2026-12-22 20:35 · `8d1fc4d` · server: تهدية الفيديو على الخادم، المرحلة 1 — native/shaper + video-shaper.sh (#99)
+- 2026-12-22 16:47 · `3a2dbc7` · docs: Gcore CDN اتجرّب واتلغى (#98) [skip ci]
+- 2026-12-22 15:41 · `1ab457d` · docs: 2.99.49 CI ✅ [skip ci]
+- 2026-12-22 15:22 · `9458e53` · ci: Google tunnel e2e downloads from the internet (Xray 26 blocks private targets itself) (#97)
+- 2026-12-22 15:17 · `6fa41b4` · ci: Google tunnel e2e — fail the step on error, wait for ports, dump logs (#97)
+- 2026-12-22 14:57 · `6e28d3f` · 2.99.49: Google tunnel phase 1 — Xray on Cloud Run (deploy script + CI e2e) and lab test tool (#97)
+- 2026-12-22 13:19 · `b2a7482` · docs: 2.99.48 CI ✅ [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
