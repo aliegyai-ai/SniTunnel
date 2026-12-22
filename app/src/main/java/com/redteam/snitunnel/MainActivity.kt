@@ -189,6 +189,7 @@ fun AppNav() {
             composable("lab/censor") { com.redteam.snitunnel.ui.screens.lab.CensorScreen(onBack = { nav.popBackStack() }) }   // 2.99.36
             composable("lab/camo") { com.redteam.snitunnel.ui.screens.CamoAppsScreen(onBack = { nav.popBackStack() }) }   // 2.99.34
             composable(com.redteam.snitunnel.ui.screens.lab.PRUNE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.PruneScreen(onBack = { nav.popBackStack() }) }   // 2.99.48
+            composable("lab/gtun") { com.redteam.snitunnel.ui.screens.lab.GoogleTunnelScreen(onBack = { nav.popBackStack() }) }   // 2.99.49
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
             composable("lab/light") { com.redteam.snitunnel.ui.screens.lab.LightTestScreen(onBack = { nav.popBackStack() }) }   // 2.99.24
             composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21

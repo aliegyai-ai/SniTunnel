@@ -258,6 +258,13 @@ jobs:
           done
           exit $fail
 
+      # 2.99.49 (problems.md #97): «نفق جوجل» — صورة Cloud Run (server/cloudrun) بتتبني وتتجرّب بعميل Xray بتاع التطبيق
+      - name: Test Google tunnel image (server/cloudrun) — VLESS · WebSocket end to end
+        timeout-minutes: 12
+        run: |
+          bash .github/scripts/cloudrun_e2e.sh /tmp/xray-linux | tee /tmp/gtun.log
+          { echo "### نفق جوجل (صورة Cloud Run)"; grep -E '✓|✗' /tmp/gtun.log; } >> "$GITHUB_STEP_SUMMARY"
+
       # 2.99 (علي: «موافق»): عميل Hysteria2 الأصلي (libhysteria.so — 9 ميجا) اتشال من التطبيق — Hysteria2 بقى بمحرّك Xray
       # بس (XrayHyBridge). الكود الرسمي بيتجاب هنا للاختبار بس: السيرفر الرسمي (نفس نسخة خادم علي) + العميل الأصلي كمرجع.
       # 2.98.1: اتصال حقيقي — Hysteria2 بمحرّك Xray (نفس إعداد التطبيق) ضد سيرفر Hysteria2 الرسمي:
