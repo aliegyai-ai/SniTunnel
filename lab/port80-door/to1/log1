@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "<string>", line 29, in <module>
+  File "/usr/local/lib/python3.13/socket.py", line 295, in accept
+OSError: [Errno 24] Too many open files

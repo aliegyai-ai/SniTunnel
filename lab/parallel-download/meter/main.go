@@ -11,6 +11,8 @@ case "origin":
 	http.HandleFunc("/d/", func(w http.ResponseWriter, r *http.Request) { n, _ := strconv.ParseInt(r.URL.Path[3:], 10, 64); w.Header().Set("Content-Length", strconv.FormatInt(n, 10)); io.CopyBuffer(struct{ io.Writer }{w}, &gen{0, n}, make([]byte, 64<<10)) })
 	http.HandleFunc("/up", func(w http.ResponseWriter, r *http.Request) { h := sha256.New(); n, _ := io.Copy(h, r.Body); fmt.Fprintf(w, "%d %x", n, h.Sum(nil)[:6]) })
 	http.ListenAndServe(at(2), nil)
+case "fwd":
+	l, _ := net.Listen("tcp", at(2)); for { a, _ := l.Accept(); go func() { b, e := net.Dial("tcp", at(3)); if e != nil { a.Close(); return }; go func() { io.Copy(b, a); b.Close() }(); io.Copy(a, b); a.Close() }() }
 case "get": // سرعة: n تنزيلات sec ثانية، وأطول وقفة، وكام واحد وقع
 	c := cl(at(2)); n, sec := num(4), num(5); var tot atomic.Int64; var fail atomic.Int32; ctx, stop := context.WithTimeout(context.Background(), time.Duration(sec)*time.Second); defer stop(); var wg sync.WaitGroup; per := make([]int64, n)
 	for i := 0; i < n; i++ { wg.Add(1); go func() { defer wg.Done(); r, _ := http.NewRequestWithContext(ctx, "GET", at(3), nil); x, e := c.Do(r); if e != nil { fail.Add(1); return }; b := make([]byte, 64<<10); for { k, e := x.Body.Read(b); tot.Add(int64(k)); per[i] += int64(k); if e != nil { if ctx.Err() == nil && e != io.EOF { fail.Add(1) }; return } } }() }

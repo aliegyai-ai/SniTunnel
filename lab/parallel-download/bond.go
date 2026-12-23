@@ -13,6 +13,7 @@ const (
 )
 var noSched = os.Getenv("NOSCHED") != "" // للمقارنة: كل طريق فاضي ياخد اللي عليه الدور من غير حساب مين هيوصّل الأول
 var noDup = os.Getenv("NODUP") != ""
+var floor = func() float64 { var f float64; fmt.Sscan(os.Getenv("FLOOR"), &f); return f * 1e6 / 8 }() // الطريق المدفوع (اسمه فيه $) يكمّل لحد الرقم ده بس. 0 = يجمع على طول
 
 type seg struct{ st *stream; off uint64; n int; fin, lost bool; c *carrier; at, due time.Time; tries int }
 type stream struct {
@@ -27,12 +28,12 @@ type carrier struct {
 	s *session; name string; c net.Conn; ctl []frame; dead bool
 	sent, acked, rcvd, rcvdAck uint64; marks []mark; ackT, lastRecv time.Time
 	minrtt, srtt time.Duration; rates []rs; rate, peak float64; flat int; full bool; roundEnd uint64
-	tx, dup, seen uint64; seenT time.Time; slow bool
+	tx, dup, seen uint64; seenT time.Time; slow, paid bool
 }
 type frame struct{ t byte; id uint32; off, aux uint64; data []byte }
 type session struct {
 	mu sync.Mutex; cond *sync.Cond; cs []*carrier; sts map[uint32]*stream; order []uint32; rr int; closed map[uint32]bool
-	next uint32; client bool; kill bool
+	next uint32; client bool; kill bool; freeRate, tok float64; tokT, busyT, freeSeen time.Time; freeAck uint64
 }
 
 func newSession(client bool) *session {
@@ -42,6 +43,11 @@ func newSession(client bool) *session {
 }
 func (s *session) tick() {
 	now := time.Now(); var latest time.Time
+	// سرعة الطرق المجانية فعلاً في آخر ثلت ثانية، ورصيد الطريق المدفوع = الناقص عن الحد
+	var ack uint64; alive := false; for _, c := range s.cs { if !c.paid { ack += c.acked; if now.Sub(c.lastRecv) < 700*time.Millisecond { alive = true } } }
+	if d := now.Sub(s.freeSeen); d > 300*time.Millisecond { if ack >= s.freeAck { s.freeRate = float64(ack-s.freeAck) / d.Seconds() }; s.freeAck, s.freeSeen = ack, now }
+	if s.backlog() == 0 { s.busyT = now }
+	if d := now.Sub(s.tokT).Seconds(); d > 0 { need := floor - s.freeRate; if !alive { need = 1e9 }; if need > 0 && now.Sub(s.busyT) > 400*time.Millisecond { s.tok += need * min(d, .1); if m := need*.25 + 32<<10; s.tok > m { s.tok = m } } else { s.tok = 0 }; s.tokT = now }
 	for _, c := range s.cs { if c.lastRecv.After(latest) { latest = c.lastRecv } }
 	for _, c := range append([]*carrier(nil), s.cs...) {
 		if d := now.Sub(c.seenT); d > 500*time.Millisecond { got := float64(c.acked-c.seen) / d.Seconds()
@@ -74,10 +80,11 @@ func (s *session) backlog() (n int) { for _, st := range s.sts { n += int(st.sba
 // اللي الطريق ده يبعته دلوقتي. nil = يستنى
 func (s *session) pick(c *carrier) (g *seg, data []byte) {
 	if c.sent-c.acked >= c.cwnd() { return }
+	if c.paid && floor > 0 { if s.tok <= 0 { return }; defer func() { if g != nil { s.tok -= float64(g.n) } }() }
 	mk := func(st *stream, g *seg) (*seg, []byte) { g.c = c; g.at = time.Now(); g.lost = false; e := c.eta(g.n) + c.minrtt.Seconds()/2; g.due = g.at.Add(time.Duration((1.5*e + .1) * 1e9)); return g, append([]byte(nil), st.sbuf[g.off-st.sbase:g.off-st.sbase+uint64(g.n)]...) }
 	for _, st := range s.sts { for _, g := range st.segs { if g.lost { g.tries++; c.dup += uint64(g.n); return mk(st, g) } } }
 	B := s.backlog(); ok := true
-	if !noSched && B > 0 { me := c.eta(min(chunk, B)); for _, o := range s.cs { if o != c && me > o.eta(B)+.005 && o.eta(0) < me { ok = false; break } } }
+	if !noSched && B > 0 { me := c.eta(min(chunk, B)); for _, o := range s.cs { if o != c && (!o.paid || floor == 0) && !c.paid && me > o.eta(B)+.005 && o.eta(0) < me { ok = false; break } } }
 	if ok { for i := range s.order {
 		st := s.sts[s.order[(s.rr+i)%len(s.order)]]; av := st.sbase + uint64(len(st.sbuf)) - st.sent
 		if st.sent >= st.peerWin { av = 0 } else if w := st.peerWin - st.sent; av > w { av = w }
@@ -103,7 +110,7 @@ func get(r io.Reader) (f frame, e error) {
 	n := binary.BigEndian.Uint32(h[21:]); if n > 1<<17 { return f, fmt.Errorf("big") }; if n > 0 { f.data = make([]byte, n); _, e = io.ReadFull(r, f.data) }; return
 }
 func (s *session) attach(name string, conn net.Conn, br *bufio.Reader, rtt time.Duration) {
-	c := &carrier{s: s, name: name, c: conn, lastRecv: time.Now(), ackT: time.Now(), minrtt: rtt, srtt: rtt}
+	c := &carrier{s: s, paid: strings.Contains(name, "$"), name: name, c: conn, lastRecv: time.Now(), ackT: time.Now(), minrtt: rtt, srtt: rtt}
 	s.mu.Lock(); s.cs = append(s.cs, c); for _, st := range s.sts { c.ctl = append(c.ctl, frame{t: tAck, id: st.id, off: st.rnext, aux: st.consumed + window}) }; s.cond.Broadcast(); s.mu.Unlock(); log.Printf("+ %s (%v)", name, rtt.Round(time.Millisecond))
 	go func() { // كاتب
 		w := bufio.NewWriterSize(conn, 64<<10)
@@ -231,8 +238,8 @@ func main() {
 		}() }
 	}
 	s := newSession(true); id := make([]byte, 16); rand.Read(id)
-	for i, p := range strings.Split(os.Args[4], ",") { go func() { for { c, e := via(p, os.Args[3]); if e != nil { time.Sleep(time.Second); continue }
-		br := bufio.NewReaderSize(c, 64<<10); c.SetDeadline(time.Now().Add(8 * time.Second)); name := fmt.Sprint("w", i+1); put(c, frame{t: tPing, data: append(id[:16:16], name...)}); t0 := time.Now()
+	for i, p := range strings.Split(os.Args[4], ",") { go func() { for { c, e := via(strings.TrimSuffix(p, "$"), os.Args[3]); if e != nil { time.Sleep(time.Second); continue }
+		br := bufio.NewReaderSize(c, 64<<10); c.SetDeadline(time.Now().Add(8 * time.Second)); name := fmt.Sprint("w", i+1); if strings.HasSuffix(p, "$") { name += "$" }; put(c, frame{t: tPing, data: append(id[:16:16], name...)}); t0 := time.Now()
 		if _, e = get(br); e != nil { c.Close(); time.Sleep(time.Second); continue }; rtt := time.Since(t0); put(c, frame{t: tPong}); c.SetDeadline(time.Time{}); s.attach(name, c, br, rtt); time.Sleep(500 * time.Millisecond) } }() }
 	go func() { http.HandleFunc("/stats", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, s.stats()) }); http.ListenAndServe("127.0.0.1:7098", nil) }()
 	for { c, e := ln.Accept(); if e != nil { return }; go func() { t, e := socks(c); if e != nil { c.Close(); return }
