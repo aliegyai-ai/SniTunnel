@@ -225,6 +225,8 @@ if [ -f /usr/local/etc/warp/outbound.json ]; then
   else echo "⚠ WARP كان متركّب واتشال — شغّل warp-outbound.sh تاني"; fi
 fi
 
+# تسريع الخادم تاني لو متركّب (problems.md #116)
+if [ -x /usr/local/sbin/speed-boost ]; then SPEED_BG=1 /usr/local/sbin/speed-boost --repatch || true; fi
 # تهدية الفيديو تاني لو متركّبة — السكربت ده بيغيّر إعداد Xray (problems.md #99)
 if [ -x /usr/local/sbin/video-shaper ]; then
   echo "↻ تهدية الفيديو…"; VIDEO_BG=1 /usr/local/sbin/video-shaper --repatch || true

@@ -392,6 +392,11 @@ jobs:
           python3 -u "$GITHUB_WORKSPACE/.github/scripts/shaper_xray_e2e.py" /tmp/xray-linux /tmp/keeper-linux /tmp/shaper-linux /tmp/shaper-e2e
           sudo CI=true GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_WORKSPACE/.github/scripts/shaper_install_test.sh" /tmp/xray-linux /tmp/shaper-linux
 
+      # تسريع الخادم (problems.md #116): server/speed-boost.sh بـ Xray حقيقي في شبكة معزولة — التوجيه، ذاكرة الأسماء، الأعطال، والرجوع
+      - name: Test server speed-boost.sh — real Xray in an isolated network
+        timeout-minutes: 4
+        run: sudo GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" python3 -u .github/scripts/speed_boost_e2e.py /tmp/xray-linux /tmp/speed-e2e
+
       # المحقّق والشاهد (problems.md #100): اختبارات البرنامج، ومعمل حزم حقيقية (كل أنواع الحجب — أي حكم غلط بيوقّف البناء)،
       # وخادم Hysteria2 الرسمي على نفس المنفذ، وبعدين السكربت نفسه على systemd حقيقي.
       - name: Test investigator — unit, packet lab, next to real Hysteria2, real install
