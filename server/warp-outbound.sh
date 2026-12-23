@@ -130,7 +130,9 @@ ob = {"protocol": "wireguard", "tag": "wg", "settings": {
     # noKernelTun: WireGuard جوه Xray نفسه (من غير واجهة wg0 في النظام ومن غير صلاحيات شبكة زيادة)
     "secretKey": g("PrivateKey"), "address": addrs, "mtu": 1280, "domainStrategy": "ForceIPv6v4", "noKernelTun": True,
     "peers": [{"publicKey": g("PublicKey"), "endpoint": g("Endpoint") or "engage.cloudflareclient.com:2408",
-               "allowedIPs": ["0.0.0.0/0", "::/0"], "keepAlive": 25}]}}
+               "allowedIPs": ["0.0.0.0/0", "::/0"], "keepAlive": 25}]},
+    # مخزن استقبال 16 ميجا (SO_RCVBUF): من غيره Xray بياخد 208 كيلو والحزم بتترمي والتنزيل بيتخنق (problems.md #117)
+    "streamSettings": {"sockopt": {"customSockopt": [{"type": "int", "level": "1", "opt": "8", "value": "16777216", "network": "udp"}]}}}
 assert ob["settings"]["secretKey"] and ob["settings"]["peers"][0]["publicKey"], "profile parse failed"
 port = int(sys.argv[4])
 json.dump({"log": {"loglevel": "warning"},

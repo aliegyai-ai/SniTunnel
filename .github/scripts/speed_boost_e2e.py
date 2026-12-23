@@ -3,7 +3,7 @@
 عناوين عامة وهمية على lo: Cloudflare (104.16.9.9)، موقع عادي (151.101.9.9)، جوجل (142.250.9.9)، DNS (1.1.1.1 و8.8.8.8)، وWARP وهمي.
 الإعداد من سكربتات الخادم نفسها (warp-outbound ← keeper ← video-shaper ← speed-boost)، والموبايل = Xray بـ VLESS.
   sudo python3 speed_boost_e2e.py <xray-linux> <workdir>"""
-import json, os, re, socket, struct, subprocess, sys, threading, time
+import base64, json, os, re, socket, struct, subprocess, sys, threading, time
 
 XRAY, W = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 if os.environ.get("IN_NS") != "1":   # شبكة وملف resolv.conf لوحدنا — مانلمسش شبكة الجهاز
@@ -153,6 +153,18 @@ for _ in range(20):
     if v == "direct": break
     time.sleep(1)
 check(v == "direct", "WARP واقع: مواقع Cloudflare بترجع مباشر لوحدها")
+
+# ── مخزن وصلة WARP (#117): إعداد warp-proxy من كود warp-outbound.sh ← المقبس الحقيقي لازم يبقى أكبر من مخزن النظام ──
+gen = re.search(r'^python3 - "\$PROFILE".*?<<.PY.\n(.*?)^PY$', open(f"{SERVER}/warp-outbound.sh").read(), re.S | re.M).group(1)
+key = base64.b64encode(bytes(range(1, 33))).decode()   # مفتاح اختبار مش حقيقي
+open(w("profile.conf"), "w").write(f"PrivateKey = {key}\nAddress = 10.66.0.2/32\nPublicKey = {key}\nEndpoint = 127.0.0.1:9201\n")
+sh(sys.executable, "-c", gen, w("profile.conf"), w("proxy.json"), w("ob.json"), "40001")
+procs.append(subprocess.Popen([XRAY, "run", "-c", w("proxy.json")], stdout=open(w("proxy.log"), "w"), stderr=subprocess.STDOUT))
+time.sleep(1.5)
+subprocess.run(["curl", "-s", "-m", "2", "--noproxy", "", "-x", "socks5h://127.0.0.1:40001", "http://plain.test/"], capture_output=True)
+rb = max(map(int, re.findall(r"rb(\d+)", subprocess.run(f"ss -Hunapm | grep -A1 'pid={procs[-1].pid},'", shell=True, capture_output=True, text=True).stdout)), default=0)
+size = int(open("/proc/sys/net/core/rmem_max").read())
+check(rb >= min(size, 16 << 20), f"وصلة WARP بمخزن {rb // 1024} كيلو (حد النظام {size // 1024})")
 [p.kill() for p in procs]
 print("كله تمام")
 os._exit(0)

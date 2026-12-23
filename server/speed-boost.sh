@@ -6,6 +6,7 @@
 #      وكل الباقي يطلع مباشر. كل القواعد والمخارج بتاعتنا اسمها fast-… فالرجوع بيشيلها بالظبط.
 #   2) Xray بيحفظ عناوين المواقع: الرد فوري، والعنوان القديم بيتجدّد في الخلفية. ولو الموقع له كذا عنوان بيجرّبهم بالتوازي.
 #   3) حد مخزن UDP للخادم 16 ميجا بدل 208 كيلو (Hysteria2 بيتعاد تشغيله بس لو مخزنه صغير فعلاً).
+#   4) مخزن وصلة WARP نفسها 16 ميجا: Xray بياخد مخزن النظام الصغير (208 كيلو) فالحزم بتترمي والتنزيل بيتخنق.
 #   قبل ما يلمس أي خدمة: بيشغّل الإعداد القديم والجديد جنب بعض على منافذ مؤقتة ويقيس. لو الجديد مش أحسن، مابيطبّقش حاجة.
 #
 #   bash speed-boost.sh                 ← قياس، وبعدين تطبيق (Xray بيعيد التشغيل ثواني)
@@ -23,6 +24,8 @@ STATE=$DIR/state.json          # القيم الأصلية (للرجوع)
 SITES=$DIR/warp-sites          # مواقع زيادة على WARP — سطر لكل موقع
 SYSCTL=/etc/sysctl.d/98-snitunnel-speed.conf
 LOG=/root/speed-boost.log
+WARP_CFG=/usr/local/etc/warp/proxy.json   # خدمة warp-proxy (warp-outbound.sh): SOCKS على 40000 ← WireGuard
+WARP_SOCKS=socks5h://127.0.0.1:40000
 OLD_PORT=40131 NEW_PORT=40132  # منافذ القياس المؤقتة (127.0.0.1)
 # xray-reality في الآخر: لو إنت داخل على الخادم عبر Reality، إعادة تشغيله بتقطع اتصالك ثانية
 CONFIGS="/usr/local/etc/xray/config.json:xray /usr/local/etc/xray-xhttp/config.json:xray-xhttp /usr/local/etc/xray-reality/config.json:xray-reality"
@@ -103,6 +106,8 @@ who = {}
 for p in filter(str.isdigit, os.listdir("/proc")):
     try:
         name = open(f"/proc/{p}/comm").read().strip()
+        u = re.findall(r"([^/]+)\.service", open(f"/proc/{p}/cgroup").read())
+        if u: name = u[-1]   # اسم الخدمة: أربع خدمات اسم برنامجهم xray
         for f in os.listdir(f"/proc/{p}/fd"):
             m = re.match(r"socket:\[(\d+)\]", os.readlink(f"/proc/{p}/fd/{f}"))
             if m: who[m[1]] = name
@@ -116,6 +121,52 @@ for f in ("/proc/net/udp", "/proc/net/udp6"):
 print("  UDP packets dropped by open sockets: " + (", ".join(f"{k} {v}" for k, v in n.most_common(3) if v) or "none"))
 PY
 }
+# ---- مخزن وصلة WARP (SO_RCVBUF = 8) — بيطبع changed أو same ----
+warp_buffer() {  # $1 = add|remove  $2 = الملف
+  python3 - "$1" "$2" <<'PY'
+import copy, json, sys
+c = json.load(open(sys.argv[2])); before = copy.deepcopy(c)
+want = {"type": "int", "level": "1", "opt": "8", "value": "16777216", "network": "udp"}
+for o in c.get("outbounds", []):
+    if o.get("protocol") != "wireguard": continue
+    if sys.argv[1] == "add": o.setdefault("streamSettings", {}).setdefault("sockopt", {})["customSockopt"] = [want]
+    else:
+        ss = o.get("streamSettings", {}); ss.get("sockopt", {}).pop("customSockopt", None)
+        if not ss.get("sockopt"): ss.pop("sockopt", None)
+        if not ss: o.pop("streamSettings", None)
+if c == before: print("same"); sys.exit()
+json.dump(c, open(sys.argv[2], "w"), indent=2); print("changed")
+PY
+}
+warp_on() { curl -s -m 5 --noproxy '' -x $WARP_SOCKS https://www.cloudflare.com/cdn-cgi/trace | grep -qE '^warp=(on|plus)'; }
+warp_wait() { local t=$((SECONDS + 120)); until warp_on; do [ $SECONDS -lt $t ] || return 1; sleep 2; done; }   # بعد إعادة التشغيل ممكن يسكت لحد 90 ثانية
+warp_speed() {  # أحسن رقم من 3 تنزيلات (Mbps)
+  local i; for i in 1 2 3; do
+    curl -s -m 6 --noproxy '' -x $WARP_SOCKS -o /dev/null -w '%{size_download} %{speed_download}\n' 'https://speed.cloudflare.com/__down?bytes=50000000' || true
+  done | awk '$1 > 500000 { v = $2 * 8 / 1e6; if (v > m) m = v } END { printf "%.0f", m }'
+}
+# $1 = add|remove — نسخة احتياطية، وفحص، وتشغيل، ولو WARP مارجعش بيرجّع القديم
+apply_warp() {
+  local b a z
+  [ -f "$WARP_CFG" ] && systemctl is-active --quiet warp-proxy || { echo "  warp-proxy: not running - skipped"; return 0; }
+  cp "$WARP_CFG" "$T/warp.json"
+  if [ "$(warp_buffer "$1" "$T/warp.json")" = same ]; then echo "  warp-proxy: already done"; return 0; fi
+  $XRAY run -test -c "$T/warp.json" >/dev/null 2>&1 || { echo "  warp-proxy: ERROR Xray refused the new config - nothing changed"; return 1; }
+  warp_on || { echo "  warp-proxy: WARP does not answer now - nothing changed, try again later"; return 1; }
+  if [ "$1" = add ]; then b=$(warp_speed); fi
+  z="$WARP_CFG.bak-speed-$(date +%s)"; cp -a "$WARP_CFG" "$z"; cat "$T/warp.json" > "$WARP_CFG"
+  echo "  restarting WARP, it may need up to 2 minutes (Cloudflare sites can be slow until then)"
+  systemctl restart warp-proxy || true
+  if steady warp-proxy && warp_wait; then
+    if [ "$1" = remove ]; then rm -f "$DIR/warp-buffer"; echo "  warp-proxy: OK"; return 0; fi
+    touch "$DIR/warp-buffer"; a=$(warp_speed)
+    echo "  warp-proxy: OK, download through WARP: $b Mbps -> $a Mbps"
+  else
+    cat "$z" > "$WARP_CFG"; systemctl restart warp-proxy || true
+    echo "  warp-proxy: ERROR WARP did not come back - old config restored"; return 1
+  fi
+}
+
 # أكبر مخزن استقبال UDP لبرنامج Hysteria2 (بالبايت)
 hy_buffer() { ss -Hulnpm 2>/dev/null | grep -A1 '"hysteria"' | grep -o 'rb[0-9]*' | tr -d rb | sort -n | tail -1; }
 
@@ -125,7 +176,7 @@ status() {
     [ -f "$f" ] || continue
     echo "  $u: $(has_fast "$f" && echo 'boost ON' || echo 'boost off') ($(systemctl is-active "$u" 2>/dev/null || true))"
   done
-  echo "  warp-proxy: $(systemctl is-active warp-proxy 2>/dev/null || true)"
+  echo "  warp-proxy: $(systemctl is-active warp-proxy 2>/dev/null || true), $(grep -q customSockopt "$WARP_CFG" 2>/dev/null && echo 'big' || echo 'small') UDP buffer"
   if [ -s "$SITES" ]; then echo "  extra sites on WARP: $(tr '\n' ' ' < "$SITES")"; fi
   echo "  UDP buffer limit: $(( $(sysctl -n net.core.rmem_max) / 1024 )) KB"
   udp_drops
@@ -267,6 +318,7 @@ fi
 if [ "$MODE" = --revert ]; then
   echo "== removing the boost"
   apply_xray remove || { echo "Some service was not reverted - see the lines above"; exit 1; }
+  if [ -f "$DIR/warp-buffer" ]; then apply_warp remove || { echo "WARP was not reverted - see the lines above"; exit 1; }; fi
   if [ -f "$SYSCTL" ]; then
     rm -f "$SYSCTL"
     if [ -f "$DIR/sysctl.old" ]; then sysctl -q -p "$DIR/sysctl.old" 2>/dev/null || true; fi
@@ -321,6 +373,8 @@ elif [ -n "$HB" ]; then echo "  hysteria-server: buffer is already big ($(( HB /
 echo; echo "== Xray services"
 [ "$(readlink -f "$0")" = "$CMD" ] || install -m 0755 "$0" "$CMD"
 OK=1; apply_xray add || OK=0
+echo; echo "== WARP"
+apply_warp add || OK=0
 echo; status
 echo
 if [ $OK = 1 ]; then echo "==== DONE: boost is ON ===="; else echo "==== PARTLY DONE: see the ERROR lines above ===="; fi
