@@ -111,9 +111,10 @@ class TunnelManager(
         }
 
         when (cfg.transport) {
-            TransportMode.DIRECT_SNI -> connectDirectSni(cfg)
-            TransportMode.WEBSOCKET_CDN -> connectWebSocketCdn(cfg)
-            TransportMode.HTTP_PAYLOAD -> connectPayload(cfg)
+            // 2.99.55 (#111): مفتاح التطبيق الأول، وكلمة المرور احتياطي
+            TransportMode.DIRECT_SNI -> com.redteam.snitunnel.net.SshLogin.withFallback { connectDirectSni(cfg, it) }
+            TransportMode.WEBSOCKET_CDN -> com.redteam.snitunnel.net.SshLogin.withFallback { connectWebSocketCdn(cfg, it) }
+            TransportMode.HTTP_PAYLOAD -> com.redteam.snitunnel.net.SshLogin.withFallback { connectPayload(cfg, it) }
             TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
             TransportMode.SMART -> connectSmart(cfg)
             TransportMode.XRAY -> connectXray(cfg)
@@ -187,7 +188,7 @@ class TunnelManager(
      * لو المصافحة أو الاتصال فشل/اتقطع، بنسجّل السبب وننتقل للـ SNI اللي بعده.
      * لو كل الـ SNIs فشلت، بنرمي استثناء فيه عدد المحاولات وآخر سبب.
      */
-    private fun connectDirectSni(cfg: TunnelConfig) {
+    private fun connectDirectSni(cfg: TunnelConfig, useKey: Boolean) {
         val snis = cfg.sniList
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -217,7 +218,7 @@ class TunnelManager(
                 sslFactory.lastSocket?.let { protector.protect(it) }
 
                 // 3) مصادقة
-                client.authPassword(cfg.username, cfg.password)
+                com.redteam.snitunnel.net.SshLogin.auth(client, cfg, useKey)
                 val tAuth = (System.nanoTime() - t0) / 1_000_000
 
                 // بعد نجاح الاتصال: نشيل المهلة الصارمة عشان القنوات طويلة العمر
@@ -258,7 +259,7 @@ class TunnelManager(
      * 2) SSHJ بيتصل بالمنفذ المحلي ده، ونفس تثبيت بصمة الـ host key بيحصل زي العادي.
      * 3) لو فشل، الاستثناء بيحمل سبب فشل الجسر الحقيقي (HTTP 525 مثلاً) مش بس "Read timed out".
      */
-    private fun connectWebSocketCdn(cfg: TunnelConfig) {
+    private fun connectWebSocketCdn(cfg: TunnelConfig, useKey: Boolean) {
         require(cfg.wsUrl.startsWith("wss://")) {
             "يجب أن يبدأ رابط WebSocket بـ wss://"
         }
@@ -286,7 +287,7 @@ class TunnelManager(
         try {
             client.connect("127.0.0.1", localPort)
             val tConn = (System.nanoTime() - t0) / 1_000_000
-            client.authPassword(cfg.username, cfg.password)
+            com.redteam.snitunnel.net.SshLogin.auth(client, cfg, useKey)
             val tAuth = (System.nanoTime() - t0) / 1_000_000
 
             client.timeout = 0
@@ -316,7 +317,7 @@ class TunnelManager(
      * PayloadSshBridge بيتصل بالسيرفر (TCP أو TLS بالـ SNI)، يبعت الـ payload،
      * يستنى 101/200، وبعدين SSHJ بيتصل بالجسر المحلي كاتصال TCP عادي.
      */
-    private fun connectPayload(cfg: TunnelConfig) {
+    private fun connectPayload(cfg: TunnelConfig, useKey: Boolean) {
         require(cfg.plHost.isNotBlank()) { "الهوست مطلوب" }
         if (cfg.plUsePayload) require(cfg.plPayload.isNotBlank()) { "الـ Payload مطلوب" }
 
@@ -359,7 +360,7 @@ class TunnelManager(
         try {
             client.connect("127.0.0.1", localPort)
             val tConn = (System.nanoTime() - t0) / 1_000_000
-            client.authPassword(cfg.username, cfg.password)
+            com.redteam.snitunnel.net.SshLogin.auth(client, cfg, useKey)
             val tAuth = (System.nanoTime() - t0) / 1_000_000
 
             client.timeout = 0

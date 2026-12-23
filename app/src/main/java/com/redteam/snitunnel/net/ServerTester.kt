@@ -1,6 +1,7 @@
 package com.redteam.snitunnel.net
 
 import com.redteam.snitunnel.describe
+import com.redteam.snitunnel.hint
 import com.redteam.snitunnel.profile.ProtocolType
 import com.redteam.snitunnel.profile.ServerProfile
 import kotlinx.coroutines.Dispatchers
@@ -330,7 +331,7 @@ object ServerTester {
     }
 
     private fun fail(steps: MutableList<TestStep>, e: Exception): TestResult {
-        steps += TestStep(false, e.describe())
+        steps += TestStep(false, (e.hint()?.let { "$it\n" } ?: "") + e.describe())   // 2.99.55: السبب بالعربي الأول
         return TestResult(false, 0, steps, "Failed")
     }
 

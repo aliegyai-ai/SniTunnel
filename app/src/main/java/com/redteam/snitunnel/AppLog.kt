@@ -180,14 +180,15 @@ fun Throwable.hint(): String? {
     }
     val s = sb.toString().lowercase()
     return when {
+        "port forwarding" in s -> "قبل الخادم مفتاح التطبيق، لكنه يمنع تمرير الاتصالات به"
         "host key" in s || "hostkey" in s -> "بصمة الخادم (Host Key) غير مطابقة"
         "dns=fail" in s -> "تعذّر حل اسم النطاق (DNS) — لا يوجد نت أو DNS محجوب"
         "tcp=fail" in s -> "تعذّر الوصول إلى Cloudflare على المنفذ 443 (الشبكة تحجبه أو لا يوجد إنترنت)"
         "tls=fail" in s -> "فشلت مصافحة TLS مع Cloudflare (الشبكة تتدخّل في الاتصال)"
         "tls=ok" in s && "لم يُفتح" in s ->
             "TCP وTLS سليمان لكن WebSocket معلّق — المشكلة عند Cloudflare أو الخادم"
-        "userauth" in s || "auth fail" in s || "exhausted available authentication" in s ->
-            "اسم المستخدم أو كلمة المرور غلط"
+        "app key refused" in s || "userauth" in s || "auth fail" in s || "exhausted available authentication" in s ->
+            "وصل التطبيق إلى الخادم، لكن الخادم رفض تسجيل الدخول: كلمة المرور غير صحيحة، أو لا يقبل الخادم الدخول بها"
         "http 525" in s || "http 526" in s || "was '525" in s || "was '526" in s ->
             "تعذّر على Cloudflare التحقق من شهادة الخادم (525/526)"
         "http 522" in s || "http 521" in s || "http 523" in s || "was '522" in s || "was '521" in s ->

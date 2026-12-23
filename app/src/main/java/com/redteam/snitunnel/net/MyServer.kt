@@ -64,6 +64,7 @@ object MyServer {
             note = p.getString("note", "").orEmpty()
         )
         _state.value = s
+        SshLogin.reset()   // كمان بعد استعادة نسخة احتياطية
         return s
     }
 
@@ -75,6 +76,7 @@ object MyServer {
             if (pass != null) putString("pass", pass)
         }.apply()
         _state.value = s
+        SshLogin.reset()
     }
 
     fun credId(ctx: Context): String? =
@@ -84,6 +86,7 @@ object MyServer {
     fun unpair(ctx: Context) {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().clear().apply()
         _state.value = State()
+        SshLogin.reset()
     }
 
     /** الطرق اللي اتعملت من الخادم */
@@ -371,7 +374,7 @@ object MyServer {
                     out += p.copy(name = PREFIX + "$proto · $net · $sec", vServer = AddressBook.AUTO)
                 }
             CardGen.realityTemplate(cred, card)?.let { out += it.copy(name = PREFIX + "VLESS · Reality") }
-            if (card.ssh?.tls == true && cred.serverIp.isNotBlank() && cred.sshUser.isNotBlank() && cred.sshPass.isNotBlank())
+            if (card.ssh?.tls == true && cred.serverIp.isNotBlank() && cred.sshUser.isNotBlank())   // 2.99.55: كلمة المرور مش شرط — الدخول بالمفتاح
                 out += ServerProfile(name = PREFIX + "SSH-TLS", protocol = ProtocolType.SSH_TLS, credId = cred.id,
                     serverIp = cred.serverIp, plHost = cred.serverIp, plPort = 443, plSni = card.domain,
                     username = cred.sshUser, password = cred.sshPass, hostKeyFingerprint = cred.hostKey,

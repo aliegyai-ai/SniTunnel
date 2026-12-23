@@ -340,8 +340,12 @@ private fun SshSections(
             }
         }
         if (p.protocol.usesTls) {
+            // 2.99.55: من غير وسيط وعلى عنوان الخادم نفسه الاسم حر — التحذير بتاع Cloudflare كان بيظهر هنا بالغلط
+            val direct = !p.protocol.usesProxy && p.plHost.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) &&
+                !com.redteam.snitunnel.net.AddressPool.isCloudflare(p.plHost)
             ComboField("SNI", p.plSni, domainOpts(domains), { onChange(p.copy(plSni = it.trim())) },
-                hint = "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
+                hint = if (direct) "الاسم الذي تراه الشبكة. الاتصال مباشر بخادمك، فيمكنك كتابة أي اسم غير مستخدم في Reality."
+                else "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
         }
     }
     SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {

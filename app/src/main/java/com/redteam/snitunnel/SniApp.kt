@@ -11,6 +11,7 @@ class SniApp : Application() {
         super.onCreate()
         AppLog.init(this)
         com.redteam.snitunnel.net.TlsTricks.load(this)
+        com.redteam.snitunnel.net.SshLogin.init(this)   // 2.99.55: طرق SSH بمفتاح التطبيق
         com.redteam.snitunnel.net.HyQuic.load(this)
         com.redteam.snitunnel.net.CfIps.init(this)
         com.redteam.snitunnel.net.CfSaver.init(this)   // 2.99.11: وضع التوفير على طرق Cloudflare
