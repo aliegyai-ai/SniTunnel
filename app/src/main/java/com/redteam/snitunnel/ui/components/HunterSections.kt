@@ -50,36 +50,12 @@ import com.redteam.snitunnel.net.WifiWay
 import com.redteam.snitunnel.ui.screens.SegmentedTabs
 import com.redteam.snitunnel.ui.theme.*
 
-/**
- * 2.99.52 (طلب علي): الصيّاد قسمين — «فودافون» (بيانات الجوال: يتجاوز الحجب) و«الواي فاي» (يلاقي الأسرع).
- * 2.99.57 (#114): ومعاهم «دفتر السرعة». بيفتح على القسم بتاع الشبكة الحالية. [vodafone] = محتوى القسم الأول، وبياخد
- * «ينفع يبدأ دلوقتي؟» (على الواي فاي لأ: مفيش حجب بيانات جوال يتقاس).
- */
-@Composable
-fun HunterSections(serverKey: String?, vodafone: @Composable (Boolean) -> Unit) {
-    val net = rememberNetState(notify = false)
-    val ctx = LocalContext.current
-    val live by WifiHunter.state.collectAsStateWithLifecycle()
-    // واي فاي طلع بيحجب الخادم = شغل القسم الأول، زي بيانات الجوال
-    val wifiNow = remember(net.key, live.at) { WifiHunter.takes(ctx, net.key) }
-    var tab by remember(wifiNow) { mutableStateOf(if (wifiNow) 1 else 0) }
-    SegmentedTabs(listOf("فودافون", "الواي فاي", "دفتر السرعة"), tab) { tab = it }
-    when (tab) {
-        1 -> WifiHunterPanel(serverKey, net.key, WifiHunter.handles(net.key))
-        2 -> SpeedBookPanel(serverKey, net.key, WifiHunter.handles(net.key)) { tab = 1 }
-        else -> {
-            if (wifiNow) Hint("هذا القسم يبحث عن طريق يتجاوز الحجب على بيانات الجوال. أوقف الواي فاي لاستخدامه.")
-            vodafone(!wifiNow)
-        }
-    }
-}
-
 /** ألوان اللوح الغامق: زيتوني ليل، والدهبي = طريق سريع */
-private val Night = Color(0xFF2F3A1B)
-private val NightText = Color(0xFFF1EAD3)
-private val NightTrack = Color(0xFF46532B)
+internal val Night = Color(0xFF2F3A1B)
+internal val NightText = Color(0xFFF1EAD3)
+internal val NightTrack = Color(0xFF46532B)
 private val NightEmpty = Color(0xFF414E27)
-private val Gold = Color(0xFFE9C46A)
+internal val Gold = Color(0xFFE9C46A)
 private val GoldDim = Color(0xFFA58F4B)
 private val SlowDot = Color(0xFF7C7A52)
 private val WeakBar = Color(0xFFD0694A)
@@ -93,7 +69,7 @@ internal fun big(size: Int) = TextStyle(fontFamily = TitleFont, fontSize = size.
 /** اسم موقع: من الشمال لليمين، ولازق في يمين مكانه زي باقي الشاشة */
 @Composable
 internal fun SiteText(name: String, size: Int, color: Color, modifier: Modifier) =
-    Text(name, style = mono(name).copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right), fontSize = size.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    Text(name, style = mono(name).copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right), fontSize = size.sp, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
 /** زرار الشاشة الأساسي */
 @Composable
@@ -136,7 +112,7 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
             }
             else -> {
                 s.error?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = BrandError) }
-                HowMany(serverKey, live) { ask = false }
+                HowMany(serverKey, netKey, live) { ask = false }
                 if (result) TextButton(onClick = { ask = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ارجع إلى آخر نتيجة") }
             }
         }
@@ -145,7 +121,7 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
 
 /** السؤال الوحيد: كام طريق؟ والوقت والاستهلاك مكتوبين عليه */
 @Composable
-private fun HowMany(serverKey: String?, live: WifiHunter.State, started: () -> Unit) {
+private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, started: () -> Unit) {
     val ctx = LocalContext.current
     var udpOnly by remember { mutableStateOf(WifiHunter.udpOnly(ctx)) }
     var pick by rememberSaveable { mutableIntStateOf(WifiHunter.Depth.DEEP.ordinal) }
@@ -172,9 +148,20 @@ private fun HowMany(serverKey: String?, live: WifiHunter.State, started: () -> U
         Text("${ltr("Hysteria2")} و${ltr("AmneziaWG")} فقط", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         Switch(checked = udpOnly, onCheckedChange = null)
     }
+    // 2.99.61 (علي: «هل كل مرة بيعيد من نفس المكان؟»): البطيء اللي اتقاس قريب بيتساب، ومكانه جديد
+    var again by rememberSaveable(netKey) { mutableStateOf(false) }
+    val skip = remember(netKey, live.at) { WifiHunter.willSkip(ctx, netKey) }
+    if (skip > 0) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(SigSurface).border(1.dp, SigLine, shape)
+        .toggleable(!again, role = Role.Switch) { again = !it }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("تخطَّ البطيء المعروف", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (again) "سيُعاد القياس من المجموعة الأولى." else "${waysCount(skip)} قيست بطيئة خلال 3 أيام، وتُقاس بدلاً منها طرق جديدة.", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
+        }
+        Switch(checked = !again, onCheckedChange = null)
+    }
     if (udpOnly && remember(live.at, live.running) { WifiHunter.awgInUse() })
         Text("الاتصال الحالي يستخدم ${ltr("AmneziaWG")}، فلن يدخل في القياس. افصل الاتصال أولاً ليُقاس معها.", fontSize = 13.sp, lineHeight = 19.sp, color = BrandWarn)
-    BigButton("ابحث الآن", enabled = serverKey != null) { serverKey?.let { WifiHunter.start(ctx, it, depth = WifiHunter.Depth.entries[pick], udpOnly = udpOnly); started() } }
+    BigButton("ابحث الآن", enabled = serverKey != null) { serverKey?.let { WifiHunter.start(ctx, it, depth = WifiHunter.Depth.entries[pick], udpOnly = udpOnly, again = again); started() } }
 }
 
 /** البحث: كام طريق سريع لحد دلوقتي، وكل نقطة طريق اتجرّب */
@@ -185,7 +172,7 @@ private fun Searching(s: WifiHunter.State) {
         Text("${s.accepted}", style = big(72), color = SigLime, modifier = Modifier.alignByBaseline())
         Text(if (goal != null) "من $goal طريقاً سريعاً" else "طريقاً سريعاً حتى الآن", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
     }
-    Dots(s.dots)
+    Dots(s.dots, s.now)
     Text("جُرّب ${s.tried} طريقاً · ${ltr("${s.bytes / 1_000_000} MB")}. النقاط المضيئة سريعة، والبحث يتجه إلى ما يشبهها.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
     if (s.phase != WifiHunterRace.Phase.MORE && s.status.isNotBlank()) Text(s.status, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
     if (s.depth != null) Text("أبقِ هذه الصفحة مفتوحة.", fontSize = 13.sp, color = SigMuted)
@@ -197,10 +184,15 @@ private fun Searching(s: WifiHunter.State) {
 
 /** 60 نقطة (10 في الصف). أكتر من كده؟ الصفوف القديمة بتطلع من فوق صف صف */
 @Composable
-private fun Dots(dots: List<WifiHunter.Dot>) {
+private fun Dots(dots: List<WifiHunter.Dot>, at: WifiWay?) {
     val from = if (dots.size <= 60) 0 else (dots.size - 60 + 9) / 10 * 10
     val fast = dots.count { it == WifiHunter.Dot.FAST }
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(18.dp)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (at != null) "يقيس الآن" else "جارٍ التجهيز…", fontSize = 14.sp, color = SigLimeDim)
+        SiteText(at?.let(::wayName).orEmpty(), 13, Gold, Modifier.weight(1f))
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()
         .semantics { contentDescription = "كل نقطة طريق جُرّب: $fast سريعة من ${dots.size}" }) {
         val gap = 9.dp; val d = (maxWidth - gap * 9) / 10
         Canvas(Modifier.fillMaxWidth().height(d * 6 + gap * 5)) {
@@ -210,6 +202,7 @@ private fun Dots(dots: List<WifiHunter.Dot>) {
                 drawCircle(c, r, Offset(size.width - r - step * (i % 10), r + step * (i / 10)))   // من اليمين زي الكلام
             }
         }
+    }
     }
 }
 

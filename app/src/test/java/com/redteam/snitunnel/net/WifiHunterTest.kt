@@ -300,6 +300,41 @@ class WifiHunterTest {
         assertTrue("أقل من 5 أو عيّنة صغيرة بس = مش مقبول", WifiHunterMath.backups(rows, 9).none { it.way.site == "d.com" || it.way.site == "e.com" })
     }
 
+    /** 2.99.61 (علي: «هل كل مرة بيعيد من نفس المكان؟»): 4 بحثات ورا بعض على نفس الشبكة — كل واحد طرق جديدة، ومن غير البطيء اللي اتعرف */
+    @Test fun everySearchBringsNewWays() {
+        val out = StringBuilder()
+        for (kind in listOf("names", "ports", "both")) {
+            val more = (1..60).map { "site$it.example.com" }
+            val all = WifiHunterPlan.pool(udpOnly, emptyList(), spare = more)
+            val world = deepWorld(kind, 30.0, all.map { it.way }, Random(kind.hashCode() * 7L))
+            var book = emptyList<SpeedBook.Entry>(); val have = LinkedHashSet<String>(); var again = 0; var tried = 0; val news = ArrayList<Int>()
+            for (n in 0 until 4) {
+                val t = n * 3600_000L + 1
+                val slow = SpeedBook.slow(book, t); val seen = SpeedBook.seen(book, t)
+                val spare = WifiHunterPlan.spare(udpOnly, emptyList(), seen, more)
+                assertEquals("أول بحث بالأسماء المختارة بس", n > 0, spare.isNotEmpty())
+                val first = WifiHunterPlan.fresh(WifiHunterPlan.buildUdp(udpOnly, seen = seen, spare = spare), slow, 16).map { it.way }
+                val pool = WifiHunterPlan.fresh(WifiHunterPlan.pool(udpOnly, emptyList(), spare = spare).filter { it.way.id !in have }, slow, 60).map { it.way }
+                if (n == 1) assertTrue("أسماء جديدة في أول السباق", first.count { it.site !in seen } >= 10)
+                val o = runBlocking { WifiHunterRace(Sim(30.0, 30.0, world, n + 3L), first, deep = WifiHunterRace.Deep(pool, 20, 300_000_000, 8 * 60_000L, 60)).run() }
+                val got = o.scores.filter { it.accepted }.map { it.way.id }
+                again += o.scores.count { it.way.id in slow }; tried += o.tried; news += got.count { it !in have }
+                have += got
+                book = SpeedBook.merge(book, SpeedBook.of(o.scores, t, 30.0), t)
+            }
+            out.append("$kind: new each time $news, slow repeated $again of $tried\n")
+            assertTrue("$out", news.all { it >= 5 }); assertTrue("$out", again <= tried / 20)
+        }
+        println(out)
+    }
+
+    @Test fun skippedWaysComeBackWhenNothingElseIsLeft() {
+        val l = WifiHunterPlan.buildUdp(udpOnly); val slow = l.withIndex().associate { (i, x) -> x.way.id to 1000L - i }
+        assertEquals(16, WifiHunterPlan.fresh(l, slow, 16).size)
+        assertEquals("الأقدم قياساً الأول", l.last().way.id, WifiHunterPlan.fresh(l, slow, 1).single().way.id)
+        assertEquals(l.map { it.way.id }, WifiHunterPlan.fresh(l, emptyMap(), 16).map { it.way.id })
+    }
+
     @Test fun udpPlanSeesEveryPortAndNameEarly() {
         val l = WifiHunterPlan.buildUdp(udpOnly, listOf("my.example.com"))
         assertEquals(setOf("Hysteria2", "AmneziaWG"), l.map { it.way.family }.toSet())

@@ -18,7 +18,8 @@ import kotlin.math.sin
  * أيقونات مرسومة من جسم الحرباية نفسها، بدل رادار وسيرفرات وسلايدرات وترس عاديين:
  * - اتصال = **عين الحرباية** (البرج الدوّار): الحدقة بتلف تدوّر وقت الاتصال، وبتبص قدّام لما يتصل.
  * - الخوادم = **مروحة ورق** (الألوان اللي بتلبسها الحرباية — كل خادم «جلد»).
- * - الأدوات = **عدسة بديل ملفوف** (ديل الحرباية الحلزوني هو اليد).
+ * - الصيّاد = **عدسة بديل ملفوف** (ديل الحرباية الحلزوني هو اليد؛ كانت الأدوات لحد 2.99.60).
+ * - الأدوات = **مفاتيح ضبط** مقابضها ورق شجر.
  * - الإعدادات = **ترس أسنانه ورق شجر**.
  * Kotlin رسم بس (DrawScope) عشان يترسم كمان على جهاز البناء ويتشاف كصورة.
  * الإحداثيات بوحدة 24 (زي أيقونات Material)، [u] = حجم الوحدة بالبكسل.
@@ -88,6 +89,19 @@ object CamoGlyphs {
             cubicTo(16.0f * u, 22.8f * u, 15.8f * u, 20.2f * u, 17.6f * u, (20.0f + curl) * u)
         }
         drawPath(t, color, style = stroke(u, 2.1f))
+    }
+
+    /** الأدوات (2.99.61، والعدسة راحت لـ «الصيّاد»): 3 فروع على كل فرع ورقة، زي مفاتيح الضبط */
+    fun DrawScope.sliders(color: Color, u: Float, fill: Float) {
+        val l = leaf(8f * u, 3.6f * u)
+        for ((y, x) in listOf(5f to 15.5f, 12f to 8.5f, 19f to 14f)) {
+            drawLine(color, Offset(3f * u, y * u), Offset(21f * u, y * u), strokeWidth = 1.75f * u, cap = StrokeCap.Round)
+            withTransform({ translate(x * u + 4f * u, y * u); rotate(-90f, Offset.Zero) }) {
+                drawPath(l, Color(0xFFE6DCC3))
+                if (fill > 0f) drawPath(l, color.copy(alpha = 0.85f * fill))
+                drawPath(l, color, style = stroke(u))
+            }
+        }
     }
 
     /** ترس أسنانه 6 ورقات. [turn] لفّة بالدرجات */

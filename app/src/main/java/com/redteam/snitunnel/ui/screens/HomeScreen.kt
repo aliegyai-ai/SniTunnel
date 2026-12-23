@@ -67,7 +67,7 @@ import androidx.compose.ui.semantics.semantics
 
 @Composable
 fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings: () -> Unit = {}, onAdd: () -> Unit = onOpenServers,
-               onOpenTried: () -> Unit = {}, onOpen: (String) -> Unit = {}) {
+               onOpenTried: () -> Unit = {}, onOpenHunt: () -> Unit = {}, onOpen: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val profiles by store.profiles.collectAsStateWithLifecycle()
@@ -220,59 +220,6 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     }
     val backupDue = remember(profiles.size) { backupReminder(ctx) != null }
 
-    // 2.87: تفاصيل الصيّاد (بتظهر لما تفتح سطر الصيّاد)
-    @Composable
-    fun HuntDetails() {
-        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HorizontalDivider(color = SigLine)
-            Text("~${"%.1f".format(java.util.Locale.US, hunt.bytes / 1048576.0)} ميغابايت", style = MonoStyle, fontSize = 11.sp, color = SigMuted)
-            if (hunt.waitUntil > now && hunt.waitWhy == "budget")
-                Text("بلغ البحث حد اليوم على هذه الشبكة", fontSize = 12.sp, color = BrandWarn)
-            if (hunt.waitUntil > now && hunt.waitWhy == "enough")
-                Text("تعمل هنا 3 أنواع طرق — يكفي؛ يتأكد منها فقط", fontSize = 12.sp, color = SigLime)
-            if (hunt.skipped.isNotBlank()) Text(hunt.skipped, fontSize = 11.sp, color = SigMuted, maxLines = 2)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hunt.waitUntil > now && hunt.waitWhy != "budget")
-                    OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.searchNow() }, modifier = Modifier.weight(1f)) {
-                        Text("ابحث الآن")
-                    }
-                OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f)) {
-                    Text("أوقف البحث", color = BrandError)
-                }
-            }
-            if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
-            // 2.99.50: المحقّق — نوع الحجب هنا وبأي طرق سيبدأ الصيّاد
-            if (hunt.detective.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(hunt.detective, fontSize = 12.sp, lineHeight = 17.sp, color = SigLime, modifier = Modifier.weight(1f))
-                com.redteam.snitunnel.ui.components.InfoButton("المحقّق", hunt.detectiveMore)
-            }
-            if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 11.sp, color = BrandWarn, maxLines = 3)
-            // 2.99.31: عقل الصيّاد — اتعلّم إيه على الشبكة دي
-            if (hunt.brain.isNotBlank()) Text(hunt.brain, fontSize = 11.sp, color = com.redteam.snitunnel.ui.theme.Tone.Olive, maxLines = 4)
-            if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 11.sp, color = SigMuted)
-            if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
-                val line = buildString {
-                    if (hunt.checkedRoutes > 0) append("القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} طرق تعمل (${hunt.liveCount} نسخ)")
-                    if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة ✨: ${hunt.found.size}") }
-                    if (hunt.cfBlocked) { if (isNotEmpty()) append("\n"); append("Cloudflare مغلق على هذه الشبكة") }
-                }
-                Text(line, fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
-                Text("تعمل الآن ›", fontSize = 12.sp, color = SigLime, modifier = Modifier.clickable { onOpenTried() })
-            }
-            hunt.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
-            if (hunt.udpNote.isNotBlank()) Text(hunt.udpNote, fontSize = 11.sp, color = BrandWarn)
-            if (hunt.preCheck.isNotBlank()) Text(hunt.preCheck, fontSize = 11.sp, color = SigMuted, maxLines = 2)
-            HunterToolsPanel(running = true)
-            if (hunt.tools.isNotBlank()) Text(hunt.tools, fontSize = 11.sp, color = SigMuted, maxLines = 8)
-            hunt.recent.take(4).forEach { a ->
-                key(a.label + a.stage + a.ok) {
-                    val line = "${if (a.ok) "✓" else "✗"}  ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
-                    Text(line, style = mono(line), fontSize = 12.sp, maxLines = 1, color = if (a.ok) SigLime else SigMuted)
-                }
-            }
-        }
-    }
-
     // 2.87: الصيّاد = سطر واحد، والتفاصيل بالضغط عليه
     @Composable
     fun HuntLine() {
@@ -296,7 +243,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     if (open) "إخفاء التفاصيل" else "التفاصيل", tint = SigMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
             }
-            androidx.compose.animation.AnimatedVisibility(open) { HuntDetails() }
+            androidx.compose.animation.AnimatedVisibility(open) { com.redteam.snitunnel.ui.components.HuntDetails(hunt, now, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), onOpenWays = onOpenServers) }
         }
     }
 
@@ -560,7 +507,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             // 2.99.59 (problems.md #120): طريق شغّال من غير قياس كان بيتكتب «0.0 Mbps»
             val top = wifiHunt.best?.let { " · \u2066${it.way.label}" + (if (it.mbps > 0.05) " · ${"%.1f".format(java.util.Locale.US, it.mbps)} Mbps" else "") + "\u2069" }.orEmpty()
             Text((if (wifiHunt.running) "يقيس أسرع طريق على الواي فاي" else if ((wifiHunt.best?.mbps ?: 0.0) > 0.05) "✓ أسرع طريق على الواي فاي" else "✓ طريق يعمل على الواي فاي") + top, fontSize = 12.sp,
-                color = SigLime, maxLines = 2, modifier = Modifier.fillMaxWidth().clickable { onOpenTried() })
+                color = SigLime, maxLines = 2, modifier = Modifier.fillMaxWidth().clickable { onOpenHunt() })
         }
         // ---- الصيّاد: سطر واحد ----
         if (hunting) {
@@ -569,7 +516,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         } else if (hunt.winner != null && hunt.serverKey.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             Text("✓ وجد الصيّاد: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1,
-                modifier = Modifier.fillMaxWidth().clickable { onOpenTried() })
+                modifier = Modifier.fillMaxWidth().clickable { onOpenHunt() })
         }
         // 2.99.39 (قرار علي): أدوات ما بعد النجاح (عناوين احتياطية/صحة الخادم/الشاهد/iperf) بزرار بس
         if (!hunting && hunt.afterWinReady != null) {
@@ -659,27 +606,3 @@ private fun WhyFailed(udpMethod: Boolean) {
 }
 
 
-/**
- * 2.71: أدوات الصيّاد — الأداة اللي شغّالة دلوقتي + حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · لسه/اتخطّت)،
- * عشان تتأكد إن كل الأدوات اللي نزلت شغّالة.
- */
-@Composable
-private fun HunterToolsPanel(running: Boolean) {
-    val rows by com.redteam.snitunnel.net.ToolBox.Log.rows.collectAsStateWithLifecycle()
-    if (rows.isEmpty()) return
-    var open by remember { mutableStateOf(running) }
-    val cur = rows.values.filter { it.st == com.redteam.snitunnel.net.ToolBox.St.RUNNING }.maxByOrNull { it.at }
-    if (running) Text(
-        if (cur != null) "🔧 الأداة العاملة: ${cur.name}" + (if (cur.note.isNotBlank()) " — ${cur.note}" else "")
-        else "🔧 الأداة العاملة: — (يجرّب الطرق نفسها)",
-        fontSize = 12.sp, color = SigLime, maxLines = 2)
-    val ok = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.OK }
-    val bad = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.FAIL }
-    val miss = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.MISSING }
-    Text("الأدوات: ✓ $ok · ✗ $bad · — $miss  ${if (open) "▲" else "▼"}", fontSize = 11.sp, color = SigMuted,
-        modifier = Modifier.clickable { open = !open })
-    if (open) com.redteam.snitunnel.net.ToolBox.Log.lines().forEach { l ->
-        Text(l, fontSize = 11.sp, maxLines = 2,
-            color = when (l.firstOrNull()) { '✓' -> SigLime; '✗' -> com.redteam.snitunnel.ui.theme.BrandWarn; else -> SigMuted })
-    }
-}

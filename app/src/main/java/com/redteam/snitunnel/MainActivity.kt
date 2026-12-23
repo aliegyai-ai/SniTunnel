@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
 private val TABS = listOf(
     com.redteam.snitunnel.ui.components.NavItem("home", "اتصال", com.redteam.snitunnel.ui.components.NavGlyph.RADAR),
     com.redteam.snitunnel.ui.components.NavItem("servers", "طرقي", com.redteam.snitunnel.ui.components.NavGlyph.SERVERS),
+    com.redteam.snitunnel.ui.components.NavItem("hunt", "الصيّاد", com.redteam.snitunnel.ui.components.NavGlyph.HUNT),
     com.redteam.snitunnel.ui.components.NavItem("lab", "الأدوات", com.redteam.snitunnel.ui.components.NavGlyph.TOOLS)
 )
 
@@ -134,11 +135,14 @@ fun AppNav() {
                 HomeScreen(onOpenServers = { go("servers") }, onOpenLogs = { nav.navigate("logs") },
                     onOpenSettings = { nav.navigate("settings") },
                     onAdd = { com.redteam.snitunnel.ui.screens.AddSheetRequest.pending = true; go("servers") },
-                    onOpenTried = { nav.navigate("tried") }, onOpen = { nav.navigate(it) })
+                    onOpenTried = { nav.navigate("tried") }, onOpenHunt = { go("hunt") }, onOpen = { nav.navigate(it) })
             }
             composable("tried") {
-                com.redteam.snitunnel.ui.screens.TriedMethodsScreen(onBack = { nav.popBackStack() }, onGoHome = { go("home") },
-                    onOpenRings = { nav.navigate("lab/rings") }, onOpenWays = { go("servers") })
+                com.redteam.snitunnel.ui.screens.TriedMethodsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }, onOpenWays = { go("servers") })
+            }
+            composable("hunt") {
+                com.redteam.snitunnel.ui.screens.HuntScreen(onRings = { nav.navigate("lab/rings") }, onPair = { nav.navigate("tried") },
+                    onWays = { go("servers") }, onHome = { go("home") })
             }
             composable("servers") {
                 ServersScreen(onAdd = { nav.navigate("edit") }, onEdit = { id -> nav.navigate("edit/$id") },
@@ -151,7 +155,7 @@ fun AppNav() {
                     onBack = { nav.popBackStack() },
                     onEdit = { id -> nav.navigate("edit/$id") },
                     onAdd = { nav.navigate("edit") },
-                    onOpen = { nav.navigate(it) })
+                    onOpen = { nav.navigate(it) }, onHunt = { go("hunt") })
             }
             composable("edit") {
                 ServerEditScreen(profileId = null, onBack = { nav.popBackStack() }, onManageProfiles = { nav.navigate("credentials") })
@@ -196,7 +200,7 @@ fun AppNav() {
             composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21
             composable("lab/cflanes") { com.redteam.snitunnel.ui.screens.lab.CfLanesScreen(onBack = { nav.popBackStack() }) }   // 2.99.14
             composable("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }) }
+            composable("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }) }
             composable("lab/scanner") { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) }
             composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }

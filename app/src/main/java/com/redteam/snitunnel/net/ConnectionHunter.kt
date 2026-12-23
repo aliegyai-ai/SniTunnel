@@ -177,6 +177,9 @@ object ConnectionHunter {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var job: Job? = null
 
+    /** 2.99.61: المجموعة اللي البحث واقف عندها دلوقتي ([HuntRings.Ring.id]، أو [HuntLog.OPEN] في السباق الافتتاحي) */
+    @Volatile private var station = HuntLog.OPEN
+
     // 2.79: بصمة الفشل على الشبكة الحالية (المرحلة 1 و2)، والانقطاع بعد كام ثانية في التأكيد
     private val whyCount = java.util.concurrent.ConcurrentHashMap<AddressPool.Why, Int>()
     private val dropSecs = java.util.concurrent.ConcurrentLinkedDeque<Int>()
@@ -366,6 +369,7 @@ object ConnectionHunter {
         accounted = carried
         _state.value = State(running = true, serverKey = serverKey, bytes = carried, status = "جارٍ التجهيز…")
         val link = wantLink
+        HuntLog.begin()
         job = scope.launch {
             try { hunt(app, serverKey, carried + budgetBytes, link, fresh) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -373,7 +377,7 @@ object ConnectionHunter {
                 AppLog.e("Hunter", "الصيّاد انقطع", e)
                 _state.value = _state.value.copy(running = false, error = e.message ?: e.toString())
             }
-            finally { saveBrain(app); runCatching { account(app, NetworkMemory.current(app).first) } }
+            finally { saveBrain(app); runCatching { NetworkMemory.current(app).first.let { account(app, it); HuntLog.end(app, HuntLog.live.value.net.ifBlank { it }) } } }
         }
     }
 
@@ -459,6 +463,7 @@ object ConnectionHunter {
             // 2.99.52: أول جولة = سباق الافتتاح: اللي اشتغل قبل كده + كل أشكال الطريق المباشر + Cloudflare، كله مع بعض
             if (round == 1) {
                 racer = Racer(app, group, netKey, netLabel, serverIp, bases, triedThisNet, link, ::connectedSinceStart)
+                station = HuntLog.OPEN; HuntLog.enter(app, netKey, HuntLog.OPEN, "ما نجح من قبل والطرق المباشرة")
                 val end = racer!!.opening()
                 account(app, netKey)
                 if (end == RaceRun.End.NO_INTERNET) {
@@ -579,12 +584,14 @@ object ConnectionHunter {
             val wide = ring == null || ring.id == HuntRings.WIDE
             val deep = ring != null && deepRing == ring.id
             val ringLine = when {
-                ring == null -> "انتهت كل الدوائر على هذه الشبكة — بحث واسع على فترات"
+                ring == null -> "انتهت كل المجموعات على هذه الشبكة — عناوين جديدة من Cloudflare"
                 deep -> HuntRings.label(app, ring) + " · تعمّق"
                 else -> HuntRings.label(app, ring)
             }
             update { it.copy(ring = ringLine, dayBytes = HuntRings.spentToday(app, netKey)) }
-            var cands = if (ring != null && !wide) ringPlan(app, ring, bases, netKey, triedThisNet, closed, udpNow, known, deep, deepNames, deepCf, winHosts)
+            station = ring?.id ?: HuntRings.WIDE
+            HuntLog.enter(app, netKey, station, ring?.name ?: "عناوين جديدة من Cloudflare")
+            var cands = if (ring != null && !wide) ringPlan(app, ring, bases, netKey, triedThisNet, closed, udpNow, known, deep, deepNames, deepCf, winHosts, if (deep) emptySet() else HuntLog.resume(app, netKey, ring.id))
                 else plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff, winHosts)
             if (wide && (cands.isEmpty() || (!cfOff && bases.any(::isCf) && cands.none { it.cf }))) {
                 triedThisNet.clear(); cands = plan(app, bases, netKey, triedThisNet, closed, later, udpNow, known, cfOff, winHosts)
@@ -693,7 +700,7 @@ object ConnectionHunter {
             }
             if (wide) {
                 val works = racer?.oldWorking().orEmpty()   // 2.99.53: بحث عن الجديد بالذات ومالقاش — اللي شغّال أصلاً يتقال برضه
-                finish("خلصت كل الدوائر على $netLabel دون طرق جديدة — توقّف الصيّاد. " +
+                finish("انتهت كل المجموعات على $netLabel دون طرق جديدة — توقّف الصيّاد. " +
                     if (works.isEmpty()) "شغّله ثانيةً لتبدأ من جديد" else "ما زالت تعمل: ${works.joinToString(" و")}")
                 return
             }
@@ -703,7 +710,7 @@ object ConnectionHunter {
                 // «ابحث الآن»: الدواير من الأول على الشبكة دي
                 HuntRings.resetAll(app, netKey)
                 idle = 0; deepRing = null; deepNames = emptyList(); deepCf = emptyList(); triedThisNet.clear()
-                update { it.copy(status = "يبحث الآن من الدائرة الأولى…") }
+                update { it.copy(status = "يبحث الآن من المجموعة الأولى…") }
             }
         }
     }
@@ -727,6 +734,8 @@ object ConnectionHunter {
         private val n = java.util.concurrent.atomic.AtomicInteger()
         private val gentle = gentle(netKey)
         private var onResult: (Cand, Outcome) -> Unit = { _, _ -> }
+        /** 2.99.61: اللي طلعت له نتيجة من الجزء الشغّال — بيتكتب في [HuntLog] عشان البحث يكمّل من بعده لو وقف */
+        private val settled: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private var cfFound: CfDeep.Found? = null
         private var checkedAt = 0L; private var stopWhy = false
         /** السباق وقف عشان الشبكة اتغيّرت أو غابت */
@@ -843,14 +852,19 @@ object ConnectionHunter {
             val (lanes, others) = l.filter { !(awgTaken && it.profile.protocol.isAwg) }.partition { Race.can(it.profile) }
             for (part in ranked(lanes).chunked(LANES)) {
                 val alive = brainAlive.get()
+                settled.clear()
                 fun items() = part.mapIndexedNotNull { k, c -> item(c, 0.9, 1.0 / (1 + k)) }
-                var end = RaceRun(diag, gentle, byValue = false).run(items(), this)
-                // ولا رد من أي عنوان؟ لو النت نفسه وقع نستناه ونعيد نفس الجزء، بدل ما نظلم التركيبات
-                if (end == RaceRun.End.DONE && brainAlive.get() == alive && !RaceRun.internet()) {
-                    pendingNeg.clear(); pendingReach.clear()
-                    if (!waitInternet(app, netKey, netLabel)) return RaceRun.End.STOPPED
+                var end: RaceRun.End
+                try {
                     end = RaceRun(diag, gentle, byValue = false).run(items(), this)
-                }
+                    // ولا رد من أي عنوان؟ لو النت نفسه وقع نستناه ونعيد نفس الجزء، بدل ما نظلم التركيبات
+                    if (end == RaceRun.End.DONE && brainAlive.get() == alive && !RaceRun.internet()) {
+                        pendingNeg.clear(); pendingReach.clear()
+                        settled.clear(); HuntLog.undo(app, netKey, station, part.map(::hostOf))
+                        if (!waitInternet(app, netKey, netLabel)) return RaceRun.End.STOPPED
+                        end = RaceRun(diag, gentle, byValue = false).run(items(), this)
+                    }
+                } finally { if (station != HuntRings.WIDE) HuntLog.tried(app, netKey, station, settled.toList()) }   // حتى لو المستخدم وقّف البحث هنا
                 part.forEach { if (it.cf || it.trick || !isUdp(it)) tried += key(it) }
                 diagnose()
                 if (end != RaceRun.End.DONE) return end
@@ -860,7 +874,9 @@ object ConnectionHunter {
                 if (stop()) return RaceRun.End.STOPPED
                 if (skipped(c, known, winHosts)) continue
                 tried += key(c)
+                HuntLog.now(hostOf(c))
                 val o = tryCand(app, c, netKey)
+                note(c, o == Outcome.WIN)
                 on(c, o)
                 if (o == Outcome.WIN && settle(c)) update { it.copy(ready = it.ready ?: mine(c)) }
             }
@@ -939,7 +955,19 @@ object ConnectionHunter {
         /** عنوان Cloudflare ممكن يتقفل في نص التأكيد (بيحصل على فودافون) — لو هو الأمل الوحيد، عنوان تاني يتأكد جنبه بدل ما نبدأ من الأول */
         override fun second(i: RaceRun.Item) = i.family == "cf" && won.isEmpty() && busy == setOf("cf") && cands.getValue(i.id).host !in testing
 
-        override fun started(i: RaceRun.Item) = update { it.copy(tried = it.tried + 1) }
+        override fun started(i: RaceRun.Item) { update { it.copy(tried = it.tried + 1) }; HuntLog.now(hostOf(cands.getValue(i.id))) }
+
+        /** 2.99.61: اللي الخريطة بتكتبه: عنوان Cloudflare، أو اسم التمويه، أو الموقع اللي الطريق المباشر بيقلّده */
+        private fun hostOf(c: Cand) = c.host.ifBlank { c.name }.ifBlank { MyWays.entry(c.profile).first }
+
+        /** نتيجة عنوان من مجموعة ← الخريطة. الطرق المباشرة مش عناوين من المجموعة، والسباق الافتتاحي مش مجموعة */
+        private fun note(c: Cand, ok: Boolean) {
+            val ring = c.ring.ifBlank { station }
+            val host = c.host.ifBlank { c.name }
+            if (c.cf || c.trick || !isUdp(c)) settled += key(c)
+            if (host.isNotBlank() && ring != HuntLog.OPEN && (c.ring.isNotBlank() || ring == HuntRings.WIDE))
+                HuntLog.note(app, netKey, ring, host, if (ok) HuntLog.Res.OK else HuntLog.Res.NO)
+        }
 
         override fun bytes(n: Long) = update { it.copy(bytes = it.bytes + n * 108 / 100) }   // 8% = المصافحة والإعادات اللي الوسيط مابيشوفهاش
 
@@ -972,6 +1000,7 @@ object ConnectionHunter {
             if (c.nameKind.isNotEmpty() && c.name.isNotEmpty()) HunterTools.nameResult(app, netKey, c.nameKind, c.name, false)
             push(Attempt(c.label, if (!reached && !udp) 1 else 2, false, if (udp) (if (s.how == How.STALLED) "ردّ ثم توقف" else "لا ردّ عبر UDP") else whyLabel(why)))
             diagShow()
+            note(c, false)
             if (c.profile.protocol.isAwg && c.profile.awgCut == 0) tailor(c.base)
             onResult(c, if (!reached) Outcome.PORT else if (cut) Outcome.HANDSHAKE else Outcome.UPGRADE)
         }
@@ -997,8 +1026,10 @@ object ConnectionHunter {
             push(Attempt(c.label, 3, ok, if (ok) "${r.getOrNull()} ms" else "الطلب الصغير عدّى والصفحة لم تكتمل"))
             if (i.id in oldIds) { olds[i.id] = ok; showOlds() }
             diagShow()
+            note(c, ok)
             onResult(c, if (ok) Outcome.WIN else Outcome.FULL)
             if (ok) {
+                if (i.id !in oldIds) HuntLog.win(mine(c), HuntRings.nameOf(app, c.ring))
                 TriedMethods.markCheck(app, mine(c), netKey, netLabel, true, replied = i.id !in oldIds)
                 update { it.copy(status = "✓ ${ComboLife.routeLabel(c.profile)} ${if (i.id in oldIds) "ما زالت تعمل" else "ردّت"} — " +
                     (if (link?.willing == true) "يتصل بها الآن" else "يمكنك الاتصال بها الآن") +
@@ -1030,6 +1061,7 @@ object ConnectionHunter {
                 null -> if (c.profile.protocol.isAwg && vpnOnAwg(app)) V.PARTIAL else Race.withAwgKey(c.profile) { verifyCand(app, c, netKey, group.key, netLabel) }
             }
             if (v != V.OK) link?.drop(mine(c))
+            if (v == V.FAIL) HuntLog.lost(mine(c))   // ردّت ووقعت في التأكيد: ماتفضلش مكتوبة «وُجد»
             // 2.80: الجزئي اتحفظ — مانعيدش تأكيده في نفس الشبكة
             if (v == V.PARTIAL) tried += key(c)
             // كانت «✓ ردّت» — والسباق بيرجع لها كل شوية ([RaceRun])
@@ -1365,8 +1397,10 @@ object ConnectionHunter {
     private suspend fun ringPlan(app: Context, ring: HuntRings.Ring, bases: List<ServerProfile>, netKey: String, tried: Set<String>,
                                  closedPorts: Set<Int>, includeUdp: Boolean, known: Set<String>,
                                  deep: Boolean, deepNames: List<String>, deepCf: List<Pair<String, String>>,
-                                 winHosts: Set<String> = emptySet()): List<Cand> {
-        val why = "دائرة: ${ring.name}"
+                                 winHosts: Set<String> = emptySet(),
+                                 /** 2.99.61: اللي اتجرّب من المجموعة دي قبل ما البحث يقف في نصها */
+                                 resumed: Set<Int> = emptySet()): List<Cand> {
+        val why = "مجموعة: ${ring.name}"
         val out = ArrayList<Cand>()
         val goodPorts = portRank(app, netKey)
         // الطرق المعروفة هنا بتتشال تحت بالطريق الفعلي (النوع + المنفذ)، مش هنا
@@ -1381,6 +1415,8 @@ object ConnectionHunter {
             if (!deep) {
                 AppLog.i("Hunter", "${ring.name}: ${hosts.size} من ${ring.hosts.size} موقعاً على Cloudflare")
                 skipNotCf.addAndGet(ring.hosts.size - hosts.size)
+                val on = hosts.map { it.first }.toSet()
+                HuntLog.note(app, netKey, ring.id, ring.hosts.filter { it !in on && (ring.id == HuntRings.DB || HuntRings.notCf(app, it)) }, HuntLog.Res.OUT)
             }
             for (b in cfBases) {
                 if (isH3(b) && !includeUdp) continue   // 2.99.8: UDP مقفول هنا
@@ -1406,7 +1442,7 @@ object ConnectionHunter {
         }
         bases.filter(::isDirectTcp).forEach { b -> out += directCands(b) }
         val now = System.currentTimeMillis()
-        val (ready, resting) = byOdds(app, netKey, out.filter { key(it) !in tried && !skipped(it, known, winHosts) }
+        val (ready, resting) = byOdds(app, netKey, out.filter { key(it) !in tried && key(it).hashCode() !in resumed && !skipped(it, known, winHosts) }
             .distinctBy { key(it) }, Random())
             .partition { !ComboLife.stat(app, netKey, it.profile).resting(now) }
         return ready + resting
@@ -2100,7 +2136,7 @@ object ConnectionHunter {
             val tap = android.app.PendingIntent.getActivity(app, 8, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
             val n = _state.value.found.size
-            val text = "$rl على $netLabel" + (if (ringName.isNotBlank()) " (من دائرة: $ringName)" else "") +
+            val text = "$rl على $netLabel" + (if (ringName.isNotBlank()) " (من مجموعة: $ringName)" else "") +
                 ". محفوظة في «طرقي». الصيّاد مستمر في البحث عن طرق مختلفة."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)

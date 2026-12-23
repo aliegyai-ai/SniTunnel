@@ -42,11 +42,12 @@ object WifiHunter {
     /** شبكة واي فاي طلعت بتحجب: اليوم ده صيّاد الحجب هو اللي يشتغل عليها على طول */
     private const val BLOCKED_MS = 24 * 3600_000L
     private const val KNOWN = 6
-    /** قياس أقدم من كده مابيلمّحش للبحث (الشبكة بتتغيّر) */
-    private const val HINT_MS = 3 * 24 * 3600_000L
     /** الطريق المقبول اللي مااتقاسش تاني بيفضل احتياطي أسبوع */
     private const val KEEP_MS = 7 * 24 * 3600_000L
     private const val MAX_SAVED = 80
+    /** أقل عدد في أول سباق حتى لو كل حاجة اتقاست قريب */
+    private const val MIN_PLAN = 16
+    private const val CF_NEW = 9
     /** أقل من كده مايكفيش قياس محترم */
     private const val MIN_BYTES = 25_000_000L
 
@@ -76,7 +77,9 @@ object WifiHunter {
         /** 2.99.57: سرعة أسرع 4 وهم شغّالين مع بعض (0 = مااتقاستش) */
         val together: Double = 0.0,
         /** كل طريق اتجرّب بالترتيب — نقط الشاشة */
-        val dots: List<Dot> = emptyList()
+        val dots: List<Dot> = emptyList(),
+        /** 2.99.61 (الخريطة): الطريق اللي بيتقاس دلوقتي، وكل اللي اتقاس في البحث ده، وكام طريق بطيء اتخطّى */
+        val now: WifiWay? = null, val all: List<WifiScore> = emptyList(), val skipped: Int = 0
     ) {
         /** اللي وصلوا 5 Mbps */
         val accepted: Int get() = rows.count { it.accepted }
@@ -139,18 +142,18 @@ object WifiHunter {
         if (s.running && s.accepted > 0 && app != null) {
             val at = System.currentTimeMillis()
             val t = end.copy(at = at, phase = WifiHunterRace.Phase.DONE, best = s.rows.first { it.accepted }, rows = s.rows.sortedByDescending { it.accepted })
-            save(app, t); learn(app, s.netKey, s.rows); _state.value = t
-        }
+            save(app, t); learn(app, s.netKey, s.all, lineOf(s)); _state.value = t
+        } else if (s.running && app != null) learn(app, s.netKey, s.all, lineOf(s))   // البطيء اللي عرفناه مايتعادش المرة الجاية
     }
 
-    private class Ask(val connect: Boolean, val depth: Depth, val udpOnly: Boolean)
+    private class Ask(val connect: Boolean, val depth: Depth, val udpOnly: Boolean, val again: Boolean)
 
     /**
      * [connect]: من زر الاتصال — لو مش متصل، اتصل بالفايز على طول. من شاشة الصيّاد النتيجة بتتعرض والمستخدم هو اللي يوصّل.
-     * [udpOnly] = Hysteria2 وAmneziaWG بس
+     * [udpOnly] = Hysteria2 وAmneziaWG بس · [again] (2.99.61) = «من المجموعة الأولى»: يقيس حتى اللي طلع بطيء قريب
      */
     @JvmOverloads
-    fun start(ctx: Context, serverKey: String, connect: Boolean = false, depth: Depth = Depth.NORMAL, udpOnly: Boolean = false) {
+    fun start(ctx: Context, serverKey: String, connect: Boolean = false, depth: Depth = Depth.NORMAL, udpOnly: Boolean = false, again: Boolean = false) {
         if (isRunning()) return
         val app = ctx.applicationContext
         ServerTester.appContext = app
@@ -159,7 +162,7 @@ object WifiHunter {
         quitAt = 0
         _state.value = State(running = true, serverKey = serverKey, netKey = netKey, net = net, status = "جارٍ التجهيز…", udpOnly = udpOnly)
         job = scope.launch {
-            try { if (!hunt(app, serverKey, netKey, net, Ask(connect, depth, udpOnly))) handOff(app, serverKey, connect) }
+            try { if (!hunt(app, serverKey, netKey, net, Ask(connect, depth, udpOnly, again))) handOff(app, serverKey, connect) }
             catch (e: CancellationException) { throw e }
             catch (_: NetChanged) {
                 val s = _state.value
@@ -189,9 +192,11 @@ object WifiHunter {
         }
 
     /** عناوين Cloudflare للمقارنة: الأسرع في القياسات القديمة الأول، وبعدها عنوان من كل نطاق كبير */
-    private fun cfIps(app: Context, netKey: String): List<String> =
+    private fun cfIps(app: Context, netKey: String, seen: Set<String>): List<String> =
         (HunterTools.cfstIps(app, netKey).take(3) + CfIps.goodNow(3) + AddressBook.hosts(app, 20, netKey).take(4) + ServerTester.CF_IPS.filterIndexed { i, _ -> i % 2 == 0 })
             .map { it.trim() }.filter { AddressPool.v4(it) != null && AddressPool.isCloudflare(it) }.distinct()
+            // 2.99.61: القايمة اتقاست؟ عناوين تانية من نطاقات Cloudflare بدل ما نعيد نفسها
+            .let { l -> if (l.count { it !in seen } >= CF_NEW) l else l + AddressPool.randomCloudflare(CF_NEW).filter { it !in l } }
 
     /** false = ولا طريق فتح */
     private suspend fun hunt(app: Context, serverKey: String, netKey: String, net: String, ask: Ask): Boolean {
@@ -214,18 +219,27 @@ object WifiHunter {
         val book = SpeedBook.load(app, netKey)
         val known = (book.filter { it.fast }.sortedByDescending { it.mbps }.map { it.way.id } + old.filter { it.stage == 3 || it.accepted }.map { it.way.id }).distinct()
             .mapNotNull { WifiHunterPlan.of(it, bases) }.take(KNOWN)
-        val ips = cfIps(app, netKey); val mine = HuntRings.mine(app)
-        val plan = (known + if (udpOnly) WifiHunterPlan.buildUdp(bases, mine.take(6)) else WifiHunterPlan.build(bases, ips, mine.take(4))).distinctBy { it.way.id }
+        // 2.99.61 (طلب علي، problems.md #122): البطيء اللي اتقاس من أقل من 3 أيام بيتساب، والأسماء والعناوين اللي لسه ماتجرّبتش بتاخد مكانه
+        val t = System.currentTimeMillis()
+        val slow = if (ask.again) emptyMap() else SpeedBook.slow(book, t)
+        val seen = if (ask.again) emptySet() else SpeedBook.seen(book, t)
+        val ips = cfIps(app, netKey, seen); val mine = HuntRings.mine(app).sortedBy { it in seen }
+        val ahead = known.map { it.way.id }.toSet()
+        val spare = WifiHunterPlan.spare(bases, mine, seen, HuntRings.wifiNames(app))
+        val plan = (known + WifiHunterPlan.fresh(if (udpOnly) WifiHunterPlan.buildUdp(bases, mine.take(6), seen, spare) else WifiHunterPlan.build(bases, ips, mine.take(4), seen, spare), slow, MIN_PLAN)).distinctBy { it.way.id }
         if (plan.isEmpty()) return true.also { fail(if (udpOnly) "لا يوجد Hysteria2 ولا AmneziaWG متاح للقياس في هذا الخادم الآن." else "لا توجد طريقة تصلح للمقارنة في هذا الخادم. اربط خادمك ثم اجلب الطرق.") }
         // من زر الاتصال: السباق بس — هو عاوز نت دلوقتي، مش يجمّع احتياطي
-        val pool = if (connect) emptyList() else WifiHunterPlan.pool(bases, ips, mine.take(12))
+        // والسريع المحفوظ أصلاً مابيتعدّش تاني: العدد المطلوب = طرق جديدة
+        val have = if (ask.again) emptySet() else old.filter { it.accepted }.map { it.way.id }.toSet() - ahead
+        val pool = if (connect) emptyList() else WifiHunterPlan.pool(bases, ips, mine.take(12), spare).filter { it.way.id !in have }.let { WifiHunterPlan.fresh(it, slow, ask.depth.goal * 3) }
+        val skipped = slow.keys.count { id -> plan.none { it.way.id == id } && pool.none { it.way.id == id } }
         val control = if (!udpOnly) emptyList() else (old.filter { it.accepted }.mapNotNull { WifiHunterPlan.of(it.way.id, every) } + WifiHunterPlan.build(every, ips))
             .filter { it.way.family == WifiHunterPlan.REALITY || it.way.family == WifiHunterPlan.CF }.distinctBy { it.way.family }
         val more = if (pool.isEmpty()) null else WifiHunterRace.Deep(pool.map { it.way }, ask.depth.goal, minOf(ask.depth.bytes, room), ask.depth.min * 60_000L, ask.depth.patience, control.map { it.way },
-            hints = book.filter { it.sure && System.currentTimeMillis() - it.at < HINT_MS }.associateBy { it.way.id }.let { b -> pool.mapNotNull { p -> b[p.way.id]?.let { p.way to it.fast } } })
-        _state.value = _state.value.copy(depth = ask.depth.takeIf { more != null }, noAwg = awgBusy)
+            hints = book.filter { it.sure && System.currentTimeMillis() - it.at < SpeedBook.RECENT_MS }.associateBy { it.way.id }.let { b -> pool.mapNotNull { p -> b[p.way.id]?.let { p.way to it.fast } } })
+        _state.value = _state.value.copy(depth = ask.depth.takeIf { more != null }, noAwg = awgBusy, skipped = skipped)
         AppLog.i(TAG, "بدأ على $net: ${plan.size} طريقاً (${known.size} معروف)" + (if (udpOnly) " — Hysteria2 وAmneziaWG فقط" else "") +
-            (if (more != null) " — ثم احتياطي من ${pool.size} تركيبة (${ask.depth})" else "") + if (awgBusy) " — من غير AmneziaWG (النفق الحالي يستخدمه)" else "")
+            (if (more != null) " — ثم احتياطي من ${pool.size} تركيبة (${ask.depth})" else "") + (if (skipped > 0) " — تخطّى $skipped طريقاً بطيئاً قيس قريباً" else "") + if (awgBusy) " — من غير AmneziaWG (النفق الحالي يستخدمه)" else "")
         val items = ConcurrentHashMap((pool + control + plan).associateBy { it.way.id })
         val lanes = WifiHunterLanes({ p -> p.protocol.isAwg && onAwg() }) { items[it]?.profile }
         var early: String? = null
@@ -243,7 +257,7 @@ object WifiHunter {
                 if (connect && early == null && VpnStateHolder.status.value in IDLE) firstWay(s.scores)?.let { w -> items[w.way.id]?.let { early = w.way.id; launchVpn(app, it.profile) } }
                 show(s, m.used, ((m.now() - t0) / 1000).toInt())
                 // بحث نص ساعة ممكن يتقطع (بطارية، النظام قفل التطبيق): اللي اتلقى بيتحفظ أول بأول
-                if (s.phase == WifiHunterRace.Phase.MORE) _state.value.let { if (it.accepted >= kept + 5) { kept = it.accepted; save(app, it.copy(at = System.currentTimeMillis())); learn(app, netKey, s.scores) } }
+                if (s.phase == WifiHunterRace.Phase.MORE) _state.value.let { if (it.accepted >= kept + 5) { kept = it.accepted; save(app, it.copy(at = System.currentTimeMillis())); learn(app, netKey, s.scores, lineOf(it)) } }
             }.run()
             finish(app, o, items, ask, early)
             return o.best != null || udpOnly
@@ -251,11 +265,14 @@ object WifiHunter {
     }
 
     /** كل اللي اتقاس يدخل دفتر السرعة؛ وعناوين Cloudflare سرعتها تتكتب في دفتر العناوين كمان */
-    private fun learn(app: Context, netKey: String, l: List<WifiScore>) = runCatching {
-        SpeedBook.add(app, netKey, SpeedBook.of(l, System.currentTimeMillis()))
+    private fun learn(app: Context, netKey: String, l: List<WifiScore>, line: Double) = runCatching {
+        SpeedBook.add(app, netKey, SpeedBook.of(l, System.currentTimeMillis(), line))
         l.filter { it.way.family == WifiHunterPlan.CF && it.stage >= 2 && it.ok }.groupBy { it.way.site }.values.map { x -> x.maxBy { it.mbps } }
             .forEach { AddressBook.record(app, it.way.site, true, it.respMs.toLong(), it.mbps, netKey, addIfMissing = it.accepted) }
     }.onFailure { AppLog.w(TAG, "دفتر السرعة", it) }
+
+    /** أحسن سرعة للخط من غير نفق في البحث ده */
+    private fun lineOf(s: State) = maxOf(s.line?.mbps ?: 0.0, s.sites.maxOfOrNull { it.second } ?: 0.0)
 
     private fun onAwg() = VpnStateHolder.status.value !in IDLE && VpnStateHolder.message.value.contains("AmneziaWG")
     private val IDLE = setOf(VpnStatus.DISCONNECTED, VpnStatus.ERROR)
@@ -278,7 +295,7 @@ object WifiHunter {
             WifiHunterRace.Phase.DONE -> "انتهى القياس"
         }
         _state.value = _state.value.copy(phase = s.phase, status = status, done = s.done, of = s.of, line = s.line.takeIf { it.ok },
-            sites = s.sites.map { it.first to it.second.mbps }, rows = rank(s.scores, s.best), best = s.best, bytes = bytes, sec = sec, tried = s.tried, dots = dots(s.scores))
+            sites = s.sites.map { it.first to it.second.mbps }, rows = rank(s.scores, s.best), best = s.best, bytes = bytes, sec = sec, tried = s.tried, dots = dots(s.scores), now = s.now, all = s.scores)
     }
 
     private fun dots(l: List<WifiScore>) = l.map { if (it.accepted) Dot.FAST else if (it.stage == 1 && it.mbps >= WifiHunterMath.GOOD) Dot.MAYBE else Dot.SLOW }
@@ -305,7 +322,7 @@ object WifiHunter {
         if (s.at == 0L || s.verdict == null || s.verdict == WifiHunterMath.Verdict.OFFLINE) return ""
         val min = "${WifiHunterMath.GOOD.toInt()} Mbps"
         if (s.accepted > 0) return ""
-        val line = maxOf(s.line?.mbps ?: 0.0, s.sites.maxOfOrNull { it.second } ?: 0.0)
+        val line = lineOf(s)
         val c = s.control
         return "لم يصل أي طريق إلى $min من ${s.tried} جُرّبت. " + when {
             line > 0 && line < WifiHunterMath.GOOD -> "سرعة الخط المباشر نفسه الآن ${f1(line)} Mbps."
@@ -323,12 +340,12 @@ object WifiHunter {
         val connect = ask.connect
         val s = _state.value.copy(running = false, phase = WifiHunterRace.Phase.DONE, status = "انتهى القياس", line = o.line.takeIf { it.ok },
             rows = rank(o.scores, o.best), best = o.best, verdict = o.verdict, bytes = o.bytes, sec = (o.ms / 1000).toInt(), at = System.currentTimeMillis(),
-            tried = o.tried, control = o.control, quitting = false, together = o.together, dots = dots(o.scores))
+            tried = o.tried, control = o.control, quitting = false, together = o.together, dots = dots(o.scores), now = null, all = o.scores)
         if (o.best == null && o.line.ok && !s.udpOnly) sp(app).edit().putLong("b_${s.netKey}", s.at).apply()
         _state.value = s
         AppLog.i(TAG, "انتهى على ${s.net}: ${o.verdict} · الخط ${f1(o.line.mbps)} Mbps · ${s.sec} ثانية · ${o.bytes / 1_000_000} MB · ${o.tried} طريقاً، ${s.accepted} مقبول · " + (o.control?.let { "نوع آخر: ${it.way.label} ${f1(it.mbps)} · " } ?: "") +
             s.rows.take(6).joinToString(" | ") { "${it.way.label} ${f1(it.mbps)}" })
-        learn(app, s.netKey, o.scores)
+        learn(app, s.netKey, o.scores, lineOf(s))
         val best = o.best ?: return
         save(app, s, o.scores.map { it.way.id }.toSet())
         saved(app, s.netKey)?.let { _state.value = s.copy(rows = it.rows) }   // ومعاهم الاحتياطي اللي من قياسات قبل كده
@@ -522,6 +539,16 @@ object WifiHunter {
         val id = site.best?.way?.id ?: if (b.any { it.protocol.isHysteria }) "h|${site.name}|${SpeedBook.likelyPort(SpeedBook.load(app, netKey))}" else "a|${site.name}"
         return WifiHunterPlan.of(id, b)
     }
+
+    /** 2.99.61 (الخريطة): أسماء Reality اللي الخادم بيقبلها، ومنافذ Hysteria2 التانية، وعنده طريق Cloudflare؟ */
+    class Known(val names: List<String>, val ports: List<Int>, val cf: Boolean)
+    fun known(ctx: Context, serverKey: String): Known = bases(ctx.applicationContext, serverKey).let { b ->
+        val r = b.firstOrNull(WifiHunterPlan::isReality); val h = b.firstOrNull { it.protocol.isHysteria }
+        Known(r?.let { (listOf(it.vSni.trim()) + YtNames.ALL).filter { n -> n.isNotBlank() }.distinct() }.orEmpty(), h?.let(WifiHunterPlan::ports).orEmpty(), b.any { ConnectionHunter.isCfRoute(it) })
+    }
+
+    /** 2.99.61: كام طريق بطيء هيتخطّاه البحث الجاي على الشبكة دي */
+    fun willSkip(ctx: Context, netKey: String): Int = SpeedBook.slow(SpeedBook.load(ctx, netKey), System.currentTimeMillis()).size
 
     /** أسماء للدفتر لسه ماتقاستش على الشبكة دي */
     fun bookNames(ctx: Context, serverKey: String): List<String> = bases(ctx.applicationContext, serverKey).let { b ->

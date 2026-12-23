@@ -10,7 +10,9 @@ import org.json.JSONObject
  */
 object SpeedBook {
     /** قياس واحد. [sure] = من تنزيل كفاية، مش عيّنة صغيرة. [mbps] = 0 ← مافتحش */
-    data class Entry(val way: WifiWay, val mbps: Double, val at: Long, val sure: Boolean) {
+    data class Entry(val way: WifiWay, val mbps: Double, val at: Long, val sure: Boolean,
+                     /** 2.99.61: الخط نفسه كان سليم ساعتها (طريق تاني أو الخط المباشر وصل للحد) ← البطء ذنب الطريق ده */
+                     val fair: Boolean = false) {
         val fast get() = sure && mbps >= WifiHunterMath.GOOD
         val slow get() = mbps < WifiHunterMath.GOOD
     }
@@ -51,8 +53,20 @@ object SpeedBook {
     fun likelyPort(book: List<Entry>): Int = book.filter { it.fast && it.way.family == WifiHunterPlan.HY && it.way.port > 0 }
         .groupingBy { it.way.port }.eachCount().maxByOrNull { it.value }?.key ?: 443
 
-    fun of(scores: List<WifiScore>, at: Long): List<Entry> =
-        scores.filter { it.way.id != WifiScore.LINE && (it.stage > 0 || !it.ok) }.map { Entry(it.way, it.mbps, at, it.stage >= 2 || !it.ok) }
+    fun of(scores: List<WifiScore>, at: Long, line: Double = 0.0): List<Entry> {
+        val fair = line >= WifiHunterMath.GOOD || scores.any { it.accepted }
+        return scores.filter { it.way.id != WifiScore.LINE && (it.stage > 0 || !it.ok) }.map { Entry(it.way, it.mbps, at, it.stage >= 2 || !it.ok, fair) }
+    }
+
+    /** المدة اللي القياس بيفضل صالح فيها للبحث الجاي (الشبكة بتتغيّر) */
+    const val RECENT_MS = 3 * 24 * 3600_000L
+
+    /** 2.99.61 (طلب علي: البحث الجاي مايعيدش من نفس المكان): اللي طلع بطيء فعلاً قريب ← امتى. خط واقع ساعتها مابيتحسبش على حد */
+    fun slow(book: List<Entry>, now: Long): Map<String, Long> =
+        book.filter { it.sure && it.slow && it.fair && now - it.at in 0 until RECENT_MS }.associate { it.way.id to it.at }
+
+    /** المواقع اللي اتقاست قريب، سريعة أو بطيئة — الجديد بيتجرّب قبلها */
+    fun seen(book: List<Entry>, now: Long): Set<String> = book.filter { it.sure && it.fair && now - it.at in 0 until RECENT_MS }.map { it.way.site }.toSet()
 
     // ---------- الحفظ: كل شبكة لوحدها ----------
 
@@ -62,7 +76,7 @@ object SpeedBook {
         val a = JSONArray(sp(ctx).getString("n_$netKey", null) ?: return emptyList())
         (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
             Entry(WifiWay(o.getString("id"), o.getString("f"), o.optString("s"), o.optInt("p"), o.optString("l"), solo = o.getString("f") == WifiHunterPlan.AWG),
-                o.optDouble("m", 0.0), o.optLong("t"), o.optBoolean("c"))
+                o.optDouble("m", 0.0), o.optLong("t"), o.optBoolean("c"), o.optBoolean("g"))
         }
     }.getOrDefault(emptyList())
 
@@ -71,7 +85,7 @@ object SpeedBook {
         val l = merge(load(ctx, netKey), new, System.currentTimeMillis())
         val a = JSONArray()
         l.forEach { a.put(JSONObject().put("id", it.way.id).put("f", it.way.family).put("s", it.way.site).put("p", it.way.port).put("l", it.way.label)
-            .put("m", Math.round(it.mbps * 100) / 100.0).put("t", it.at).put("c", it.sure)) }
+            .put("m", Math.round(it.mbps * 100) / 100.0).put("t", it.at).put("c", it.sure).put("g", it.fair)) }
         val p = sp(ctx); val order = (listOf(netKey) + (p.getString("order", "") ?: "").split('\n').filter { it.isNotBlank() && it != netKey })
         p.edit().putString("n_$netKey", a.toString()).putString("order", order.take(NETS).joinToString("\n"))
             .apply { order.drop(NETS).forEach { remove("n_$it") } }.apply()

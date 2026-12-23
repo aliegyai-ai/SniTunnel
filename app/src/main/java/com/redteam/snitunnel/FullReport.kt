@@ -172,6 +172,8 @@ object FullReport {
                 }
                 if (hunt.tools.isNotBlank()) appendLine(hunt.tools)
             }
+            // 2.99.61 (problems.md #122): كل محطة وصلت لفين
+            runCatching { com.redteam.snitunnel.net.HuntMap.report(ctx, com.redteam.snitunnel.net.MyServer.credId(ctx)) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }
             com.redteam.snitunnel.net.WifiHunter.report(ctx, netKey).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }
             // 2.71: حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · اتخطّت)
             com.redteam.snitunnel.net.ToolBox.Log.lines().takeIf { it.isNotEmpty() }?.let { l ->

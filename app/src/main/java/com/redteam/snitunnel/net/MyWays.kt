@@ -171,8 +171,8 @@ object MyWays {
         w.site.isBlank() -> "الاسم المكتوب على الخادم"
         w.site in mine -> "عناويني"
         w.site in WifiHunterPlan.NAMES -> "مواقع مشهورة"
-        w.site in WifiHunterPlan.MORE -> "مواقع أوسع"
-        else -> "أسماء الخادم"
+        w.family == WifiHunterPlan.REALITY -> "أسماء الخادم"
+        else -> "مواقع أوسع"
     } + if (w.family == WifiHunterPlan.HY && w.port != 443) "، بمنفذ مختلف" else ""
 
     // ---------- الجمع من أماكن الحفظ ----------

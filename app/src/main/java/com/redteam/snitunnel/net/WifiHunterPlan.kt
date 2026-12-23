@@ -67,7 +67,7 @@ object WifiHunterPlan {
      * [bases] = طرق الخادم، [cfIps] = عناوين Cloudflare بالترتيب (الأحسن الأول)، [mine] = أسماء علي ضافها بنفسه.
      * أول طريق في كل بروتوكول بيبقى الأساس، والباقي بيختلف عنه في حاجة واحدة.
      */
-    fun build(bases: List<ServerProfile>, cfIps: List<String>, mine: List<String> = emptyList()): List<WifiItem> {
+    fun build(bases: List<ServerProfile>, cfIps: List<String>, mine: List<String> = emptyList(), seen: Set<String> = emptySet(), spare: List<String> = emptyList()): List<WifiItem> {
         val out = ArrayList<WifiItem>()
         bases.firstOrNull(::isReality)?.let { r ->
             // الخادم بيقبل الأسماء دي بس (server/setup-reality.sh)، واللي مش متركّب بيفشل بسرعة
@@ -77,7 +77,9 @@ object WifiHunterPlan {
             out += REALITY_PORTS.filter { it != r.vPort }.map { reality(r, names[0], it) }
         }
         bases.firstOrNull { it.protocol.isHysteria }?.let { h ->
-            val names = (NAMES + mine).distinct()
+            // 2.99.61: اللي اتقاس قريب بيسيب مكانه لاسم لسه ماتجرّبش — نفس العدد، وعناوين جديدة كل مرة
+            val first = (NAMES + mine).distinct()
+            val names = if (seen.isEmpty()) first else (first + MORE + spare).distinct().sortedBy { it in seen }.take(first.size)
             out += names.map { hy(h, it) }
             out += HY_PORTS.map { hy(h, names[0], it) }
             if (h.hyHop.isNotBlank()) out += hy(h, names[0], 0)
@@ -85,7 +87,8 @@ object WifiHunterPlan {
         bases.firstOrNull { it.protocol.isAwg }?.let { a -> out += (listOf("") + AWG_NAMES).map { awg(a, it) } }
         val cfs = cfBases(bases)
         if (cfs.isNotEmpty() && cfIps.isNotEmpty()) {
-            out += cfIps.take(CF_IPS).map { cf(cfs[0], it) }
+            val ips = cfIps.sortedBy { it in seen }.take(CF_IPS)
+            out += ips.map { cf(cfs[0], it) }
             out += cfs.drop(1).take(4).map { cf(it, cfIps[0]) }
             out += listOf(2053, 8443).map { cf(cfs[0], cfIps[0], it) }
         }
@@ -93,8 +96,8 @@ object WifiHunterPlan {
     }
 
     /** الاسم المكتوب في الطريقة نفسها الأول، وبعده أسماء علي */
-    internal fun udpNames(bases: List<ServerProfile>, mine: List<String>) =
-        (bases.filter { it.protocol.isHysteria }.map { it.hySni.trim().lowercase() } + mine + NAMES + MORE).filter { '.' in it && '|' !in it }.distinct()
+    internal fun udpNames(bases: List<ServerProfile>, mine: List<String>, spare: List<String> = emptyList()) =
+        (bases.filter { it.protocol.isHysteria }.map { it.hySni.trim().lowercase() } + mine + NAMES + MORE + spare).filter { '.' in it && '|' !in it }.distinct()
 
     /** منافذ من مدى تنقّل المنافذ بتاع الخادم نفسه: المعروفة اللي جواه، ولو قليلة نكمّل بمنافذ موزّعة عليه */
     internal fun rangePorts(hop: String, n: Int = GAME_PORTS.size): List<Int> {
@@ -111,25 +114,39 @@ object WifiHunterPlan {
      * 2.99.56 «Hysteria2 وAmneziaWG فقط»: أول سباق على الاتنين دول. كل طريق اسم مختلف، ونص الطرق على 443 والنص التاني كل واحد على
      * منفذ مختلف — فلو الخنق بالاسم أو بالمنفذ بيبان من أول 15 طريق.
      */
-    fun buildUdp(bases: List<ServerProfile>, mine: List<String> = emptyList()): List<WifiItem> {
+    fun buildUdp(bases: List<ServerProfile>, mine: List<String> = emptyList(), seen: Set<String> = emptySet(), spare: List<String> = emptyList()): List<WifiItem> {
         val out = ArrayList<WifiItem>()
-        val names = udpNames(bases, mine)
+        val names = udpNames(bases, mine, spare).sortedBy { it in seen }
         bases.firstOrNull { it.protocol.isHysteria }?.let { h ->
             val far = rangePorts(h.hyHop)
             val ports = listOf(53, 80, 8080).flatMapIndexed { i, p -> listOf(p) + far.drop(i * 2).take(2) } + if (h.hyHop.isBlank()) emptyList() else listOf(0)
             out += names.take(UDP_FIRST).mapIndexed { i, n -> hy(h, n, if (i % 2 == 0) 443 else ports[i / 2 % ports.size]) }
         }
-        bases.firstOrNull { it.protocol.isAwg }?.let { a -> out += (listOf("") + mine.take(3) + AWG_NAMES + NAMES).distinct().take(AWG_FIRST).map { awg(a, it) } }
+        bases.firstOrNull { it.protocol.isAwg }?.let { a -> out += (listOf("") + (mine.take(3) + AWG_NAMES + NAMES).distinct().sortedBy { it in seen }).take(AWG_FIRST).map { awg(a, it) } }
         return out.distinctBy { it.way.id }
     }
 
+    /** 2.99.61: نص الأسماء اتقاس قريب؟ أسماء [more] تدخل البحث، عشان يفضل فيه جديد كل مرة */
+    fun spare(bases: List<ServerProfile>, mine: List<String>, seen: Set<String>, more: List<String>): List<String> =
+        udpNames(bases, mine).let { l -> if (l.count { it in seen } * 2 >= l.size) more.filter { it !in l } else emptyList() }
+
+    /**
+     * 2.99.61: من غير اللي [skip] قال إنه بطيء (الطريق ← وقت قياسه). الباقي أقل من [min]؟ نكمّل بالأقدم قياساً — سرعته يمكن تكون اتغيّرت.
+     */
+    fun fresh(l: List<WifiItem>, skip: Map<String, Long>, min: Int): List<WifiItem> {
+        val (old, new) = l.partition { it.way.id in skip }
+        return new + old.sortedBy { skip[it.way.id] }.take((min - new.size).coerceAtLeast(0))
+    }
+
+    /** منافذ Hysteria2 التانية اللي البحث بيجرّبها (0 = تنقّل المنافذ) */
+    internal fun ports(h: ServerProfile): List<Int> = HY_PORTS + rangePorts(h.hyHop) + if (h.hyHop.isBlank()) emptyList() else listOf(0)
+
     /** 2.99.56: كل اللي البحث العميق ممكن يجرّبه — كل اسم على كل منفذ، وكل نوع Cloudflare على كل عنوان. [WifiHunterBrain] بيختار منهم */
-    fun pool(bases: List<ServerProfile>, cfIps: List<String>, mine: List<String> = emptyList()): List<WifiItem> {
+    fun pool(bases: List<ServerProfile>, cfIps: List<String>, mine: List<String> = emptyList(), spare: List<String> = emptyList()): List<WifiItem> {
         val out = ArrayList<WifiItem>()
-        val names = udpNames(bases, mine)
+        val names = udpNames(bases, mine, spare)
         bases.firstOrNull { it.protocol.isHysteria }?.let { h ->
-            val ports = listOf(443) + HY_PORTS + rangePorts(h.hyHop) + if (h.hyHop.isBlank()) emptyList() else listOf(0)
-            for (n in names) for (p in ports) out += hy(h, n, p)
+            for (n in names) for (p in listOf(443) + ports(h)) out += hy(h, n, p)
         }
         bases.firstOrNull { it.protocol.isAwg }?.let { a -> out += (listOf("") + names).map { awg(a, it) } }
         bases.firstOrNull(::isReality)?.let { r ->

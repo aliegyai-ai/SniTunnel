@@ -67,10 +67,10 @@ object HuntRings {
     /** بعد الدايرة دي في الترتيب */
     private const val DB_AFTER = "eg_gov"
 
-    /** كل الدواير بالترتيب (المقفولة من «عناوين البحث» مش فيها) */
+    /** كل الدواير بالترتيب (المقفولة مش فيها) */
     fun all(ctx: Context): List<Ring> = allWithOff(ctx).filter { it.id !in off(ctx) }
 
-    /** كل الدواير حتى المقفولة — لصفحة «عناوين البحث» */
+    /** كل الدواير حتى المقفولة */
     fun allWithOff(ctx: Context): List<Ring> {
         val mine = mine(ctx)
         val phone = PhoneRing.hosts(ctx)
@@ -258,16 +258,18 @@ object HuntRings {
         return out
     }
 
-    /** عدد الدواير من غير الدائرة صفر */
-    fun count(ctx: Context) = fileRings(ctx).size
-    fun position(ctx: Context, id: String) = fileRings(ctx).indexOfFirst { it.id == id } + 1
+    /** 2.99.61: محطات الخريطة بالترتيب — «عناويني» دايماً أولهم حتى وهي فاضية، والمقفولة موجودة. الترقيم في كل الشاشات من هنا */
+    fun stations(ctx: Context): List<Ring> = allWithOff(ctx).let { l -> if (l.any { it.id == MINE }) l else listOf(Ring(MINE, "عناويني", emptyList())) + l }
+    private fun count(ctx: Context) = stations(ctx).size
+    private fun position(ctx: Context, id: String) = stations(ctx).indexOfFirst { it.id == id } + 1
     fun nameOf(ctx: Context, id: String): String = all(ctx).firstOrNull { it.id == id }?.name.orEmpty()
     fun label(ctx: Context, r: Ring) = when (r.id) {
-        PHONE -> "الدائرة صفر: ${r.name}"
-        MINE -> "عناويني (${r.hosts.size})"
-        DB -> "الدائرة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name} (${r.hosts.size} اسماً من ${db(ctx)?.hosts?.size ?: 0})"
-        else -> "الدائرة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name}"
+        DB -> "المجموعة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name} (${r.hosts.size} اسماً من ${db(ctx)?.hosts?.size ?: 0})"
+        else -> "المجموعة ${position(ctx, r.id)} من ${count(ctx)}: ${r.name}"
     }
+
+    /** 2.99.61: أسماء زيادة لبحث الواي فاي لما أسماءه تتقاس كلها. مفيش مواقع شركات اتصالات ([WifiHunterPlan.NAMES]) */
+    fun wifiNames(ctx: Context): List<String> = fileRings(ctx).filter { it.id in setOf("global", "arab_sites", "eg_sites") }.flatMap { it.hosts }.filter { AddressPool.v4(it) == null }.distinct()
 
     // ---------- حالة كل شبكة ----------
 
@@ -325,12 +327,26 @@ object HuntRings {
         save(ctx, netKey, o)
     }
 
-    /** 2.83: «ابحث الآن» — كل الدواير ترجع متاحة على الشبكة دي */
+    /** 2.83: «ابحث الآن» — كل الدواير ترجع متاحة على الشبكة دي. 2.99.61: ومعاها نتايجها في الخريطة ([HuntLog]) */
     @Synchronized
     fun resetAll(ctx: Context, netKey: String) {
         val o = st(ctx, netKey)
         o.put("ex", org.json.JSONObject())
         save(ctx, netKey, o)
+        sp(ctx).edit().remove("dbcool_$netKey").remove("minepos_$netKey").apply()
+        HuntLog.clear(ctx, netKey)
+    }
+
+    /** 2.99.61: المجموعات اللي خلصت على الشبكة دي وامتى (اللي عدّى عليها يوم بترجع متاحة) */
+    fun finished(ctx: Context, netKey: String): Map<String, Long> = (st(ctx, netKey).optJSONObject("ex") ?: JSONObject()).let { ex ->
+        ex.keys().asSequence().associateWith { ex.optLong(it, 0) } }
+    fun finishedAt(ctx: Context, netKey: String, id: String): Long = finished(ctx, netKey)[id] ?: 0L
+
+    /** 2.99.61: معروف إن الموقع مش على Cloudflare (مش «الـ DNS ماردّش») */
+    fun notCf(ctx: Context, host: String): Boolean {
+        val h = host.trim().lowercase()
+        if (AddressPool.v4(h) != null) return HuntPlanner.rangeOf(h) == null
+        return sp(ctx).getString("cf_$h", null)?.let { it.substringAfter('|', "").isBlank() } ?: false
     }
 
     @Synchronized

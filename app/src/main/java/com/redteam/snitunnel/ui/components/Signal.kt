@@ -174,7 +174,7 @@ fun DashedOrbit(size: Dp, modifier: Modifier = Modifier) {
 
 /** شريط التنقل التحتاني: خط أخضر فوق التاب المفتوح */
 /** أيقونات الشريط السفلي — مرسومة بخط رفيع بنفس روح أيقونة التطبيق */
-enum class NavGlyph { RADAR, SERVERS, TOOLS }
+enum class NavGlyph { RADAR, SERVERS, HUNT, TOOLS }
 
 data class NavItem(val route: String, val label: String, val glyph: NavGlyph)
 
@@ -199,7 +199,8 @@ fun NavIcon(glyph: NavGlyph, color: Color, selected: Boolean, spin: Boolean = fa
                 NavGlyph.RADAR -> eye(color, u, maxOf(fill, sweepA * 0.5f),
                     look = if (spin) angle else if (selected) 0f else 200f, centered = selected && !spin)
                 NavGlyph.SERVERS -> skins(color, u, fill, spread)
-                NavGlyph.TOOLS -> lens(color, u, fill)
+                NavGlyph.HUNT -> lens(color, u, fill)
+                NavGlyph.TOOLS -> sliders(color, u, fill)
             }
         }
     }

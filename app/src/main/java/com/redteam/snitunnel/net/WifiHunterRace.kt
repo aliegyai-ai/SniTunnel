@@ -60,7 +60,7 @@ class WifiHunterRace(
                val hints: List<Pair<WifiWay, Boolean>> = emptyList())
 
     data class Step(val phase: Phase, val done: Int, val of: Int, val sites: List<Pair<String, WifiSample>>, val line: WifiScore,
-                    val scores: List<WifiScore>, val best: WifiScore?, val now: String = "", val tried: Int = 0)
+                    val scores: List<WifiScore>, val best: WifiScore?, /** الطريق الذي يُقاس الآن */ val now: WifiWay? = null, val tried: Int = 0)
 
     data class Outcome(val line: WifiScore, val sites: List<Pair<String, WifiSample>>, val scores: List<WifiScore>, val best: WifiScore?,
                        val verdict: WifiHunterMath.Verdict, val ms: Long, val bytes: Long,
@@ -103,7 +103,7 @@ class WifiHunterRace(
     private fun left(share: Double) = ((capBytes - probe.used) * share).toLong().coerceAtLeast(40_000)
     private fun over(byteShare: Double, msShare: Double) = probe.used >= capBytes * byteShare || ms >= capMs * msShare || quit()
     private fun best() = scores.values.filter { it.ok }.maxWithOrNull(compareBy<WifiScore> { it.stage }.thenByDescending { it.pageMs })
-    private fun step(p: Phase, done: Int, of: Int, now: String = "") =
+    private fun step(p: Phase, done: Int, of: Int, now: WifiWay? = null) =
         onStep(Step(p, done, of, sites, line, scores.values.toList(), best(), now, scores.size))
 
     suspend fun run(): Outcome {
@@ -145,7 +145,7 @@ class WifiHunterRace(
             if (w.solo) soloFails = if (up) -99 else soloFails + 1
             done++
             scores[w.id] = if (!up) WifiScore(w) else {
-                step(Phase.SCREEN, done, list.size, w.label)
+                step(Phase.SCREEN, done, list.size, w)
                 val s = probe.down(w, minOf(sample(0.45, 100_000, 700_000), left(0.05)), 700, 1)
                 WifiScore(w, 1, s.mbps, s.respMs)
             }
@@ -187,7 +187,7 @@ class WifiHunterRace(
             var done = 0
             probe.prepare(list)
             each(list) { i, w, up ->
-                step(Phase.SEMI, i, list.size, w.label)
+                step(Phase.SEMI, i, list.size, w)
                 val s = if (!up) WifiSample(0.0) else probe.down(w, minOf(sample(0.8, 600_000, 2_000_000), left(0.12)), 1400, 3)
                 // ماشتغلش في المرحلة دي؟ القياس الأولاني مايكفيش يكسب بيه
                 scores[w.id] = WifiScore(w, 2, s.mbps, s.respMs)
@@ -215,7 +215,7 @@ class WifiHunterRace(
         for (r in 0 until rounds) {
             val turn = (listOf(lineWay) + run).let { if (r % 2 == 1) it.reversed() else it }
             each(turn) { i, w, up ->
-                step(Phase.FINAL, r * turn.size + i, rounds * turn.size, w.label)
+                step(Phase.FINAL, r * turn.size + i, rounds * turn.size, w)
                 val s = if (!up) WifiSample(0.0) else probe.down(w, minOf(sample(1.4, 900_000, 3_500_000), left(0.2)), 2200, 4, ping = true)
                 got.getOrPut(w.id) { mutableListOf() } += s
                 true
@@ -301,7 +301,7 @@ class WifiHunterRace(
             if (batch.isEmpty()) break
             probe.prepare(batch)
             each(batch) { _, w, up ->
-                step(Phase.MORE, accepted().size, d.goal, w.label)
+                step(Phase.MORE, accepted().size, d.goal, w)
                 val s = if (up) prove(w) else WifiSample(0.0)
                 if (quit()) { go = false; return@each false }   // اتقطع في النص: مش حكم على الطريق
                 val pass = s.mbps >= WifiHunterMath.GOOD
@@ -325,7 +325,7 @@ class WifiHunterRace(
             probe.retire(batch)
         }
         if (accepted().isEmpty() && !quit()) for (w in d.control) {
-            step(Phase.MORE, 0, d.goal, w.label)
+            step(Phase.MORE, 0, d.goal, w)
             probe.prepare(listOf(w))
             val s = if (probe.open(w) != null) prove(w) else WifiSample(0.0)
             if (control.let { it == null || it.mbps < s.mbps }) control = WifiScore(w, 2, s.mbps, s.respMs)

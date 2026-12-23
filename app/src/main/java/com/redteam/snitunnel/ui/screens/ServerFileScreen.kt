@@ -46,7 +46,8 @@ fun ServerFileScreen(
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
     onAdd: () -> Unit,
-    onOpen: (String) -> Unit
+    onOpen: (String) -> Unit,
+    onHunt: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
@@ -100,12 +101,11 @@ fun ServerFileScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(Modifier.riseIn(0)) {
-                // 2.99.52 (طلب علي): الصيّاد قسمين — فودافون والواي فاي
-                SectionCard("الصيّاد", Icons.Filled.TravelExplore) {
-                    HunterSections(serverKey) { canStart -> HunterCard(serverKey, group.profiles, canStart) }
+            // 2.99.61: البحث كله في تاب «الصيّاد»
+            if (group.profiles.any { com.redteam.snitunnel.net.ConnectionHunter.eligible(it) })
+                Button(onClick = { HuntTarget.key = serverKey; onHunt() }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).riseIn(0)) {
+                    Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("ابحث عن طرق لهذا الخادم")
                 }
-            }
 
             // ---- بيانات السيرفر ----
             val c = group.cred
@@ -205,79 +205,3 @@ private fun MethodRow(
     }
 }
 
-/** كارت الصيّاد: «دوّر لحد ما يشتغل» — رادار، وأرقام الجولة، وشريط الاستهلاك، وسجل التجارب */
-@Composable
-private fun HunterCard(serverKey: String, methods: List<ServerProfile>, canStart: Boolean) {
-    val ctx = LocalContext.current
-    val H = com.redteam.snitunnel.net.ConnectionHunter
-    val st by H.state.collectAsStateWithLifecycle()
-    val mine = st.serverKey == serverKey
-    val running = mine && st.running
-    val eligible = methods.count { H.eligible(it) }
-    val won = mine && !st.running && st.winner != null
-    SigCard(Modifier.fillMaxWidth(), border = SigLime) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                com.redteam.snitunnel.ui.components.HunterEye(56.dp, running = running)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("الصيّاد", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(when {
-                        eligible == 0 -> "محتاج طريقة واحدة على الأقل — شغّل Auto Setup"
-                        mine && st.status.isNotBlank() -> st.status
-                        else -> "جاهز · يجرّب $eligible طرق بعناوين ومنافذ وحيل مختلفة"
-                    }, fontSize = 12.sp, color = if (won) SigLime else SigMuted, maxLines = 2)
-                }
-            }
-            if (eligible == 0) return@Column
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatBox(if (mine && st.round > 0) "${st.round}" else "—", "جولة", Modifier.weight(1f), small = true)
-                StatBox(if (mine) "${st.tried}" else "0", "تجربة", Modifier.weight(1f), small = true)
-                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميغابايت", Modifier.weight(1f), small = true)
-            }
-            val frac by androidx.compose.animation.core.animateFloatAsState(
-                // 2.73: الشريط = المسافة للإشعار الجاي (الصيّاد مابيقفش عند 50 ميجا)
-                if (!mine) 0f else if (won) 1f else ((st.bytes % com.redteam.snitunnel.net.ConnectionHunter.BUDGET_BYTES).toFloat() /
-                    com.redteam.snitunnel.net.ConnectionHunter.BUDGET_BYTES).coerceIn(0f, 1f),
-                androidx.compose.animation.core.tween(800), label = "frac")
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
-                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(SigLime))
-            }
-            // 2.72: المرحلة 4 (النجاح الحقيقي) وملاحظة UDP
-            if (mine) st.verify?.let { com.redteam.snitunnel.ui.components.VerifyBox(it) }
-            if (mine && st.udpNote.isNotBlank()) Text(st.udpNote, fontSize = 11.sp, color = BrandWarn)
-            if (mine && st.recent.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    st.recent.forEach { a ->
-                        key(a.label + a.stage + a.ok + a.note) {
-                            Row(Modifier.riseIn(0)) {
-                                Text("[${a.stage}]", style = MonoStyle, fontSize = 11.sp, color = if (a.ok) SigLime else SigLine)
-                                Spacer(Modifier.width(6.dp))
-                                val line = "${if (a.ok) "✓" else "✗"} ${a.label}${if (a.note.isNotBlank()) " · " + a.note else ""}"
-                                Text(line,
-                                    style = mono(line), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    color = if (a.ok) SigLime else SigMuted)
-                            }
-                        }
-                    }
-                }
-            }
-            if (mine) st.error?.let { Hint(it, error = true) }
-            when {
-                running -> OutlinedButton(onClick = { H.stop() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    border = BorderStroke(1.dp, BrandError), colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
-                    Text("إيقاف", fontWeight = FontWeight.Bold)
-                }
-                mine && st.budgetHit -> Button(onClick = { H.start(ctx, serverKey) }, enabled = canStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("كمّل (+50 ميغابايت)", fontWeight = FontWeight.Bold)
-                }
-                won -> OutlinedButton(onClick = { H.start(ctx, serverKey) }, enabled = canStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    border = BorderStroke(1.dp, SigLime)) { Text("ابحث مجدداً", fontWeight = FontWeight.Bold) }
-                else -> Button(onClick = { H.start(ctx, serverKey) }, enabled = canStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("ابدأ الصيد", fontWeight = FontWeight.Bold)
-                }
-            }
-            if (won) Text("حُفظت كطريقة «⚡ Hunter» وأصبحت النشطة.", fontSize = 11.sp, color = SigMuted)
-        }
-    }
-}
