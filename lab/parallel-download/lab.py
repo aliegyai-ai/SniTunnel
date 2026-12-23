@@ -1,13 +1,13 @@
 import json,os,subprocess as sp,sys,time,tempfile,signal,shutil
-B=os.path.dirname(os.path.abspath(__file__)); X=os.environ.get("XRAY",B+"/../xray/xray"); HY=os.environ.get("HYSTERIA",B+"/../hy/hy"); SRV="198.18.7.7"; ORG="198.18.50.1:80"; U="11111111-2222-4333-8444-555555555555"
+B=os.path.dirname(os.path.abspath(__file__)); X=os.environ.get("XRAY",B+"/../xray/xray"); HY=os.environ.get("HYSTERIA",B+"/../hy/hy"); SRV="198.18.7.7"; ORG="198.18.50.1:80"; U="11111111-2222-4333-8444-555555555555"; K=os.environ.get("KEEPER")   # KEEPER=برنامج keeper الحقيقي (native/keeper) بدل النموذج
 sh=lambda c:sp.run(c,shell=True,check=True,capture_output=True,text=True).stdout
 class Lab:
     """ways = [(نوع ws|tcp|hy، Mbps، RTT زيادة، فقد)]"""
     def __init__(s,name,ways,link=100,rtt=80,loss=0.0005,flow=0,rules=(),buf=300,out=0,jitter=2,plain=False,env=None):
         s.jit,s.plain,s.env=jitter,plain,env or {}
         s.n=name; s.a,s.b=name+"p",name+"w"; s.T=tempfile.mkdtemp(prefix="bl_"+name,dir=B); s.P=[]; s.ways=ways; s.c=(link,rtt,loss,flow,list(rules),buf)
-    def sp(s,ns,*a,wait=False,env=None):
-        f=open(f"{s.T}/log.{len(s.P)}","w"); p=sp.Popen((["ip","netns","exec",ns] if ns else [])+list(a),stdout=sp.PIPE if wait else f,stderr=f,text=True,env={**os.environ,**(env or {})}); s.P.append(p)
+    def sp(s,ns,*a,wait=False,env=None,inp=False):
+        f=open(f"{s.T}/log.{len(s.P)}","w"); p=sp.Popen((["ip","netns","exec",ns] if ns else [])+list(a),stdin=sp.PIPE if inp else sp.DEVNULL,stdout=sp.PIPE if wait else f,stderr=f,text=True,env={**os.environ,**(env or {})}); s.P.append(p)
         if wait: assert p.stdout.readline().strip()=="ready",open(f.name).read()[-800:]
         return p
     def __enter__(s):
@@ -38,7 +38,7 @@ class Lab:
         json.dump({"log":{"loglevel":"error"},"inbounds":ib,"outbounds":[{"protocol":"freedom","settings":{"finalRules":[{"action":"allow"}]}}]},open(T+"/s.json","w"))
         json.dump({"log":{"loglevel":"error"},"inbounds":ci,"outbounds":ob,"routing":{"rules":rl,"balancers":[{"tag":"b","selector":["w"],"strategy":{"type":"roundRobin"}}]}},open(T+"/c.json","w"))
         json.dump({"seed":1,"phone_ns":a,"world_ns":b,"phone_ip":"100.72.9.2","server":[SRV],"nat":"203.0.113.0/24","log":T+"/net.jsonl","sock":T+"/s","link":{"down":link,"up":link/3,"buf":400,"jitter":s.jit,"loss":loss,"swing":0,"gap":0,"idle":0},"rtt":{"server":rtt,"web":rtt,"cf":rtt,"google":rtt,"dns":rtt},"redir":[],"zones":{},"cf":{"ranges":[],"good24":1,"in_good":1,"in_bad":1,"site":1,"life":0,"quic":1,"lock":[1,2],"ports":[443]},"rules":rules,"paths":paths+([s.slow] if getattr(s,"slow",0) else []),"nat_idle":600,"nat_move":0},open(T+"/net.json","w"))
-        s.sp(b,B+"/tool.bin","origin",ORG); s.sp(b,X,"run","-c",T+"/s.json"); s.srv=s.sp(b,B+"/bond","server","0.0.0.0:7100",env=s.env) if not s.plain else s.sp(b,B+"/tool.bin","fwd","127.0.0.1:7100","10.201.0.1:7100")
+        s.sp(b,B+"/tool.bin","origin",ORG); s.sp(b,X,"run","-c",T+"/s.json"); s.srv=(s.sp(b,K,"server","-listen","0.0.0.0:7100","-allow-private") if K else s.sp(b,B+"/bond","server","0.0.0.0:7100",env=s.env)) if not s.plain else s.sp(b,B+"/tool.bin","fwd","127.0.0.1:7100","10.201.0.1:7100")
         hy=any(w[0]=="hy" for w in s.ways)
         if hy: s.sp(b,HY,"server","-c",T+"/hs.yaml",env={"HYSTERIA_DISABLE_UPDATE_CHECK":"1"})
         time.sleep(.6); s.t0=time.time(); s.sp(None,B+"/lab","net",T+"/net.json",wait=True)
@@ -46,9 +46,15 @@ class Lab:
         s.sp(a,X,"run","-c",T+"/c.json"); time.sleep(1.2)
         if not s.plain: s.bond(1090,s.env); time.sleep(1.2)
         return s
-    def bond(s,port,env=None): s.cl=s.sp(s.a,B+"/bond","client",f"127.0.0.1:{port}","127.0.0.1:7100",",".join(f"127.0.0.1:{1081+i}" for i in range(len(s.ways))),env=env)
+    def bond(s,port,env=None): s.cl=s.client(f"127.0.0.1:{port}",[f"127.0.0.1:{1081+i}" for i in range(len(s.ways))],env) if K else s.sp(s.a,B+"/bond","client",f"127.0.0.1:{port}","127.0.0.1:7100",",".join(f"127.0.0.1:{1081+i}" for i in range(len(s.ways))),env=env)
+    def client(s,listen,ways,env=None):
+        """keeper bond: الطرق على stdin زي التطبيق. اللي آخره $ = داتا"""
+        p=s.sp(s.a,K,"bond","-listen",listen,"-fallback","127.0.0.1:1080",inp=True)
+        fl=float((env or {}).get("FLOOR",0))*125000
+        p.stdin.write(f"PAID {int(fl)} 500000000\n"+"".join(f"WAY {'d' if w[-1]=='$' else 'w'}{i+1} {w.rstrip('$')} 127.0.0.1:7100 {'paid' if w[-1]=='$' else 'free'}\n" for i,w in enumerate(ways))); p.stdin.flush(); return p
+    def kstat(s,p): return ([x for x in open(f"{s.T}/log.{s.P.index(p)}").read().split("\n") if x.startswith("STAT") and ":" in x] or [""])[-1]
     def do(s,*a,t=60): return sp.run(["ip","netns","exec",s.a,B+"/tool.bin",*map(str,a)],capture_output=True,text=True,timeout=t).stdout.strip()
-    def stats(s): return sh(f"ip netns exec {s.b} curl -s --noproxy '*' 127.0.0.1:7099/stats").strip()
+    def stats(s): return s.kstat(s.cl) if K else sh(f"ip netns exec {s.b} curl -s --noproxy '*' 127.0.0.1:7099/stats").strip()
     def cpu(s,p):
         q=sp.run(f"ip netns pids {s.a}",shell=True,capture_output=True,text=True).stdout.split()
         for x in q:

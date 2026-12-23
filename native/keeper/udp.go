@@ -153,7 +153,26 @@ func (u *udpUpstream) close() {
 	}
 }
 
+// udpHost: مين بيخدم UDP — الجلسة الدائمة ([client]) أو التنزيل المتوازي ([bondClient])
+type udpHost struct {
+	logf    func(string, ...any)
+	proxy   func() string // SOCKS المحرّك للـ UDP العادي
+	noQuic  func() bool
+	dnsPort int
+	open    func(conn net.Conn, target string)
+}
+
 func (c *client) udpAssociate(lc net.Conn, br *bufio.Reader) {
+	h := &udpHost{logf: c.cfg.logf, noQuic: func() bool { return c.cfg.noQuic }, dnsPort: c.cfg.dnsPort, open: c.openStream, proxy: func() string {
+		if rs := c.routes(); len(rs) > 0 {
+			return rs[0].socks
+		}
+		return ""
+	}}
+	h.associate(lc, br)
+}
+
+func (c *udpHost) associate(lc net.Conn, br *bufio.Reader) {
 	defer lc.Close()
 	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -167,12 +186,7 @@ func (c *client) udpAssociate(lc net.Conn, br *bufio.Reader) {
 	if _, err := lc.Write(rep); err != nil {
 		return
 	}
-	up := &udpUpstream{logf: c.cfg.logf, proxyFn: func() string {
-		if rs := c.routes(); len(rs) > 0 {
-			return rs[0].socks
-		}
-		return ""
-	}}
+	up := &udpUpstream{logf: c.logf, proxyFn: c.proxy}
 	defer up.close()
 	go func() { // hev قفل التحكم ← الجلسة دي خلصت
 		io.Copy(io.Discard, br)
@@ -203,10 +217,10 @@ func (c *client) udpAssociate(lc net.Conn, br *bufio.Reader) {
 		if err != nil {
 			continue
 		}
-		if port == 443 && c.cfg.noQuic {
+		if port == 443 && c.noQuic() {
 			continue
 		}
-		if port == c.cfg.dnsPort && n > hl {
+		if port == c.dnsPort && n > hl {
 			pkt := append([]byte(nil), buf[:n]...)
 			go c.dnsOverSession(pc, from, pkt[:hl], pkt[hl:], net.JoinHostPort(host, strconv.Itoa(port)))
 			continue
@@ -218,10 +232,10 @@ func (c *client) udpAssociate(lc net.Conn, br *bufio.Reader) {
 }
 
 // dnsOverSession: سؤال DNS واحد جوه الجلسة (DNS على TCP: طول 2 بايت + الرسالة)
-func (c *client) dnsOverSession(pc *net.UDPConn, app *net.UDPAddr, hdr, q []byte, target string) {
+func (c *udpHost) dnsOverSession(pc *net.UDPConn, app *net.UDPAddr, hdr, q []byte, target string) {
 	a, b := net.Pipe()
 	defer b.Close()
-	c.openStream(a, target)
+	c.open(a, target)
 	b.SetDeadline(time.Now().Add(10 * time.Second))
 	msg := make([]byte, 2+len(q))
 	binary.BigEndian.PutUint16(msg, uint16(len(q)))

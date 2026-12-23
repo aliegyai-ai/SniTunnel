@@ -7,10 +7,10 @@ def dual(tag,wifi,env,rules=(),secs=12,paid=True,page=False):
     with A, C:
         for x,y,n in ((A.a,C.a,200),(A.b,C.b,201)): sh(f"ip link add v{tag}{n} type veth peer name u{tag}{n}; ip link set v{tag}{n} netns {x}; ip link set u{tag}{n} netns {y}; ip -n {x} addr add 10.{n}.0.1/24 dev v{tag}{n}; ip -n {y} addr add 10.{n}.0.2/24 dev u{tag}{n}; ip -n {x} link set v{tag}{n} up; ip -n {y} link set u{tag}{n} up")
         ways=",".join(f"127.0.0.1:{1081+i}" for i in range(4))+",10.200.0.2:1081$"
-        A.cl2=A.sp(A.a,B+"/bond","client","127.0.0.1:1091","127.0.0.1:7100",ways,env=env); time.sleep(1.5); o=[]
+        A.cl2=A.client("127.0.0.1:1091",ways.split(","),env) if K else A.sp(A.a,B+"/bond","client","127.0.0.1:1091","127.0.0.1:7100",ways,env=env); time.sleep(1.5); o=[]
         F=rules[0]["from"] if rules else 0
         if F: time.sleep(max(0,A.t0+F-5-time.time()))
-        o.append(f"{'':2}wifi + data: "+A.do("get","127.0.0.1:1091",U,1,secs)); st=[x for x in A.stats().split("\n") if x.startswith("w5$")]; o.append("     data used: "+(st[0].split()[1] if st else "?"))
+        o.append(f"{'':2}wifi + data: "+A.do("get","127.0.0.1:1091",U,1,secs)); st=A.kstat(A.cl2) if K else [x for x in A.stats().split("\n") if x.startswith("w5$")]; o.append("     data used: "+(st if K else st[0].split()[1] if st else "?"))
         if not rules:
             time.sleep(1); o.insert(0,f"{'':2}wifi only  : "+A.do("get",BD,U,1,6))
             o.append("  page wifi+data: "+A.do("page","127.0.0.1:1091",ORG,24))

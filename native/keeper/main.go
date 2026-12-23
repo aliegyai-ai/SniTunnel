@@ -3,6 +3,7 @@ package main
 // keeper — «الجلسة الدائمة» (docs/keeper-design.md، problems.md #77).
 //
 //	keeper client -listen 127.0.0.1:1080 -server 127.0.0.1:7443 -via 127.0.0.1:10808[,127.0.0.1:10809]
+//	keeper bond   -listen 127.0.0.1:1080 -fallback 127.0.0.1:1091   (الأوامر على stdin — bond_net.go)
 //	keeper server -listen 127.0.0.1:7443 [-out 127.0.0.1:10900 | direct] [-ttl 15m]
 //
 // المرحلة ب: البرنامج والاختبار بس — مش جوه التطبيق ومش شغّال على الخادم.
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 
 	"snitunnel/witness"
@@ -59,6 +61,25 @@ func main() {
 		logf("يعمل على %s (المسار: %v %s)", cfg.listen, cfg.vias, cfg.routeFile)
 		fmt.Fprintln(os.Stdout, "READY")
 		wait()
+		c.close()
+	case "bond": // 2.99.58: «التنزيل المتوازي» — الطرق بتيجي من التطبيق سطر سطر على stdin
+		cfg := defaultBondConfig()
+		fs := flag.NewFlagSet("bond", flag.ExitOnError)
+		fs.StringVar(&cfg.listen, "listen", "127.0.0.1:1080", "SOCKS5 اللي hev بيكلّمه")
+		fs.StringVar(&cfg.fallback, "fallback", "", "SOCKS للتوزيع العادي لما مفيش طريق متوازي")
+		fs.BoolVar(&cfg.noQuic, "noquic", false, "والمتوازي شغّال: يرمي UDP 443 فالتطبيقات ترجع لـ TCP")
+		fs.IntVar(&cfg.dnsPort, "dnsport", cfg.dnsPort, "UDP للمنفذ ده بيعدّي جوه الجلسة")
+		fs.Parse(os.Args[2:])
+		cfg.logf = logf
+		var mu sync.Mutex
+		cfg.event = func(e string) { mu.Lock(); fmt.Fprintln(os.Stdout, e); mu.Unlock() }
+		c := newBondClient(cfg)
+		if err := c.start(); err != nil {
+			lg.Fatal(err)
+		}
+		cfg.event("READY")
+		go func() { wait(); os.Exit(0) }()
+		c.commands(os.Stdin) // stdin اتقفل = التطبيق مات
 		c.close()
 	case "server":
 		cfg := defaultServerConfig()

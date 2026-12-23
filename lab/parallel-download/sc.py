@@ -12,7 +12,7 @@ def speed(n):
     with Lab(n[:5]+"s",**SC[n]) as l:
         o=[f"== {n}: سرعة"]
         for i in range(4): o.append(f"way{i+1} x1  "+l.do("get",f"127.0.0.1:{1081+i}",U,1,5))
-        o.append("now  x8  "+l.do("get",RR,U,8,8)); c0=l.cpu("bond"); o.append("BOND x1  "+l.do("get",BD,U,1,10)); c1=l.cpu("bond"); o.append(l.stats()); o.append("BOND x8  "+l.do("get",BD,U,8,8)); o.append(f"cpu bond-client {c1[0]-c0[0]:.2f}s/10s, mem {c1[1]}MB"); return "\n".join(o)
+        o.append("now  x8  "+l.do("get",RR,U,8,8)); N="keeper" if K else "bond"; c0=l.cpu(N); o.append("BOND x1  "+l.do("get",BD,U,1,10)); c1=l.cpu(N); o.append(l.stats()); o.append("BOND x8  "+l.do("get",BD,U,8,8)); o.append(f"cpu bond-client {c1[0]-c0[0]:.2f}s/10s, mem {c1[1]}MB"); return "\n".join(o)
 def small(n):
     with Lab(n[:5]+"p",**SC[n]) as l:
         o=[f"== {n}: صفحات ورفع وسلامة"]

@@ -19,7 +19,7 @@ type serverConfig struct {
 	ttl          time.Duration
 	idle         time.Duration // مفيش أي حاجة من الموبايل المدة دي ← الحامل ميت
 	maxSessions  int
-	allowPrivate bool // للاختبار بس: يسمح بالاتصال بـ 127.0.0.1 والشبكات الداخلية
+	allowPrivate bool          // للاختبار بس: يسمح بالاتصال بـ 127.0.0.1 والشبكات الداخلية
 	retryEvery   time.Duration // عنوان مش متاح وقت التشغيل ← يتجرّب كل المدة دي (0 = 10 ثواني)
 	lim          sessionLimits
 	logf         func(string, ...any)
@@ -47,6 +47,8 @@ type server struct {
 	cfg      serverConfig
 	mu       sync.Mutex
 	sessions map[[16]byte]*srvSession
+	bonds    map[[32]byte]*bondHost // «التنزيل المتوازي» (bond_net.go)
+	bondTTL  time.Duration
 	ln       net.Listener   // أول عنوان (للاختبار)
 	lns      []net.Listener // كل العناوين: 127.0.0.1 (Xray وHysteria2) + عنوان AmneziaWG الداخلي
 	stop     chan struct{}
@@ -54,7 +56,7 @@ type server struct {
 }
 
 func newServer(cfg serverConfig) *server {
-	return &server{cfg: cfg, sessions: map[[16]byte]*srvSession{}, stop: make(chan struct{})}
+	return &server{cfg: cfg, sessions: map[[16]byte]*srvSession{}, bonds: map[[32]byte]*bondHost{}, bondTTL: bondTTL, stop: make(chan struct{})}
 }
 
 func (sv *server) start() error {
@@ -155,6 +157,8 @@ func (sv *server) close() {
 	}
 	all := sv.sessions
 	sv.sessions = map[[16]byte]*srvSession{}
+	bonds := sv.bonds
+	sv.bonds = map[[32]byte]*bondHost{}
 	for _, ss := range all {
 		if ss.timer != nil {
 			ss.timer.Stop()
@@ -164,6 +168,9 @@ func (sv *server) close() {
 	for _, ss := range all {
 		ss.sess.kill()
 	}
+	for _, b := range bonds {
+		b.sess.kill()
+	}
 }
 
 func (sv *server) carrier(c net.Conn) {
@@ -172,6 +179,10 @@ func (sv *server) carrier(c net.Conn) {
 	}
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 	br := bufio.NewReaderSize(c, 64<<10)
+	if b, err := br.Peek(1); err == nil && b[0] == bHello { // 2.99.58: جلسة على كذا طريق
+		sv.bond(c, br)
+		return
+	}
 	f, err := readFrame(br)
 	if err != nil || f.typ != fHello || len(f.payload) != 49 || f.payload[0] != protoVersion {
 		c.Close()
@@ -293,6 +304,7 @@ func (sv *server) watch() {
 			return
 		case <-t.C:
 		}
+		sv.bondSweep()
 		sv.mu.Lock()
 		list := make([]*session, 0, len(sv.sessions))
 		for _, ss := range sv.sessions {
