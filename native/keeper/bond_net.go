@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,8 +20,9 @@ import (
 
 type bondConfig struct {
 	listen   string
-	fallback string // SOCKS بيوزّع الاتصالات زي 2.99.57: للاتصالات الجديدة لما مفيش ولا طريق متوازي (خادم قديم مثلاً)
-	noQuic   bool   // والمتوازي شغّال: UDP 443 يترمي فالتطبيقات ترجع لـ TCP وتستفيد
+	fallback string          // SOCKS بيوزّع الاتصالات زي 2.99.57: للاتصالات الجديدة لما مفيش ولا طريق متوازي (خادم قديم مثلاً)
+	block    map[string]bool // نطاقات إعلانات (وأي نطاق تحتها): الاتصال بيتقفل في الموبايل من غير ما يطلع
+	noQuic   bool            // والمتوازي شغّال: UDP 443 يترمي فالتطبيقات ترجع لـ TCP وتستفيد
 	dnsPort  int
 	giveUp   time.Duration // مفيش طريق المدة دي ← الاتصالات المستنية تتقفل
 	grace    time.Duration // كان فيه طريق من أقل من كده ← الاتصال الجديد يستنى الجلسة ترجع بدل ما يطلع من الاحتياطي
@@ -93,6 +95,12 @@ func (c *bondClient) renew(old *bondSession, why string) {
 		c.mu.Unlock()
 		return
 	}
+	old.mu.Lock() // اللي اتصرف من باقة الداتا في الجلسة القديمة مايرجعش
+	c.budget = 0
+	if old.budget > old.paidUsed {
+		c.budget = old.budget - old.paidUsed
+	}
+	old.mu.Unlock()
 	c.sess = c.fresh()
 	randBytes(c.sid[:])
 	c.had = false
@@ -263,7 +271,6 @@ func (c *bondClient) lane(l *blane) error {
 	}
 	if l.paid {
 		h.id |= flagPaid
-		h.aux = c.budget
 	}
 	c.mu.Unlock()
 	if l.paid {
@@ -329,7 +336,42 @@ func (c *bondClient) local(lc net.Conn) {
 		h.associate(lc, br)
 		return
 	}
+	if c.cfg.block != nil && c.blocked(target) {
+		if tc, ok := lc.(*net.TCPConn); ok {
+			tc.SetLinger(0)
+		}
+		lc.Close()
+		return
+	}
 	c.open(&bufConn{Conn: lc, r: br}, target)
+}
+
+// blocked: الموقع أو أي نطاق فوقه في القايمة؟ (hev بيبعت الاسم مش العنوان)
+func (c *bondClient) blocked(target string) bool {
+	host, _, err := net.SplitHostPort(target)
+	if err != nil || net.ParseIP(host) != nil {
+		return false
+	}
+	for h := strings.ToLower(strings.TrimSuffix(host, ".")); h != ""; {
+		if c.cfg.block[h] {
+			c.emit("BLOCK " + target)
+			return true
+		}
+		_, h, _ = strings.Cut(h, ".")
+	}
+	return false
+}
+
+func readBlock(path string) map[string]bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	m := map[string]bool{}
+	for _, l := range strings.Fields(string(b)) {
+		m[strings.ToLower(l)] = true
+	}
+	return m
 }
 
 func (c *bondClient) open(conn net.Conn, target string) {
@@ -383,14 +425,16 @@ func (c *bondClient) direct(conn net.Conn, target string) {
 
 // watch: إحصاء للشاشة كل ثانية، وجلسة من غير طريق لفترة طويلة تتقفل
 func (c *bondClient) watch() {
-	t := time.NewTicker(time.Second)
-	defer t.Stop()
-	last := ""
+	last, same := "", 0
 	for {
+		each := time.Second
+		if same > 30 { // ساكت: مانصحّيش المعالج كل ثانية
+			each = 5 * time.Second
+		}
 		select {
 		case <-c.stop:
 			return
-		case <-t.C:
+		case <-time.After(each):
 		}
 		s := c.current()
 		s.mu.Lock()
@@ -407,8 +451,10 @@ func (c *bondClient) watch() {
 		}
 		sort.Strings(o)
 		if e := fmt.Sprintf("STAT %d %s", n, strings.Join(o, " ")); e != last {
-			last = e
+			last, same = e, 0
 			c.emit(e)
+		} else {
+			same++
 		}
 	}
 }

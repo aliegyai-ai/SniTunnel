@@ -67,9 +67,13 @@ func main() {
 		fs := flag.NewFlagSet("bond", flag.ExitOnError)
 		fs.StringVar(&cfg.listen, "listen", "127.0.0.1:1080", "SOCKS5 اللي hev بيكلّمه")
 		fs.StringVar(&cfg.fallback, "fallback", "", "SOCKS للتوزيع العادي لما مفيش طريق متوازي")
+		block := fs.String("block", "", "ملف نطاقات تتقفل في الموبايل (سطر لكل نطاق)")
 		fs.BoolVar(&cfg.noQuic, "noquic", false, "والمتوازي شغّال: يرمي UDP 443 فالتطبيقات ترجع لـ TCP")
 		fs.IntVar(&cfg.dnsPort, "dnsport", cfg.dnsPort, "UDP للمنفذ ده بيعدّي جوه الجلسة")
 		fs.Parse(os.Args[2:])
+		if *block != "" {
+			cfg.block = readBlock(*block)
+		}
 		cfg.logf = logf
 		var mu sync.Mutex
 		cfg.event = func(e string) { mu.Lock(); fmt.Fprintln(os.Stdout, e); mu.Unlock() }

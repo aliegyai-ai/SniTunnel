@@ -344,3 +344,22 @@ func TestBondGarbage(t *testing.T) {
 	}
 	r.fetch(t, fileServer(t), 1<<20)
 }
+
+func TestBondBlock(t *testing.T) {
+	t.Parallel()
+	r := newBondRig(t, 1, func(c *bondConfig) { c.block = map[string]bool{"ads.example": true, "127.0.0.1": true} })
+	for _, h := range []string{"ads.example:443", "x.Ads.example:443"} {
+		c := r.dial(t, h)
+		if _, err := io.ReadAll(c); err == nil {
+			t.Errorf("%s المفروض يتقفل", h)
+		}
+		c.Close()
+		if !r.has("BLOCK " + h) {
+			t.Errorf("%s مااتعدّش", h)
+		}
+	}
+	if r.cl.blocked("badads.example:443") || r.cl.blocked("example:443") {
+		t.Error("قفل موقع مش في القايمة")
+	}
+	r.fetch(t, fileServer(t), 1<<20)
+}
