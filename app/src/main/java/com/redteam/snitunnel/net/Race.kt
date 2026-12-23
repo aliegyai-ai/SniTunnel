@@ -252,9 +252,11 @@ object Race {
             .put("inbounds", ins).put("outbounds", outs).put("routing", JSONObject().put("rules", rules)).toString()
     }
 
-    private fun answers(port: Int) = try { Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 300) }; true } catch (_: Exception) { false }
+    internal fun answers(port: Int) = try { Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 300) }; true } catch (_: Exception) { false }
 
-    private fun freePorts(n: Int): List<Int> {
+    internal fun free(port: Int) = try { ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", port)) }; true } catch (_: Exception) { false }
+
+    internal fun freePorts(n: Int): List<Int> {
         val l = List(n) { ServerSocket(0) }
         return l.map { it.localPort }.also { l.forEach { s -> s.close() } }
     }

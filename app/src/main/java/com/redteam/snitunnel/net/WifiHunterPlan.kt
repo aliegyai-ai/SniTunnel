@@ -93,7 +93,7 @@ object WifiHunterPlan {
     }
 
     /** الاسم المكتوب في الطريقة نفسها الأول، وبعده أسماء علي */
-    private fun udpNames(bases: List<ServerProfile>, mine: List<String>) =
+    internal fun udpNames(bases: List<ServerProfile>, mine: List<String>) =
         (bases.filter { it.protocol.isHysteria }.map { it.hySni.trim().lowercase() } + mine + NAMES + MORE).filter { '.' in it && '|' !in it }.distinct()
 
     /** منافذ من مدى تنقّل المنافذ بتاع الخادم نفسه: المعروفة اللي جواه، ولو قليلة نكمّل بمنافذ موزّعة عليه */

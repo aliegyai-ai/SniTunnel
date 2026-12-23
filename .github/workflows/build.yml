@@ -5,11 +5,16 @@ on:
     branches: [ main, 'phase-*' ]   # فروع phase-* بتتبني للتجربة بس — الـ Release من main بس
   workflow_dispatch:
 
+# 2.99.57 (علي: «تمام ده اللي هنمشي عليه»): **بناء سريع** — رسالة الـ commit فيها [quick] على فرع phase-*: المحرّكات من الكاش (نفس المصدر
+# ونفس الباتشات، المفتاح = بصمتهم)، ومن غير الاختبارات الطويلة، وبينزل باسم v<النسخة>-quick. نفس اسم التطبيق ومفتاح التوقيع، فبيتسطّب فوق
+# الموجود والإعدادات بتفضل. من غير [quick] = البناء الكامل زي ما هو: كل المحرّكات من المصدر، ومفيش نشر غير لو الاختبارات كلها نجحت.
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
       contents: read    # 2.99.6: النشر بقى في job «publish» (بعد ما الاختبارات تنجح)
+    env:
+      QUICK: ${{ startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -21,8 +26,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # بصمة كل اللي بيتبني منه المحرّكات — بتتحسب هنا قبل ما خطوات البناء تعدّل في native/
+      - name: Engines key
+        id: ekey
+        run: echo "k=engines-arm64-${{ hashFiles('native/**', '.github/scripts/bump-go-deps.sh', '.github/scripts/patch-xray-quic.sh', '.github/workflows/build.yml') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: engines
+        if: env.QUICK == 'true'
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so
+            app/src/main/jniLibs/arm64-v8a/libxray.so
+            app/src/main/jniLibs/arm64-v8a/libawg.so
+            app/src/main/jniLibs/arm64-v8a/libkeeper.so
+            app/src/main/jniLibs/arm64-v8a/libsnscan.so
+          key: ${{ steps.ekey.outputs.k }}
+
       # 2.96: كل المحرّكات arm64 بس — التطبيق نفسه arm64 بس (abiFilters)، ونسخ armv7 كانت بتتبني وتترمي (وقت بناء على الفاضي)
       - name: Build libhev-socks5-tunnel.so
+        if: steps.engines.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 --branch 2.21.0 --recurse-submodules --shallow-submodules https://github.com/heiher/hev-socks5-tunnel /tmp/hev   # نسخة مثبّتة — ماتتغيّرش لوحدها
           cd /tmp/hev
@@ -51,11 +73,13 @@ jobs:
       # 2.97 (علي: «شيله»): GooseRelay اتشال (libgooseclient.so — 3.2 ميجا). البناء القديم في تاريخ الملف لو رجع.
 
       - uses: actions/setup-go@v5
+        if: steps.engines.outputs.cache-hit != 'true'
         with:
           go-version: 'stable'
           cache: false
 
       - name: Build Xray-core for android (arm64)
+        if: steps.engines.outputs.cache-hit != 'true'
         run: |
           set -e
           # 2.98: نسخة مثبّتة (كان بيبني من master — أي تغيير مكسّر عندهم كان بيوصل للموبايل). لما تغيّرها، خطوة الاختبار تحت بتتأكد.
@@ -79,6 +103,7 @@ jobs:
       # AmneziaWG: المحرّك الرسمي (amneziawg-go، نسخة مثبّتة في native/awgsocks/go.mod) جوه netstack
       # + SOCKS5 (TCP + UDP) — نفس طريقة Hysteria2، من غير TUN تاني ومن غير root
       - name: Build AmneziaWG client (awgsocks) for android (arm64)
+        if: steps.engines.outputs.cache-hit != 'true'
         run: |
           set -e
           cd "$GITHUB_WORKSPACE/native/awgsocks"
@@ -100,6 +125,7 @@ jobs:
       # 2.99.25: keeper — «الجلسة الدائمة» (problems.md #77). للموبايل (libkeeper.so) ولخادم لينكس (بيتنشر مع الإصدار
       # عشان server/keeper-setup.sh ينزّله ويتأكد من الـ sha256). Go بس، من غير مكتبات برّه.
       - name: Build keeper (android arm64 + linux amd64 for the server)
+        if: steps.engines.outputs.cache-hit != 'true'
         run: |
           set -e
           cd "$GITHUB_WORKSPACE/native/keeper"
@@ -111,12 +137,14 @@ jobs:
           cd "$RUNNER_TEMP/keeper-linux" && sha256sum keeper-linux-amd64 > keeper-linux-amd64.sha256 && cat keeper-linux-amd64.sha256
 
       - uses: actions/upload-artifact@v4
+        if: env.QUICK != 'true'
         with:
           name: keeper-linux
           path: ${{ runner.temp }}/keeper-linux/
 
       # shaper — تهدية الفيديو على الخادم (problems.md #99). للخادم بس، مش جوه التطبيق. server/video-shaper.sh بينزّله من الإصدار.
       - name: Build shaper (linux amd64 for the server)
+        if: env.QUICK != 'true'
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/shaper-linux"
@@ -125,12 +153,14 @@ jobs:
           cd "$RUNNER_TEMP/shaper-linux" && sha256sum shaper-linux-amd64 > shaper-linux-amd64.sha256 && cat shaper-linux-amd64.sha256
 
       - uses: actions/upload-artifact@v4
+        if: env.QUICK != 'true'
         with:
           name: shaper-linux
           path: ${{ runner.temp }}/shaper-linux/
 
       # witness — «الشاهد» على الخادم (problems.md #100). جهة الموبايل («المحقّق») جوه libkeeper.so. server/witness.sh بينزّله من الإصدار.
       - name: Build witness (linux amd64 for the server)
+        if: env.QUICK != 'true'
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/witness-linux"
@@ -139,6 +169,7 @@ jobs:
           cd "$RUNNER_TEMP/witness-linux" && sha256sum witness-linux-amd64 > witness-linux-amd64.sha256 && cat witness-linux-amd64.sha256
 
       - uses: actions/upload-artifact@v4
+        if: env.QUICK != 'true'
         with:
           name: witness-linux
           path: ${{ runner.temp }}/witness-linux/
@@ -168,6 +199,7 @@ jobs:
       # Rust صافية ومثبّتة (Cargo.lock)، من غير مترجم C — problems.md #104
       # ده كودنا: لو الاختبارات أو البناء فشلوا، البناء كله يفشل عشان نعرف على طول.
       - name: Build snscan (Rust) for android (arm64)
+        if: steps.engines.outputs.cache-hit != 'true'
         run: |
           set -e
           rustup target add aarch64-linux-android
@@ -179,6 +211,18 @@ jobs:
           cp native/snscan/target/aarch64-linux-android/release/snscan app/src/main/jniLibs/arm64-v8a/libsnscan.so
           file app/src/main/jniLibs/arm64-v8a/libsnscan.so
           ls -la app/src/main/jniLibs/arm64-v8a/libsnscan.so
+
+      - uses: actions/cache/save@v4
+        if: steps.engines.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so
+            app/src/main/jniLibs/arm64-v8a/libxray.so
+            app/src/main/jniLibs/arm64-v8a/libawg.so
+            app/src/main/jniLibs/arm64-v8a/libkeeper.so
+            app/src/main/jniLibs/arm64-v8a/libsnscan.so
+          key: ${{ steps.ekey.outputs.k }}
 
       # 2.90 (طلب علي): «القاعدة المصرية» للصيّاد — سجلات الشهادات (crt.sh بـ psql + احتياطية) + Tranco/Umbrella/Majestic + Common Crawl
       # + قوايم يدوية، وفلترة بالـ DNS وعلامة Cloudflare. بتتحفظ في كاش شهري بس لو كبيرة (good=true)، وإلا البناء الجاي
@@ -226,7 +270,7 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: snitunnel
         # 2.99.12: اختبارات الوحدة (CfPolicyTest …) قبل البناء — لو فشلت، مفيش APK
-        run: gradle testReleaseUnitTest assembleRelease --no-daemon
+        run: gradle ${{ env.QUICK != 'true' && 'testReleaseUnitTest' || '' }} assembleRelease --no-daemon
 
       - name: Remove signing key
         if: always()
@@ -250,6 +294,7 @@ jobs:
   # ── 2.99.6 (علي: «موافق» 21:45): الاختبارات في job لوحدها شغّالة **مع** بناء الـ APK (كانت ورا بعض: ~17 دقيقة) ──
   # النشر (publish) مابيحصلش غير لو الاتنين نجحوا — نفس الحماية: أي اختبار يفشل، النسخة ماتتنشرش.
   test:
+    if: ${{ !(startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -443,12 +488,37 @@ jobs:
           gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 witness-linux/witness-linux-amd64 witness-linux/witness-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
             --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
 
+  # ── البناء السريع: للتجربة على الموبايل قبل البناء الكامل. من غير ملفات الخادم، والاختبارات الطويلة مااتشغّلتش عليه ──
+  publish_quick:
+    needs: build
+    if: ${{ startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SniTunnel-apk
+          path: apk/
+      - name: Publish quick pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VER=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)
+          TAG="v$VER-quick"
+          gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
+          cp apk/app-release.apk "SniTunnel-$VER-quick.apk"
+          gh release create "$TAG" "SniTunnel-$VER-quick.apk" --prerelease --title "SNI Tunnel $VER (quick)" \
+            --notes "بناء سريع للتجربة من فرع ${GITHUB_REF_NAME} — من غير الاختبارات الطويلة" --target "$GITHUB_SHA"
+
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──
   # (بعد اختراق Trivy في مارس 2026، النسخة مثبّتة على v0.69.3 الآمنة، وبنتأكد من الـ checksum)
   # 1) أسرار في الكود  2) مكتبات Gradle  3) المحرّكات المبنية (Go)  4) سكربتات السيرفر
   security:
     needs: build
-    if: always()
+    if: ${{ always() && !(startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

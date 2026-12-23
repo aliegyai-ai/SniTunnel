@@ -82,6 +82,8 @@ data class TunnelConfig(
     // AmneziaWG — ملف .conf كامل (من AwgConf.build)
     val awgConf: String = "",
     val awgEndpoint: String = "",
+    /** 2.99.57 «أسرع 4 مع بعض»: كل الطرق السريعة للخادم (الأربعة الأوائل بيشتغلوا، والباقي احتياطي). فاضية = طريق واحد عادي */
+    val team: List<com.redteam.snitunnel.net.TeamLane> = emptyList(),
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",

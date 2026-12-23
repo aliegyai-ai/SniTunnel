@@ -129,6 +129,23 @@ object WifiHunterMath {
         return out.take(n)
     }
 
+    /**
+     * 2.99.57 «أسرع 4 مع بعض»: الأسرع الأول، ومايزيدوش عن اتنين على نفس المنفذ طول ما فيه غيرهم قريب منهم في السرعة (المشغّل ممكن
+     * يبطّئ منفذ كله)، وAmneziaWG واحد بس (الخادم بيعرف الموبايل بمفتاح واحد). [first] = المستخدم عاوز يبدأ بيه.
+     */
+    fun team(rows: List<WifiScore>, n: Int = TeamBrain.SIZE, first: String? = null): List<WifiScore> {
+        val rest = rows.filter { it.accepted }.distinctBy { it.way.id }.sortedByDescending { it.mbps }.toMutableList()
+        val out = ArrayList<WifiScore>()
+        rows.firstOrNull { it.way.id == first }?.let { f -> out += f; rest.removeAll { it.way.id == f.way.id } }
+        while (out.size < n) {
+            if (out.any { it.way.family == WifiHunterPlan.AWG }) rest.removeAll { it.way.family == WifiHunterPlan.AWG }
+            val top = rest.firstOrNull() ?: break
+            val pick = rest.firstOrNull { r -> r.mbps >= top.mbps * 0.6 && out.count { it.way.family == r.way.family && it.way.port == r.way.port } < 2 } ?: top
+            out += pick; rest -= pick
+        }
+        return out
+    }
+
     /** سرعة كل موقع: أحسن قياس في أعلى مرحلة لكل اسم — عشان نقول «المواقع السريعة» */
     fun bySite(all: List<WifiScore>): List<WifiScore> = all.filter { it.ok && it.way.site.isNotBlank() }
         .groupBy { it.way.site }.values.map { l -> l.maxWith(compareBy({ it.stage }, { it.mbps })) }.sortedByDescending { it.mbps }

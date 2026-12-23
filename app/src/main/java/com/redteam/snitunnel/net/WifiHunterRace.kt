@@ -49,13 +49,15 @@ class WifiHunterRace(
     private val quit: () -> Boolean = { false },
     private val onStep: (Step) -> Unit = {}
 ) {
-    enum class Phase { LINE, SCREEN, SEMI, FINAL, MORE, DONE }
+    enum class Phase { LINE, SCREEN, SEMI, FINAL, MORE, TEAM, DONE }
 
     /**
      * البحث عن الاحتياطي بعد السباق: لحد [goal] طريق مقبول، أو [maxBytes]/[maxMs] (من أول السباق كله)، أو [patience] محاولة من غير ولا
      * طريق مقبول. [pool] = كل اللي ممكن يتجرّب. [control] = طرق من نوع تاني بتتقاس بس لو مفيش ولا واحد عدّى — عشان نعرف العيب في مين
      */
-    class Deep(val pool: List<WifiWay>, val goal: Int, val maxBytes: Long, val maxMs: Long, val patience: Int, val control: List<WifiWay> = emptyList())
+    class Deep(val pool: List<WifiWay>, val goal: Int, val maxBytes: Long, val maxMs: Long, val patience: Int, val control: List<WifiWay> = emptyList(),
+               /** من دفتر السرعة: (طريق، كان سريع؟) — تلميح ضعيف، القياس الجديد بيغلبه */
+               val hints: List<Pair<WifiWay, Boolean>> = emptyList())
 
     data class Step(val phase: Phase, val done: Int, val of: Int, val sites: List<Pair<String, WifiSample>>, val line: WifiScore,
                     val scores: List<WifiScore>, val best: WifiScore?, val now: String = "", val tried: Int = 0)
@@ -63,7 +65,9 @@ class WifiHunterRace(
     data class Outcome(val line: WifiScore, val sites: List<Pair<String, WifiSample>>, val scores: List<WifiScore>, val best: WifiScore?,
                        val verdict: WifiHunterMath.Verdict, val ms: Long, val bytes: Long,
                        /** كام طريق اتجرّب فعلاً، وأحسن طريق من النوع التاني لو اتقاس (null = ماكانش له داعي) */
-                       val tried: Int = scores.size, val control: WifiScore? = null)
+                       val tried: Int = scores.size, val control: WifiScore? = null,
+                       /** 2.99.57: سرعة أسرع 4 وهم شغّالين مع بعض (0 = مااتقاستش) */
+                       val together: Double = 0.0)
 
     companion object {
         const val MAX_BYTES = 130_000_000L
@@ -111,9 +115,10 @@ class WifiHunterRace(
         semi()
         var best = finals(WifiHunterMath.keep(scores.values.filter { it.stage == 2 }, if (same) FINALS / 2 else FINALS, 1, slack = 1.6, always = known).map { it.way })
         if (deep != null) best = more(deep, best)
+        val all = together()
         step(Phase.DONE, 1, 1)
         return Outcome(line, sites, scores.values.toList(), best, WifiHunterMath.verdict(best, line, maxOf(line.mbps, sites.maxOfOrNull { it.second.mbps } ?: 0.0, line.runs.maxOrNull() ?: 0.0)), ms, probe.used,
-            scores.size, control)
+            scores.size, control, all)
     }
 
     /** المعروف الأول، وبعدين واحد من كل بروتوكول بالدور: أول إجابة مفيدة بتيجي بدري */
@@ -239,6 +244,24 @@ class WifiHunterRace(
         return win
     }
 
+    /**
+     * 2.99.57: الأربعة اللي هيتوصّل بيهم، بينزّلوا في نفس اللحظة. جمع سرعاتهم كل واحد لوحده رقم مضلّل: لو الخط نفسه هو الحد
+     * بيتقسم عليهم، ولو المشغّل بيبطّئ كل طريق لوحده بتتجمع فعلاً — القياس هو اللي بيقول.
+     */
+    private suspend fun together(): Double {
+        val t = WifiHunterMath.team(scores.values.toList()).map { it.way }
+        val room = (maxOf(capBytes, maxBytes) - probe.used) * 9 / 10
+        if (deep == null || t.size < 2 || room < 1_500_000L * t.size) return 0.0
+        step(Phase.TEAM, 0, 1)
+        probe.prepare(t)
+        val sum = coroutineScope {
+            val up = t.map { w -> async { w to probe.open(w) } }.map { it.await() }.filter { it.second != null }.map { it.first }
+            if (up.size < 2) 0.0 else up.map { w -> async { probe.down(w, minOf(4_000_000L, room / up.size), 2500, 2).mbps } }.sumOf { it.await() }
+        }
+        t.forEach { probe.close(it) }
+        return sum
+    }
+
     // ---------- 2.99.56: الاحتياطي ----------
 
     private fun accepted() = scores.values.filter { it.accepted }
@@ -265,6 +288,7 @@ class WifiHunterRace(
             s.mbps < WifiHunterMath.GOOD / 2 -> brain.learn(s.way, false, 0.5)
             s.mbps >= WifiHunterMath.GOOD * 1.5 -> brain.learn(s.way, true, 0.4)
         }
+        for ((w, ok) in d.hints) if (w.id !in scores) { brain.learn(w, ok, 0.3); brain.putBack(w) }
         capBytes = d.maxBytes; capMs = d.maxMs
         // اللي نقارن بيه لو طريق فرصته عالية وقع: الفايز نفسه، وإلا الخط المباشر
         val ref = accepted().filter { !it.way.solo }.minByOrNull { it.pageMs }?.way ?: lineWay.takeIf { line.mbps >= WifiHunterMath.GOOD * 1.3 }

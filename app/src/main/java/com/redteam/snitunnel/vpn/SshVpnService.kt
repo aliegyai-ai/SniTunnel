@@ -145,7 +145,7 @@ class SshVpnService : VpnService() {
         // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
         val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
             .ifEmpty { if (cfg.lite) listOf(LITE_DNS) else emptyList() }
-        if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria || manager.usesAwg)) {
+        if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria || manager.usesAwg || manager.usesTeam)) {
             // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
             customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
         } else if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
@@ -390,6 +390,8 @@ class SshVpnService : VpnService() {
                     names.map { p0.copy(vSni = it) }
                 }
                 if (attempt == 1) VpnStateHolder.pinTry.value = com.redteam.snitunnel.PinTry()
+                // 2.99.57 (#114): «أسرع 4 مع بعض» لنفس النوع المثبّت — وكل تالت محاولة، والباقي بطريق واحد
+                if (fast.isNotEmpty() && attempt % 3 == 1) connectTeam(net)?.let { memProfileId = id; return it }
                 say("المحاولة $attempt على ${p0.name}…")
                 AppLog.i(TAG, "📌 ثابت على ${p0.name} — المحاولة $attempt")
                 var last: Exception? = null
@@ -431,6 +433,28 @@ class SshVpnService : VpnService() {
         })
     }
 
+    /** 2.99.57 «أسرع 4 مع بعض» (problems.md #114): null = المستخدم مااختارهاش على الشبكة دي، أو ولا طريق رد */
+    private fun connectTeam(net: String): Pair<TunnelManager, TunnelConfig>? {
+        val lanes = com.redteam.snitunnel.net.WifiHunter.team(this, net).ifEmpty { return null }
+        setState(VpnStatus.CONNECTING, "جارٍ الاتصال بأسرع الطرق معاً…")
+        val p = lanes[0].profile
+        val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
+            workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
+        try {
+            val cfg = buildCfg(p).copy(team = lanes)
+            mgr.connect(cfg)
+            if (!shouldRun) throw InterruptedException()
+            com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
+            memProfileId = p.id; curCombo = p; wifiFast = true; fallbackName = null
+            return mgr to cfg
+        } catch (e: Exception) {
+            try { mgr.disconnect() } catch (_: Exception) {}
+            if (e is InterruptedException || !shouldRun) throw InterruptedException()
+            AppLog.w(TAG, "أسرع الطرق معاً لم تفتح — أجرّب طريقاً واحداً", e)
+            return null
+        }
+    }
+
     private fun connectWithFallback(cfg0: TunnelConfig, profile: ServerProfile): Pair<TunnelManager, TunnelConfig> {
         val st = com.redteam.snitunnel.AppSettings(this)
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
@@ -443,6 +467,7 @@ class SshVpnService : VpnService() {
         val net = com.redteam.snitunnel.NetworkMemory.current(this).first
         memNet = net
         com.redteam.snitunnel.net.SpeedLimit.apply(this, net)   // 2.94: حد السرعة للشبكة دي (قبل الاتصال — Hysteria بياخده في الإعداد)
+        if (startedBy != BY_USER && startedBy != BY_HUNTER) connectTeam(net)?.let { return it }
         // 2.99.22 (problems.md #72): البدائل بترتيب الطرق — Reality ← Hysteria2 ← AmneziaWG ← Cloudflare (واحد من كل نوع،
         // حتى لو مانجحش قبل كده على الشبكة دي)، وبعدهم اللي نجح قبل كده على الشبكة دي
         val others = if (!st.autoFallback) emptyList() else {
@@ -564,7 +589,7 @@ class SshVpnService : VpnService() {
     /** الطريقة اللي المستخدم اختارها — بنرجع لها لما نسيب الواي فاي اللي كنا عليه بأسرع طريق */
     @Volatile private var pickedId = ""
     /** « · أسرع طريق على هذا الواي فاي» — عشان يبان ليه الطريقة غير المختارة */
-    private fun viaNote() = (fallbackName?.let { " · بديل: $it" } ?: "") + if (wifiFast) " · أسرع طريق على هذا الواي فاي" else ""
+    private fun viaNote() = (fallbackName?.let { " · بديل: $it" } ?: "") + if (wifiFast && tunnelManager?.usesTeam != true) " · أسرع طريق على هذا الواي فاي" else ""
 
     private fun startTunnel(cfg0: TunnelConfig, profile: ServerProfile) {
         if (worker != null) {
@@ -730,7 +755,7 @@ class SshVpnService : VpnService() {
             if (hyReconfigure > 0) {
                 val scope = hyReconfigure
                 hyReconfigure = 0
-                if (scope == 2 || tunnelManager?.usesHysteria == true) {
+                if (scope == 2 || tunnelManager?.usesHysteria == true || tunnelManager?.usesTeam == true) {
                     AppLog.i(TAG, if (scope == 2) "حد السرعة تغيّر — إعادة اتصال لتطبيقه بالكامل (منع QUIC والمخازن)"
                         else "إعداد Hysteria2 تغيّر (شكل الاتصال) — إعادة اتصال لتطبيقه")
                     activeCfg = reconnect(activeCfg)
@@ -759,10 +784,12 @@ class SshVpnService : VpnService() {
                 val fixed = store.pinnedId.value != null
                 val best = if (fixed) null else com.redteam.snitunnel.NetworkMemory.best(this, store.profiles.value.map { it.id }, newNet)
                 // 2.99.52: رجعنا لواي فاي متقاس ← أسرع طريق فيه؛ سبناه ← الطريقة نفسها بإعدادها الأصلي (الاسم السريع هناك ممكن يكون مقفول هنا)
-                val fast = store.get(memProfileId)?.takeIf { startedBy != BY_USER && !fixed }?.let { com.redteam.snitunnel.net.WifiHunter.forConnect(this, newNet, it).firstOrNull() }
+                val crew = if (startedBy == BY_USER || fixed) emptyList() else com.redteam.snitunnel.net.WifiHunter.team(this, newNet)
+                val fast = crew.firstOrNull()?.profile
+                    ?: store.get(memProfileId)?.takeIf { startedBy != BY_USER && !fixed }?.let { com.redteam.snitunnel.net.WifiHunter.forConnect(this, newNet, it).firstOrNull() }
                 wifiFast = fast != null
                 if (fast != null) {
-                    try { activeCfg = buildCfg(fast); memProfileId = fast.id; fallbackName = null; curCombo = fast } catch (_: Exception) {}
+                    try { activeCfg = buildCfg(fast).copy(team = crew); memProfileId = fast.id; fallbackName = null; curCombo = fast } catch (_: Exception) {}
                 } else if (cur.ok == 0 && best != null && best != memProfileId) {
                     store.get(best)?.let { bp ->
                         try { val bpv = com.redteam.snitunnel.net.RealitySni.pick(this, bp, newNet)
@@ -892,6 +919,8 @@ class SshVpnService : VpnService() {
     /** المحرّك الجديد جاهز ← keeper يعرف يوصل للخادم منين (بيتقرا قبل كل حامل) */
     private fun keeperRoute(mgr: TunnelManager, cfg: TunnelConfig) {
         if (!useKeeper) return
+        // 2.99.57: keeper بيعدّي كل حاجة في اتصال واحد = طريق واحد من الأربعة. والفريق أصلاً مابيقعش كله مع بعض
+        if (mgr.usesTeam) { if (keeperActive) keeperFallback("أسرع الطرق معاً تعمل مباشرة"); return }
         try {
             com.redteam.snitunnel.net.KeeperBridge.writeRoute(cacheDir.absolutePath, mgr.socksPort,
                 if (mgr.usesAwg) cfg.awgConf else null)
@@ -901,6 +930,7 @@ class SshVpnService : VpnService() {
     /** يشغّل keeper ويستنى أول حامل. لو keeper الخادم مش بيرد ← المحرّك مباشرة (زي من غير الجلسة الدائمة) */
     private fun startKeeperOrDirect(mgr: TunnelManager): Int {
         if (!useKeeper) return mgr.socksPort
+        if (mgr.usesTeam) { keeperFailAt = System.currentTimeMillis(); return mgr.socksPort }
         val k = com.redteam.snitunnel.net.KeeperBridge(applicationInfo.nativeLibraryDir, cacheDir.absolutePath, HEV_PORT)
         try {
             k.start()
@@ -936,7 +966,7 @@ class SshVpnService : VpnService() {
         val now = System.currentTimeMillis()
         if (keeperFailAt == 0L || now - keeperFailAt < 5 * 60_000L) return
         if (VpnStateHolder.status.value != VpnStatus.CONNECTED) return
-        val tm = tunnelManager ?: return
+        val tm = tunnelManager?.takeIf { !it.usesTeam } ?: return
         keeperRetrying = true
         thread(name = "keeper-retry") {
             val k = com.redteam.snitunnel.net.KeeperBridge(applicationInfo.nativeLibraryDir, cacheDir.absolutePath, HEV_PORT)
@@ -1170,6 +1200,7 @@ class SshVpnService : VpnService() {
         // 2.99.56 (#113): أسرع طريق على الواي فاي وقع ← الاحتياطي السريع المحفوظ، قبل أي طريقة تانية
         val fastLost = mutableListOf<com.redteam.snitunnel.profile.ServerProfile>()
         val triedSni = mutableSetOf<String>()   // 2.99.22: أسماء Reality اللي فشلت في الإعادة دي
+        if (cfg.team.isNotEmpty() && com.redteam.snitunnel.net.SpeedLimit.isActive()) cfg = cfg.copy(team = emptyList())   // حد السرعة اتفعّل: طريق واحد
         while (shouldRun) {
             attempt++
             try {
@@ -1199,6 +1230,12 @@ class SshVpnService : VpnService() {
                 AppLog.w(TAG, "محاولة إعادة الاتصال $attempt فشلت", e)
                 recordFailure(e)
                 if (memProfileId.isNotBlank()) com.redteam.snitunnel.NetworkMemory.recordFailure(this, memNet, memProfileId)
+                // 2.99.57 (#114): الفريق كله مابيردّش مرتين ← طريق واحد زي الأول
+                if (cfg.team.isNotEmpty()) {
+                    if (attempt >= 2) { AppLog.w(TAG, "أسرع الطرق معاً لا تعود — أجرّب طريقاً واحداً"); cfg = cfg.copy(team = emptyList()) }
+                    try { Thread.sleep(delayMs) } catch (_: InterruptedException) { return cfg }
+                    continue
+                }
                 // 2.99.22: Reality تلقائي — الاسم فشل ← الاسم اللي بعده على طول (لحد 3 أسماء في الإعادة الواحدة)
                 val rc = curCombo
                 if (rc != null && com.redteam.snitunnel.net.RealitySni.isAuto(rc)) {
@@ -1270,6 +1307,8 @@ class SshVpnService : VpnService() {
 
     /** الاتصال وصل (أول مرة أو بعد إعادة) — نبدأ نعدّ عمر التركيبة */
     private fun comboStarted() {
+        // 2.99.57: الفريق كذا طريق — نجاحه وعمره مش بتوع تركيبة واحدة
+        if (tunnelManager?.usesTeam == true) { comboSince = 0; com.redteam.snitunnel.net.ComboLife.resetLive(); return }
         val p = curCombo ?: com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.also { curCombo = it } ?: return
         comboSince = System.currentTimeMillis()
         // 2.89: الـ VPN اتصل عبر Cloudflare ← حكم الصيّاد «Cloudflare مغلق» على الشبكة دي بيتشال فوراً
@@ -1500,7 +1539,7 @@ class SshVpnService : VpnService() {
 
     /** السطر تحت زرار الاتصال: «Reality · s.ytimg.com» لـ Reality، وإلا زي قبل كده */
     private fun connLabel(mgr: TunnelManager, cfg: TunnelConfig): String =
-        curCombo?.takeIf { com.redteam.snitunnel.net.RealitySni.isReality(it) }?.let { "Reality · ${it.vSni}" }
+        if (mgr.usesTeam) mgr.activeSni.orEmpty() else curCombo?.takeIf { com.redteam.snitunnel.net.RealitySni.isReality(it) }?.let { "Reality · ${it.vSni}" }
             ?: mgr.activeSni ?: cfg.sniList.firstOrNull() ?: ""
 
     private fun nextFallback(tried: MutableSet<String>): Pair<ServerProfile, TunnelConfig>? {

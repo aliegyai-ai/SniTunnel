@@ -273,6 +273,7 @@ class WifiHunterTest {
         val (o, _, _) = deep(40.0, "names", 3, false, 60, 1000, 30) { ++asked > 260 }
         val n = o.scores.count { it.accepted }
         assertTrue("$n", n in 1..59); assertTrue(o.best != null)
+        assertTrue("سرعتهم مع بعض: ${o.together}", o.together > 0)
     }
 
     @Test fun brainBlamesTheRightCause() {

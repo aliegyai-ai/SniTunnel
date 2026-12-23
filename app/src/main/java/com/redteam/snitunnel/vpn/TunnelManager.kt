@@ -87,6 +87,9 @@ class TunnelManager(
     /** Hysteria2: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه زي Xray */
     val usesHysteria: Boolean get() = hysteriaX != null
     val usesXray: Boolean get() = xray != null
+    /** 2.99.57 «أسرع 4 مع بعض»: كذا طريق في محرّك Xray واحد */
+    @Volatile private var team: com.redteam.snitunnel.net.TeamBridge? = null
+    val usesTeam: Boolean get() = team != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -101,6 +104,7 @@ class TunnelManager(
     @Throws(Exception::class)
     fun connect(cfg: TunnelConfig) {
         com.redteam.snitunnel.net.NativeReaper.killOrphans(nativeLibDir)
+        if (cfg.team.isNotEmpty()) return connectTeam(cfg)
         when (cfg.transport) {
             TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD ->
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
@@ -151,6 +155,25 @@ class TunnelManager(
         } catch (e: Exception) {
             failLog("فشل Hysteria2 — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    private fun connectTeam(cfg: TunnelConfig) {
+        val t0 = System.nanoTime()
+        val b = com.redteam.snitunnel.net.TeamBridge(nativeLibDir, workDir, socksPort, cfg.team)
+        udpOverUdpgw = true
+        dnsViaUdpgw = false
+        try {
+            b.start()
+            team = b
+            activeSni = b.label
+            lastAddresses = emptyList()
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            AppLog.i(TAG, "نجح ${b.label} خلال ${lastConnectMs}ms")
+        } catch (e: Exception) {
+            failLog("فشل الاتصال بأسرع الطرق معاً — ${b.diag()}", e)
+            try { b.stop() } catch (_: Exception) {}
             throw e
         }
     }
@@ -473,6 +496,7 @@ class TunnelManager(
     fun relayStuckMs(): Long = xray?.relayStuckMs() ?: 0L
 
     fun isConnected(): Boolean {
+        team?.let { return it.isAlive() }
         hysteriaX?.let { return it.isAlive() }
         awg?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
@@ -482,6 +506,7 @@ class TunnelManager(
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {
+        team?.let { return "team ${it.diag()}" }
         hysteriaX?.let { return "hysteria ${it.diag()}" }
         awg?.let { return "amneziawg ${it.diag()}" }
         xray?.let { return "vless ${it.diag()}" }
@@ -503,6 +528,8 @@ class TunnelManager(
         hysteriaX = null
         try { awg?.stop() } catch (_: Exception) {}
         awg = null
+        try { team?.stop() } catch (_: Exception) {}
+        team = null
         socks = null
         ssh = null
         wsBridge = null

@@ -43,14 +43,14 @@ object CloudflareHunter {
     } catch (_: Exception) { null }
 
     /** سرعة تحميل حقيقية من عنوان معيّن (speed.cloudflare.com متاح على أي عنوان Cloudflare) */
-    internal fun speed(ip: String, seconds: Int = 4): Double? = try {
+    internal fun speed(ip: String, seconds: Int = 4, bytes: Long = 20_000_000): Double? = try {
         Socket().use { raw ->
             raw.connect(InetSocketAddress(InetAddress.getByName(ip), 443), 5000)
             raw.soTimeout = 8000
             val host = "speed.cloudflare.com"
             val s = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, host, 443, true) as SSLSocket
             s.startHandshake()
-            s.outputStream.write("GET /__down?bytes=20000000 HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
+            s.outputStream.write("GET /__down?bytes=$bytes HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
             val inp = s.inputStream
             val buf = ByteArray(64 * 1024)
             var total = 0L

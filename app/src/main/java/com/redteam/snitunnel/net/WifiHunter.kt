@@ -41,11 +41,12 @@ object WifiHunter {
     private const val FRESH_MS = 14L * 24 * 3600_000
     /** شبكة واي فاي طلعت بتحجب: اليوم ده صيّاد الحجب هو اللي يشتغل عليها على طول */
     private const val BLOCKED_MS = 24 * 3600_000L
-    private const val KNOWN = 4
+    private const val KNOWN = 6
+    /** قياس أقدم من كده مابيلمّحش للبحث (الشبكة بتتغيّر) */
+    private const val HINT_MS = 3 * 24 * 3600_000L
     /** الطريق المقبول اللي مااتقاسش تاني بيفضل احتياطي أسبوع */
     private const val KEEP_MS = 7 * 24 * 3600_000L
     private const val MAX_SAVED = 80
-    private const val QUICK_BYTES = 40_000_000L
     /** أقل من كده مايكفيش قياس محترم */
     private const val MIN_BYTES = 25_000_000L
 
@@ -56,6 +57,9 @@ object WifiHunter {
     enum class Depth(val bytes: Long, val min: Int, val goal: Int, val patience: Int) {
         NORMAL(WifiHunterRace.MAX_BYTES, 3, 6, 12), DEEP(300_000_000, 8, 20, 60), MAX(1_000_000_000, 30, 60, 200)
     }
+
+    /** [MAYBE] = عيّنة صغيرة سريعة، لسه ماتأكدتش */
+    enum class Dot { FAST, SLOW, MAYBE }
 
     data class State(
         val running: Boolean = false, val serverKey: String = "", val netKey: String = "", val net: String = "",
@@ -68,7 +72,11 @@ object WifiHunter {
         /** «Hysteria2 وAmneziaWG فقط» · العمق (null = من غير مرحلة الاحتياطي) · كام طريق اتجرّب · أحسن طريق من نوع تاني لو ولا واحد عدّى */
         val udpOnly: Boolean = false, val depth: Depth? = null, val tried: Int = 0, val control: WifiScore? = null,
         /** AmneziaWG مااتقاسش لأن النفق الحالي شغّال عليه */
-        val noAwg: Boolean = false, val quitting: Boolean = false
+        val noAwg: Boolean = false, val quitting: Boolean = false,
+        /** 2.99.57: سرعة أسرع 4 وهم شغّالين مع بعض (0 = مااتقاستش) */
+        val together: Double = 0.0,
+        /** كل طريق اتجرّب بالترتيب — نقط الشاشة */
+        val dots: List<Dot> = emptyList()
     ) {
         /** اللي وصلوا 5 Mbps */
         val accepted: Int get() = rows.count { it.accepted }
@@ -102,16 +110,13 @@ object WifiHunter {
     fun takes(ctx: Context, netKey: String) = handles(netKey) && !passing && System.currentTimeMillis() - sp(ctx).getLong("b_$netKey", 0) > BLOCKED_MS
 
     private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences("wifi_hunter", Context.MODE_PRIVATE)
-    /** «الاتصال بأسرع طريق تلقائياً على هذه الشبكة» — شغّال من الأول */
-    fun auto(ctx: Context) = sp(ctx).getBoolean("auto", true)
-    fun setAuto(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean("auto", on).also { e -> if (on) sp(ctx).all.keys.filter { it.startsWith("p_") }.forEach(e::remove) }.apply()
     /** آخر اختيار في القسم: «Hysteria2 وAmneziaWG فقط»؟ (العمق مابيتحفظش: 1000 ميغابايت مايتصرفوش بدوسة قديمة) */
-    fun udpOnly(ctx: Context) = sp(ctx).getBoolean("udp_only", false)
+    fun udpOnly(ctx: Context) = sp(ctx).getBoolean("udp_only", true)
     fun setUdpOnly(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean("udp_only", on).apply()
     /** AmneziaWG مش هيدخل القياس دلوقتي؟ (النفق الشغّال بنفس مفتاحه) */
     fun awgInUse() = onAwg()
     /** المستخدم اختار طريقة بإيده على الشبكة دي: كلمته بتمشي على «أسرع طريق» لحد قياس جديد أو «اتصل بأسرع طريق» */
-    fun userPicked(ctx: Context) { sp(ctx).edit().remove(PIN).apply(); NetworkMemory.current(ctx).first.let { if (handles(it)) sp(ctx).edit().putLong("p_$it", System.currentTimeMillis()).apply() } }
+    fun userPicked(ctx: Context) { sp(ctx).edit().remove(PIN).apply(); NetworkMemory.current(ctx).first.let { if (handles(it)) sp(ctx).edit().putLong("p_$it", System.currentTimeMillis()).remove("tm_$it").apply() } }
     /** صيّاد الحجب لقى إن الخادم نفسه هو الواقف ← الشبكة دي مابتحجبش، ومانفتكرش إنها كده 24 ساعة */
     fun notBlocked(ctx: Context, netKey: String) { if (sp(ctx).contains("b_$netKey")) sp(ctx).edit().remove("b_$netKey").apply() }
 
@@ -119,7 +124,7 @@ object WifiHunter {
     private const val PIN = "pin"
     @Volatile private var quitAt = 0L
 
-    /** في مرحلة الاحتياطي: بيخلّص القياس الحالي ويحفظ اللي لقاه. قبلها (مفيش نتيجة لسه) بيقف على طول */
+    /** في مرحلة الاحتياطي: بيخلّص القياس الحالي ويحفظ اللي لقاه. قبلها أو بعدها بيقف على طول، ولو كان لقى طرق سريعة بيحفظها */
     fun stop() {
         val s = _state.value
         if (s.running && s.phase == WifiHunterRace.Phase.MORE && isRunning() && (quitAt == 0L || System.currentTimeMillis() - quitAt < 12_000)) {
@@ -128,17 +133,24 @@ object WifiHunter {
         }
         job?.cancel(); job = null
         meter?.stop()
-        _state.value = _state.value.copy(running = false, status = "توقّف")
+        val app = ServerTester.appContext
+        val end = _state.value.copy(running = false, quitting = false, status = "توقّف")
+        _state.value = end
+        if (s.running && s.accepted > 0 && app != null) {
+            val at = System.currentTimeMillis()
+            val t = end.copy(at = at, phase = WifiHunterRace.Phase.DONE, best = s.rows.first { it.accepted }, rows = s.rows.sortedByDescending { it.accepted })
+            save(app, t); learn(app, s.netKey, s.rows); _state.value = t
+        }
     }
 
-    private class Ask(val quick: Boolean, val connect: Boolean, val depth: Depth, val udpOnly: Boolean)
+    private class Ask(val connect: Boolean, val depth: Depth, val udpOnly: Boolean)
 
     /**
-     * [quick]: أحسن الطرق المحفوظة بس (حوالي 25 ثانية). [connect]: لو مش متصل، اتصل بالفايز على طول.
-     * [udpOnly] = Hysteria2 وAmneziaWG بس، والفايز (لو وصل 5 Mbps) بيتوصّل بيه ويتثبّت 📌
+     * [connect]: من زر الاتصال — لو مش متصل، اتصل بالفايز على طول. من شاشة الصيّاد النتيجة بتتعرض والمستخدم هو اللي يوصّل.
+     * [udpOnly] = Hysteria2 وAmneziaWG بس
      */
     @JvmOverloads
-    fun start(ctx: Context, serverKey: String, quick: Boolean = false, connect: Boolean = false, depth: Depth = Depth.NORMAL, udpOnly: Boolean = false) {
+    fun start(ctx: Context, serverKey: String, connect: Boolean = false, depth: Depth = Depth.NORMAL, udpOnly: Boolean = false) {
         if (isRunning()) return
         val app = ctx.applicationContext
         ServerTester.appContext = app
@@ -147,7 +159,7 @@ object WifiHunter {
         quitAt = 0
         _state.value = State(running = true, serverKey = serverKey, netKey = netKey, net = net, status = "جارٍ التجهيز…", udpOnly = udpOnly)
         job = scope.launch {
-            try { if (!hunt(app, serverKey, netKey, net, Ask(quick, connect, depth, udpOnly))) handOff(app, serverKey, connect) }
+            try { if (!hunt(app, serverKey, netKey, net, Ask(connect, depth, udpOnly))) handOff(app, serverKey, connect) }
             catch (e: CancellationException) { throw e }
             catch (_: NetChanged) {
                 val s = _state.value
@@ -190,7 +202,7 @@ object WifiHunter {
         if (room < MIN_BYTES && connect && saved(app, netKey)?.serverKey == serverKey && VpnStateHolder.status.value in IDLE) {
             AppLog.i(TAG, "بلغ القياس حد اليوم — الاتصال بأسرع طريق محفوظ")
             _state.value = saved(app, netKey) ?: State()
-            if (ProfileStore.get(app).pinnedId.value == null) connect(app); return true
+            if (ProfileStore.get(app).pinnedId.value == null) again(app, netKey); return true
         }
         if (room < MIN_BYTES) return true.also { fail("بلغ القياس على $net حد ${HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت لهذا اليوم. يُستأنف غداً، أو اختر البحث العميق الآن.") }
         // النفق الشغّال نفسه AmneziaWG؟ قياس طريق بنفس المفتاح هيخطف اتصاله من الخادم
@@ -198,18 +210,21 @@ object WifiHunter {
         val every = bases(app, serverKey).filter { !(awgBusy && it.protocol.isAwg) }
         val bases = if (udpOnly) every.filter { it.protocol.isHysteria || it.protocol.isAwg } else every
         val old = saved(app, netKey)?.takeIf { it.serverKey == serverKey }?.rows.orEmpty()
-        val known = old.filter { it.stage == 3 || it.accepted }.mapNotNull { WifiHunterPlan.of(it.way.id, bases) }.take(KNOWN)
-        val fast = ask.quick && known.isNotEmpty()
+        // نبدأ من أسرع اللي في دفتر السرعة، وبعده نتيجة آخر بحث
+        val book = SpeedBook.load(app, netKey)
+        val known = (book.filter { it.fast }.sortedByDescending { it.mbps }.map { it.way.id } + old.filter { it.stage == 3 || it.accepted }.map { it.way.id }).distinct()
+            .mapNotNull { WifiHunterPlan.of(it, bases) }.take(KNOWN)
         val ips = cfIps(app, netKey); val mine = HuntRings.mine(app)
-        val plan = (known + if (fast) emptyList() else if (udpOnly) WifiHunterPlan.buildUdp(bases, mine.take(6)) else WifiHunterPlan.build(bases, ips, mine.take(4))).distinctBy { it.way.id }
+        val plan = (known + if (udpOnly) WifiHunterPlan.buildUdp(bases, mine.take(6)) else WifiHunterPlan.build(bases, ips, mine.take(4))).distinctBy { it.way.id }
         if (plan.isEmpty()) return true.also { fail(if (udpOnly) "لا يوجد Hysteria2 ولا AmneziaWG متاح للقياس في هذا الخادم الآن." else "لا توجد طريقة تصلح للمقارنة في هذا الخادم. اربط خادمك ثم اجلب الطرق.") }
         // من زر الاتصال: السباق بس — هو عاوز نت دلوقتي، مش يجمّع احتياطي
-        val pool = if (fast || connect) emptyList() else WifiHunterPlan.pool(bases, ips, mine.take(12))
+        val pool = if (connect) emptyList() else WifiHunterPlan.pool(bases, ips, mine.take(12))
         val control = if (!udpOnly) emptyList() else (old.filter { it.accepted }.mapNotNull { WifiHunterPlan.of(it.way.id, every) } + WifiHunterPlan.build(every, ips))
             .filter { it.way.family == WifiHunterPlan.REALITY || it.way.family == WifiHunterPlan.CF }.distinctBy { it.way.family }
-        val more = if (pool.isEmpty()) null else WifiHunterRace.Deep(pool.map { it.way }, ask.depth.goal, minOf(ask.depth.bytes, room), ask.depth.min * 60_000L, ask.depth.patience, control.map { it.way })
+        val more = if (pool.isEmpty()) null else WifiHunterRace.Deep(pool.map { it.way }, ask.depth.goal, minOf(ask.depth.bytes, room), ask.depth.min * 60_000L, ask.depth.patience, control.map { it.way },
+            hints = book.filter { it.sure && System.currentTimeMillis() - it.at < HINT_MS }.associateBy { it.way.id }.let { b -> pool.mapNotNull { p -> b[p.way.id]?.let { p.way to it.fast } } })
         _state.value = _state.value.copy(depth = ask.depth.takeIf { more != null }, noAwg = awgBusy)
-        AppLog.i(TAG, "بدأ على $net: ${plan.size} طريقاً (${known.size} معروف)" + (if (udpOnly) " — Hysteria2 وAmneziaWG فقط" else "") + (if (fast) " — فحص سريع" else "") +
+        AppLog.i(TAG, "بدأ على $net: ${plan.size} طريقاً (${known.size} معروف)" + (if (udpOnly) " — Hysteria2 وAmneziaWG فقط" else "") +
             (if (more != null) " — ثم احتياطي من ${pool.size} تركيبة (${ask.depth})" else "") + if (awgBusy) " — من غير AmneziaWG (النفق الحالي يستخدمه)" else "")
         val items = ConcurrentHashMap((pool + control + plan).associateBy { it.way.id })
         val lanes = WifiHunterLanes({ p -> p.protocol.isAwg && onAwg() }) { items[it]?.profile }
@@ -220,20 +235,27 @@ object WifiHunter {
         var kept = 0
         try {
             val o = WifiHunterRace(m, plan.map { it.way }, known.map { it.way.id }.toSet(),
-                cross = { kept -> if (fast) emptyList() else WifiHunterPlan.cross(kept, items.values.toList()).onEach { items[it.way.id] = it }.map { it.way } },
-                maxBytes = minOf(if (fast) QUICK_BYTES else WifiHunterRace.MAX_BYTES, room), deep = more, quit = { quitAt > 0 }
+                cross = { kept -> WifiHunterPlan.cross(kept, items.values.toList()).onEach { items[it.way.id] = it }.map { it.way } },
+                maxBytes = minOf(WifiHunterRace.MAX_BYTES, room), deep = more, quit = { quitAt > 0 }
             ) { s ->
                 if (NetworkMemory.current(app).first != netKey) throw NetChanged()
                 // من زر الاتصال: اتصل بأسرع واحد من أول كام طريق فتحوا، والقياس يكمّل والمستخدم شغّال
                 if (connect && early == null && VpnStateHolder.status.value in IDLE) firstWay(s.scores)?.let { w -> items[w.way.id]?.let { early = w.way.id; launchVpn(app, it.profile) } }
                 show(s, m.used, ((m.now() - t0) / 1000).toInt())
                 // بحث نص ساعة ممكن يتقطع (بطارية، النظام قفل التطبيق): اللي اتلقى بيتحفظ أول بأول
-                if (s.phase == WifiHunterRace.Phase.MORE) _state.value.let { if (it.accepted >= kept + 5) { kept = it.accepted; save(app, it.copy(at = System.currentTimeMillis())) } }
+                if (s.phase == WifiHunterRace.Phase.MORE) _state.value.let { if (it.accepted >= kept + 5) { kept = it.accepted; save(app, it.copy(at = System.currentTimeMillis())); learn(app, netKey, s.scores) } }
             }.run()
-            if (o.best != null || !fast) { finish(app, o, items, ask, early); return o.best != null || udpOnly }
+            finish(app, o, items, ask, early)
+            return o.best != null || udpOnly
         } finally { if (meter === m) meter = null; m.stop(); lanes.closeAll(); if (ask.depth == Depth.NORMAL) HuntRings.spend(app, netKey, m.used) }
-        return hunt(app, serverKey, netKey, net, Ask(false, connect, ask.depth, udpOnly))   // المحفوظ كله وقع: بحث كامل
     }
+
+    /** كل اللي اتقاس يدخل دفتر السرعة؛ وعناوين Cloudflare سرعتها تتكتب في دفتر العناوين كمان */
+    private fun learn(app: Context, netKey: String, l: List<WifiScore>) = runCatching {
+        SpeedBook.add(app, netKey, SpeedBook.of(l, System.currentTimeMillis()))
+        l.filter { it.way.family == WifiHunterPlan.CF && it.stage >= 2 && it.ok }.groupBy { it.way.site }.values.map { x -> x.maxBy { it.mbps } }
+            .forEach { AddressBook.record(app, it.way.site, true, it.respMs.toLong(), it.mbps, netKey, addIfMissing = it.accepted) }
+    }.onFailure { AppLog.w(TAG, "دفتر السرعة", it) }
 
     private fun onAwg() = VpnStateHolder.status.value !in IDLE && VpnStateHolder.message.value.contains("AmneziaWG")
     private val IDLE = setOf(VpnStatus.DISCONNECTED, VpnStatus.ERROR)
@@ -252,11 +274,14 @@ object WifiHunter {
             WifiHunterRace.Phase.SEMI -> "قياس أدق لأسرع الطرق: ${s.done} من ${s.of}"
             WifiHunterRace.Phase.FINAL -> "الجولة النهائية: أسرع الطرق أمام الخط المباشر"
             WifiHunterRace.Phase.MORE -> if (quitAt > 0) "جارٍ حفظ ما وُجد…" else "يجمع طرقاً احتياطية سريعة: ${s.done} من ${s.of} · جُرّب ${s.tried}"
+            WifiHunterRace.Phase.TEAM -> "يقيس أسرع الطرق وهي تعمل معاً…"
             WifiHunterRace.Phase.DONE -> "انتهى القياس"
         }
         _state.value = _state.value.copy(phase = s.phase, status = status, done = s.done, of = s.of, line = s.line.takeIf { it.ok },
-            sites = s.sites.map { it.first to it.second.mbps }, rows = rank(s.scores, s.best), best = s.best, bytes = bytes, sec = sec, tried = s.tried)
+            sites = s.sites.map { it.first to it.second.mbps }, rows = rank(s.scores, s.best), best = s.best, bytes = bytes, sec = sec, tried = s.tried, dots = dots(s.scores))
     }
+
+    private fun dots(l: List<WifiScore>) = l.map { if (it.accepted) Dot.FAST else if (it.stage == 1 && it.mbps >= WifiHunterMath.GOOD) Dot.MAYBE else Dot.SLOW }
 
     /** الحكم في جملة واحدة، من اللي اتقاس فعلاً */
     fun say(v: WifiHunterMath.Verdict?): String = when (v) {
@@ -298,25 +323,21 @@ object WifiHunter {
         val connect = ask.connect
         val s = _state.value.copy(running = false, phase = WifiHunterRace.Phase.DONE, status = "انتهى القياس", line = o.line.takeIf { it.ok },
             rows = rank(o.scores, o.best), best = o.best, verdict = o.verdict, bytes = o.bytes, sec = (o.ms / 1000).toInt(), at = System.currentTimeMillis(),
-            tried = o.tried, control = o.control, quitting = false)
+            tried = o.tried, control = o.control, quitting = false, together = o.together, dots = dots(o.scores))
         if (o.best == null && o.line.ok && !s.udpOnly) sp(app).edit().putLong("b_${s.netKey}", s.at).apply()
         _state.value = s
         AppLog.i(TAG, "انتهى على ${s.net}: ${o.verdict} · الخط ${f1(o.line.mbps)} Mbps · ${s.sec} ثانية · ${o.bytes / 1_000_000} MB · ${o.tried} طريقاً، ${s.accepted} مقبول · " + (o.control?.let { "نوع آخر: ${it.way.label} ${f1(it.mbps)} · " } ?: "") +
             s.rows.take(6).joinToString(" | ") { "${it.way.label} ${f1(it.mbps)}" })
+        learn(app, s.netKey, o.scores)
         val best = o.best ?: return
         save(app, s, o.scores.map { it.way.id }.toSet())
         saved(app, s.netKey)?.let { _state.value = s.copy(rows = it.rows) }   // ومعاهم الاحتياطي اللي من قياسات قبل كده
         items[best.way.id]?.let { TriedMethods.recordNew(app, it.profile, s.netKey, s.net, "الواي فاي") }
         notifyDone(app, s)
-        if (s.udpOnly) {
-            // هو طلب الاتنين دول بالذات: أسرعهم يتوصّل ويتثبّت. أبطأ من 5؟ القرار ليه («اتصل بأسرع طريق»)
-            if (best.accepted) items[best.way.id]?.let { use(app, s.netKey, it.profile, pin = true) }
-            return
-        }
         // داس «اتصال»، فبيتصل مهما كان الحكم. متصل من بدري بغيره؟ يتنقل لو الفرق يستاهل قطع ثانيتين، ولو فصل بإيده بنسيبه
         val st = VpnStateHolder.status.value
         val now = o.scores.firstOrNull { it.way.id == early }?.takeIf { it.ok }?.mbps ?: 0.0
-        if (connect && ProfileStore.get(app).pinnedId.value == null && (if (early == null || st == VpnStatus.ERROR) st in IDLE else st == VpnStatus.CONNECTED && early != best.way.id && best.mbps >= now * WORTH)) connect(app)
+        if (connect && ProfileStore.get(app).pinnedId.value == null && (if (early == null || st == VpnStatus.ERROR) st in IDLE else st == VpnStatus.CONNECTED && early != best.way.id && best.mbps >= now * WORTH)) again(app, s.netKey)
     }
 
     // ---------- الحفظ: كل شبكة واي فاي ليها نتيجتها. أسماء وأرقام بس، والمفاتيح بتتاخد من الطرق المحفوظة وقت الاتصال ----------
@@ -343,7 +364,7 @@ object WifiHunter {
 
     private fun store(ctx: Context, s: State) {
         val o = JSONObject().put("at", s.at).put("key", s.serverKey).put("net", s.net).put("v", s.verdict?.name).put("bytes", s.bytes).put("sec", s.sec)
-            .put("udp", s.udpOnly).put("n", s.tried)
+            .put("udp", s.udpOnly).put("n", s.tried).put("tg", s.together)
             .put("rows", JSONArray().also { a -> s.rows.forEach { a.put(json(it)) } })
             .put("sites", JSONArray().also { a -> s.sites.forEach { a.put(JSONObject().put("n", it.first).put("m", it.second)) } })
         s.line?.let { o.put("line", json(it)) }
@@ -359,7 +380,7 @@ object WifiHunter {
             line = o.optJSONObject("line")?.let { score(it) }, rows = rows, best = rows.firstOrNull(),
             sites = o.optJSONArray("sites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { x -> x.getString("n") to x.optDouble("m", 0.0) } } }.orEmpty(),
             verdict = WifiHunterMath.Verdict.entries.firstOrNull { it.name == o.optString("v") }, bytes = o.optLong("bytes"), sec = o.optInt("sec"), at = o.optLong("at"),
-            udpOnly = o.optBoolean("udp"), tried = o.optInt("n"), control = o.optJSONObject("ctl")?.let { score(it) })
+            udpOnly = o.optBoolean("udp"), tried = o.optInt("n"), together = o.optDouble("tg", 0.0), control = o.optJSONObject("ctl")?.let { score(it) })
     }.getOrNull()
 
     /** سطور «التقرير الكامل» (فاضي = مااتقاسش على الشبكة دي) */
@@ -383,7 +404,7 @@ object WifiHunter {
      * التلقائي مقفول). رقمه (id) = رقم الطريقة الأساس في المحفوظات، فالنجاح والفشل بيتسجّلوا عليها.
      */
     fun forConnect(ctx: Context, netKey: String, chosen: ServerProfile): List<ServerProfile> {
-        if (!handles(netKey) || !auto(ctx)) return emptyList()
+        if (!handles(netKey)) return emptyList()
         val s = saved(ctx, netKey) ?: return emptyList()
         if (sp(ctx).getLong("p_$netKey", 0) > s.at || s.best == null || ConnectionHunter.serverKeyFor(ctx, chosen.id) != s.serverKey) return emptyList()
         return ready(ctx, s, 1 + BACKUPS).also { if (it.isNotEmpty()) AppLog.i(TAG, "أسرع طريق على هذه الشبكة: ${s.best.way.label} (${f1(s.best.mbps)} Mbps) + ${it.size - 1} احتياطي") }
@@ -420,10 +441,94 @@ object WifiHunter {
         return listOf(next) + (good - next) + bad.map { it.copy(fails = it.fails + 1) }.filter { it.accepted && it.fails < 2 }
     }
 
+    // ---------- 2.99.57: «أسرع 4 مع بعض» (problems.md #114) ----------
+
+    /** الطرق اللي تنفع للفريق: اللي وصلت 5 Mbps، ومن Hysteria2 وAmneziaWG بس لو ده اللي اتطلب في البحث */
+    private fun fits(s: State) = s.rows.filter { it.accepted && (!s.udpOnly || it.way.family == WifiHunterPlan.HY || it.way.family == WifiHunterPlan.AWG) }
+
+    /** الأربعة اللي هيشتغلوا مع بعض (الأسرع الأول)، وعدد الاحتياطي اللي وراهم */
+    fun teamOf(s: State): Pair<List<WifiScore>, Int> { val f = fits(s); val t = WifiHunterMath.team(f); return t to spares(f, t).size }
+    /** AmneziaWG مايبقاش احتياطي: تاني نسخة منه بنفس المفتاح بتقطع الأولى */
+    private fun spares(f: List<WifiScore>, t: List<WifiScore>) = f.filter { r -> r !in t && r.way.family != WifiHunterPlan.AWG }.sortedByDescending { it.mbps }.take(SPARES)
+
+    /** المستخدم اختار الفريق على الشبكة دي؟ ← الأربعة وبعدهم الاحتياطي، جاهزين للاتصال. فاضية = طريق واحد عادي */
+    fun team(ctx: Context, netKey: String): List<TeamLane> {
+        val first = sp(ctx).getString("tm_$netKey", null) ?: return emptyList()
+        val s = saved(ctx, netKey) ?: return emptyList()
+        if (!handles(netKey) || System.currentTimeMillis() - s.at > FRESH_MS) return emptyList()
+        // حد السرعة شغّال: مفيش داعي نجمّع سرعة، والحد بيتحسب على طريق واحد
+        if (SpeedLimit.isActive()) { AppLog.i(TAG, "حد السرعة مفعّل — اتصال بطريق واحد"); return emptyList() }
+        val b = bases(ctx.applicationContext, s.serverKey)
+        val rows = fits(s).filter { r -> WifiHunterPlan.of(r.way.id, b)?.let { Race.can(it.profile) } == true }
+        val four = WifiHunterMath.team(rows, first = first)
+        return (four + spares(rows, four)).mapNotNull { r -> runCatching { TeamLane(r.way, r.mbps, WifiHunterPlan.of(r.way.id, b)!!.profile, lead = r.way.id == first) }.getOrNull() }.takeIf { it.size > 1 }.orEmpty()
+    }
+    private const val SPARES = 12
+
+    /** يتصل بأسرع 4 مع بعض، وعلى الشبكة دي زر الاتصال بيفضل يعمل كده. [id] = يبدأ بالموقع ده. طريق واحد بس؟ اتصال عادي بيه */
+    fun connectTeam(ctx: Context, id: String? = null): Boolean {
+        val app = ctx.applicationContext
+        val s = current(app) ?: return id != null && connect(ctx, id)
+        val four = WifiHunterMath.team(fits(s), first = id)
+        if (four.size < 2 || id != null && four[0].way.id != id || SpeedLimit.isActive()) return connect(ctx, id)
+        val p = WifiHunterPlan.of(four[0].way.id, bases(app, s.serverKey))?.profile ?: return false
+        if (VpnService.prepare(app) != null) return false
+        sp(app).edit().putString("tm_${s.netKey}", id ?: "*").apply()
+        use(app, s.netKey, p, pin = s.udpOnly)
+        return true
+    }
+
+    private fun current(app: Context) = _state.value.takeIf { it.best != null && !it.running && it.netKey == NetworkMemory.current(app).first } ?: saved(app, NetworkMemory.current(app).first)
+    /** من زر الاتصال: بنفس اللي المستخدم اختاره قبل كده على الشبكة دي (الفريق أو طريق واحد) */
+    private fun again(app: Context, netKey: String) = if (sp(app).contains("tm_$netKey")) connectTeam(app) else connect(app)
+
+    /** طريق الموقع ده من دفتر السرعة: أحسن منفذ متقاس، وإلا المنفذ الأنجح هنا. null = الخادم مافيهوش طريقة تنفع */
+    fun wayFor(ctx: Context, serverKey: String, netKey: String, site: SpeedBook.Site): WifiItem? {
+        val app = ctx.applicationContext; val b = bases(app, serverKey)
+        val id = site.best?.way?.id ?: if (b.any { it.protocol.isHysteria }) "h|${site.name}|${SpeedBook.likelyPort(SpeedBook.load(app, netKey))}" else "a|${site.name}"
+        return WifiHunterPlan.of(id, b)
+    }
+
+    /** أسماء للدفتر لسه ماتقاستش على الشبكة دي */
+    fun bookNames(ctx: Context, serverKey: String): List<String> = bases(ctx.applicationContext, serverKey).let { b ->
+        if (b.none { it.protocol.isHysteria || it.protocol.isAwg }) emptyList() else WifiHunterPlan.udpNames(b, HuntRings.mine(ctx)) }
+
+    /** «اتصل به» من الدفتر: الموقع السريع بيقود الأربعة، والبطيء أو الجديد بيتوصّل بيه لوحده (اختيار المستخدم) */
+    fun connectSite(ctx: Context, serverKey: String, netKey: String, site: SpeedBook.Site): Boolean {
+        val app = ctx.applicationContext
+        val w = wayFor(app, serverKey, netKey, site)?.way ?: return false
+        val s = saved(app, netKey)?.takeIf { it.serverKey == serverKey }
+        val at = System.currentTimeMillis()
+        val row = WifiScore(w, 2, site.best?.mbps ?: 0.0, at = site.best?.at ?: at)
+        // مش في نتيجة آخر بحث؟ يتضاف لها، والاتصال بيمشي زي أي طريق فيها
+        if (s?.rows?.none { it.way.id == w.id } != false) {
+            val t = (s ?: State(serverKey = serverKey, netKey = netKey, net = NetworkMemory.current(app).second, at = at, best = row, phase = WifiHunterRace.Phase.DONE)).let { it.copy(rows = it.rows + row, best = it.best ?: row) }
+            store(app, t); if (!_state.value.running) _state.value = t
+        }
+        return if (site.kind == SpeedBook.Kind.FAST) connectTeam(app, w.id) else connect(app, w.id)
+    }
+
+    /** «قِس الآن»: 2 ميجابايت من الموقع ده عبر الخادم. بيرجّع السرعة (0 = مافتحش)، أو null = مش ممكن دلوقتي */
+    suspend fun measure(ctx: Context, serverKey: String, netKey: String, site: SpeedBook.Site): Double? {
+        val app = ctx.applicationContext
+        val item = wayFor(app, serverKey, netKey, site) ?: return null
+        if (isRunning() || item.way.solo && onAwg() || NetworkMemory.current(app).first != netKey) return null
+        ServerTester.appContext = app; ServerTester.nativeLibDir = app.applicationInfo.nativeLibraryDir
+        val lanes = WifiHunterLanes({ p -> p.protocol.isAwg && onAwg() }) { item.profile }
+        val m = WifiHunterMeter(lanes)
+        return try {
+            m.prepare(listOf(item.way))
+            val v = if (m.open(item.way) == null) 0.0 else m.down(item.way, 2_000_000, 3000, 3).mbps
+            SpeedBook.add(app, netKey, listOf(SpeedBook.Entry(item.way, v, System.currentTimeMillis(), true)))
+            AppLog.i(TAG, "دفتر السرعة: ${item.way.label} ${f1(v)} Mbps")
+            v
+        } finally { m.stop(); lanes.closeAll(); HuntRings.spend(app, netKey, m.used) }
+    }
+
     /** يتصل بأسرع طريق، أو بالطريق [id] من القايمة (وبيبقى هو الأول على الشبكة دي). متصل بغيره؟ يفصل ويرجع. false = إذن الـ VPN لسه مااتاخدش */
     fun connect(ctx: Context, id: String? = null): Boolean {
         val app = ctx.applicationContext
-        val s = _state.value.takeIf { it.best != null && !it.running } ?: saved(app, NetworkMemory.current(app).first) ?: return false
+        val s = current(app) ?: return false
         val row = (if (id == null) s.best else s.rows.firstOrNull { it.way.id == id }) ?: return false
         val p = WifiHunterPlan.of(row.way.id, bases(app, s.serverKey))?.profile ?: return false
         if (VpnService.prepare(app) != null) return false
@@ -431,6 +536,7 @@ object WifiHunter {
             val t = s.copy(best = row, rows = listOf(row) + s.rows.filter { it.way.id != row.way.id })
             store(app, t); if (_state.value.best != null && !_state.value.running) _state.value = t
         }
+        sp(app).edit().remove("tm_${s.netKey}").apply()
         use(app, s.netKey, p, pin = s.udpOnly && (p.protocol.isHysteria || p.protocol.isAwg))
         return true
     }

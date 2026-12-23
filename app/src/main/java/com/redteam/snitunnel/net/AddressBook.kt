@@ -392,7 +392,7 @@ object AddressBook {
         return (listOfNotNull(
             head,
             s.ms.takeIf { it > 0 && h != Health.RED }?.let { "${it}ms" },
-            s.mbps.takeIf { it > 0 && h == Health.GREEN }?.let { String.format(java.util.Locale.US, "%.1f ميغابايت", it) },
+            s.mbps.takeIf { it > 0 && h == Health.GREEN }?.let { String.format(java.util.Locale.US, "%.1f Mbps", it) },
             s.colo.takeIf { it.isNotBlank() },
             if (h == Health.GREEN) ago(s.okAt) else if (h != Health.STALE) ago(s.at) else null
         ) + extra).filter { it.isNotBlank() }.joinToString(" · ")
@@ -470,7 +470,7 @@ object AddressBook {
     suspend fun test(ctx: Context, host: String, withSpeed: Boolean = false): TestOutcome {
         val netKey = net(ctx).first
         val r = probe(ctx, host, netKey)
-        val mb = if (r.ok && withSpeed) withContext(Dispatchers.IO) { CloudflareHunter.speed(host) } else null
+        val mb = if (r.ok && withSpeed) withContext(Dispatchers.IO) { CloudflareHunter.speed(host, bytes = 5_000_000) } else null
         recordResult(ctx, host, r, mb, netKey)
         val sn = if (AddressPool.v4(host) == null) sniAndSite(ctx, host, netKey, null) else null
         return TestOutcome(r, mb, sn)

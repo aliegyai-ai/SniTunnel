@@ -137,6 +137,26 @@ def xh3(up=0, long_idle=True, parrot=True, address=DOC_IP, port=443, host="examp
     return c
 
 
+def team(n_on=2):
+    """2.99.57: نفس TeamBridge.configJson — «أسرع 4 مع بعض»: كل الطرق مخارج في محرّك واحد، ومدخل لكل طريق للفحص، والموزّع على الشغّالين"""
+    lanes = [hy("", "", 0, 0, os.urandom(32).hex(), port=443)["outbounds"][0], hy("", rnd_pass(), 0, 0, "", port=53)["outbounds"][0],
+             out("vless", UUID, stream("ws", "tls", alpn=["http/1.1"]), mux=False),
+             {"protocol": "socks", "settings": {"address": "127.0.0.1", "port": 1090}}]   # AmneziaWG: برنامج لوحده
+    ids = ["w%02d" % i for i in range(len(lanes))]
+    ins = [socks()]
+    for i, (o, t) in enumerate(zip(lanes, ids)):
+        o["tag"] = t
+        ins.append(dict(socks(), tag="in." + t, port=1100 + i))
+    rules = [{"type": "field", "ruleTag": "one." + t, "inboundTag": ["in." + t], "outboundTag": t} for t in ids]
+    rules.append({"type": "field", "ruleTag": "team", "inboundTag": ["socks-in"], "balancerTag": "team"})
+    return {"log": {"loglevel": "warning", "access": "none"}, "inbounds": ins,
+            "outbounds": [{"tag": "none", "protocol": "blackhole"}] + lanes,
+            "routing": {"rules": rules, "balancers": [{"tag": "team", "selector": ids[:n_on], "strategy": {"type": "roundRobin"}}]},
+            "stats": {}, "policy": {"system": {"statsOutboundUplink": True, "statsOutboundDownlink": True}},
+            "api": {"tag": "api", "listen": "127.0.0.1:1200", "services": ["RoutingService"]},
+            "metrics": {"tag": "metrics", "listen": "127.0.0.1:1201"}}
+
+
 def main(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     ss_key = base64.b64encode(os.urandom(16)).decode()
@@ -191,6 +211,7 @@ def main(out_dir):
     files["vless-xhttp-h3-speed-limit"] = xh3(up=500, limited=True)
     files["vless-xhttp-h3-short-idle-no-parrot"] = xh3(long_idle=False, parrot=False)
     files["hysteria-xray-pin-colons"] = hy("", "", 0, 0, ":".join(pin[i:i + 2] for i in range(0, 64, 2)).upper())
+    files["team-fast-lanes"] = team()
     for n, c in files.items():
         with open(os.path.join(out_dir, n + ".json"), "w") as f:
             json.dump(c, f, indent=2)

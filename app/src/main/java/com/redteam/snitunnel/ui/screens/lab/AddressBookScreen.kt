@@ -137,7 +137,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             val r = o.addr; val mb = o.mbps
             testing = testing - h
             val addr = when (r.verdict) {
-                AddressProbe.Verdict.SERVER -> "كعنوان: خادمك رد ✓ ${r.ms}ms${mb?.let { " · %.1f ميغابايت".format(it) } ?: ""}"
+                AddressProbe.Verdict.SERVER -> "كعنوان: خادمك رد ✓ ${r.ms}ms${mb?.let { " · %.1f Mbps".format(java.util.Locale.US, it) } ?: ""}"
                 AddressProbe.Verdict.CF_ONLY -> "كعنوان: " + (if (r.colo.isNotBlank()) "Cloudflare يردّ فقط" else "ردّ الموقع لكنه لن يوصلك إلى خادمك") + " — ${r.reason}"
                 AddressProbe.Verdict.DEAD -> "كعنوان: ${r.reason}"
             }
@@ -615,7 +615,7 @@ private fun AddressSheet(
             }
             val actions = buildList {
                 add(Triple("افحص", Icons.Filled.NetworkPing, onTest))
-                add(Triple("سرعة ~5 ميغابايت", Icons.Filled.Speed, onSpeed))
+                add(Triple("السرعة (5 ميغابايت)", Icons.Filled.Speed, onSpeed))
                 onSimilar?.let { add(Triple("دوّر على شبيه", Icons.Filled.TravelExplore, it)) }
                 onUseAsSni?.let { add(Triple("SNI في Hysteria2", Icons.Filled.Shield, it)) }
                 add(Triple("نسخ", Icons.Filled.ContentCopy, onCopy))

@@ -213,9 +213,9 @@ fun SegmentedTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) 
         titles.forEachIndexed { i, t ->
             val on = i == selected
             Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(9.dp))
-                .background(if (on) SigLime else Color.Transparent).clickable { onSelect(i) }.padding(horizontal = 6.dp),
+                .background(if (on) SigLime else Color.Transparent).clickable { onSelect(i) }.padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center) {
-                Text(t, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(t, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) SigOnLime else SigMuted)
             }
         }
