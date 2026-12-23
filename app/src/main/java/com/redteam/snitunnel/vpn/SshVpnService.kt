@@ -398,7 +398,7 @@ class SshVpnService : VpnService() {
                 mgr.lastAddresses.forEach { a -> com.redteam.snitunnel.net.AddressBook.record(this, a, true, addIfMissing = false) }
                 memProfileId = p.id
                 wifiFast = p === fast && startedBy != BY_HUNTER
-                if (fast != null && p !== fast && startedBy != BY_HUNTER) com.redteam.snitunnel.net.WifiHunter.failed(this, net)
+                if (fast != null && p !== fast && startedBy != BY_HUNTER) com.redteam.snitunnel.net.WifiHunter.failed(this, net, fast)
                 fallbackName = if (i > 0) p.name else null
                 curCombo = p
                 // 2.99.12 (problems.md #64): Hysteria2 فشل وAmneziaWG نجح على نفس الخادم ← UDP مش مقفول كله والعنوان شغّال

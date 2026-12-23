@@ -279,8 +279,10 @@ object WifiHunter {
     }
 
     /** الأسرع مافتحش وطريق غيره فتح على نفس الشبكة: المرة الجاية نبدأ باللي بعده لو قريب منه، وإلا القياس ده بطل */
-    fun failed(ctx: Context, netKey: String) {
+    fun failed(ctx: Context, netKey: String, p: ServerProfile) {
         val s = saved(ctx, netKey) ?: return
+        // اللي وقع ممكن يكون «أول طريق فتح» والقياس لسه شغّال ← الفايز المحفوظ مالوش ذنب
+        if (s.best?.let { WifiHunterPlan.of(it.way.id, bases(ctx.applicationContext, s.serverKey)) }?.profile != p) return
         val next = s.rows.getOrNull(1)?.takeIf { it.stage == 3 && it.pageMs <= s.rows[0].pageMs * 2 }
         AppLog.w(TAG, "${s.best?.way?.label} لم يفتح — " + (next?.let { "التالي: ${it.way.label}" } ?: "يلزم قياس جديد على هذه الشبكة"))
         if (next == null) sp(ctx).edit().remove("r_$netKey").apply() else save(ctx, s.copy(rows = s.rows.drop(1), best = next))
