@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-23 13:48** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-23 13:54** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.57** (versionCode 190)، آخر تعديل 2026-12-23 13:47.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.56-test** — 2026-12-23 13:06.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.57-quick** — 2026-12-23 13:54.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
   - `phase-5-ui` قدّام main بـ 294 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **115** (أعلى رقم مستخدم في كل الفروع: 114).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.57 (190) | 2026-12-23 13:47 | 2.99.57: تصليح قراءة عدّادات «أسرع 4 مع بعض» على أندرويد (#114) [quic… | +294 / −0 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51324577670) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.57 (190) | 2026-12-23 13:47 | 2.99.57: تصليح قراءة عدّادات «أسرع 4 مع بعض» على أندرويد (#114) [quic… | +294 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51324577670) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.57-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.57-quick) | تجريبي (Pre-release) | 2026-12-23 13:54 |
 | [v2.99.56-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.56-test) | تجريبي (Pre-release) | 2026-12-23 13:06 |
 | [v2.99.55-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.55-test) | تجريبي (Pre-release) | 2026-12-23 11:06 |
 | [v2.99.54-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.54-test) | تجريبي (Pre-release) | 2026-12-23 10:23 |
@@ -46,7 +47,6 @@
 | [v2.99.52-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.52-test) | تجريبي (Pre-release) | 2026-12-23 07:57 |
 | [v2.99.51-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.51-test) | تجريبي (Pre-release) | 2026-12-22 23:43 |
 | [v2.99.50-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.50-test) | تجريبي (Pre-release) | 2026-12-22 22:14 |
-| [v2.99.49-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.49-test) | تجريبي (Pre-release) | 2026-12-22 21:18 |
 
 ## آخر التعديلات على `phase-5-ui`
 
