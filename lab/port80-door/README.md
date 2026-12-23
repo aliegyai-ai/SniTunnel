@@ -4,5 +4,5 @@
 
 ```
 cd lab/port80-door && go build -o door . && export XRAY=/path/to/xray     # root + iptables
-python3 t.py old1 | old2 | new | tight | live | local | real
+python3 t.py old1 | old2 | new | tight | live | local | real | rep1
 ```

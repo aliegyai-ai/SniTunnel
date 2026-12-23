@@ -43,4 +43,25 @@ def real():   # Xray حقيقي: WS وXHTTP، ws80 قدام door
                 t0=time.time(); c=sh(f"ip netns exec {n.c} sh -c 'for i in $(seq 40); do curl -s -m 5 -x socks5h://127.0.0.1:{p} http://127.0.0.1:9000/s2.json -o /dev/null -w \"%{{http_code}} %{{time_total}}\\n\" & done; wait'",False).split("\n")
                 ts=sorted(float(x.split()[1])*1000 for x in c if x.startswith("200")); o.append(f"{w} {t}: {float(r[0])*8/1e6:.0f} Mbps, same={bool(g) and g[0]==H}, 40 small: {len(ts)} ok, middle {ts[len(ts)//2] if ts else 0:.0f} ms")
         o.append("door saw: "+sh(f"ip netns exec {n.s} curl -s 127.0.0.1:7070").strip()); return "\n".join(o)
-a=sys.argv[1]; print({"old1":lambda:old(1024,None,700),"old2":lambda:old(20000,4915,3000),"new":lambda:new(min(10000,20000//2-300)),"live":live,"local":local,"tight":tight,"real":real}[a](),flush=True)
+def rep(big):   # Xray حقيقي: WS وXHTTP، ws80 قدام door
+    def cfg(net,port,srv): 
+        st={"network":net,"wsSettings":{"path":"/vless"}} if net=="ws" else {"network":"xhttp","xhttpSettings":{"path":"/xh","mode":"auto" if srv else "packet-up"}}
+        return st
+    with Net("p"+str(big)) as n:
+        n.P[0].kill(); time.sleep(.2)
+        for name,net,port in (("s1","ws",10001),("s2","xhttp",10880)):
+            json.dump({"log":{"loglevel":"warning"},"inbounds":[{"listen":"127.0.0.1","port":port,"protocol":"vless","settings":{"clients":[{"id":ID}],"decryption":"none"},"streamSettings":cfg(net,port,1)}],"outbounds":[{"protocol":"freedom","settings":{"finalRules":[{"action":"allow"}]}}]},open(f"{n.T}/{name}.json","w")); n.sp(n.s,X,"run","-c",f"{n.T}/{name}.json")
+        json.dump({"log":{"loglevel":"warning"},"inbounds":[{"tag":t,"listen":"127.0.0.1","port":p,"protocol":"socks","settings":{}} for t,p in (("ws",1081),("xhttp",1082))],"outbounds":[{"tag":"o"+t,"protocol":"vless","settings":{"vnext":[{"address":"10.77.0.2","port":80,"users":[{"id":ID,"encryption":"none"}]}]},"streamSettings":cfg(t,0,0)} for t in ("ws","xhttp")],"routing":{"rules":[{"inboundTag":[t],"outboundTag":"o"+t} for t in ("ws","xhttp")]}},open(f"{n.T}/c.json","w")); n.sp(n.c,X,"run","-c",f"{n.T}/c.json")
+        os.system(f"head -c 60000000 /dev/urandom > {n.T}/f"); H=sh(f"sha256sum {n.T}/f").split()[0]; n.sp(n.s,"python3","-c","import http.server as h,functools;h.ThreadingHTTPServer.request_queue_size=%d;h.ThreadingHTTPServer(('127.0.0.1',9000),functools.partial(h.SimpleHTTPRequestHandler,directory='%s')).serve_forever()"%(1024 if big else 5,n.T))
+        n.ws80(20000,4915); n.door(); time.sleep(1); o=[]
+        ov=lambda:[int(x) for x in sh(f"ip netns exec {n.s} nstat -az TcpExtListenOverflows TcpExtListenDrops | awk 'NR>1{{print $2}}'").split()]
+        for w in ("ws80","door"):
+            if w=="door": n.rule(1)
+            for t,p in (("ws",1081),("xhttp",1082)):
+                m=[]; worst=[]; bad=0; a=ov()
+                for _ in range(12):
+                    c=sh(f"ip netns exec {n.c} sh -c 'for i in $(seq 40); do curl -s -m 5 -x socks5h://127.0.0.1:{p} http://127.0.0.1:9000/s2.json -o /dev/null -w \"%{{http_code}} %{{time_total}}\\n\" & done; wait'",False).split("\n")
+                    ts=sorted(float(x.split()[1])*1000 for x in c if x.startswith("200")); bad+=40-len(ts); m.append(round(ts[len(ts)//2])); worst.append(round(ts[-1]))
+                o.append(f"{w} {t}: failed {bad}, middle {m}, worst {max(worst)}, overflow {ov()[0]-a[0]}")
+        return ("origin queue 1024" if big else "origin queue 5")+"\n"+"\n".join(o)
+a=sys.argv[1]; print({"old1":lambda:old(1024,None,700),"old2":lambda:old(20000,4915,3000),"new":lambda:new(min(10000,20000//2-300)),"live":live,"local":local,"tight":tight,"real":real,"rep0":lambda:rep(0),"rep1":lambda:rep(1)}[a](),flush=True)
