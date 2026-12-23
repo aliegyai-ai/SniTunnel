@@ -44,19 +44,20 @@ type srvSession struct {
 }
 
 type server struct {
-	cfg      serverConfig
-	mu       sync.Mutex
-	sessions map[[16]byte]*srvSession
-	bonds    map[[32]byte]*bondHost // «التنزيل المتوازي» (bond_net.go)
-	bondTTL  time.Duration
-	ln       net.Listener   // أول عنوان (للاختبار)
-	lns      []net.Listener // كل العناوين: 127.0.0.1 (Xray وHysteria2) + عنوان AmneziaWG الداخلي
-	stop     chan struct{}
-	stopped  bool // ماسكين mu
+	cfg         serverConfig
+	mu          sync.Mutex
+	sessions    map[[16]byte]*srvSession
+	bonds       map[[32]byte]*bondHost // «التنزيل المتوازي» (bond_net.go)
+	bondTTL     time.Duration
+	bondOrphans int
+	ln          net.Listener   // أول عنوان (للاختبار)
+	lns         []net.Listener // كل العناوين: 127.0.0.1 (Xray وHysteria2) + عنوان AmneziaWG الداخلي
+	stop        chan struct{}
+	stopped     bool // ماسكين mu
 }
 
 func newServer(cfg serverConfig) *server {
-	return &server{cfg: cfg, sessions: map[[16]byte]*srvSession{}, bonds: map[[32]byte]*bondHost{}, bondTTL: bondTTL, stop: make(chan struct{})}
+	return &server{cfg: cfg, sessions: map[[16]byte]*srvSession{}, bonds: map[[32]byte]*bondHost{}, bondTTL: bondTTL, bondOrphans: bondOrphans, stop: make(chan struct{})}
 }
 
 func (sv *server) start() error {

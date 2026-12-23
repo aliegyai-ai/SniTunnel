@@ -51,6 +51,22 @@ class TeamTest {
         assertEquals(setOf("w0", "w2", "w3", "w4"), s.brain.on.toSet()); assertEquals(3, s.brain.spares)
     }
 
+    /** 2.99.59 (#120): الهاتف صحي — طريق رد الأول والباقي لسه بيرجعوا: مايتطردوش، واللي كان واقع يتجرّب قريب */
+    @Test fun wakingUpGivesEveryWayTimeToComeBack() {
+        val s = Sim(); repeat(10) { s.handle(s.step()) }
+        s.dead += "w6"; s.brain.alive(listOf("w3"), mapOf("w3" to false, "w0" to true), s.now); s.handle(s.step())
+        assertEquals(TeamBrain.St.DEAD, s.brain["w3"]!!.st)
+        val before = s.brain.on.toSet()
+        s.now += 90_000; s.brain.calm(s.now, 8_000)
+        val late = before - "w0"; s.dead += late; s.dead += "w3"; val t = s.now; val asked = s.asked.size
+        while (s.now - t < 6_000) assertEquals(emptyList<String>(), s.handle(s.step()))
+        s.dead.clear(); repeat(6) { s.handle(s.step()) }
+        assertEquals("محدش خرج", before, s.brain.on.toSet())
+        assertTrue("الواقع اتجرّب قريب", s.asked.drop(asked).any { it.first == "w3" })
+        // اللي مات فعلاً بيخرج بعد المهلة عادي
+        s.dead += "w0"; repeat(16) { s.handle(s.step()) }; assertFalse("w0" in s.brain.on)
+    }
+
     @Test fun wholeNetworkDownBlamesNobody() {
         val s = Sim(); repeat(10) { s.handle(s.step()) }
         s.dead += s.ids

@@ -72,7 +72,7 @@ object NetworkMemory {
         val caps = pick?.second
         return when {
             caps == null -> "none" to "No network"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> wifi(ctx, pick.first.networkHandle)
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> wifi(ctx, cm, pick.first)
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
                 val (op, gen) = cellInfo(ctx)
                 "cell:${op.lowercase()}" to ("Mobile data" + (if (op.isNotBlank()) " · $op" else "") + (gen?.let { " · $it" } ?: ""))
@@ -102,19 +102,52 @@ object NetworkMemory {
     /** هل الواي فاي الحالي اسمه معروف؟ (لو لأ، الواجهة بتطلب صلاحية الموقع) */
     fun wifiNamed(ctx: Context): Boolean = current(ctx).first.let { !it.startsWith("wifi") || it.startsWith("wifi:") }
 
-    private fun wifi(ctx: Context, handle: Long): Pair<String, String> {
+    private fun wifi(ctx: Context, cm: ConnectivityManager, net: android.net.Network): Pair<String, String> {
         val sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val handle = net.networkHandle
         val ssid = wifiSsid(ctx)
+        val last = sp.getString("wifi_key", null)
+        val same = last != null && sp.getLong("wifi_handle", -1) == handle
         if (ssid != null) {
             val key = "wifi:$ssid"
-            sp.edit().putLong("wifi_handle", handle).putString("wifi_key", key).apply()
+            if (!same || key != last) sp.edit().putLong("wifi_handle", handle).putString("wifi_key", key).apply()
+            rememberRouter(cm, net, sp, key)
             claimLegacyWifi(ctx, key)
             return key to "Wi-Fi · $ssid"
         }
         // الاسم مش متاح دلوقتي (الموقع اتقفل مثلاً) بس لسه على نفس الاتصال → نفس المفتاح
-        val last = sp.getString("wifi_key", null)
-        if (last != null && sp.getLong("wifi_handle", -1) == handle) return last to "Wi-Fi · ${last.removePrefix("wifi:")}"
+        if (same) return last!! to "Wi-Fi · ${last.removePrefix("wifi:")}"
+        // 2.99.59 (problems.md #120): قطع ورجع والشاشة مقفولة ← أندرويد بيخبّي الاسم، والراوتر نفسه بيعرّفنا
+        val r = router(cm, net)?.let { (v4, v6) -> com.redteam.snitunnel.net.Router.find(com.redteam.snitunnel.net.Router.parse(sp.getString(ROUTERS, null)), v4, v6) }
+        if (r != null) {
+            sp.edit().putLong("wifi_handle", handle).putString("wifi_key", r.key).apply()
+            AppLog.i("NetMem", "رجع الواي فاي واسمه مخفي — الراوتر نفسه: ${r.key.removePrefix("wifi:")}")
+            return r.key to "Wi-Fi · ${r.key.removePrefix("wifi:")}"
+        }
         return "wifi" to "Wi-Fi"
+    }
+
+    private const val ROUTERS = "wifi_routers"
+
+    /** (عنوان الراوتر + الـ DNS في IPv4، عنوانه الداخلي في IPv6) */
+    private fun router(cm: ConnectivityManager, net: android.net.Network): Pair<String, String>? = try {
+        val lp = cm.getLinkProperties(net)
+        val gw = lp?.routes.orEmpty().filter { it.isDefaultRoute }.mapNotNull { it.gateway }.filter { !it.isAnyLocalAddress }
+        val v4 = gw.firstOrNull { it.address.size == 4 }?.hostAddress
+        val dns = lp?.dnsServers.orEmpty().filter { it.address.size == 4 }.mapNotNull { it.hostAddress }.sorted()
+        val v6 = gw.firstOrNull { it.address.size == 16 && it.isLinkLocalAddress }?.hostAddress.orEmpty().substringBefore('%')
+        if (v4 == null && v6.isEmpty()) null else (if (v4 == null) "" else "$v4 ${dns.joinToString(",")}") to v6
+    } catch (_: Exception) { null }
+
+    @Volatile private var routerSaved = ""
+    private fun rememberRouter(cm: ConnectivityManager, net: android.net.Network, sp: android.content.SharedPreferences, key: String) {
+        val (v4, v6) = router(cm, net) ?: return
+        val sig = "$key|$v4|$v6"
+        if (sig == routerSaved) return
+        routerSaved = sig
+        val l = com.redteam.snitunnel.net.Router.parse(sp.getString(ROUTERS, null))
+        sp.edit().putString(ROUTERS, com.redteam.snitunnel.net.Router.text(com.redteam.snitunnel.net.Router.save(l,
+            com.redteam.snitunnel.net.Router(key, v4, v6, System.currentTimeMillis())))).apply()
     }
 
     /**

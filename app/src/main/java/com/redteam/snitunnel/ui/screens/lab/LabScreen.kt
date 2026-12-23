@@ -40,6 +40,7 @@ val LAB_TOOLS = listOf(
     // تشخيص
     LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق، وتشخيص Cloudflare", Icons.Outlined.MedicalServices, com.redteam.snitunnel.ui.theme.Tone.Green),
     LabTool("lab/censor", "محدِّد الرقيب", "أين يقع الحجب بالقفزات، وهل هو بالاسم أم بالعنوان أم بالبروتوكول", Icons.Outlined.MyLocation, com.redteam.snitunnel.ui.theme.Tone.Rose),
+    LabTool(HEALTH_ROUTE, "صحة التطبيق", "إعدادات الهاتف التي توقف الاتصال والشاشة مغلقة، ومتى أُغلق التطبيق ولماذا", Icons.Outlined.HealthAndSafety, com.redteam.snitunnel.ui.theme.Tone.Green),   // 2.99.59
     LabTool("lab/diary", "مفكرة الشبكة", "أي طريقة تعمل في أي ساعة", Icons.Outlined.CalendarMonth, com.redteam.snitunnel.ui.theme.Tone.Green),
     LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، والمحرّكات", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Sea),
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, com.redteam.snitunnel.ui.theme.Tone.Slate),
@@ -170,7 +171,7 @@ fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit)
             }
         }
 
-        ToolChips(tools("lab/censor", "lab/report"), onOpen)
+        ToolChips(tools(HEALTH_ROUTE, "lab/censor", "lab/report"), onOpen)
 
         // 2) السرعة والباقة
         com.redteam.snitunnel.ui.components.SectionLabel("السرعة والباقة", Modifier.padding(top = 6.dp))
@@ -298,6 +299,7 @@ private val SYMPTOMS = listOf(
         "lab/camo" to "أخرِج تطبيقات باقة «سوشيال» من النفق لتُحسب من باقتها",
         "lab/cflanes" to "وضع التوفير: حصة كل عنوان")),
     Symptom("ينقطع كثيراً", listOf(
+        HEALTH_ROUTE to "إعدادات الهاتف التي توقف الاتصال والشاشة مغلقة",
         "lab/diary" to "هل الانقطاع في ساعات معيّنة من اليوم؟",
         "logs" to "سبب كل انقطاع بالوقت",
         "lab/report" to "أرسل التقرير إن تكرّر")),

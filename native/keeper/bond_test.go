@@ -117,6 +117,9 @@ func slowSite(t *testing.T, n, perSec int) (string, []byte) {
 func TestBondSplitsOneDownload(t *testing.T) {
 	t.Parallel()
 	r := newBondRig(t, 4)
+	for _, e := range r.eng { // من غير حد، طريقين على نفس الجهاز بيكفّوا والباقي مابيتحتاجش
+		e.rate.Store(8 << 20)
+	}
 	r.fetch(t, fileServer(t), 40<<20)
 	time.Sleep(1200 * time.Millisecond)
 	s := r.cl.current()
@@ -267,6 +270,42 @@ func TestBondServerRestart(t *testing.T) {
 	r.fetch(t, fileServer(t), 1<<20)
 }
 
+// الخادم نسي الجلسة: اللي يتفتح والطرق لسه بترجع يستناها، ومايطلعش من التوزيع العادي (كان بيفضل على طريق واحد لحد ما يخلص)
+func TestBondNewSessionWaitsForWays(t *testing.T) {
+	t.Parallel()
+	fb := newFakeEngine(t)
+	r := newBondRig(t, 2, func(c *bondConfig) { c.fallback = fb.addr() })
+	site := fileServer(t)
+	old := r.dial(t, echoServer(t))
+	defer old.Close()
+	fmt.Fprint(old, "x")
+	io.ReadFull(old, make([]byte, 1))
+	r.sv.mu.Lock()
+	for id, b := range r.sv.bonds {
+		delete(r.sv.bonds, id)
+		go b.sess.kill()
+	}
+	r.sv.mu.Unlock()
+	old.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := old.Read(make([]byte, 1)); err == nil {
+		t.Fatal("الاتصال القديم المفروض يتقفل")
+	}
+	r.fetch(t, site, 1<<20) // زي تطبيق بيعيد في نفس اللحظة
+	// الطرق كلها واقعة أكتر من مهلة الانتظار، والموبايل صحي ← نفس الكلام
+	s := r.cl.current()
+	s.mu.Lock()
+	for _, w := range append([]*bway(nil), s.ways...) {
+		s.drop(w, "اختبار")
+	}
+	s.noWay = time.Now().Add(-time.Minute)
+	s.woke(time.Now())
+	s.mu.Unlock()
+	r.fetch(t, site, 1<<20)
+	if n := fb.epoch.Load(); n != 0 {
+		t.Errorf("%d اتصال طلع من التوزيع العادي", n)
+	}
+}
+
 // خادم قديم (keeper من غير التنزيل المتوازي): الاتصالات تطلع من التوزيع العادي على طول، والتطبيق يعرف السبب
 func TestBondOldServerFallsBack(t *testing.T) {
 	t.Parallel()
@@ -362,4 +401,69 @@ func TestBondBlock(t *testing.T) {
 		t.Error("قفل موقع مش في القايمة")
 	}
 	r.fetch(t, fileServer(t), 1<<20)
+}
+
+// 2.99.59 (problems.md #120): الشبكة غابت 12 ثانية (كل حاجة بتتبلع، والمحاولات الجديدة كمان) ورجعت. «NET» ← الطرق كلها ترجع في لحظتها
+// والاتصال المفتوح يكمّل. من غيرها المحاولة اللي بدأت والشبكة غايبة بتفضل مستنية لحد 10 ثواني.
+func TestBondNetBack(t *testing.T) {
+	t.Parallel()
+	r := newBondRig(t, 3)
+	echo := r.dial(t, echoServer(t))
+	defer echo.Close()
+	fmt.Fprint(echo, "a")
+	io.ReadFull(echo, make([]byte, 1))
+	for _, e := range r.eng {
+		e.hole()
+	}
+	fmt.Fprint(echo, "b")
+	r.waitUp(t, 0)
+	time.Sleep(4 * time.Second) // محاولات جديدة بدأت واتبلعت
+	for _, e := range r.eng {
+		e.mode.Store(0) // من غير ما نقفل حاجة: المبلوع بيفضل معلّق زي الحقيقة
+	}
+	t0 := time.Now()
+	if err := r.cl.command("NET"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitUp(t, 3)
+	b := make([]byte, 1)
+	if _, err := io.ReadFull(echo, b); err != nil || b[0] != 'b' {
+		t.Fatalf("المفتوح: %q %v", b, err)
+	}
+	if d := time.Since(t0); d > 2*time.Second {
+		t.Fatalf("رجعوا بعد %s", d)
+	}
+}
+
+// الموبايل ساب الجلسة: نص ساعة وهي موجودة، وبعد ساعة تتشال. ولو المتسابة ماسكين ذاكرة كتير الأقدم بيروح الأول
+func TestBondOrphans(t *testing.T) {
+	t.Parallel()
+	cfg := defaultServerConfig()
+	cfg.logf = t.Logf
+	sv := newServer(cfg)
+	add := func(n byte, ago time.Duration, held int) {
+		s := newBondSession(false, bondLimits{winMax: 1 << 20, winAll: 1 << 20, hold: 1 << 20}, t.Logf)
+		s.noWay, s.held = time.Now().Add(-ago), held
+		sv.bonds[[32]byte{n}] = &bondHost{sess: s, born: time.Now()}
+	}
+	left := func() (l string) {
+		for i := byte(1); i < 9; i++ {
+			if sv.bonds[[32]byte{i}] != nil {
+				l += fmt.Sprint(i)
+			}
+		}
+		return
+	}
+	add(1, 30*time.Minute, 0)
+	add(2, 61*time.Minute, 0)
+	add(3, 40*time.Minute, 40<<20)
+	sv.bondSweep()
+	if got := left(); got != "13" {
+		t.Fatalf("فاضل %s", got)
+	}
+	add(4, time.Minute, 40<<20) // المجموع 80 ← الأقدم اللي ماسك (3) يروح، واللي مش ماسك حاجة (1) يفضل
+	sv.bondSweep()
+	if got := left(); got != "14" {
+		t.Fatalf("فاضل %s", got)
+	}
 }

@@ -542,8 +542,9 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         // ---- الواي فاي: أسرع طريق (2.99.52) ----
         if (wifiHunt.running || wifiHunt.best != null) {
             Spacer(Modifier.height(10.dp))
-            val top = wifiHunt.best?.let { " · \u2066${it.way.label} · ${"%.1f".format(java.util.Locale.US, it.mbps)} Mbps\u2069" }.orEmpty()
-            Text((if (wifiHunt.running) "يقيس أسرع طريق على الواي فاي" else "✓ أسرع طريق على الواي فاي") + top, fontSize = 12.sp,
+            // 2.99.59 (problems.md #120): طريق شغّال من غير قياس كان بيتكتب «0.0 Mbps»
+            val top = wifiHunt.best?.let { " · \u2066${it.way.label}" + (if (it.mbps > 0.05) " · ${"%.1f".format(java.util.Locale.US, it.mbps)} Mbps" else "") + "\u2069" }.orEmpty()
+            Text((if (wifiHunt.running) "يقيس أسرع طريق على الواي فاي" else if ((wifiHunt.best?.mbps ?: 0.0) > 0.05) "✓ أسرع طريق على الواي فاي" else "✓ طريق يعمل على الواي فاي") + top, fontSize = 12.sp,
                 color = SigLime, maxLines = 2, modifier = Modifier.fillMaxWidth().clickable { onOpenTried() })
         }
         // ---- الصيّاد: سطر واحد ----

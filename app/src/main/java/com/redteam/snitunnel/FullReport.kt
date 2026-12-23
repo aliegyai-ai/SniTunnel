@@ -99,6 +99,14 @@ object FullReport {
             active?.let { appendLine("الطريقة المختارة: ${it.name} · ${it.protocol.label} · ${it.displayAddress()}") }
             appendLine("وضع الاتصال: " + (store.pinned?.let { "📌 ثابت على ${it.name}" } ?: "تلقائي"))
             appendLine()
+            // 2.99.59 (problems.md #120): ليه الاتصال بيموت والهاتف سايب
+            appendLine("--- صحة التطبيق ---")
+            runCatching {
+                AppHealth.checks(ctx).forEach { appendLine((when (it.st) { AppHealth.St.OK -> "✓ "; AppHealth.St.BAD -> "✗ "; else -> "! " }) + it.title + (if (it.st == AppHealth.St.OK) "" else ": ${it.line}")) }
+                AppHealth.exits(ctx).forEach { appendLine("أُغلق ${fmt.format(Date(it.at))}: ${it.why}") }
+                appendLine(AppHealth.load(ctx))
+            }
+            appendLine()
             // 2.99.40 (problems.md #90): الأخطاء والتحذيرات مجمّعة — السجل تحت بيتقصّ من أقدمه، فالأخطاء القديمة كانت بتضيع من التقرير
             run {
                 val now = System.currentTimeMillis()

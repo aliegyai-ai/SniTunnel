@@ -110,6 +110,9 @@ internal class TeamBond(
     private fun fail(id: String, why: String?) { if (now - (failAt[id] ?: -99_999L) > 60_000) { failAt[id] = now; AppLog.i(TAG, "${label(id)} لم يدخل بعد: ${why?.take(120)}") } }
     private fun label(id: String) = if (id == CELL) "بيانات الجوال (${cellWays.getOrNull(cellNo)?.name})" else id
 
+    /** 2.99.59 (#120): الشبكة رجعت ← البرنامج يسأل الطرق المفتوحة ويعيد فتح الباقي دلوقتي */
+    fun net() = tell("NET")
+
     @Synchronized private fun tell(s: String) { runCatching { proc?.outputStream?.apply { write((s + "\n").toByteArray()); flush() } } }
     private fun drop(id: String) { if (sent.remove(id)) tell("DEL $id"); up -= id; joined -= id }
 

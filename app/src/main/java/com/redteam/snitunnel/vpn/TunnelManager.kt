@@ -515,6 +515,8 @@ class TunnelManager(
     fun ride(): Boolean = team?.ride() == true
     val riding: Boolean get() = team?.riding == true
     fun rideEnd() { team?.rideEnd() }
+    /** 2.99.59 (#120): الهاتف صحي أو الشبكة رجعت ← الطرق تتجرّب حالاً بدل ما تستنى دورها */
+    fun wake() { team?.wake() }
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {

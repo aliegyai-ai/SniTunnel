@@ -146,6 +146,15 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
         return false
     }
 
+    /**
+     * 2.99.59 (#120): الهاتف صحي أو الشبكة رجعت. أول طريق يرد مش معناه إن الباقي مات — كل واحد ياخد [ms] قبل ما يتحكم عليه،
+     * واللي كان واقع يتجرّب قريب بدل ما يستنى دوره (لحد 10 دقايق).
+     */
+    fun calm(now: Long, ms: Long) = lanes.forEach { l ->
+        l.silentAt = 0; l.downAt = now; l.nextAlive = maxOf(l.nextAlive, now + ms)
+        if (l.st == St.DEAD) { l.backGap = BACK_MS; l.backAt = minOf(l.backAt, now + 2_000) }
+    }
+
     /** أول الاتصال: مين من الفريق رد. اللي مارَدّش بيخرج من غير ضجة */
     fun started(ok: Set<String>, now: Long) { lanes.filter { it.st == St.ON && it.id !in ok }.forEach { it.st = St.DEAD; it.backAt = now + 20_000 } }
 }

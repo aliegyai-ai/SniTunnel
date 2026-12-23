@@ -23,6 +23,8 @@ object PinLoop {
         val alive: Boolean
         /** الشبكة اتغيّرت من آخر سؤال؟ (بيصفّر العلامة) */
         fun takeNetChange(): Boolean
+        /** 2.99.59 (#120): مفيش شبكة خالص ← نستناها من غير ما نحاول ولا نعدّ فشل. بيرجع لما ترجع، أو المستخدم يغيّر المثبّتة أو يوقف */
+        fun awaitNet() {}
         fun connect(id: String, attempt: Int): T
         fun failed(id: String, attempt: Int, e: Exception, waitMs: Long)
         fun sleep(ms: Long)
@@ -36,6 +38,9 @@ object PinLoop {
             if (!h.alive) throw InterruptedException()
             val id = h.pinned ?: return null
             if (id != on) { on = id; attempt = 0 }
+            h.awaitNet()
+            if (!h.alive) throw InterruptedException()
+            if (h.pinned != id) continue
             attempt++
             h.takeNetChange()
             val e = try { return h.connect(id, attempt) } catch (e: InterruptedException) { throw e } catch (e: Exception) { e }

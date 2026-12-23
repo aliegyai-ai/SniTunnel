@@ -60,4 +60,18 @@ class PinLoopTest {
         val h = Fake(null)
         assertNull(PinLoop.run(h)); assertTrue(h.tries.isEmpty())
     }
+
+    @Test fun noNetworkIsWaitedForWithoutCountingAFailure() {
+        var up = false; var asked = 0
+        val h = object : Fake("hy", okAt = 1) { override fun awaitNet() { asked++; up = true }
+            override fun connect(id: String, attempt: Int): String { assertTrue(up); return super.connect(id, attempt) } }
+        assertEquals("hy", PinLoop.run(h)); assertEquals(1, asked); assertEquals(listOf("hy" to 1), h.tries); assertTrue(h.waits.isEmpty())
+        // وهو مستني: ثبّت غيرها ← مانحاولش على القديمة، ورجّعها «تلقائي» أو وقف ← ولا محاولة
+        val g = object : Fake("hy", okAt = 1) { override fun awaitNet() { pinned = "awg" } }
+        assertEquals("awg", PinLoop.run(g)); assertEquals(listOf("awg" to 1), g.tries)
+        val a = object : Fake("hy") { override fun awaitNet() { pinned = null } }
+        assertNull(PinLoop.run(a)); assertTrue(a.tries.isEmpty())
+        val x = object : Fake("hy") { override fun awaitNet() { alive = false } }
+        assertThrows(InterruptedException::class.java) { PinLoop.run(x) }; assertTrue(x.tries.isEmpty())
+    }
 }

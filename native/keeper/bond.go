@@ -217,6 +217,7 @@ type bondSession struct {
 	tokT     time.Time
 	calmT    time.Time // آخر مرة ماكانش فيه حاجة مستنية
 
+	onWake func()            // الموبايل كان نايم
 	onOpen func(st *bstream) // الخادم: ماسكين mu
 	onDown func(w *bway, why string)
 }
@@ -378,13 +379,21 @@ func (s *bondSession) tick(now time.Time) bool {
 func (s *bondSession) sleepCheck(now time.Time) {
 	wall := now.Round(0)
 	if s.client && wall.Sub(s.wall) > 8*time.Second {
-		s.wokeAt = now
-		for _, w := range s.ways {
-			w.pingAt = time.Time{}
-			w.ping(now)
+		s.woke(now)
+		if s.onWake != nil {
+			go s.onWake()
 		}
 	}
 	s.wall = wall
+}
+
+// woke: صحينا أو الشبكة رجعت — نسأل كل الطرق دلوقتي، واللي مايردّش بسرعة يتفتح من جديد. ماسكين mu
+func (s *bondSession) woke(now time.Time) {
+	s.wokeAt = now
+	for _, w := range s.ways {
+		w.pingAt = time.Time{}
+		w.ping(now)
+	}
 }
 
 func (w *bway) ping(now time.Time) {

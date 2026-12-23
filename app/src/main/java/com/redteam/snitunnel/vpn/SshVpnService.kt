@@ -67,6 +67,7 @@ class SshVpnService : VpnService() {
             } catch (_: Exception) {}
         }
         private const val TAG = "Service"
+        private const val NO_LINE = "الإنترنت مقطوع من المصدر"
         /** الواي فاي وقع وبيانات الجوال شايلة: نستناه قد إيه قبل ما نعيد الاتصال على بيانات الجوال نفسها */
         private const val RIDE_MS = 30_000L
         private const val NOTIF_CHANNEL = "sni_tunnel_vpn"
@@ -110,7 +111,15 @@ class SshVpnService : VpnService() {
     private var lastSampleAt = 0L
     /** الشبكة الحقيقية اتغيرت (واي فاي ↔ داتا) → إعادة اتصال فورية */
     @Volatile private var netChanged = false
+    /** المفتاح دلوقتي ("none" = مفيش شبكة)، وآخر شبكة حقيقية */
     @Volatile private var netKey: String? = null
+    @Volatile private var lastNet: String? = null
+    /** 2.99.59 (#120): الشبكة نفسها غابت ورجعت — مش شبكة جديدة، فمفيش داعي نعيد من الأول */
+    @Volatile private var netBack = false
+    /** النظام هو اللي شغّلنا (قفل التطبيق ورجّعه، أو Always-on): مفيش حد قدام الشاشة، فمابنستسلمش من أول فشل */
+    @Volatile private var revived = false
+    /** الواي فاي ده الإنترنت المباشر شغّال عليه؟ (لو عمره ما رد، مانقدرش نقول «النت مقطوع») */
+    @Volatile private var lineSeen = ""
     /** طلب تبديل السيرفر من الإشعار */
     @Volatile private var switchRequested = false
     /** 2.99.2: إعداد اتغيّر ([ACTION_HY_RECONFIGURE]) — 1 = Hysteria2 بس، 2 = أي طريقة */
@@ -260,9 +269,14 @@ class SshVpnService : VpnService() {
         AppLog.init(this)
         // تشغيل من النظام (Always-on VPN) أو بعد إعادة تشغيل الخدمة: نتصل بالسيرفر النشط
         if (intent == null || intent.action == null || intent.action == SERVICE_INTERFACE) {
+            if (worker != null && shouldRun) return keep()
+            // 2.99.59 (#120): intent == null = النظام قفل التطبيق ورجّعه ([START_STICKY]) — نتصل بس لو كنا متصلين
+            if (intent == null && !com.redteam.snitunnel.AppSettings(this).wasConnected) { stopSelf(); return START_NOT_STICKY }
             val active = com.redteam.snitunnel.profile.ProfileStore.get(this).active
             if (active == null) { AppLog.w(TAG, "Always-on: no active server | لا يوجد خادم نشط"); return START_NOT_STICKY }
-            AppLog.i(TAG, "تشغيل من النظام (Always-on VPN)")
+            if (intent == null) AppLog.w(TAG, "أغلق النظام التطبيق وهو متصل${com.redteam.snitunnel.AppHealth.lastExit(this)?.let { " ($it)" } ?: ""} — يعود الاتصال وحده")
+            else AppLog.i(TAG, "تشغيل من النظام (Always-on VPN)")
+            revived = true
             return onStartCommand(Intent(this, SshVpnService::class.java).apply {
                 action = ACTION_CONNECT; putExtra("profileJson", active.toJson().toString())
             }, flags, startId)
@@ -270,20 +284,20 @@ class SshVpnService : VpnService() {
         when (intent.action) {
             ACTION_SWITCH -> {
                 if (worker != null && shouldRun) { switchRequested = true; AppLog.i(TAG, "طلب تبديل الخادم من الإشعار") }
-                return START_NOT_STICKY
+                return keep()
             }
             ACTION_HY_RECONFIGURE -> {
                 if (worker != null && shouldRun)
                     hyReconfigure = maxOf(hyReconfigure, if (intent.getBooleanExtra("onlyHysteria", true)) 1 else 2)
-                return START_NOT_STICKY
+                return keep()
             }
             ACTION_REAPPLY_APPS -> {
                 if (worker != null && shouldRun) reapplyApps("تغيّرت القائمة")
-                return START_NOT_STICKY
+                return keep()
             }
             ACTION_EXPOSE_FG -> {
                 if (worker != null && shouldRun) exposeForeground()
-                return START_NOT_STICKY
+                return keep()
             }
             ACTION_DISCONNECT -> {
                 AppLog.i(TAG, "المستخدم طلب قطع الاتصال")
@@ -308,7 +322,10 @@ class SshVpnService : VpnService() {
                 // ملحوظة: الباسورد عمره ما بيتسجّل
                 logTarget(profile, cfg)
                 com.redteam.snitunnel.AppSettings(this).wasConnected = true
-                startForegroundSafe()
+                try { startForegroundSafe() } catch (e: Exception) {   // أندرويد 12+ ممكن يرفض من الخلفية
+                    AppLog.e(TAG, "رفض أندرويد تشغيل الاتصال من الخلفية — افتح التطبيق واضغط اتصال", e)
+                    stopSelf(); return START_NOT_STICKY
+                }
                 if (worker == null) {
                     startedBy = intent.getStringExtra(EXTRA_BY).orEmpty()
                     pickedId = if (startedBy == BY_WIFI) com.redteam.snitunnel.profile.ProfileStore.get(this).activeId.value ?: profile.id else profile.id
@@ -316,8 +333,11 @@ class SshVpnService : VpnService() {
                 startTunnel(cfg, profile)
             }
         }
-        return START_NOT_STICKY
+        return keep()
     }
+
+    /** 2.99.59 (#120): طول ما فيه اتصال مطلوب، لو النظام قفل التطبيق يرجّعه لوحده. (آخر أمر هو اللي بيتحسب، فكلهم لازم يقولوا كده) */
+    private fun keep() = if (worker != null && shouldRun) START_STICKY else START_NOT_STICKY
 
 
     private fun buildCfg(profile: ServerProfile): TunnelConfig {
@@ -366,7 +386,8 @@ class SshVpnService : VpnService() {
         return com.redteam.snitunnel.net.PinLoop.run(object : com.redteam.snitunnel.net.PinLoop.Host<Pair<TunnelManager, TunnelConfig>> {
             override val pinned get() = store.pinnedId.value
             override val alive get() = shouldRun && worker === me
-            override fun takeNetChange() = netChanged.also { if (it) netChanged = false }
+            override fun takeNetChange() = (netChanged || netBack).also { if (it) { netChanged = false; netBack = false } }
+            override fun awaitNet() { val on = store.pinnedId.value; this@SshVpnService.awaitNet { store.pinnedId.value != on } }
             override fun sleep(ms: Long) = Thread.sleep(ms)
 
             override fun connect(id: String, attempt: Int): Pair<TunnelManager, TunnelConfig> {
@@ -426,6 +447,11 @@ class SshVpnService : VpnService() {
             override fun failed(id: String, attempt: Int, e: Exception, waitMs: Long) {
                 val svc = this@SshVpnService
                 recordFailure(e)
+                // 2.99.59 (#120): النت نفسه اللي غاب ← الطريقة مالهاش ذنب
+                if (!hasNet() || !lineOk()) {
+                    com.redteam.snitunnel.VpnStateHolder.pinTry.value = com.redteam.snitunnel.PinTry(attempt, if (hasNet()) NO_LINE else com.redteam.snitunnel.net.PinLoop.NO_NET)
+                    return
+                }
                 // المحاولات بتتكرر بلا نهاية ← أول 3 بس بيتحسبوا على الطريقة، وإلا أرقام «نجح/فشل» على الشبكة مابقاش ليها معنى
                 if (attempt <= 3 && net != "none") com.redteam.snitunnel.NetworkMemory.recordFailure(svc, net, id)
                 val why = if (net == "none") com.redteam.snitunnel.net.PinLoop.NO_NET else e.hint() ?: e.userMessage()
@@ -593,6 +619,27 @@ class SshVpnService : VpnService() {
     /** « · أسرع طريق على هذا الواي فاي» — عشان يبان ليه الطريقة غير المختارة */
     private fun viaNote() = (fallbackName?.let { " · بديل: $it" } ?: "") + if (wifiFast && tunnelManager?.usesTeam != true) " · أسرع طريق على هذا الواي فاي" else ""
 
+    /**
+     * 2.99.59 (#120): أول اتصال. مفيش شبكة ← نستناها. فشل والمستخدم قدام الشاشة ← يشوف السبب زي الأول. فشل والنظام هو اللي شغّلنا
+     * ([revived]) أو النت نفسه مقطوع ← نعيد كل شوية لحد ما يرجع، من غير ما حد يفتح التطبيق.
+     */
+    private fun connectFirst(cfg0: TunnelConfig, profile: ServerProfile): Pair<TunnelManager, TunnelConfig> {
+        var wait = 5_000L
+        while (true) {
+            if (!awaitNet()) throw InterruptedException()
+            netChanged = false; netBack = false
+            try { return connectWithFallback(cfg0, profile) } catch (e: InterruptedException) { throw e } catch (e: Exception) {
+                if (!shouldRun) throw InterruptedException()
+                if (!revived && hasNet()) throw e
+                AppLog.w(TAG, "لم يعد الاتصال بعد — محاولة جديدة خلال ${wait / 1000} ثانية", e)
+                recordFailure(e)
+                setState(VpnStatus.CONNECTING, "لم يعد الاتصال بعد — محاولة جديدة خلال ${wait / 1000} ث"); updateNotification()
+                if (!pause(wait)) throw InterruptedException()
+                wait = if (netChanged || netBack) 5_000L else (wait * 2).coerceAtMost(120_000L)
+            }
+        }
+    }
+
     private fun startTunnel(cfg0: TunnelConfig, profile: ServerProfile) {
         if (worker != null) {
             AppLog.w(TAG, "في اتصال شغال أو جاري — تجاهلت الطلب")
@@ -600,7 +647,8 @@ class SshVpnService : VpnService() {
         }
         setState(VpnStatus.CONNECTING, "جاري الاتصال...")
         shouldRun = true
-        netChanged = false; switchRequested = false; hyReconfigure = 0; netKey = null; lastNotifText = ""
+        netChanged = false; netBack = false; switchRequested = false; hyReconfigure = 0; netKey = null; lastNet = null; lineSeen = ""; lastNotifText = ""
+        teamReturn.reset(); teamReady = false
         curCombo = null; comboSince = 0; standbyNextAt = 0; standbySkip.clear(); com.redteam.snitunnel.net.ComboLife.resetLive()
         VpnStateHolder.stats.value = TunnelStats()   // إحصائيات جلسة جديدة
         registerNetworkLogger()
@@ -614,7 +662,7 @@ class SshVpnService : VpnService() {
         worker = thread(start = false, name = "tunnel-worker") {
             try {
                 // 1) اتصال SSH + SOCKS (مع بديل تلقائي لو الأساسي فشل)
-                val (manager, cfg) = connectWithFallback(cfg0, profile)
+                val (manager, cfg) = connectFirst(cfg0, profile)
                 tunnelManager = manager
                 keeperRoute(manager, cfg)
 
@@ -702,10 +750,23 @@ class SshVpnService : VpnService() {
         var tick = 0
         var lastRxSeen = VpnStateHolder.stats.value.rxBytes
         var lastRxChangeAt = System.currentTimeMillis()
-        var healthFails = 0
         var lastStuckProbeAt = 0L
         var activeCfg = cfg
         var rideAt = 0L; var rideOver = false   // 2.99.58: [TunnelManager.ride]
+        // 2.99.59 (#120): الاتصال مشكوك فيه (الهاتف كان نايم / الشبكة غابت / ساكت) — بيتساب يرجع لوحده الأول
+        var wait: com.redteam.snitunnel.net.Comeback? = null; var waitWhy = ""; var blame = false
+        fun doubt(why: String, itsFault: Boolean = false) {
+            if (wait != null) { if (!itsFault) blame = false; return }
+            waitWhy = why; blame = itsFault
+            wait = com.redteam.snitunnel.net.Comeback(if (tunnelManager?.parallel == true) com.redteam.snitunnel.net.Comeback.PARALLEL_MS else com.redteam.snitunnel.net.Comeback.SINGLE_MS)
+        }
+        fun back(c: TunnelConfig): TunnelConfig {
+            wait = null
+            val r = reconnect(c)
+            lastRxChangeAt = System.currentTimeMillis()
+            appsForNet()
+            return r
+        }
         val drops = ArrayDeque<Long>()   // أوقات آخر وقعات — لكي مانعيدش كل 5 ثواني بلا نهاية
         // 2.99.6: نوم الهاتف — المعالج بيقف (الشاشة مقفولة) فالإشارات اللي بتخلّي الاتصال عايش مابتتبعتش، وخادم Hysteria2
         // بيقفل الاتصال بعد مهلته (كانت 30 ثانية) ← «received a stateless reset» أول ما الهاتف يصحى (problems.md #59).
@@ -724,23 +785,13 @@ class SshVpnService : VpnService() {
             // (2) أي انقطاع خلال 90 ثانية بعد الصحيان مايتحسبش على التركيبة (كان بيقصّر «عمرها» ويشغّل التجديد كل كام دقيقة)
             if (slept >= 25_000 && shouldRun) {
                 napUntil = System.currentTimeMillis() + 90_000
-                val tmw = tunnelManager
-                if (tmw?.isConnected() == true && VpnStateHolder.status.value == VpnStatus.CONNECTED) {
-                    // 2.99.58: التنزيل المتوازي بيرجّع طرقه لوحده بعد النوم واللي مفتوح بيكمّل — ياخد فرصته
-                    if (healthProbe(tmw.socksPort, if (tmw.parallel) 8_000 else 4_000)) {
-                        AppLog.i(TAG, "بعد النوم: الاتصال سليم ✓")
-                        healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
-                    } else if (shouldRun) {
-                        AppLog.w(TAG, "بعد النوم: انتهى الاتصال عند الخادم — إعادة اتصال فورية (لا يُحتسب على التركيبة)")
-                        endCombo(dropped = false, record = false)
-                        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
-                        setState(VpnStatus.CONNECTING, "إعادة الاتصال بعد نوم الهاتف…")
-                        activeCfg = reconnect(activeCfg)
-                        healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
-                        continue
-                    }
-                }
+                tunnelManager?.wake()
+                if (VpnStateHolder.status.value == VpnStatus.CONNECTED) doubt("بعد النوم")
             }
+            // نفس الشبكة غابت ورجعت: الاتصال ممكن يكون لسه عايش، والطرق تتجرّب دلوقتي
+            if (netBack) { netBack = false; tunnelManager?.wake(); doubt("بعد رجوع الشبكة") }
+            else if (wait == null && !hasNet()) { AppLog.w(TAG, "غابت الشبكة — أُبقي الاتصال كما هو حتى ترجع"); doubt("بعد رجوع الشبكة") }
+            if (tick % 10 == 9) checkNetKey()
             sampleTraffic()
             updateNotification()
             keeperWatch()
@@ -752,7 +803,7 @@ class SshVpnService : VpnService() {
                 switchRequested = false
                 if (pinned() != null) { AppLog.i(TAG, "الطريقة مثبّتة — لا تبديل من الإشعار"); continue }
                 switchToNext()?.let { activeCfg = it }
-                healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                wait = null; lastRxChangeAt = System.currentTimeMillis()
                 continue
             }
             // 2.99.2: إعداد Hysteria2 اتغيّر (حد السرعة / شكل QUIC) — بيتحدد وقت بداية الاتصال بس، فلازم إعادة اتصال
@@ -762,8 +813,7 @@ class SshVpnService : VpnService() {
                 if (scope == 2 || tunnelManager?.usesHysteria == true || tunnelManager?.usesTeam == true) {
                     AppLog.i(TAG, if (scope == 2) "حد السرعة تغيّر — إعادة اتصال لتطبيقه بالكامل (منع QUIC والمخازن)"
                         else "إعداد Hysteria2 تغيّر (شكل الاتصال) — إعادة اتصال لتطبيقه")
-                    activeCfg = reconnect(activeCfg)
-                    healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                    activeCfg = back(activeCfg)
                     continue
                 }
             }
@@ -790,50 +840,60 @@ class SshVpnService : VpnService() {
                 netChanged = false; rideOver = false
                 Thread.sleep(1500)   // نستنى الشبكة الجديدة تستقر
                 val (newNet, label) = com.redteam.snitunnel.NetworkMemory.current(this)
+                // 2.99.59 (#120): راحت ورجعت في ثانية، أو غابت خالص ← الاتصال اللي عندنا لسه هو المطلوب
+                if (newNet == memNet || newNet == "none") { netChanged = false; tunnelManager?.wake(); doubt("بعد رجوع الشبكة"); continue }
+                netChanged = false
                 AppLog.w(TAG, "تغيّرت الشبكة → $label — إعادة اتصال فورية")
                 val since = VpnStateHolder.stats.value.connectedSinceMs
                 if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
                 endCombo(dropped = false)   // الشبكة اتغيرت — مش ذنب التركيبة
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "Network changed — reconnecting | تغيّرت الشبكة، جارٍ إعادة الاتصال")
-                memNet = newNet
-                com.redteam.snitunnel.net.SpeedLimit.apply(this, newNet)
-                val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
-                val wasFast = wifiFast
-                if (wasFast && store.get(pickedId) != null) memProfileId = pickedId
-                val cur = com.redteam.snitunnel.NetworkMemory.stat(this, memProfileId, newNet)
-                // 2.99.54 (#110): مثبّتة ← نفس الطريقة على الشبكة الجديدة (reconnect بيبني إعدادها من جديد)
-                val fixed = store.pinnedId.value != null
-                val best = if (fixed) null else com.redteam.snitunnel.NetworkMemory.best(this, store.profiles.value.map { it.id }, newNet)
-                // 2.99.52: رجعنا لواي فاي متقاس ← أسرع طريق فيه؛ سبناه ← الطريقة نفسها بإعدادها الأصلي (الاسم السريع هناك ممكن يكون مقفول هنا)
-                val crew = if (startedBy == BY_USER || fixed) emptyList() else com.redteam.snitunnel.net.WifiHunter.team(this, newNet)
-                val fast = crew.firstOrNull()?.profile
-                    ?: store.get(memProfileId)?.takeIf { startedBy != BY_USER && !fixed }?.let { com.redteam.snitunnel.net.WifiHunter.forConnect(this, newNet, it).firstOrNull() }
-                wifiFast = fast != null
-                if (fast != null) {
-                    try { activeCfg = buildCfg(fast).copy(team = crew); memProfileId = fast.id; fallbackName = null; curCombo = fast } catch (_: Exception) {}
-                } else if (cur.ok == 0 && best != null && best != memProfileId) {
-                    store.get(best)?.let { bp ->
-                        try { val bpv = com.redteam.snitunnel.net.RealitySni.pick(this, bp, newNet)
-                            activeCfg = buildCfg(bpv); memProfileId = bp.id; fallbackName = bp.name; curCombo = bpv
-                            AppLog.i(TAG, "على $label سنستخدم ${bp.name} (الأنجح هنا)") } catch (_: Exception) {}
-                    }
-                }
-                else if (wasFast) store.get(memProfileId)?.let { p0 ->
-                    try { val v = com.redteam.snitunnel.net.RealitySni.pick(this, p0, newNet); activeCfg = buildCfg(v); curCombo = v } catch (_: Exception) {}
-                }
-                activeCfg = reconnect(activeCfg)
-                healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
-                // 2.99.41 (#91): واي فاي ↔ بيانات وقوائم «خارج التمويه» مختلفة ← تتطبّق قايمة الشبكة الجديدة من غير قطع
-                val typeNow = if (newNet.startsWith("wifi")) "wifi" else "cell"
-                val st2 = com.redteam.snitunnel.AppSettings(this)
-                if (tunType.isNotEmpty() && typeNow != tunType && st2.bypassApps(typeNow) != st2.bypassApps(tunType))
-                    reapplyApps("انتقال إلى ${if (typeNow == "wifi") "الواي فاي" else "بيانات الجوال"}")
+                activeCfg = back(moveTo(newNet, label, activeCfg))
                 continue
+            }
+            // 2.99.59 (#120): [doubt] — نسأل والشبكة موجودة بس، ومانعيدش إلا لو فضل ساكت وهي موجودة
+            val w = wait
+            if (w != null && tunnelManager?.isConnected() == true) {
+                val act = w.step(android.os.SystemClock.uptimeMillis(), hasNet())
+                if (act == com.redteam.snitunnel.net.Comeback.Act.ASK) {
+                    stayUp(true)
+                    val ok = healthProbe(tunnelManager?.socksPort ?: enginePort(), 4_000)
+                    if (!ok) w.silent(android.os.SystemClock.uptimeMillis(), lineOk())
+                    else { wait = null; lastRxChangeAt = System.currentTimeMillis(); AppLog.i(TAG, "$waitWhy: الاتصال سليم ✓") }
+                    if (ok || w.noNet) stayUp(false)
+                }
+                val live = "متصل عبر ${connLabel(tunnelManager!!, activeCfg)}" + viaNote()
+                val note = if (wait == null || !w.noNet) live else if (hasNet()) "$NO_LINE — يكمل الاتصال وحده" else "غابت الشبكة — يكمل الاتصال وحده"
+                if (VpnStateHolder.message.value != note) setState(VpnStatus.CONNECTED, note)
+                if (act != com.redteam.snitunnel.net.Comeback.Act.RESTART) continue
+                AppLog.w(TAG, "$waitWhy: الاتصال لا يردّ والشبكة موجودة — إعادة اتصال" + if (blame) "" else " (لا يُحتسب على التركيبة)")
+                if (blame) com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
+                val rested = if (blame) endCombo(dropped = true) else endCombo(dropped = false, record = false)
+                VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
+                setState(VpnStatus.CONNECTING, "إعادة الاتصال…")
+                if (blame) comboSwitch(rested, "الاتصال وقف")?.let { activeCfg = it }
+                activeCfg = back(activeCfg)
+                stayUp(false)
+                continue
+            }
+            // نزلنا من الأربع طرق على واحد؟ نرجع لهم والخط هادي
+            if (tick % 5 == 0) askTeam(System.currentTimeMillis())
+            if (teamReady && VpnStateHolder.stats.value.let { it.rxRate + it.txRate } < 15_000) {
+                teamReady = false
+                val c = if (pinned() != null) activeCfg else teamCfg()
+                if (c != null && tunnelManager?.usesTeam == false) {
+                    AppLog.i(TAG, "أعود إلى أسرع الطرق معاً")
+                    endCombo(dropped = false)
+                    VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0) }
+                    setState(VpnStatus.CONNECTING, "العودة إلى أسرع الطرق معاً…")
+                    activeCfg = back(c)
+                    continue
+                }
             }
             // ٣) كشف الاتصال الميت: لو مفيش بيانات نازلة من 25 ثانية نبعت طلب صغير عبر النفق كل 30 ثانية
             val rx = VpnStateHolder.stats.value.rxBytes
-            if (rx != lastRxSeen) { lastRxSeen = rx; lastRxChangeAt = System.currentTimeMillis(); healthFails = 0 }
+            if (rx != lastRxSeen) { lastRxSeen = rx; lastRxChangeAt = System.currentTimeMillis() }
             val idleMs = System.currentTimeMillis() - lastRxChangeAt
             // (وقوع البرنامج نفسه بيتلاحظ كل 5 ثواني تحت)
             val tm = tunnelManager
@@ -847,25 +907,14 @@ class SshVpnService : VpnService() {
                 AppLog.w(TAG, "الوسيط يفشل في كل اتصال منذ ${stuck / 1000} ثانية — فحص صحة الآن")
             }
             if (((tick % every == 0 && idleMs > (every - 5) * 1000L) || stuckProbe) && tm?.isConnected() == true) {
-                val ok = healthProbe(tm.socksPort, when {
-                    else -> 10_000
-                })
-                if (ok) { healthFails = 0; lastRxChangeAt = System.currentTimeMillis() }
+                if (healthProbe(tm.socksPort)) lastRxChangeAt = System.currentTimeMillis()
                 else {
-                    healthFails = if (stuckProbe) 2 else healthFails + 1
-                    AppLog.w(TAG, "فحص الصحة فشل ($healthFails/2) — الاتصال قد يكون ميتاً")
-                    if (healthFails >= 2) {
-                        val nap = System.currentTimeMillis() < napUntil
-                        AppLog.w(TAG, "الاتصال ميت رغم أنه يبدو متصلاً — إعادة اتصال" + if (nap) " (بعد نوم الهاتف — لا يُحتسب على التركيبة)" else "")
-                        if (!nap) com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
-                        val rested = if (nap) endCombo(dropped = false, record = false) else endCombo(dropped = true)
-                        VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
-                        setState(VpnStatus.CONNECTING, "Connection stalled — reconnecting | توقف الاتصال، جارٍ إعادة الاتصال")
-                        if (!nap) comboSwitch(rested, "الاتصال وقف")?.let { activeCfg = it }
-                        activeCfg = reconnect(activeCfg)
-                        healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
-                        continue
-                    }
+                    AppLog.w(TAG, "فحص الصحة فشل — الاتصال قد يكون ميتاً")
+                    tm.wake()
+                    // مش بعد نوم الهاتف؟ يتحسب على التركيبة لو اتأكد
+                    doubt("الاتصال ساكت", itsFault = System.currentTimeMillis() >= napUntil)
+                    if (!lineOk()) wait?.silent(android.os.SystemClock.uptimeMillis(), false)
+                    continue
                 }
             }
             // 2.93: «آخر نجاح عبر Cloudflare» في التقرير — كل 5 دقايق والبيانات ماشية على طريقة عبر Cloudflare
@@ -881,8 +930,7 @@ class SshVpnService : VpnService() {
                 comboSince = 0   // مش جلسة انقطعت — مابنسجّلهاش عشان العمر المعتاد مايقصرش مع كل تجديد
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "تجديد الاتصال قبل الانقطاع المتوقع…")
-                activeCfg = reconnect(activeCfg)
-                healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
+                activeCfg = back(activeCfg)
                 continue
             }
             if (tick % 5 != 0) continue
@@ -901,8 +949,8 @@ class SshVpnService : VpnService() {
                     while (shouldRun && w < waitSec) { try { Thread.sleep(1000) } catch (_: InterruptedException) { return }; w++ }
                     if (!shouldRun) return
                 }
-                val nap = System.currentTimeMillis() < napUntil
-                if (nap) AppLog.i(TAG, "الانقطاع حدث بعد نوم الهاتف — لن يُحتسب على التركيبة")
+                val nap = System.currentTimeMillis() < napUntil || wait != null && !blame || !hasNet()
+                if (nap) AppLog.i(TAG, "الانقطاع حدث بعد نوم الهاتف أو غياب الشبكة — لن يُحتسب على التركيبة")
                 else com.redteam.snitunnel.NetworkMemory.recordDrop(this, memNet, memProfileId)
                 val since = VpnStateHolder.stats.value.connectedSinceMs
                 if (since > 0) com.redteam.snitunnel.NetworkMemory.addUptime(this, memNet, memProfileId, System.currentTimeMillis() - since)
@@ -910,7 +958,7 @@ class SshVpnService : VpnService() {
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = 0, reconnects = it.reconnects + 1) }
                 setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
                 if (!nap) comboSwitch(rested, "الاتصال انقطع")?.let { activeCfg = it }
-                activeCfg = reconnect(activeCfg)
+                activeCfg = back(activeCfg)
             }
         }
     }
@@ -1218,12 +1266,26 @@ class SshVpnService : VpnService() {
         var delayMs = 2000L
         var attempt = 0
         var failsHere = 0
+        val hadTeam = cfg.team.isNotEmpty()
         val tried = mutableSetOf(memProfileId)
         // 2.99.56 (#113): أسرع طريق على الواي فاي وقع ← الاحتياطي السريع المحفوظ، قبل أي طريقة تانية
         val fastLost = mutableListOf<com.redteam.snitunnel.profile.ServerProfile>()
         val triedSni = mutableSetOf<String>()   // 2.99.22: أسماء Reality اللي فشلت في الإعادة دي
         if (cfg.team.isNotEmpty() && com.redteam.snitunnel.net.SpeedLimit.isActive()) cfg = cfg.copy(team = emptyList())   // حد السرعة اتفعّل: طريق واحد
         while (shouldRun) {
+            // 2.99.59 (#120): من غير شبكة مفيش محاولات ولا فشل يتحسب، وأول ما ترجع نبدأ من الأول (وبالأربعة لو كنا عليهم)
+            val cut = !hasNet() || !lineOk()
+            if (cut || netChanged || netBack) {
+                if (cut) { tunnelManager?.disconnect(); tunnelManager = null }
+                if (!awaitNet()) return cfg
+                if (netChanged) Thread.sleep(1000)
+                val moved = netChanged; netChanged = false; netBack = false
+                val (net, label) = com.redteam.snitunnel.NetworkMemory.current(this)
+                if (moved && net != memNet && net != "none") { AppLog.w(TAG, "تغيّرت الشبكة → $label"); cfg = moveTo(net, label, cfg) }
+                else if (hadTeam && cfg.team.isEmpty() && pinned() == null) teamCfg()?.let { cfg = it }
+                attempt = 0; failsHere = 0; delayMs = 2000L; tried.clear(); tried += memProfileId; fastLost.clear(); triedSni.clear()
+                setState(VpnStatus.CONNECTING, "جاري إعادة الاتصال...")
+            }
             attempt++
             try {
                 tunnelManager?.disconnect()
@@ -1251,11 +1313,12 @@ class SshVpnService : VpnService() {
                 if (!shouldRun) return cfg
                 AppLog.w(TAG, "محاولة إعادة الاتصال $attempt فشلت", e)
                 recordFailure(e)
+                if (netChanged || netBack || !hasNet() || !lineOk()) continue   // الشبكة وقعت في النص: مش ذنب الطريق
                 if (memProfileId.isNotBlank()) com.redteam.snitunnel.NetworkMemory.recordFailure(this, memNet, memProfileId)
                 // 2.99.57 (#114): الفريق كله مابيردّش مرتين ← طريق واحد زي الأول
                 if (cfg.team.isNotEmpty()) {
                     if (attempt >= 2) { AppLog.w(TAG, "أسرع الطرق معاً لا تعود — أجرّب طريقاً واحداً"); cfg = cfg.copy(team = emptyList()) }
-                    try { Thread.sleep(delayMs) } catch (_: InterruptedException) { return cfg }
+                    if (!pause(delayMs)) return cfg
                     continue
                 }
                 // 2.99.22: Reality تلقائي — الاسم فشل ← الاسم اللي بعده على طول (لحد 3 أسماء في الإعادة الواحدة)
@@ -1271,7 +1334,7 @@ class SshVpnService : VpnService() {
                             AppLog.i(TAG, "Reality: ${rc.vSni} فشل — تجربة ${n}")
                             setState(VpnStatus.CONNECTING, "Reality · $n…")
                             cfg = c; curCombo = v
-                            try { Thread.sleep(500) } catch (_: InterruptedException) { return cfg }
+                            if (!pause(500L)) return cfg
                             continue
                         }
                     }
@@ -1286,7 +1349,7 @@ class SshVpnService : VpnService() {
                         AppLog.i(TAG, "أسرع طريق لا يعود — تجربة احتياطي سريع محفوظ: ${com.redteam.snitunnel.net.ComboLife.label(back)}")
                         setState(VpnStatus.CONNECTING, "تجربة طريق احتياطي سريع…")
                         cfg = c; curCombo = back; memProfileId = back.id; failsHere = 0; delayMs = 2000L
-                        try { Thread.sleep(500) } catch (_: InterruptedException) { return cfg }
+                        if (!pause(500L)) return cfg
                         continue
                     }
                 }
@@ -1297,7 +1360,7 @@ class SshVpnService : VpnService() {
                     val sw = comboSwitch(rested = true, why = "التركيبة لا تعود للعمل")
                     if (sw != null) {
                         cfg = sw; failsHere = 0; delayMs = 2000L
-                        try { Thread.sleep(500) } catch (_: InterruptedException) { return cfg }
+                        if (!pause(500L)) return cfg
                         continue
                     }
                 }
@@ -1308,14 +1371,14 @@ class SshVpnService : VpnService() {
                     setState(VpnStatus.CONNECTING, "جارٍ تجربة ${p.name}… | تبديل تلقائي")
                     cfg = c; memProfileId = p.id; fallbackName = p.name; wifiFast = false; tried += p.id; curCombo = p
                     failsHere = 0; delayMs = 2000L; triedSni.clear()
-                    try { Thread.sleep(1000) } catch (_: InterruptedException) { return cfg }
+                    if (!pause(1000L)) return cfg
                     continue
                 }
                 // 8 محاولات من غير ما يرجع ولا بديل نفع: الصيّاد ياخد الدور (لو مفعّل وفيه طرق يقدر يجرّبها)
                 if (attempt >= 8 && com.redteam.snitunnel.AppSettings(this).autoHunt &&
                     com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(this, memProfileId) != null) throw HuntHandoff()
                 setState(VpnStatus.CONNECTING, "إعادة المحاولة بعد ${delayMs / 1000} ث... (${e.hint() ?: "فشل"})")
-                try { Thread.sleep(delayMs) } catch (_: InterruptedException) { return cfg }
+                if (!pause(delayMs)) return cfg
                 delayMs = (delayMs * 2).coerceAtMost(30000L)
             }
         }
@@ -1329,6 +1392,8 @@ class SshVpnService : VpnService() {
 
     /** الاتصال وصل (أول مرة أو بعد إعادة) — نبدأ نعدّ عمر التركيبة */
     private fun comboStarted() {
+        learnLine()
+        if (Build.VERSION.SDK_INT >= 29) runCatching { com.redteam.snitunnel.AppHealth.saveAlwaysOn(this, isAlwaysOn, isLockdownEnabled) }
         // 2.99.57: الفريق كذا طريق — نجاحه وعمره مش بتوع تركيبة واحدة
         if (tunnelManager?.usesTeam == true) { comboSince = 0; com.redteam.snitunnel.net.ComboLife.resetLive(); return }
         val p = curCombo ?: com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.also { curCombo = it } ?: return
@@ -1666,15 +1731,154 @@ class SshVpnService : VpnService() {
         }
     }
 
-    /** الشبكة المفضّلة (واي فاي قبل الداتا) اتغيرت فعلاً؟ — مش أي شبكة ظهرت في الخلفية */
-    private fun checkNetKey() {
+    /** الشبكة المفضّلة (واي فاي قبل الداتا) اتغيرت فعلاً؟ — مش أي شبكة ظهرت في الخلفية، ومش نفس الشبكة غابت ورجعت ([netBack]) */
+    @Synchronized private fun checkNetKey() {
         val k = com.redteam.snitunnel.NetworkMemory.current(this).first
-        val prev = netKey
+        val prev = netKey; val real = lastNet
         netKey = k
-        if (prev != null && prev != k && k != "none") {
-            AppLog.i("Net", "الشبكة الأساسية: $prev → $k")
-            netChanged = true
+        if (k == "none") return
+        lastNet = k
+        when {
+            real == null -> Unit
+            real == k -> if (prev == "none") { AppLog.i("Net", "رجعت الشبكة نفسها: $k"); netBack = true }
+            // نفس الواي فاي واسمه كان مخفي (الشاشة كانت مقفولة) — مش شبكة جديدة
+            real == "wifi" && k.startsWith("wifi:") && prev == real -> { if (memNet == real) memNet = k; AppLog.i("Net", "اسم الشبكة: $k") }
+            else -> { AppLog.i("Net", "الشبكة الأساسية: $real → $k"); netChanged = true }
         }
+    }
+
+    // ---------- 2.99.59 (problems.md #120): «الاتصال ما يموتش» ----------
+    private var netAskAt = 0L
+    /** فيه شبكة أصلاً؟ ([netKey] من أندرويد أول بأول؛ ولو «مفيش» بنتأكد كل ثانيتين، ممكن الإشارة تكون فاتتنا) */
+    private fun hasNet(): Boolean {
+        val k = netKey
+        if (k != null && k != "none") return true
+        val t = android.os.SystemClock.uptimeMillis()
+        if (k == null || t - netAskAt > 2_000) { netAskAt = t; checkNetKey() }
+        return netKey != "none"
+    }
+
+    /** الإنترنت شغّال على الواي فاي من غير النفق؟ بيانات الجوال (ممكن من غير باقة) أو واي فاي عمره ما رد مباشرة ← مانعرفش، يبقى آه */
+    private fun lineOk(): Boolean = lineSeen != memNet || com.redteam.snitunnel.net.Line.up()
+
+    /** والاتصال شغّال: الواي فاي ده بيرد من غير النفق؟ عشان بعد كده نعرف نفرّق بين طريق اتقفل ونت اتقطع */
+    private fun learnLine() {
+        val net = memNet
+        if (net.startsWith("wifi") && lineSeen != net) thread(name = "line", isDaemon = true) { if (com.redteam.snitunnel.net.Line.up()) lineSeen = net }
+    }
+
+    /** يستنى الشبكة (والإنترنت عليها) ترجع. مابيحاولش ولا بيظلم طريق. false = المستخدم وقف */
+    private fun awaitNet(stop: () -> Boolean = { false }): Boolean {
+        var said = ""; var gap = 1_000L
+        while (shouldRun && !stop()) {
+            val net = hasNet()
+            if (net && (netChanged || lineOk())) {   // شبكة تانية: اللي نادانا هيختار طريقها
+                if (said.isNotEmpty()) { AppLog.i(TAG, "رجعت الشبكة — أكمل"); Thread.sleep(500) }
+                return true
+            }
+            val msg = (if (net) NO_LINE else "لا توجد شبكة") + " — يعود الاتصال وحده"
+            if (msg != said) { said = msg; AppLog.w(TAG, msg); setState(VpnStatus.CONNECTING, msg) }
+            updateNotification()
+            // مفيش شبكة: ننتبه أول ما ترجع. الراوتر من غير إنترنت: نسأل كل شوية
+            val end = android.os.SystemClock.uptimeMillis() + if (net) gap.also { gap = (gap * 2).coerceAtMost(15_000L) } else 1_000L
+            do Thread.sleep(250) while (shouldRun && !stop() && !netBack && !(netChanged && hasNet()) && android.os.SystemClock.uptimeMillis() < end)
+            if (netBack) { netBack = false; gap = 1_000L }
+        }
+        return shouldRun
+    }
+
+    /** انتظار بين المحاولات، بيخلص على طول لو الشبكة رجعت أو اتغيّرت. false = المستخدم وقف */
+    private fun pause(ms: Long): Boolean {
+        var left = ms
+        while (left > 0 && shouldRun && !netChanged && !netBack) { Thread.sleep(minOf(left, 250L)); left -= 250 }
+        return shouldRun
+    }
+
+    /** والاتصال بيرجع بعد نوم: المعالج مايقفش في النص (ربع دقيقة بالكتير، وبيتساب أول ما النفق يرد) */
+    private var backLock: android.os.PowerManager.WakeLock? = null
+    private fun stayUp(on: Boolean) {
+        try {
+            if (!on) { backLock?.let { if (it.isHeld) it.release() }; return }
+            val w = backLock ?: (getSystemService(android.os.PowerManager::class.java) ?: return)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "SniTunnel:back").also { it.setReferenceCounted(false); backLock = it }
+            w.acquire(15_000L)
+        } catch (_: Exception) {}
+    }
+
+    private val teamReturn = com.redteam.snitunnel.net.TeamReturn()
+    @Volatile private var teamReady = false
+    @Volatile private var teamAsking = false
+
+    /** «أسرع 4 مع بعض» متاحة للشبكة دي وإحنا على طريق واحد؟ (اللي المستخدم داس عليه بعينه أو الصيّاد بيجرّبه مابيتنقلش) */
+    private fun teamHere(): List<com.redteam.snitunnel.net.TeamLane> {
+        if (com.redteam.snitunnel.net.SpeedLimit.isActive()) return emptyList()
+        val fixed = pinned()
+        if (if (fixed != null) com.redteam.snitunnel.net.WifiHunter.variants(this, memNet, fixed).isEmpty() else startedBy == BY_USER || startedBy == BY_HUNTER) return emptyList()
+        return com.redteam.snitunnel.net.WifiHunter.team(this, memNet)
+    }
+
+    /** إعداد الأربعة للشبكة دي، أو null */
+    private fun teamCfg(): TunnelConfig? {
+        val crew = teamHere(); val p = crew.firstOrNull()?.profile ?: return null
+        return try { buildCfg(p).copy(team = crew).also { memProfileId = p.id; curCombo = p; wifiFast = true; fallbackName = null } } catch (_: Exception) { null }
+    }
+
+    /** نزلنا على طريق واحد؟ نتأكد في الخلفية إن طريقين من الأربعة على الأقل بيردّوا، وبعدها [superviseConnection] بينقل والخط هادي */
+    private fun askTeam(now: Long) {
+        val tm = tunnelManager ?: return
+        if (!teamReturn.due(now, !tm.usesTeam) || teamAsking || teamReady) return
+        val crew = teamHere().ifEmpty { return }
+        teamAsking = true
+        thread(name = "team-return", isDaemon = true) {
+            try {
+                com.redteam.snitunnel.net.ServerTester.appContext = applicationContext
+                com.redteam.snitunnel.net.ServerTester.nativeLibDir = applicationInfo.nativeLibraryDir
+                // AmneziaWG مايتجرّبش هنا: مفتاح واحد، ونسخة تانية منه بتقطع الشغّالة
+                val up = crew.filter { !it.profile.protocol.isAwg }.take(3).count { shouldRun && kotlinx.coroutines.runBlocking { com.redteam.snitunnel.net.ServerTester.test(it.profile) }.ok }
+                if (up >= 2 && tunnelManager === tm) { teamReady = true; AppLog.i(TAG, "الطرق السريعة ترد من جديد ($up) — أعود إليها حين يهدأ الخط") }
+            } catch (e: Exception) { AppLog.w(TAG, "فحص الطرق السريعة", e) } finally { teamAsking = false }
+        }
+    }
+
+    /** إعداد الطريق المناسب للشبكة [newNet] (نقلنا عليها دلوقتي). بيرجّع [cfg0] لو الحالي ينفع */
+    private fun moveTo(newNet: String, label: String, cfg0: TunnelConfig): TunnelConfig {
+        var activeCfg = cfg0
+        memNet = newNet
+        com.redteam.snitunnel.net.SpeedLimit.apply(this, newNet)
+        teamReturn.reset(); teamReady = false
+        val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        val wasFast = wifiFast
+        if (wasFast && store.get(pickedId) != null) memProfileId = pickedId
+        val cur = com.redteam.snitunnel.NetworkMemory.stat(this, memProfileId, newNet)
+        // 2.99.54 (#110): مثبّتة ← نفس الطريقة على الشبكة الجديدة (reconnect بيبني إعدادها من جديد)
+        val fixed = store.pinnedId.value != null
+        val best = if (fixed) null else com.redteam.snitunnel.NetworkMemory.best(this, store.profiles.value.map { it.id }, newNet)
+        // 2.99.52: رجعنا لواي فاي متقاس ← أسرع طريق فيه؛ سبناه ← الطريقة نفسها بإعدادها الأصلي (الاسم السريع هناك ممكن يكون مقفول هنا)
+        val crew = if (startedBy == BY_USER || fixed) emptyList() else com.redteam.snitunnel.net.WifiHunter.team(this, newNet)
+        val fast = crew.firstOrNull()?.profile
+            ?: store.get(memProfileId)?.takeIf { startedBy != BY_USER && !fixed }?.let { com.redteam.snitunnel.net.WifiHunter.forConnect(this, newNet, it).firstOrNull() }
+        wifiFast = fast != null
+        if (fast != null) {
+            try { activeCfg = buildCfg(fast).copy(team = crew); memProfileId = fast.id; fallbackName = null; curCombo = fast } catch (_: Exception) {}
+        } else if (cur.ok == 0 && best != null && best != memProfileId) {
+            store.get(best)?.let { bp ->
+                try { val bpv = com.redteam.snitunnel.net.RealitySni.pick(this, bp, newNet)
+                    activeCfg = buildCfg(bpv); memProfileId = bp.id; fallbackName = bp.name; curCombo = bpv
+                    AppLog.i(TAG, "على $label سنستخدم ${bp.name} (الأنجح هنا)") } catch (_: Exception) {}
+            }
+        }
+        else if (wasFast) store.get(memProfileId)?.let { p0 ->
+            try { val v = com.redteam.snitunnel.net.RealitySni.pick(this, p0, newNet); activeCfg = buildCfg(v); curCombo = v } catch (_: Exception) {}
+        }
+        return activeCfg
+    }
+
+    /** 2.99.41 (#91): واي فاي ↔ بيانات وقوائم «خارج التمويه» مختلفة ← تتطبّق قايمة الشبكة الجديدة من غير قطع */
+    private fun appsForNet() {
+        val typeNow = if (memNet.startsWith("wifi")) "wifi" else "cell"
+        val st2 = com.redteam.snitunnel.AppSettings(this)
+        if (VpnStateHolder.status.value == VpnStatus.CONNECTED && tunType.isNotEmpty() && typeNow != tunType && st2.bypassApps(typeNow) != st2.bypassApps(tunType))
+            reapplyApps("انتقال إلى ${if (typeNow == "wifi") "الواي فاي" else "بيانات الجوال"}")
     }
 
     private fun describeNet(cm: ConnectivityManager, n: Network): String {
@@ -1714,7 +1918,8 @@ class SshVpnService : VpnService() {
         AppLog.i(TAG, "إيقاف النفق${if (keepErrorState) " (بسبب خطأ)" else ""}")
         shouldRun = false
         val w = worker
-        worker = null
+        worker = null; revived = false
+        stayUp(false)
         if (w != null && w != Thread.currentThread()) w.interrupt()
 
         sampleTraffic()
@@ -1749,6 +1954,7 @@ class SshVpnService : VpnService() {
 
     override fun onRevoke() {
         AppLog.w(TAG, "النظام سحب صلاحية الـ VPN (onRevoke) — غالباً عمل تطبيق VPN آخر")
+        com.redteam.snitunnel.AppSettings(this).wasConnected = false
         stopTunnel()
         super.onRevoke()
     }

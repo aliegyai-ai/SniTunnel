@@ -1,9 +1,6 @@
 package com.redteam.snitunnel.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
-import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -26,7 +23,7 @@ import com.redteam.snitunnel.ui.components.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}, onOpenCamo: () -> Unit = {}) {
+fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}, onOpenCamo: () -> Unit = {}, onOpenHealth: () -> Unit = {}) {
     val ctx = LocalContext.current
     val s = remember { AppSettings(ctx) }
     var mtu by remember { mutableStateOf(s.mtu.toString()) }
@@ -153,21 +150,16 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             }
 
             SectionCard("عام", Icons.Filled.Tune, info = "ذاكرة الشبكة: يتذكر التطبيق أي خادم نجح على كل شبكة (Wi-Fi وبيانات كل مشغّل) ليرتّب الخوادم ويقترح الأفضل. إعادة ضبطها تمسح هذا التاريخ.\n\n" +
-                "تحسين البطارية: استثناء التطبيق من توفير البطارية يمنع النظام من إيقاف النفق في الخلفية. في هواتف سامسونج أضف التطبيق أيضاً إلى «التطبيقات التي لا تنام أبداً» (الإعدادات ← البطارية ← حدود استخدام الخلفية).\n\n" +
+                "صحة التطبيق: تفحص إعدادات الهاتف التي توقف الاتصال والشاشة مغلقة (البطارية، وVPN الدائم، والخلفية)، وتفتح لك مكان كل إعداد.\n\n" +
                 "منع نوم الهاتف أثناء الاتصال: يُبقي المعالج يعمل طوال الاتصال فلا ينقطع النفق عند إطفاء الشاشة، لكنه يزيد استهلاك البطارية بوضوح. فعّله فقط إذا استمر الانقطاع بعد إطفاء الشاشة. يُطبَّق من الاتصال التالي.\n\n" +
                 "الجلسة الدائمة (تجريبية): إذا انقطع الطريق إلى الخادم (نوم الهاتف، أو حجب من الشبكة، أو تبديل طريقة الاتصال) تبقى اتصالات التطبيقات مفتوحة، ويحتفظ الخادم بها حتى 15 دقيقة ثم تُكمل من حيث توقفت. " +
                 "تعمل مع Reality وHysteria2 وAmneziaWG وطرق Xray الأخرى، وتتطلب تثبيت keeper على الخادم (server/keeper-setup.sh). إن لم يستجب الخادم يعمل الاتصال كالمعتاد دونها. تمنع QUIC فتنتقل التطبيقات إلى TCP المحمي. يُطبَّق من الاتصال التالي.") {
                 OutlinedButton(onClick = onOpenProfiles, modifier = Modifier.fillMaxWidth()) { Text("ملفات الخوادم") }
                 SwitchRow("تأكيد قبل حذف خادم", confirm) { confirm = it; s.confirmDelete = it }
-                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    try {
-                        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                            Uri.parse("package:${ctx.packageName}")))
-                    } catch (_: Exception) {
-                        ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                    }
-                }) {
-                    Text(if (batteryOk) "✓ تحسين البطارية معطّل" else "تعطيل تحسين البطارية")
+                // 2.99.59 (problems.md #120): زر البطارية بقى جوه «صحة التطبيق» مع باقي الإعدادات اللي بتقفل الاتصال
+                OutlinedButton(onClick = onOpenHealth, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (batteryOk) "صحة التطبيق ›" else "صحة التطبيق: توفير البطارية يوقف الاتصال ›",
+                        color = if (batteryOk) androidx.compose.ui.graphics.Color.Unspecified else com.redteam.snitunnel.ui.theme.BrandError)
                 }
                 var awake by remember { mutableStateOf(s.keepAwake) }
                 SwitchRow("منع نوم الهاتف أثناء الاتصال", awake) { awake = it; s.keepAwake = it }

@@ -32,7 +32,7 @@ type bondConfig struct {
 }
 
 func defaultBondConfig() bondConfig {
-	return bondConfig{dnsPort: 53, giveUp: 10 * time.Minute, grace: 12 * time.Second,
+	return bondConfig{dnsPort: 53, giveUp: bondTTL, grace: 12 * time.Second,
 		lim: bondLimits{winMax: 6 << 20, winAll: 24 << 20, hold: 12 << 20}}
 }
 
@@ -43,6 +43,7 @@ type blane struct {
 	mu                sync.Mutex
 	conn              net.Conn
 	gone              bool
+	in                bool // دخل الجلسة (conn مش في نص التعارف)
 }
 
 type bondClient struct {
@@ -51,6 +52,7 @@ type bondClient struct {
 	sess   *bondSession
 	sid    [32]byte
 	had    bool // الجلسة دي كان ليها طريق (الخادم يعرفها)
+	known  bool // الخادم بيعرف التنزيل المتوازي (رد علينا مرة)
 	nextID uint32
 	lanes  map[string]*blane
 	floor  uint64 // بايت/ث
@@ -72,8 +74,28 @@ func (c *bondClient) fresh() *bondSession {
 	s.onDown = func(w *bway, why string) {
 		c.emit(fmt.Sprintf("DOWN %s %s", w.name, strings.ReplaceAll(why, "\n", " ")))
 	}
+	s.onWake = c.again
 	go s.loop()
 	return s
+}
+
+// again: الموبايل صحي أو الشبكة رجعت (problems.md #120). الانتظار بين المحاولات بيوصل 20 ثانية، ومحاولة بدأت والشبكة غايبة بتفضل
+// مستنية 10 — فالاتنين بيتلغوا ونبدأ دلوقتي، والطرق اللي مفتوحة بتتسأل لسه عايشة ولا لأ
+func (c *bondClient) again() {
+	c.mu.Lock()
+	for _, l := range c.lanes {
+		l.mu.Lock()
+		if !l.in && l.conn != nil {
+			l.conn.Close()
+		}
+		l.mu.Unlock()
+		poke(l.kick)
+	}
+	s := c.sess
+	c.mu.Unlock()
+	s.mu.Lock()
+	s.woke(time.Now())
+	s.mu.Unlock()
 }
 
 func (c *bondClient) emit(e string) {
@@ -193,11 +215,7 @@ func (c *bondClient) command(line string) error {
 		s.floor, s.budget = float64(a), s.paidUsed+b
 		s.mu.Unlock()
 	case f[0] == "NET":
-		c.mu.Lock()
-		for _, l := range c.lanes {
-			poke(l.kick)
-		}
-		c.mu.Unlock()
+		c.again()
 	default:
 		return errBadFrame
 	}
@@ -259,9 +277,14 @@ func (c *bondClient) lane(l *blane) error {
 		conn.Close()
 		return nil
 	}
-	l.conn = conn
+	l.conn, l.in = conn, false
 	l.mu.Unlock()
-	defer conn.Close()
+	defer func() {
+		conn.Close()
+		l.mu.Lock()
+		l.conn, l.in = nil, false
+		l.mu.Unlock()
+	}()
 
 	c.mu.Lock()
 	s, sid := c.sess, c.sid
@@ -294,6 +317,9 @@ func (c *bondClient) lane(l *blane) error {
 		return err
 	}
 	if f.t == bReject {
+		c.mu.Lock()
+		c.known = true
+		c.mu.Unlock()
 		c.renew(s, "الخادم لا يعرف الجلسة")
 		poke(l.kick)
 		return nil
@@ -317,8 +343,11 @@ func (c *bondClient) lane(l *blane) error {
 		poke(l.kick)
 		return nil
 	}
-	c.had = true
+	c.had, c.known = true, true
 	c.mu.Unlock()
+	l.mu.Lock()
+	l.in = true
+	l.mu.Unlock()
 	c.emit(fmt.Sprintf("UP %s %d", l.id, rtt.Milliseconds()))
 	s.attach(l.id, conn, br, rtt, l.paid)
 	return nil
@@ -376,7 +405,7 @@ func readBlock(path string) map[string]bool {
 
 func (c *bondClient) open(conn net.Conn, target string) {
 	c.mu.Lock()
-	s, had := c.sess, c.had
+	s, known := c.sess, c.known
 	c.nextID++
 	id := c.nextID
 	c.mu.Unlock()
@@ -386,7 +415,10 @@ func (c *bondClient) open(conn net.Conn, target string) {
 		conn.Close()
 		return
 	}
-	if c.cfg.fallback != "" && len(s.ways) == 0 && !(had && time.Since(s.noWay) < c.cfg.grace) {
+	// مفيش طريق دلوقتي بس راجعين (وقعوا حالاً، أو جلسة جديدة، أو لسه صاحيين) ← نستناهم: اللي يطلع من التوزيع العادي بيفضل على طريق
+	// واحد لحد ما يخلص. في 2.99.58 تنزيل اتفتح والجلسة بتتجدد كان بيفضل على ربع السرعة (problems.md #120)
+	soon := known && (time.Since(s.noWay) < c.cfg.grace || time.Since(s.wokeAt) < 5*time.Second)
+	if c.cfg.fallback != "" && len(s.ways) == 0 && !soon {
 		s.mu.Unlock()
 		go c.direct(conn, target)
 		return
@@ -461,7 +493,11 @@ func (c *bondClient) watch() {
 
 // ── الخادم ──
 
-const bondTTL = 10 * time.Minute
+// bondTTL: الموبايل ساب الجلسة من غير ولا طريق (نايم، أو الواي فاي مقفول) — بنمسكها له المدة دي. كانت 10 دقايق (2.99.59، #120)
+const bondTTL = time.Hour
+
+// bondOrphans: أقصى ذاكرة للجلسات اللي محدش عليها كلها. كل واحدة ممكن تكون ماسكة تنزيل وقف في نصه (48 ميجا) — الأقدم بيروح الأول
+const bondOrphans = 64 << 20
 
 type bondHost struct {
 	sess *bondSession
@@ -546,17 +582,32 @@ func (sv *server) evictBondLocked() {
 	}
 }
 
-// bondSweep: جلسات مفيش عليها طريق من [bondTTL] (كل 5 ثواني من watch)
+// bondSweep: جلسات مفيش عليها طريق من [bondTTL]، أو الأقدم فيهم لو ماسكين ذاكرة كتير (كل 5 ثواني من watch)
 func (sv *server) bondSweep() {
 	sv.mu.Lock()
 	defer sv.mu.Unlock()
+	type orphan struct {
+		id   [32]byte
+		b    *bondHost
+		at   time.Time
+		held int
+	}
+	var l []orphan
+	sum := 0
 	for id, b := range sv.bonds {
 		b.sess.mu.Lock()
-		gone := len(b.sess.ways) == 0 && time.Since(b.sess.noWay) > sv.bondTTL
+		if len(b.sess.ways) == 0 {
+			l = append(l, orphan{id, b, b.sess.noWay, b.sess.held})
+			sum += b.sess.held
+		}
 		b.sess.mu.Unlock()
-		if gone {
-			delete(sv.bonds, id)
-			go b.sess.kill()
+	}
+	sort.Slice(l, func(i, j int) bool { return l[i].at.Before(l[j].at) })
+	for _, o := range l {
+		if time.Since(o.at) > sv.bondTTL || sum > sv.bondOrphans && o.held > 0 {
+			sum -= o.held
+			delete(sv.bonds, o.id)
+			go o.b.sess.kill()
 		}
 	}
 }

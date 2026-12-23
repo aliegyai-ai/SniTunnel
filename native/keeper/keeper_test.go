@@ -43,6 +43,7 @@ type fakeEngine struct {
 	conns []net.Conn
 	n     atomic.Int32 // كام حامل عدّى
 	epoch atomic.Int32 // رقم كل اتصال بيدخل المحرّك
+	rate  atomic.Int64 // بايت/ث لكل اتصال واتجاه (0 = من غير حد)
 	stale atomic.Int32 // الاتصالات اللي رقمها ≤ ده «ماتت» من غير ما تتقفل (زي حامل نام عليه فودافون)
 }
 
@@ -113,6 +114,9 @@ func (e *fakeEngine) serve(c net.Conn) {
 		buf := make([]byte, 32<<10)
 		for {
 			n, err := src.Read(buf)
+			if r := e.rate.Load(); r > 0 && n > 0 {
+				time.Sleep(time.Duration(n) * time.Second / time.Duration(r))
+			}
 			if n > 0 && e.mode.Load() == 0 && ep > e.stale.Load() {
 				if _, werr := dst.Write(buf[:n]); werr != nil {
 					break

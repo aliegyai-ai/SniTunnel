@@ -53,6 +53,7 @@ class TeamBridge(
         private const val START_MS = 9_000L
         /** أول طريق رد: نستنى الباقي الوقت ده بس وبعدها نبدأ باللي ردّوا */
         private const val GRACE_MS = 1_200L
+        private const val CALM_MS = 8_000L
 
         /** قواعد التوجيه: كل طريق له مدخل لوحده (للفحص)، والمدخل الأساسي بيتوزّع على [on] */
         internal fun routing(ids: List<String>, on: List<String>, ad: JSONObject?): JSONObject {
@@ -275,10 +276,12 @@ class TeamBridge(
     private fun watch() {
         var quietAt = now; var seen = 0L; var wantAt = 0L
         while (!over && isAlive()) {
+            if (woke) { woke = false; brain.calm(now, CALM_MS) }
             val waiting = brain.on.any { (brain[it]?.silentAt ?: 0L) > 0 }
             // مفيش حركة من نص دقيقة: القراءة كل 5 ثواني كفاية
             Thread.sleep(if (waiting) 500 else if (now - quietAt > 30_000) 4_000 else 1_000)
             try {
+                if (woke) continue
                 if (!over) bond?.tick(brain.on)
                 if (bond?.riding == true) { quietAt = now; publish(); continue }   // مفيش واي فاي نحكم على طرقه
                 val c = counters() ?: continue
@@ -286,7 +289,9 @@ class TeamBridge(
                 val ask = brain.tick(now, c)
                 val alive = ask.filter { it.second == TeamBrain.Ask.ALIVE }.map { it.first }
                 if (alive.isNotEmpty()) {
-                    brain.alive(alive, pings(brain.jury(alive)), now).takeIf { it.isNotEmpty() }?.let { out(it, "لا يردّ") }
+                    val res = pings(brain.jury(alive))
+                    if (woke) continue   // الفحص بدأ والشبكة لسه غايبة: مايتحكمش بيه
+                    brain.alive(alive, res, now).takeIf { it.isNotEmpty() }?.let { out(it, "لا يردّ") }
                 }
                 ask.firstOrNull { it.second == TeamBrain.Ask.SPEED }?.first?.let { id -> brain.rival(id)?.let { r ->
                     val (a, b) = speeds(id, r)
@@ -331,6 +336,9 @@ class TeamBridge(
     fun ride(): Boolean = bond?.ride() == true
     val riding get() = bond?.ridingOk == true
     fun rideEnd() { bond?.rideEnd(brain.on) }
+    @Volatile private var woke = false
+    /** 2.99.59 (#120): الهاتف صحي أو الشبكة رجعت: الطرق تتفتح من جديد حالاً، ومحدش يتحكم عليه وهو لسه بيقوم */
+    fun wake() { woke = true; bond?.net() }
     fun diag() = "alive=${isAlive()}${bond?.let { " ${it.diag()}" } ?: ""} on=${brain.on.joinToString("+") { one(it).name }} spare=${brain.spares} lastError=$lastError"
     /** «أسرع 4 طرق معاً (Hysteria2 وAmneziaWG)» — [WifiHunter] بيعرف منها إن مفتاح AmneziaWG مشغول */
     val label get() = "أسرع ${all.size.coerceAtMost(TeamBrain.SIZE)} طرق معاً (${all.filter { it.awg != null || it.id in brain.on }.map { it.lane.way.family }.distinct().joinToString(" و")})"
