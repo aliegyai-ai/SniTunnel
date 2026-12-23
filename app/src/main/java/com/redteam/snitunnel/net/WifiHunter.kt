@@ -142,7 +142,7 @@ object WifiHunter {
         if (room < MIN_BYTES && connect && saved(app, netKey)?.serverKey == serverKey && VpnStateHolder.status.value in IDLE) {
             AppLog.i(TAG, "بلغ القياس حد اليوم — الاتصال بأسرع طريق محفوظ")
             _state.value = saved(app, netKey) ?: State()
-            connect(app); return true
+            if (ProfileStore.get(app).pinnedId.value == null) connect(app); return true
         }
         if (room < MIN_BYTES) return true.also { fail("بلغ القياس على $net حد ${HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت لهذا اليوم. يُستأنف غداً.") }
         // النفق الشغّال نفسه AmneziaWG؟ قياس طريق بنفس المفتاح هيخطف اتصاله من الخادم
@@ -226,7 +226,7 @@ object WifiHunter {
         // داس «اتصال»، فبيتصل مهما كان الحكم. متصل من بدري بغيره؟ يتنقل لو الفرق يستاهل قطع ثانيتين، ولو فصل بإيده بنسيبه
         val st = VpnStateHolder.status.value
         val now = o.scores.firstOrNull { it.way.id == early }?.takeIf { it.ok }?.mbps ?: 0.0
-        if (connect && (if (early == null || st == VpnStatus.ERROR) st in IDLE else st == VpnStatus.CONNECTED && early != best.way.id && best.mbps >= now * WORTH)) connect(app)
+        if (connect && ProfileStore.get(app).pinnedId.value == null && (if (early == null || st == VpnStatus.ERROR) st in IDLE else st == VpnStatus.CONNECTED && early != best.way.id && best.mbps >= now * WORTH)) connect(app)
     }
 
     // ---------- الحفظ: كل شبكة واي فاي ليها نتيجتها. أسماء وأرقام بس، والمفاتيح بتتاخد من الطرق المحفوظة وقت الاتصال ----------
@@ -294,6 +294,7 @@ object WifiHunter {
         val s = _state.value.takeIf { it.best != null && !it.running } ?: saved(app, NetworkMemory.current(app).first) ?: return false
         val p = s.best?.let { WifiHunterPlan.of(it.way.id, bases(app, s.serverKey)) }?.profile ?: return false
         if (VpnService.prepare(app) != null) return false
+        ProfileStore.get(app).pin(null)   // 2.99.54: «اتصل بأسرع طريق» = المستخدم ساب التثبيت
         sp(app).edit().remove("p_${s.netKey}").apply()
         launchVpn(app, p)
         return true
@@ -303,7 +304,7 @@ object WifiHunter {
     private const val WORTH = 1.3
 
     private fun launchVpn(app: Context, p: ServerProfile) {
-        if (VpnService.prepare(app) != null) return
+        if (VpnService.prepare(app) != null || ProfileStore.get(app).pinnedId.value != null) return
         // من غيره الشاشة الرئيسية مالهاش طريقة حالية، فزرارها مابيعرفش إننا متصلين
         ProfileStore.get(app).let { if (it.active == null && it.get(p.id) != null) it.setActive(p.id) }
         scope.launch {

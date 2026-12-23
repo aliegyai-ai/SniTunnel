@@ -41,6 +41,14 @@ class ProfileRepository(context: Context) {
     fun getActiveId(context: Context): String? =
         context.getSharedPreferences("tunnel", Context.MODE_PRIVATE).getString("active_profile_id", null)
 
+    /** 2.99.54 «ثبّت»: null = تلقائي */
+    fun getPinnedId(context: Context): String? =
+        context.getSharedPreferences("tunnel", Context.MODE_PRIVATE).getString("pinned_profile_id", null)
+
+    fun setPinnedId(context: Context, id: String?) {
+        context.getSharedPreferences("tunnel", Context.MODE_PRIVATE).edit().putString("pinned_profile_id", id).apply()
+    }
+
     fun setActiveId(context: Context, id: String) {
         context.getSharedPreferences("tunnel", Context.MODE_PRIVATE).edit().putString("active_profile_id", id).apply()
     }

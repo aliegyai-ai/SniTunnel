@@ -278,10 +278,10 @@ object AutoSetup {
         }
         val bestManual = okRanked.firstOrNull()?.takeIf { it.manual }
         if (bestManual != null) {
-            store.setActive(bestManual.profile.id)
+            store.suggestActive(bestManual.profile.id)
             NetworkMemory.recordSuccess(ctx, netKey, bestManual.profile.id, bestManual.result!!.latencyMs)
             notes += "الأفضل على هذه الشبكة خادمك «${bestManual.profile.name}» — خليته هو النشط."
-        } else saved.firstOrNull()?.let { store.setActive(it.id) }
+        } else saved.firstOrNull()?.let { store.suggestActive(it.id) }
         onProgress(Progress(Stage.DONE, "Done", 1f))
         Outcome(netLabel, doctor.verdicts, addrs, ranked, saved, notes, generated = fresh.size)
     }

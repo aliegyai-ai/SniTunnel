@@ -91,7 +91,7 @@ object RealitySni {
         val r = store.profiles.value.firstOrNull { isReality(it) } ?: return   // مفيش Reality لسه — نجرّب تاني مع التشغيل الجاي
         val fixed = if (isAuto(r)) r else r.copy(vSni = YtNames.ALL.first())
         if (fixed !== r) store.upsert(fixed)
-        store.setActive(r.id)
+        store.suggestActive(r.id)
         app.edit().putBoolean("reality_primary_2_99_22", true).apply()
         AppLog.i(TAG, "Reality أصبح الخادم المختار (${r.name})" + if (fixed !== r) " — وتحوّل الاسم من ${r.vSni} إلى ${fixed.vSni}" else "")
     }

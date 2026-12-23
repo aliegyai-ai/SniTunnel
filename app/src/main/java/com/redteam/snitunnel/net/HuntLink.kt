@@ -72,9 +72,13 @@ internal class HuntLink(private val app: Context, private val netKey: () -> Stri
     val willing get() = !plan.off
     private fun holds(p: ServerProfile) = active && plan.mine == ComboLife.sig(p)
 
-    @Synchronized fun offer(p: ServerProfile) { val k = ComboLife.sig(p); ways[k] = netKey() to p; act(plan.offer(k, st)) }
+    /** 2.99.54 (#110): المستخدم مثبّت طريقة ← الصيّاد يدوّر ويحفظ بس، ومايوصّلش بغيرها */
+    private fun pinned() = (ProfileStore.get(app).pinnedId.value != null).also { if (it) plan.giveUp() }
+
+    @Synchronized fun offer(p: ServerProfile) { if (pinned()) return; val k = ComboLife.sig(p); ways[k] = netKey() to p; act(plan.offer(k, st)) }
     @Synchronized fun drop(p: ServerProfile) = plan.drop(ComboLife.sig(p))
     @Synchronized fun watch() {
+        if (pinned()) return
         val net = netKey()
         if (net != "none") ways.entries.filter { it.value.first != net && it.key != plan.mine }.forEach { plan.drop(it.key); ways.remove(it.key) }
         act(plan.watch(st, System.currentTimeMillis()))

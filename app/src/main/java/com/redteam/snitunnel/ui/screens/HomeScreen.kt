@@ -74,6 +74,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val activeId by store.activeId.collectAsStateWithLifecycle()
     val active = profiles.firstOrNull { it.id == activeId } ?: profiles.firstOrNull()
 
+    // 2.99.54 «ثبّت» (#110)
+    val pinnedId by store.pinnedId.collectAsStateWithLifecycle()
+    val pinned = profiles.firstOrNull { it.id == pinnedId }
+    val pinTry by VpnStateHolder.pinTry.collectAsStateWithLifecycle()
+    var showPin by remember { mutableStateOf(false) }
+
     val status by VpnStateHolder.status.collectAsStateWithLifecycle()
     val message by VpnStateHolder.message.collectAsStateWithLifecycle()
     val stats by VpnStateHolder.stats.collectAsStateWithLifecycle()
@@ -105,7 +111,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     }
 
     fun launchService() {
-        val p = active ?: return
+        val p = store.active ?: return   // مش [active]: لسه متثبّت حالاً من [PinSheet] والشاشة ماترسمتش من جديد
         val i = Intent(ctx, SshVpnService::class.java).apply {
             action = SshVpnService.ACTION_CONNECT
             putExtra("profileJson", p.toJson().toString())
@@ -334,6 +340,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             holding -> "استمر في الضغط للإلغاء"
             mood == ChameleonMood.HOLD -> "الاتصالات محفوظة — الطريق يعود خلال لحظات"
             mood == ChameleonMood.HIDDEN -> "هل تجد الحرباية؟ الشبكة لم تجدها"
+            connecting && pinned != null -> "تعيد اللون نفسه حتى تختبئ…"
             connecting -> "تجرّب ألواناً حتى تختبئ…"
             mood == ChameleonMood.TRYING -> "يبحث الصيّاد عن لون يناسب هذه الشبكة"
             mood == ChameleonMood.EXPOSED -> "انكشفت! اضغط لتجرّب مرة أخرى"
@@ -397,7 +404,13 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             if (holding) Box(Modifier.align(Alignment.TopStart).fillMaxWidth(holdProgress).height(6.dp).background(BrandError))
         }
 
-        Spacer(Modifier.height(24.dp))
+        // ---- 2.99.54 «ثبّت»: تلقائي، أو طريقة واحدة بس ----
+        if (profiles.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            PinChip(pinned?.name) { showPin = true }
+        }
+
+        Spacer(Modifier.height(if (profiles.isNotEmpty()) 16.dp else 24.dp))
         androidx.compose.animation.AnimatedContent(headline, label = "headline") { h ->
             Text(h, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = headlineColor)
         }
@@ -410,6 +423,26 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Text(detail, fontSize = 13.sp, color = SigMuted, maxLines = 2,
                 style = if (connected) MonoStyle else androidx.compose.ui.text.TextStyle.Default,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        // 2.99.54: المثبّتة مابتتصلش ← السبب، والرجوع للتلقائي بإيد المستخدم بس (التطبيق مابينقلش لوحده)
+        if (pinned != null && connecting && pinTry.fails > 0) {
+            val noNet = pinTry.why == com.redteam.snitunnel.net.PinLoop.NO_NET
+            val stuck = !noNet && pinTry.fails >= com.redteam.snitunnel.net.PinLoop.SAY_BLOCKED
+            Spacer(Modifier.height(12.dp))
+            SigCard(Modifier.fillMaxWidth(), border = if (stuck) BrandWarn else SigLine) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(when {
+                        noNet -> "لا توجد شبكة الآن — يحاول التطبيق فور عودتها."
+                        stuck -> "لم تتصل «${pinned.name}» بعد ${pinTry.fails} محاولات على هذه الشبكة، وقد تكون محجوبة هنا الآن. يستمر التطبيق في المحاولة حتى توقفه."
+                        else -> "لم تتصل «${pinned.name}» بعد، ويعيد التطبيق المحاولة عليها وحدها."
+                    }, fontSize = 14.sp, lineHeight = 20.sp)
+                    if (!noNet && pinTry.why.isNotBlank()) Text("السبب: ${pinTry.why}", fontSize = 12.sp, lineHeight = 17.sp, color = SigMuted, maxLines = 4)
+                    OutlinedButton(onClick = { store.pin(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text("العودة إلى التلقائي")
+                    }
+                }
+            }
         }
         // 2.95: دوسة عادية وهو بيتصل ← رسالة بدل الإلغاء
         androidx.compose.animation.AnimatedVisibility(hintAt > 0 && connecting) {
@@ -428,7 +461,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         if (status == VpnStatus.ERROR) {
             WhyFailed(udpMethod = active?.protocol?.let { it.isHysteria || it.isAwg } == true)
             Spacer(Modifier.height(10.dp))
-            if (active != null && !hunting && !wifiHunt.running) {
+            if (active != null && pinned == null && !hunting && !wifiHunt.running) {
                 val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
                 if (key != null) {
                     Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.startAndConnect(ctx, key) },
@@ -559,6 +592,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         Spacer(Modifier.height(24.dp))
     }
 
+    if (showPin) PinSheet(onDismiss = { showPin = false }, onConnect = { pendingAt = System.currentTimeMillis(); onConnect() })
     if (showMethods) MethodSheet(onDismiss = { showMethods = false }, onManage = onOpenServers, onOpenTried = onOpenTried)
 }
 

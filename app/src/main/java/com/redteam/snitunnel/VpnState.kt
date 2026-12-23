@@ -136,6 +136,9 @@ fun formatBytesRaw(b: Long): String = when {
     else -> String.format(java.util.Locale.US, "%.2f GB", b / 1024.0 / 1024.0 / 1024.0)
 }
 
+/** 2.99.54: كام محاولة فشلت ورا بعض على الطريقة المثبّتة على الشبكة دي، وسبب آخر واحدة */
+data class PinTry(val fails: Int = 0, val why: String = "")
+
 /** حالة مشتركة بين الـ Service والـ UI */
 object VpnStateHolder {
     val status = MutableStateFlow(VpnStatus.DISCONNECTED)
@@ -143,6 +146,10 @@ object VpnStateHolder {
     val stats = MutableStateFlow(TunnelStats())
     /** 2.99.29: الطريق للخادم وقع والجلسة الدائمة (keeper) ماسكة الاتصالات لحد ما يرجع */
     val held = MutableStateFlow(false)
+    /** 2.99.54 «ثبّت»: محاولات الطريقة المثبّتة */
+    val pinTry = MutableStateFlow(PinTry())
+    /** 2.99.54: الطريقة اللي متصلين بيها **بإعدادها المحفوظ** (فاضي = مش متصل، أو «أسرع طريق» على الواي فاي) */
+    val runningId = MutableStateFlow("")
 
     fun updateStats(f: (TunnelStats) -> TunnelStats) = stats.update(f)
 }

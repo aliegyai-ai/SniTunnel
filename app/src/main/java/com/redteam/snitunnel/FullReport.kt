@@ -97,6 +97,7 @@ object FullReport {
             appendLine("الاتصال: ${VpnStateHolder.status.value} · ${VpnStateHolder.message.value}")
             appendLine(VpnStateHolder.stats.value.summary(System.currentTimeMillis()))
             active?.let { appendLine("الطريقة المختارة: ${it.name} · ${it.protocol.label} · ${it.displayAddress()}") }
+            appendLine("وضع الاتصال: " + (store.pinned?.let { "📌 ثابت على ${it.name}" } ?: "تلقائي"))
             appendLine()
             // 2.99.40 (problems.md #90): الأخطاء والتحذيرات مجمّعة — السجل تحت بيتقصّ من أقدمه، فالأخطاء القديمة كانت بتضيع من التقرير
             run {

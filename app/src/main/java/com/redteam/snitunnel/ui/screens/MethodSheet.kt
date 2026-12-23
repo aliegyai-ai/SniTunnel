@@ -9,7 +9,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.redteam.snitunnel.NetworkMemory
+import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.net.TriedMethods
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.quick.VpnControl
@@ -67,6 +71,8 @@ fun MethodSheet(onDismiss: () -> Unit, onManage: () -> Unit, onOpenTried: () -> 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SigSurface2) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("اختر الطريقة", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            val pinnedId by store.pinnedId.collectAsStateWithLifecycle()
+            if (pinnedId != null) Text("الاتصال ثابت الآن على طريقة واحدة، وسينتقل التثبيت إلى الطريقة التي تختارها هنا.", fontSize = 13.sp, color = SigMuted)
             SegmentedTabs(listOf("خوادمي ${profiles.size}", "المجرَّبة ${routes.size}"), tab) { tab = it }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (tab == 0) {
@@ -94,8 +100,87 @@ fun MethodSheet(onDismiss: () -> Unit, onManage: () -> Unit, onOpenTried: () -> 
     }
 }
 
+/**
+ * 2.99.54 «ثبّت» (problems.md #110 — علي: «عاوز يكون عندي خيار أخليه يحاول يتصل على خادم معيّن مش كله تلقائي»).
+ * «تلقائي» أو طريقة واحدة. اختيار طريقة = تثبيت + اتصال بيها حالاً ([onConnect] لو مفيش اتصال شغّال — الشاشة بتاخد إذن الـ VPN).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickRow(title: String, sub: String, selected: Boolean, badge: String?, onClick: () -> Unit) {
+fun PinSheet(onDismiss: () -> Unit, onConnect: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberBgScope()
+    val store = remember { ProfileStore.get(ctx) }
+    val profiles by store.profiles.collectAsStateWithLifecycle()
+    val pinnedId by store.pinnedId.collectAsStateWithLifecycle()
+    val netKey = remember { NetworkMemory.current(ctx).first }
+    // حالة كل طريقة هنا: (الترتيب، الكلام، تحذير؟)
+    val rows = remember(profiles, netKey) {
+        profiles.filter { it.protocol.implemented }.map { p ->
+            val st = NetworkMemory.stat(ctx, p.id, netKey)
+            p to when {
+                NetworkMemory.isDead(ctx, p.id, netKey) -> Triple(4, "لا تعمل هنا", true)
+                com.redteam.snitunnel.net.ConnectionHunter.expected(ctx, netKey, p) == 2 -> Triple(3, "يُتوقّع حجبها الآن", true)
+                st.ok > 0 -> Triple(0, "تعمل هنا ${st.ok}/${st.ok + st.fail}", false)
+                st.tried -> Triple(2, "فشلت هنا ${st.fail}", true)
+                else -> Triple(1, "لم تُجرَّب هنا", false)
+            }
+        }.sortedBy { it.second.first }
+    }
+
+    fun pick(id: String?) {
+        val already = id != null && VpnStateHolder.runningId.value == id
+        store.pin(id)
+        if (id != null) com.redteam.snitunnel.net.WifiHunter.userPicked(ctx)
+        onDismiss()
+        if (id == null || already) return
+        if (!VpnControl.isActive) { onConnect(); return }
+        scope.launch {
+            VpnControl.disconnect(ctx); delay(1200)
+            if (!VpnControl.connect(ctx)) Toast.makeText(ctx, "اضغط زر الاتصال لمنح إذن الشبكة الافتراضية.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SigSurface2) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("بماذا يتصل التطبيق؟", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "auto") {
+                    PickRow(title = "تلقائي", sub = "يبدأ بطريقتك، وينتقل إلى غيرها إذا لم تعمل", selected = pinnedId == null, badge = null,
+                        icon = Icons.Filled.AutoAwesome) { pick(null) }
+                }
+                item(key = "hint") {
+                    Text("أو ثبّته على طريقة واحدة: يحاول عليها وحدها حتى تتصل أو توقفه، ولا ينتقل إلى غيرها.",
+                        fontSize = 13.sp, color = SigMuted, modifier = Modifier.padding(top = 4.dp))
+                }
+                items(rows, key = { it.first.id }) { (p, s) ->
+                    PickRow(title = p.name, sub = "${p.protocol.label} · ${p.displayAddress()}", selected = p.id == pinnedId,
+                        badge = s.second, badgeColor = if (s.third) BrandWarn else if (s.first == 0) SigLime else SigMuted,
+                        icon = Icons.Filled.PushPin) { pick(p.id) }
+                }
+            }
+        }
+    }
+}
+
+/** السطر اللي تحت زر الاتصال: «تلقائي ▾» أو «ثابت على … ▾» */
+@Composable
+fun PinChip(pinnedName: String?, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    val on = pinnedName != null
+    Row(Modifier.clip(shape).background(if (on) SigLimeDim else SigSurface).border(1.dp, if (on) SigLime else SigLine, shape)
+        .clickable(onClickLabel = "تغيير وضع الاتصال", onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (on) Icons.Filled.PushPin else Icons.Filled.AutoAwesome, null, tint = if (on) SigLime else SigMuted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(if (on) "ثابت على $pinnedName" else "تلقائي", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, color = if (on) SigLime else SigText, modifier = Modifier.weight(1f, fill = false))
+        Icon(Icons.Filled.ExpandMore, null, tint = SigMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+    }
+}
+
+@Composable
+private fun PickRow(title: String, sub: String, selected: Boolean, badge: String?, badgeColor: Color = SigLime,
+                    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Filled.Check, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, if (selected) SigLime else SigLine, shape)
         .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -106,12 +191,13 @@ private fun PickRow(title: String, sub: String, selected: Boolean, badge: String
         }
         badge?.let {
             Spacer(Modifier.width(8.dp))
-            Text(it, fontSize = 12.sp, color = SigLime, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(SigLimeDim)
+            Text(it, fontSize = 12.sp, color = badgeColor, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (badgeColor == SigLime) SigLimeDim else SigSurface2)
                 .padding(horizontal = 8.dp, vertical = 3.dp))
         }
         if (selected) {
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Filled.Check, "مختارة", tint = SigLime, modifier = Modifier.size(22.dp))
+            Icon(icon, "مختارة", tint = SigLime, modifier = Modifier.size(22.dp))
         }
     }
 }
