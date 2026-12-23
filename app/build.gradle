@@ -105,6 +105,7 @@ dependencies {
     implementation 'androidx.compose.material:material-icons-extended:1.6.8'
 
     testImplementation 'junit:junit:4.13.2'   // 2.99.12: اختبارات الحسابات الصافية (CfPolicyTest) في CI
+    testImplementation 'org.json:json:20240303'   // 2.99.52: org.json بتاع أندرويد فاضي في اختبارات الوحدة («not mocked») — للاختبارات بس
 
     implementation 'com.hierynomus:sshj:0.38.0'
     implementation 'org.bouncycastle:bcprov-jdk18on:1.85'   // 1.78.1 و1.84 كان فيهم ثغرات CRITICAL (CVE-2025-14813، CVE-2026-8763)
