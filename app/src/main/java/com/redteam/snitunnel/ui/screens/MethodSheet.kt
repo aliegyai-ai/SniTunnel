@@ -56,7 +56,7 @@ fun MethodSheet(onDismiss: () -> Unit, onManage: () -> Unit, onOpenTried: () -> 
     var tab by remember { mutableStateOf(0) }
 
     fun pick(id: String) {
-        store.setActive(id)
+        store.setActive(id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx)
         onDismiss()
         if (VpnControl.isActive) scope.launch {
             VpnControl.disconnect(ctx); delay(1200)

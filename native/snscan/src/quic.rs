@@ -81,8 +81,7 @@ pub fn run(args: &[String]) -> i32 {
         let q = Arc::clone(&queue);
         hs.push(std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
             let mut rng = Rng::new();
-            loop {
-                let t = match q.lock().ok().and_then(|mut g| g.pop_front()) { Some(t) => t, None => break };
+            while let Some(t) = q.lock().ok().and_then(|mut g| g.pop_front()) {
                 let addr = t.to_socket_addrs().ok().and_then(|mut a| a.find(|x| x.is_ipv4()));
                 let (r, ms) = match addr { Some(a) => probe(a, timeout, tries, &mut rng), None => ("dns", None) };
                 let line = match ms {

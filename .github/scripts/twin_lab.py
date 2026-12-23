@@ -29,7 +29,10 @@ FRAGS = {"std": ("tlshello", "100-200", "10-20"), "tiny": ("tlshello", "1-3", "1
          "split": ("1-3", "10-30", "5-10"), "tiny2": ("tlshello", "5-15", "0")}
 REALITY = {"r.same": (OUR, 443, None), "r.same.alt": (OUR, 5228, None), "r.yt": (YT2, 443, None), "r.other": (OTHER, 443, None),
            **{f"r.other+{f}": (OTHER, 443, f) for f in FRAGS}, **{f"r.same+{f}": (OUR, 443, f) for f in FRAGS}}
-METHODS = [*REALITY, "hy", "hy.alt", "hy.obfs", "awg"]
+# أشكال AmneziaWG (AwgShapes.kt، problems.md #102): (MTU، سطر الشكل). "awg.fit" = الشكل اللي «قياس الشكل» (awgsocks -shapes) اختاره
+AWG = {"awg": (1280, ""), "awg.small": (900, ""), "awg.tiny": (576, ""), "awg.cut": (1280, "#shape cut=1\n"), "awg.cut.small": (900, "#shape cut=1\n"),
+       "awg.fit": (1280, "")}
+ALL = METHODS = [*REALITY, "hy", "hy.alt", "hy.obfs", *AWG]
 
 
 # ---------- قراية الاسم زي ما رقيب بيعملها ----------
@@ -257,10 +260,22 @@ def worker(o, jobs):
         for f, (p, l, i) in FRAGS.items():
             outb.append({"tag": "frag." + f, "protocol": "freedom", "settings": {"fragment": {"packets": p, "length": l, "interval": i}, "finalRules": [{"action": "allow"}]}})
         json.dump({"log": {"loglevel": "warning", "access": "none"}, "inbounds": inb, "outbounds": outb, "routing": {"rules": rules}}, open(T + "/c.json", "w"))
-        awg_files(T); run(b, o.awg_server, T + "/aw.uapi"); ports["awg"] = 2100
+        awg_files(T); run(b, o.awg_server, T + "/aw.uapi"); ports.update({m: 2100 + i for i, m in enumerate(AWG)})
 
-        def one(name, res, limit):
-            t = time.time(); u = "http://10.66.0.1:8000/" if name == "awg" else f"http://{SV}:8000/"; got = b""
+        def awg(name): return sp.Popen(["ip", "netns", "exec", a, o.awg, "-c", f"{T}/{name}.conf", "-listen", f"127.0.0.1:{ports[name]}"], stdout=open(T + "/log", "a"), stderr=-2)
+
+        def fit(name, until, ph):   # زي AwgBridge.tailor: نقيس الأول، وبعدين نشغّل بالشكل اللي طلع
+            if name != "awg.fit": return
+            c = open(T + "/awg.fit.conf").read()
+            q = sp.run(["ip", "netns", "exec", a, o.awg, "-c", T + "/awg.fit.conf", "-shapes", "-timeout", str(int(until - time.time()) - 2)], capture_output=True, text=True).stdout
+            s = dict(x.split("=") for l in q.splitlines() if l.startswith("SHAPE ") for x in l.split()[1:])
+            if not s: return
+            c = "".join(l + "\n" for l in c.splitlines() if s["i1"] == "1" or not l.startswith("I1")).replace("MTU = 1280", "MTU = " + s["mtu"])
+            open(T + "/awg.fit.conf2", "w").write(f"#shape cut={s['cut']}\n" + c); os.rename(T + "/awg.fit.conf2", T + "/awg.fitted.conf")
+            ports["awg.fitted"] = ports[name]; ph.append(awg("awg.fitted"))
+
+        def one(name, res, limit, ph):
+            t = time.time(); fit(name, t + limit, ph); u = "http://10.66.0.1:8000/" if name in AWG else f"http://{SV}:8000/"; got = b""
             while got != b"%d" % SIZE and (left := limit - time.time() + t) > 1:
                 got = sp.run(["ip", "netns", "exec", a, "curl", "--noproxy", "", "-s", "-o", "/dev/null", "-m", "%.1f" % left, "-w", "%{size_download}", "-H", "Expect:",
                               "--data-binary", f"@{T}/f", "--socks5-hostname", f"127.0.0.1:{ports[name]}", u], capture_output=True).stdout
@@ -269,9 +284,9 @@ def worker(o, jobs):
 
         def phone(rule, limit=LIMIT):   # محرّكات جديدة كل مرة: مفيش اتصال مفتوح من قبل الحجب
             cur[0] = rule; res = {}
-            ph = [sp.Popen(["ip", "netns", "exec", a, *c], stdout=open(T + "/log", "a"), stderr=-2) for c in (
-                [o.xray, "run", "-c", T + "/c.json"], [o.awg, "-c", T + "/ac.conf", "-listen", f"127.0.0.1:{ports['awg']}"])]
-            time.sleep(.7); th = [threading.Thread(target=one, args=(m, res, limit)) for m in METHODS]
+            ph = [sp.Popen(["ip", "netns", "exec", a, o.xray, "run", "-c", T + "/c.json"], stdout=open(T + "/log", "a"), stderr=-2)]
+            ph += [awg(m) for m in AWG if m in METHODS and m != "awg.fit"]
+            time.sleep(.7); th = [threading.Thread(target=one, args=(m, res, limit, ph)) for m in METHODS]
             [t.start() for t in th]; [t.join() for t in th]
             for p in ph: p.kill(); p.wait()
             return res
@@ -293,18 +308,20 @@ def worker(o, jobs):
         sp.run(["rm", "-rf", T])
 
 
-def awg_files(T):   # نفس شكل الملف اللي server/awg-setup.sh بيطلّعه، وأول حزمة شكلها QUIC
+def awg_files(T):   # نفس شكل الملف اللي server/awg-setup.sh بيطلّعه، وأول حزمة شكلها QUIC. مفتاح لكل شكل: طريقتين بنفس المفتاح بيوقفوا بعض
     def pair():
         p = sp.run("openssl genpkey -algorithm X25519 -outform DER | tee /dev/stderr | openssl pkey -inform DER -pubout -outform DER", shell=True, capture_output=True)
         return p.stderr[-32:], p.stdout[-32:]
-    (sk, spub), (ck, cpub) = pair(), pair(); e = lambda x: base64.b64encode(x).decode()
+    sk, spub = pair(); e = lambda x: base64.b64encode(x).decode()
     ob = dict(jc=4, jmin=40, jmax=70, s1=30, s2=95, h1=1234567, h2=2345678, h3=3456789, h4=4567890)
-    open(T + "/aw.uapi", "w").write(f"private_key={sk.hex()}\nlisten_port=51443\n" + "".join(f"{k}={v}\n" for k, v in ob.items()) +
-                                    f"public_key={cpub.hex()}\nallowed_ip=10.66.0.2/32\n")
+    uapi = f"private_key={sk.hex()}\nlisten_port=51443\n" + "".join(f"{k}={v}\n" for k, v in ob.items())
     i1 = (b"\xc3\0\0\0\1\x08" + secrets.token_bytes(8) + b"\0\0\x44\x9e" + secrets.token_bytes(1182)).hex()
-    open(T + "/ac.conf", "w").write(f"[Interface]\nPrivateKey = {e(ck)}\nAddress = 10.66.0.2/32\nDNS = 10.66.0.1\nMTU = 1280\nI1 = <b 0x{i1}>\n" +
-                                    "".join(f"{k.capitalize()} = {v}\n" for k, v in ob.items()) +
-                                    f"[Peer]\nPublicKey = {e(spub)}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {SV}:51443\nPersistentKeepalive = 25\n")
+    for i, (name, (mtu, shape)) in enumerate(AWG.items()):
+        ck, cpub = pair(); uapi += f"public_key={cpub.hex()}\nallowed_ip=10.66.0.{i + 2}/32\n"
+        open(f"{T}/{name}.conf", "w").write(f"{shape}[Interface]\nPrivateKey = {e(ck)}\nAddress = 10.66.0.{i + 2}/32\nDNS = 10.66.0.1\nMTU = {mtu}\nI1 = <b 0x{i1}>\n" +
+                                            "".join(f"{k.capitalize()} = {v}\n" for k, v in ob.items()) +
+                                            f"[Peer]\nPublicKey = {e(spub)}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {SV}:51443\nPersistentKeepalive = 25\n")
+    open(T + "/aw.uapi", "w").write(uapi)
 
 
 # ---------- الجدول ----------
@@ -319,10 +336,15 @@ def load(path):
 
 
 def save(path, n, t):
+    """مع --methods: الأعمدة اللي مااتقاستش بتفضل زي ما هي في الجدول القديم"""
+    if os.path.exists(path):
+        old_n, _, old = load(path)
+        if len(METHODS) < len(ALL) and old_n != n: raise SystemExit(f"❌ الجدول القديم {old_n} مرة — لازم نفس العدد")
+        t = {w: {**{m: v for m, v in old.get(w, {}).items() if m in ALL}, **t[w]} for w in WORLDS if w in t} | {w: old[w] for w in WORLDS if w not in t}
     with open(path, "w", encoding="utf-8") as f:
         f.write("# توأم فودافون: كام مرة كل طريقة عدّت من كل نوع حجب. بيتعمل بـ .github/scripts/twin_lab.py --write — ماتعدّلوش بإيدك\n")
-        f.write(f"runs\t{n}\nmethods\t" + "\t".join(METHODS) + "\n")
-        for w, (rules, _) in WORLDS.items(): f.write("\t".join(["world", w, rules, *(str(t[w][m]) for m in METHODS)]) + "\n")
+        f.write(f"runs\t{n}\nmethods\t" + "\t".join(ALL) + "\n")
+        for w, (rules, _) in WORLDS.items(): f.write("\t".join(["world", w, rules, *(str(t[w][m]) for m in ALL)]) + "\n")
 
 
 def compare(old_n, old_methods, old, n, new):
@@ -345,9 +367,11 @@ def main():
     for x in "xray", "hysteria", "awg", "awg-server": ap.add_argument("--" + x, required=True)
     ap.add_argument("--nginx-stream", default="/usr/lib/nginx/modules/ngx_stream_module.so")
     ap.add_argument("--runs", type=int, default=5); ap.add_argument("--workers", type=int, default=8)
-    ap.add_argument("--only", default="", help="أنواع حجب بس (بفاصلة)"); ap.add_argument("--worker", default="")
+    ap.add_argument("--only", default="", help="أنواع حجب بس (بفاصلة)"); ap.add_argument("--worker", default=""); ap.add_argument("--methods", default="", help="طرق بس (بفاصلة)")
     ap.add_argument("--check"); ap.add_argument("--write")
     o = ap.parse_args()
+    global METHODS
+    if o.methods: METHODS = [m for m in ALL if m in o.methods.split(",")]
     if o.worker:
         print(json.dumps(worker(o, o.worker.split(",")))); sys.stdout.flush(); os._exit(0)
     worlds = [w for w in WORLDS if not o.only or w in o.only.split(",")]; t0 = time.time()

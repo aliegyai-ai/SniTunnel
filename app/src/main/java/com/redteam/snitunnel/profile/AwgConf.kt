@@ -14,6 +14,8 @@ object AwgConf {
 
     private val obfKeys = listOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4")
     private val extraKeys = listOf("i2", "i3", "i4", "i5")
+    /** 2.99.52: شكل الحزم (native/awgsocks/shape.go) — تعليق، فأي تطبيق AmneziaWG تاني بيتجاهله */
+    private val SHAPE = Regex("^#shape\\b.*\\bcut=(\\d+)")
 
     /** بيحوّل ملف .conf لبروفايل جديد — بيرمي IllegalArgumentException برسالة واضحة لو فيه خانة أساسية ناقصة */
     fun parse(text: String, name: String = ""): ServerProfile {
@@ -22,8 +24,10 @@ object AwgConf {
         val extra = StringBuilder()
         var section = ""
         var peers = 0
+        var cut = 0
         text.lineSequence().forEach { raw ->
             val line = raw.trim()
+            SHAPE.find(line)?.let { cut = it.groupValues[1].toIntOrNull() ?: 0 }
             if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) return@forEach
             if (line.startsWith("[")) {
                 section = line.trim('[', ']', ' ').lowercase()
@@ -68,6 +72,7 @@ object AwgConf {
             awgAddress = iface["address"] ?: "10.66.66.2/32",
             awgDns = iface["dns"] ?: "1.1.1.1, 8.8.8.8",
             awgMtu = iface["mtu"]?.toIntOrNull() ?: 1280,
+            awgCut = cut.coerceIn(0, 1000),
             awgKeepalive = peer["persistentkeepalive"]?.toIntOrNull() ?: 25,
             awgJc = iface["jc"].orEmpty(), awgJmin = iface["jmin"].orEmpty(), awgJmax = iface["jmax"].orEmpty(),
             awgS1 = iface["s1"].orEmpty(), awgS2 = iface["s2"].orEmpty(),
@@ -82,6 +87,7 @@ object AwgConf {
 
     /** بيكتب ملف .conf كامل من خانات البروفايل */
     fun build(p: ServerProfile): String = buildString {
+        if (p.awgCut > 0) append("#shape cut=").append(p.awgCut).append('\n')
         append("[Interface]\n")
         append("PrivateKey = ").append(p.awgPrivateKey.trim()).append('\n')
         append("Address = ").append(p.awgAddress.trim().ifBlank { "10.66.66.2/32" }).append('\n')
@@ -118,6 +124,7 @@ object AwgConf {
             !validKey(p.awgPublicKey) -> "Public Key غير صحيح — يجب أن يكون مفتاحاً بصيغة base64 (44 حرفاً)"
             p.awgPsk.isNotBlank() && !validKey(p.awgPsk) -> "مفتاح Preshared غير صحيح — اتركه فارغاً أو انسخه كاملاً"
             p.awgMtu !in 576..1500 -> "قيمة MTU يجب أن تكون بين 576 و1500"
+            p.awgCut !in 0..1000 -> "عدد الحزم لكل منفذ يجب أن يكون بين 0 و1000"
             listOf(p.awgJc, p.awgJmin, p.awgJmax, p.awgS1, p.awgS2, p.awgS3, p.awgS4)
                 .any { it.isNotBlank() && it.trim().toIntOrNull() == null } -> "قيم Jc وJmin وJmax وS1–S4 يجب أن تكون أرقاماً"
             listOf(p.awgH1, p.awgH2, p.awgH3, p.awgH4)

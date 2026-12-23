@@ -36,7 +36,8 @@ object ComboLife {
     /** بصمة التركيبة: النوع + العنوان + المنفذ + الاسم + الحيل — من غير أي باسوورد أو مفتاح */
     fun sig(p: ServerProfile): String = when {
         p.protocol.isHysteria -> "hy|${p.hyServer.trim()}|${p.hyPort}|${p.hySni.trim()}|${p.hyHop.isNotBlank()}"
-        p.protocol.isAwg -> "awg|${p.awgEndpoint.trim()}|${p.awgI1Mode}|${if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else ""}"
+        p.protocol.isAwg -> "awg|${p.awgEndpoint.trim()}|${p.awgI1Mode}|${if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else ""}" +
+            (if (p.awgCut > 0 || p.awgMtu < 1200) "|${p.awgCut}|${p.awgMtu}" else "")   // 2.99.52: شكل الحزم
         p.protocol.isGoose -> "goose"
         p.protocol.isXray -> "x|${p.protocol.name}|${p.vServer.trim()}|${p.vPort}|${p.vNetwork}|${p.vSecurity}|${p.vSni.ifBlank { p.vHost }.trim()}|" +
             "${p.vFragment}|${p.vSniMixed}|${p.vFp}|${p.vFragMode}|${p.vEch}"
@@ -71,16 +72,18 @@ object ComboLife {
     /** التمويه أو المدخل اللي بيفرّق نسخة عن التانية في نفس الطريق */
     fun variantLabel(p: ServerProfile): String = when {
         p.protocol.isHysteria -> p.hySni.trim()
-        p.protocol.isAwg -> if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else p.awgI1Mode
+        p.protocol.isAwg -> (if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni.trim() else p.awgI1Mode) + awgShape(p)
         p.protocol.isXray && !p.vSecurity.equals("reality", true) -> p.vServer.trim() + (if (p.vFragment) " (Fragment)" else "")
         RealitySni.isFree(p) -> p.vSni.trim()
         else -> ""
     }
 
+    private fun awgShape(p: ServerProfile) = com.redteam.snitunnel.profile.AwgShapes.label(p).let { if (it.isEmpty()) "" else " · $it" }
+
     /** وصف قصير للعرض */
     fun label(p: ServerProfile): String = when {
         p.protocol.isHysteria -> "Hysteria2 · ${p.hyPort} · ${p.hySni}"
-        p.protocol.isAwg -> "AmneziaWG · " + (if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni else p.awgI1Mode)
+        p.protocol.isAwg -> "AmneziaWG · " + (if (p.awgI1Mode == com.redteam.snitunnel.profile.AwgPresets.SNI) p.awgI1Sni else p.awgI1Mode) + awgShape(p)
         p.protocol.isGoose -> "GooseRelay"
         p.protocol.isXray -> "${p.protocol.label} · ${p.vServer}:${p.vPort}" + (if (RealitySni.isFree(p)) " · اسم حر" else "") +
             (if (p.vFragment) " · Fragment" else "") + (if (p.vSniMixed) " · SNI مختلط" else "")

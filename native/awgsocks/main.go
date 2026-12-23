@@ -6,6 +6,7 @@
 //
 //	awgsocks -c client.conf -listen 127.0.0.1:10808      تشغيل عادي
 //	awgsocks -c client.conf -test                        اختبار: مصافحة + DNS جوه النفق وبعدين يقفل
+//	awgsocks -c client.conf -shapes                      أنهي شكل حزم بيعدّي (shapes.go) وبعدين يقفل
 //
 // السطور اللي التطبيق بيقراها:
 //
@@ -34,7 +35,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
 	"golang.org/x/time/rate"
@@ -54,6 +54,7 @@ type config struct {
 	dns       []netip.Addr
 	mtu       int
 	endpoint  string
+	shape     shape
 }
 
 // مفاتيح التمويه بتاعة AmneziaWG — بتتبعت للمحرّك زي ما هي (بحروف صغيرة)
@@ -98,6 +99,11 @@ func parseConfig(path string) (*config, error) {
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if i := strings.IndexAny(line, "#;"); i == 0 {
+			if s, ok := strings.CutPrefix(line, "#shape "); ok { // 2.99.52: «الترزي» (shape.go)
+				if c.shape, err = parseShape(s); err != nil {
+					return nil, err
+				}
+			}
 			continue
 		}
 		if line == "" {
@@ -211,7 +217,7 @@ func parseConfig(path string) (*config, error) {
 		return nil, err
 	}
 	c.endpoint = ep
-	c.uapi = iface.String() + "replace_peers=true\n" + peer.String() + "endpoint=" + ep + "\n"
+	c.uapi = c.shape.fit(iface.String()) + "replace_peers=true\n" + peer.String() + "endpoint=" + ep + "\n"
 	return c, nil
 }
 
@@ -611,6 +617,7 @@ func main() {
 	cfgPath := flag.String("c", "", "ملف الإعداد (.conf)")
 	listen := flag.String("listen", "127.0.0.1:10808", "عنوان SOCKS5")
 	test := flag.Bool("test", false, "اختبار المصافحة وبس")
+	shapes := flag.Bool("shapes", false, "أنهي شكل حزم بيعدّي على الشبكة دي (shapes.go)")
 	timeout := flag.Int("timeout", 12, "مهلة المصافحة بالثواني")
 	verbose := flag.Bool("v", false, "سجل تفصيلي")
 	down := flag.Int("down", 0, "حد التنزيل بالكيلوبت/ث (0 = بلا حد)")
@@ -631,23 +638,44 @@ func main() {
 	if err != nil {
 		fatal("netstack: %v", err)
 	}
+	noRACK(tnet)
 	level := device.LogLevelError
 	if *verbose {
 		level = device.LogLevelVerbose
 	}
-	dev := device.NewDevice(tdev, conn.NewDefaultBind(), device.NewLogger(level, "awg: "))
+	shaped, bind := cfg.shape.wrap(tdev)
+	var probe *probeBind
+	if *shapes {
+		s := shape{cut: noLimit}
+		s.fit(cfg.uapi)
+		probe = newProbeBind(s)
+		shaped, bind = tdev, probe
+	}
+	if *shapes || *test { // إعادة المصافحة كل ثانيتين بدل 5: الاختبار قصير
+		cfg.uapi = "rekey_timeout=2\n" + cfg.uapi
+	}
+	dev := device.NewDevice(shaped, bind, device.NewLogger(level, "awg: "))
+	if cfg.shape.cut > 0 && cfg.shape.perPort() < 10 { // تأكيدات QUIC متشفّرة ومابتتجمّعش، فكل واحد بمنفذ — TCP أرخص بكتير
+		noQuic = true
+	}
 	if err := dev.IpcSet(cfg.uapi); err != nil {
 		fatal("المحرّك رفض الإعداد: %v", err)
 	}
 	if err := dev.Up(); err != nil {
 		fatal("تشغيل المحرّك: %v", err)
 	}
-	fmt.Printf("INFO endpoint=%s mtu=%d limit_down_kbps=%d limit_up_kbps=%d noquic=%v small_rcvbuf=%v\n", cfg.endpoint, cfg.mtu, *down, *up, *noq, *up > 0)
+	fmt.Printf("INFO endpoint=%s mtu=%d limit_down_kbps=%d limit_up_kbps=%d noquic=%v small_rcvbuf=%v cut=%d rate=%d\n", cfg.endpoint, cfg.mtu, *down, *up, noQuic, *up > 0, cfg.shape.cut, cfg.shape.rate)
 
 	hs, ok := waitHandshake(dev, tnet, cfg.dns[0], time.Duration(*timeout)*time.Second)
 	if !ok {
 		dev.Close()
 		fatal("no handshake: السيرفر مارجّعش خلال %d ثانية (UDP %s)", *timeout, cfg.endpoint)
+	}
+
+	if *shapes {
+		fmt.Println(probe.measure(tnet, cfg, hs))
+		dev.Close()
+		return
 	}
 
 	if *test {
@@ -695,8 +723,12 @@ func main() {
 	s := &socks{tnet: tnet, verb: *verbose, local: cfg.addresses}
 	for {
 		c, err := ln.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
+		}
+		if err != nil { // حد الملفات خلص لحظة (منافذ واتصالات كتير) — مانقفلش النفق كله
+			time.Sleep(50 * time.Millisecond)
+			continue
 		}
 		go s.handle(c)
 	}

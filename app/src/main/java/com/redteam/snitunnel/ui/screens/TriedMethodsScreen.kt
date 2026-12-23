@@ -64,11 +64,11 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
 
     fun connectTo(id: String) {
         val store = ProfileStore.get(ctx)
-        store.setActive(id)
+        store.setActive(id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx)
         // 2.83: الصيّاد بيكمّل في الخلفية — تجاربه بتطلع على الشبكة الحقيقية (التطبيق مستثنى من الـ VPN)
         scope.launch {
             if (VpnControl.isActive) { VpnControl.disconnect(ctx); delay(1200) }
-            if (!VpnControl.connect(ctx)) toast("اضغط زر الاتصال في الشاشة الرئيسية لمنح إذن الشبكة الافتراضية.")
+            if (!VpnControl.connect(ctx, exact = true)) toast("اضغط زر الاتصال في الشاشة الرئيسية لمنح إذن الشبكة الافتراضية.")
             onGoHome()
         }
     }
@@ -84,8 +84,8 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
     }
 
     LabScaffold("الطرق المجرَّبة", onBack, info = "خادمي: يدخل التطبيق إلى خادمك ويقرأ الطرق المثبّتة عليه، ثم يضيفها أو يحدّثها هنا. يعمل مباشرة، وإن كان الدخول المباشر محجوباً يمرّ عبر طرق SSH المحفوظة.\n\n" +
-        "الصيّاد: يتأكد سريعاً من الطرق القديمة، ثم يبحث عن طرق جديدة فقط. لا يتصل بأي طريقة ولا يتوقف وحده: كل طريقة جديدة تُحفظ في «تعمل الآن» ويصلك إشعار، ويمكنك الاتصال بأي طريقة والصيّاد يكمل في الخلفية.\n\n" +
-        "تعمل جزئياً أو لفترة قصيرة: ليست نجاحاً كاملاً، لكنها قد تكفي عند الحاجة. الصيّاد مستمر في البحث عن نسخة كاملة منها.\n\n" +
+        "الصيّاد قسمان. «الواي فاي»: كل المواقع تعمل لكن سرعتها تختلف، فيقيس طرق خادمك ويستخدم أسرعها. «فودافون»: يبحث عن طريق يتجاوز الحجب على بيانات الجوال؛ يتأكد سريعاً من الطرق القديمة، ثم يبحث عن طرق جديدة. إن شغّلته من هنا فهو يحفظ الطرق ولا يتصل بها، وإن بدأ من زر الاتصال فهو يتصل بأول طريقة تردّ ويكمل التأكيد في الخلفية. يتوقف وحده بعد 3 أنواع مؤكَّدة، أو عند انتهاء كل الدوائر، أو عند حد اليوم.\n\n" +
+        "تعمل جزئياً أو لفترة قصيرة: ليست نجاحاً كاملاً، لكنها قد تكفي عند الحاجة. شغّل الصيّاد ليبحث عن نسخة كاملة منها.\n\n" +
         "• اضغط أي طريقة للاتصال بها، واضغط مطوّلاً للحذف.") {
         // ── خادمي ──
         SectionCard("خادمي", Icons.Filled.Dns,
@@ -115,61 +115,64 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
 
         // ── 2.75: الصيّاد ──
         if (my.paired) SectionCard("الصيّاد", Icons.Filled.TravelExplore) {
-            // 2.90: عناويني + تشغيل/إيقاف الدواير
-            OutlinedButton(onClick = onOpenRings, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
-                Text("عناوين البحث (${com.redteam.snitunnel.net.HuntRings.mine(ctx).size} من عناويني)")
-            }
-            if (hunting) {
-                Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
-                if (hunt.checkedRoutes > 0) Text("الطرق القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} ما زالت تعمل (${hunt.liveCount} من ${hunt.checked} نسخ)", fontSize = 12.sp, color = SigMuted)
-                if (hunt.cfBlocked) Text("Cloudflare مغلق على هذه الشبكة — يُعاد فحصه كل 30 دقيقة", fontSize = 12.sp, color = BrandWarn)
-                // 2.77: دوائر البحث + حد اليوم على الشبكة
-                if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
-                // 2.79: بصمة الحجب + المحاولات القريبة
-                if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 12.sp, color = BrandWarn)
-                if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 12.sp, color = SigMuted)
-                if (hunt.partials > 0) Text("تعمل جزئياً أو لفترة قصيرة: ${hunt.partials}", fontSize = 12.sp, color = SigMuted)
-                Text("بحث اليوم على هذه الشبكة: ${com.redteam.snitunnel.formatBytes(hunt.dayBytes)} من " +
-                    "${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت", fontSize = 12.sp, color = SigMuted)
-                Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
-                    fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
-                Text("الاستهلاك: ${com.redteam.snitunnel.formatBytes(hunt.bytes)}", fontSize = 12.sp, color = SigMuted)
-                // 2.83: سبب التخطّي + الانتظار و«ابحث الآن»
-                if (hunt.skipped.isNotBlank()) Text(hunt.skipped, fontSize = 12.sp, color = SigMuted)
-                if (hunt.waitUntil > tickNow) {
-                    val left = ((hunt.waitUntil - tickNow) / 1000).coerceAtLeast(0)
-                    val clock = "%d:%02d".format(java.util.Locale.US, left / 60, left % 60)
-                    Text(if (hunt.waitWhy == "budget") "بلغ البحث حد اليوم على هذه الشبكة — يُستأنف بعد $clock"
-                        else if (hunt.waitWhy == "enough") "تعمل هنا 3 أنواع طرق مختلفة — يكفي؛ التأكد منها بعد $clock"
-                        else "انتهت كل الدوائر دون جديد — الجولة التالية بعد $clock", fontSize = 12.sp, color = BrandWarn)
+            // 2.99.52 (طلب علي): قسمين — «فودافون» للحجب، و«الواي فاي» للسرعة
+            HunterSections(MyServer.credId(ctx)?.takeIf { fromServer.isNotEmpty() }) { canStart ->
+                // 2.90: عناويني + تشغيل/إيقاف الدواير
+                OutlinedButton(onClick = onOpenRings, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
+                    Text("عناوين البحث (${com.redteam.snitunnel.net.HuntRings.mine(ctx).size} من عناويني)")
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (hunt.waitUntil > tickNow && hunt.waitWhy != "budget")
-                        OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.searchNow() }, modifier = Modifier.weight(1f)) {
-                            Text("ابحث الآن")
-                        }
-                    OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f)) {
-                        Text("أوقف البحث", color = BrandError)
+                if (hunting) {
+                    Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp)
+                    if (hunt.checkedRoutes > 0) Text("الطرق القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} ما زالت تعمل (${hunt.liveCount} من ${hunt.checked} نسخ)", fontSize = 12.sp, color = SigMuted)
+                    if (hunt.cfBlocked) Text("Cloudflare مغلق على هذه الشبكة — يُعاد فحصه كل 30 دقيقة", fontSize = 12.sp, color = BrandWarn)
+                    // 2.77: دوائر البحث + حد اليوم على الشبكة
+                    if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 12.sp, color = SigMuted)
+                    // 2.79: بصمة الحجب + المحاولات القريبة
+                    if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 12.sp, color = BrandWarn)
+                    if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 12.sp, color = SigMuted)
+                    if (hunt.partials > 0) Text("تعمل جزئياً أو لفترة قصيرة: ${hunt.partials}", fontSize = 12.sp, color = SigMuted)
+                    Text("بحث اليوم على هذه الشبكة: ${com.redteam.snitunnel.formatBytes(hunt.dayBytes)} من " +
+                        "${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت", fontSize = 12.sp, color = SigMuted)
+                    Text("طرق جديدة في هذا البحث: ${hunt.found.size}" + if (hunt.round > 0) " · الجولة ${hunt.round}" else "",
+                        fontSize = 12.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
+                    Text("الاستهلاك: ${com.redteam.snitunnel.formatBytes(hunt.bytes)}", fontSize = 12.sp, color = SigMuted)
+                    // 2.83: سبب التخطّي + الانتظار و«ابحث الآن»
+                    if (hunt.skipped.isNotBlank()) Text(hunt.skipped, fontSize = 12.sp, color = SigMuted)
+                    if (hunt.waitUntil > tickNow) {
+                        val left = ((hunt.waitUntil - tickNow) / 1000).coerceAtLeast(0)
+                        val clock = "%d:%02d".format(java.util.Locale.US, left / 60, left % 60)
+                        Text(if (hunt.waitWhy == "budget") "بلغ البحث حد اليوم على هذه الشبكة — يُستأنف بعد $clock"
+                            else if (hunt.waitWhy == "enough") "تعمل هنا 3 أنواع طرق مختلفة — يكفي؛ التأكد منها بعد $clock"
+                            else "انتهت كل الدوائر دون جديد — الجولة التالية بعد $clock", fontSize = 12.sp, color = BrandWarn)
                     }
-                }
-            } else {
-                hunt.error?.let { Text(it, fontSize = 12.sp, color = BrandError) }
-                Button(onClick = {
-                    MyServer.credId(ctx)?.let { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, it) }
-                }, enabled = !busy && fromServer.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                    Text("ابحث عن طرق جديدة")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (hunt.waitUntil > tickNow && hunt.waitWhy != "budget")
+                            OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.searchNow() }, modifier = Modifier.weight(1f)) {
+                                Text("ابحث الآن")
+                            }
+                        OutlinedButton(onClick = { com.redteam.snitunnel.net.ConnectionHunter.stop() }, modifier = Modifier.weight(1f)) {
+                            Text("أوقف البحث", color = BrandError)
+                        }
+                    }
+                } else {
+                    hunt.error?.let { Text(it, fontSize = 12.sp, color = BrandError) }
+                    Button(onClick = {
+                        MyServer.credId(ctx)?.let { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, it) }
+                    }, enabled = canStart && !busy && fromServer.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text("ابحث عن طرق جديدة")
+                    }
                 }
             }
         }
 
         // ── شغّالة الآن ──
         SectionLabel("تعمل الآن", Modifier.padding(top = 6.dp))
-        if (liveList.isEmpty()) Hint("لا توجد طريقة مؤكَّدة خلال آخر 6 ساعات. شغّل الصيّاد ليتأكد من الطرق القديمة ويبحث عن جديدة.")
+        if (liveList.isEmpty()) Hint("لا توجد طريقة تعمل خلال آخر 6 ساعات. شغّل الصيّاد ليتأكد من الطرق القديمة ويبحث عن جديدة.")
         else liveList.forEach { r ->
             val lv = r.liveVariants(now)
             MethodRow(r.label, variantsLine(r.best.profile, lv.map { it.profile }),
-                "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · تأكّدت ${ago(r.liveAt)}" +
+                "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · ${if (r.onlyReplied(now)) "ردّت ولم يكتمل تأكيدها،" else "تأكّدت"} ${ago(r.liveAt)}" +
                     (if (r.ring.isNotBlank()) " · من دائرة: ${r.ring}" else ""),
                 badge = if (r.isNew) "جديدة ✨" else null,
                 onClick = { connectTo(TriedMethods.prepare(ctx, r)) },

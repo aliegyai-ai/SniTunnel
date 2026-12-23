@@ -3,6 +3,7 @@ package com.redteam.snitunnel.net
 import com.redteam.snitunnel.net.InvestigatorRules.Path
 import com.redteam.snitunnel.net.InvestigatorRules.Verdict
 import com.redteam.snitunnel.net.InvestigatorRules.Way
+import com.redteam.snitunnel.profile.AwgShapes
 
 /**
  * 2.99.51 — «توأم فودافون» (problems.md #101، docs/twin-design.md — علي: «موافق، نفّذ توأم فودافون في 2.99.51»).
@@ -44,7 +45,11 @@ object Twin {
             w.port == v.udpPort -> if (w.obfs) "hy.obfs" else "hy"
             else -> if (w.obfs) null else "hy.alt"
         }
-        Path.AWG -> if (w.port > 0 && w.port != v.udpPort) "awg" else null
+        Path.AWG -> {
+            val small = when (w.mtu) { in 1200..1300 -> ""; AwgShapes.SMALL -> ".small"; AwgShapes.TINY -> ".tiny"; else -> null }
+            val cut = when (w.cut) { 0 -> ""; 1 -> ".cut"; else -> null }
+            "awg$cut$small".takeIf { w.port > 0 && w.port != v.udpPort && small != null && cut != null && it != "awg.cut.tiny" }
+        }
         Path.DIRECT_TLS -> {
             val name = when { w.name.isBlank() -> null; w.name.equals(v.name, true) -> "same"; w.name.lowercase() in YtNames.YOUTUBE -> "yt"; else -> "other" }
             when {

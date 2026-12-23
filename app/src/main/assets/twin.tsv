@@ -1,28 +1,28 @@
 # توأم فودافون: كام مرة كل طريقة عدّت من كل نوع حجب. بيتعمل بـ .github/scripts/twin_lab.py --write — ماتعدّلوش بإيدك
 runs	20
-methods	r.same	r.same.alt	r.yt	r.other	r.other+std	r.other+tiny	r.other+slow	r.other+split	r.other+tiny2	r.same+std	r.same+tiny	r.same+slow	r.same+split	r.same+tiny2	hy	hy.alt	hy.obfs	awg
-world	tcp_up	tcp_up	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20	20	20	20
-world	tcp_down	tcp_down	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20	20	20	20
-world	tls_only	tls_only	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20
-world	tcp_443	tcp_443	0	20	0	0	0	0	0	0	0	0	0	0	0	0	20	20	20	20
-world	udp_up	udp_up	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0
-world	udp_down	udp_down	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0
-world	udp_first	udp_first	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0
-world	udp_first_ok	udp_first_ok	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0
-world	quic_only	quic_only	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	20
-world	no_quic	no_quic	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	20	20
-world	udp_big	udp_big	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0
-world	udp_443	udp_443	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	20	0	20
-world	name.L1	sni_drop,sni_reset	6	11	20	20	20	20	20	20	20	18	20	20	20	20	20	20	20	20
-world	family.L1	sni_drop,sni_reset	11	9	9	20	20	20	20	20	20	17	20	20	20	20	20	20	20	20
-world	allow.L1.open	sni_other	20	20	20	6	15	20	20	20	20	18	20	20	20	20	20	20	20	20
-world	allow.L1.closed	sni_other	13	10	13	0	0	0	0	0	0	7	0	0	0	0	20	20	20	20
-world	name.L2	sni_drop,sni_reset	0	0	20	20	20	20	20	20	20	18	20	20	0	20	20	20	20	20
-world	family.L2	sni_drop,sni_reset	0	0	0	20	20	20	20	20	20	18	20	20	0	20	20	20	20	20
-world	allow.L2.open	sni_other	20	20	20	0	17	20	20	0	20	20	20	20	20	20	20	20	20	20
-world	allow.L2.closed	sni_other	20	20	20	0	0	0	0	0	0	3	0	0	20	0	20	20	20	20
-world	name.L3	sni_drop,sni_reset	0	0	20	20	20	20	20	20	20	0	0	0	0	0	20	20	20	20
-world	family.L3	sni_drop,sni_reset	0	0	0	20	20	20	20	20	20	0	0	0	0	0	20	20	20	20
-world	allow.L3.open	sni_other	20	20	20	0	0	0	0	0	0	20	20	20	20	20	20	20	20	20
-world	allow.L3.closed	sni_other	20	20	20	0	0	0	0	0	0	20	20	20	20	20	20	20	20	20
-world	name.L2.reset	sni_reset	0	0	20	20	20	20	20	20	20	20	20	20	0	20	20	20	20	20
+methods	r.same	r.same.alt	r.yt	r.other	r.other+std	r.other+tiny	r.other+slow	r.other+split	r.other+tiny2	r.same+std	r.same+tiny	r.same+slow	r.same+split	r.same+tiny2	hy	hy.alt	hy.obfs	awg	awg.small	awg.tiny	awg.cut	awg.cut.small	awg.fit
+world	tcp_up	tcp_up	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20	20	20	20	20	20	20	20	20
+world	tcp_down	tcp_down	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20	20	20	20	20	20	20	20	20
+world	tls_only	tls_only	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20
+world	tcp_443	tcp_443	0	20	0	0	0	0	0	0	0	0	0	0	0	0	20	20	20	20	20	20	20	20	20
+world	udp_up	udp_up	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0	0	0	0	0	0
+world	udp_down	udp_down	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0	0	0	0	0	0
+world	udp_first	udp_first	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0	0	0	0	0	0
+world	udp_first_ok	udp_first_ok	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0	0	0	20	20	20
+world	quic_only	quic_only	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	20	20	20	0	0	20
+world	no_quic	no_quic	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	20	20	20	20	20	20	20
+world	udp_big	udp_big	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	0	0	0	20	20	0	20	20
+world	udp_443	udp_443	20	20	20	20	20	20	20	20	20	20	20	20	20	20	0	20	0	20	20	20	20	20	20
+world	name.L1	sni_drop,sni_reset	6	11	20	20	20	20	20	20	20	18	20	20	20	20	20	20	20	20	20	20	20	20	20
+world	family.L1	sni_drop,sni_reset	11	9	9	20	20	20	20	20	20	17	20	20	20	20	20	20	20	20	20	20	20	20	19
+world	allow.L1.open	sni_other	20	20	20	6	15	20	20	20	20	18	20	20	20	20	20	20	20	20	20	20	20	20	20
+world	allow.L1.closed	sni_other	13	10	13	0	0	0	0	0	0	7	0	0	0	0	20	20	20	20	20	20	20	20	20
+world	name.L2	sni_drop,sni_reset	0	0	20	20	20	20	20	20	20	18	20	20	0	20	20	20	20	20	20	20	20	20	20
+world	family.L2	sni_drop,sni_reset	0	0	0	20	20	20	20	20	20	18	20	20	0	20	20	20	20	20	20	20	20	20	20
+world	allow.L2.open	sni_other	20	20	20	0	17	20	20	0	20	20	20	20	20	20	20	20	20	20	20	20	20	20	20
+world	allow.L2.closed	sni_other	20	20	20	0	0	0	0	0	0	3	0	0	20	0	20	20	20	20	20	20	20	20	20
+world	name.L3	sni_drop,sni_reset	0	0	20	20	20	20	20	20	20	0	0	0	0	0	20	20	20	20	20	20	20	20	20
+world	family.L3	sni_drop,sni_reset	0	0	0	20	20	20	20	20	20	0	0	0	0	0	20	20	20	20	20	20	20	20	20
+world	allow.L3.open	sni_other	20	20	20	0	0	0	0	0	0	20	20	20	20	20	20	20	20	20	20	20	20	20	20
+world	allow.L3.closed	sni_other	20	20	20	0	0	0	0	0	0	20	20	20	20	20	20	20	20	20	20	20	20	20	20
+world	name.L2.reset	sni_reset	0	0	20	20	20	20	20	20	20	20	20	20	0	20	20	20	20	20	20	20	20	20	20

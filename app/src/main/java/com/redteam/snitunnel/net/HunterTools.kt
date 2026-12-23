@@ -607,7 +607,6 @@ object HunterTools {
 
     // ---------- 2.71: Xray TLS ping وdnsx وCloudflareSpeedTest ----------
 
-    private const val CFST_TTL = 24 * 60 * 60_000L
 
     fun tlsResult(app: Context, netKey: String): JSONObject? =
         sp(app).getString("tlsping_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -685,30 +684,6 @@ object HunterTools {
 
     fun cfstResult(app: Context, netKey: String): JSONObject? =
         sp(app).getString("cfst_$netKey", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
-
-    fun cfstFresh(app: Context, netKey: String) =
-        cfstResult(app, netKey)?.let { System.currentTimeMillis() - it.optLong("at") < CFST_TTL } == true
-
-    /** CloudflareSpeedTest على [port]: أسرع عناوين Cloudflare على الشبكة دي (بتتحفظ 24 ساعة) */
-    suspend fun cfstRun(app: Context, netKey: String, port: Int): JSONObject? = withContext(Dispatchers.IO) {
-        val l = ToolBox.cfScan(app, port) ?: return@withContext null
-        val a = JSONArray(); l.forEach { a.put(JSONObject().put("ip", it.ip).put("ms", it.ms)) }
-        val o = JSONObject().put("at", System.currentTimeMillis()).put("port", port).put("ips", a)
-        // 2.72 (#5): ولا عنوان ردّ = غالباً النت واقع أو المنفذ مقفول كله — مابنحفظش (وإلا كان هيتخطّى 24 ساعة على الفاضي)
-        if (l.isEmpty()) {
-            // 2.75.2: «مالقاش» بيتفتكر ساعة (كان بيتعاد كل جولة ويصرف 3 ميجا كل مرة)
-            sp(app).edit().putLong("cfst_empty_$netKey", System.currentTimeMillis()).apply()
-            AppLog.w(TAG, "فحص Cloudflare: لم يردّ أي عنوان على المنفذ $port — لن يُعاد قبل ساعة على هذه الشبكة")
-            return@withContext o.put("unsaved", true)
-        }
-        sp(app).edit().remove("cfst_empty_$netKey").apply()
-        sp(app).edit().putString("cfst_$netKey", o.toString()).apply()
-        o
-    }
-
-    /** 2.75.2: آخر تشغيل مالقاش حاجة من أقل من ساعة */
-    fun cfstEmptyRecently(app: Context, netKey: String): Boolean =
-        System.currentTimeMillis() - sp(app).getLong("cfst_empty_$netKey", 0) < 60 * 60_000L
 
     fun cfstIps(app: Context, netKey: String): List<String> =
         cfstResult(app, netKey)?.optJSONArray("ips")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("ip") } }.orEmpty()

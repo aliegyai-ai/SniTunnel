@@ -302,7 +302,7 @@ fun TournamentScreen(onBack: () -> Unit) {
             }
         }
         ranking?.firstOrNull()?.takeIf { it.result?.ok == true }?.let { w ->
-            Button(onClick = { store.setActive(w.profile.id); Toast.makeText(ctx, "النشط الآن: ${w.profile.name}", Toast.LENGTH_SHORT).show() },
+            Button(onClick = { store.setActive(w.profile.id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx); Toast.makeText(ctx, "النشط الآن: ${w.profile.name}", Toast.LENGTH_SHORT).show() },
                 modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Check, null); Spacer(Modifier.width(6.dp)); Text("استخدم الفائز: ${w.profile.name}")
             }

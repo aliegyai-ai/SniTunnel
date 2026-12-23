@@ -164,7 +164,8 @@ jobs:
         continue-on-error: true
         run: sh .github/scripts/build-hunter-tools.sh "$GITHUB_WORKSPACE/app/src/main"
 
-      # 2.78: محرك الفحص (native/snscan) — Rust من غير مكتبات خارجية، برنامج واحد ~400 كيلو بدل dnsx وCloudflareSpeedTest.
+      # 2.78: محرك الفحص (native/snscan) — Rust، برنامج واحد بدل dnsx وCloudflareSpeedTest. 2.99.52: فيه عميل TLS 1.3 (cfdeep) بمكتبات تشفير
+      # Rust صافية ومثبّتة (Cargo.lock)، من غير مترجم C — problems.md #104
       # ده كودنا: لو الاختبارات أو البناء فشلوا، البناء كله يفشل عشان نعرف على طول.
       - name: Build snscan (Rust) for android (arm64)
         run: |
@@ -172,8 +173,8 @@ jobs:
           rustup target add aarch64-linux-android
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
-          cargo test --manifest-path native/snscan/Cargo.toml
-          cargo build --manifest-path native/snscan/Cargo.toml --release --target aarch64-linux-android
+          cargo test --locked --manifest-path native/snscan/Cargo.toml
+          cargo build --locked --manifest-path native/snscan/Cargo.toml --release --target aarch64-linux-android
           mkdir -p app/src/main/jniLibs/arm64-v8a
           cp native/snscan/target/aarch64-linux-android/release/snscan app/src/main/jniLibs/arm64-v8a/libsnscan.so
           file app/src/main/jniLibs/arm64-v8a/libsnscan.so
@@ -373,6 +374,7 @@ jobs:
           cd "$GITHUB_WORKSPACE/native/awgsocks"
           sh "$GITHUB_WORKSPACE/.github/scripts/bump-go-deps.sh" ./   # نفس المكتبات اللي في التطبيق
           go vet ./...
+          go test -race -count=1 ./...   # «الترزي» (problems.md #102): المحرّك على شبكة بتعدّي أول حزمة بس، وغيرها
           CGO_ENABLED=0 go build -trimpath -o /tmp/awgsocks-linux ./
           CGO_ENABLED=0 go build -trimpath -o /tmp/awg-lab-server ./labserver
           sudo python3 -u "$GITHUB_WORKSPACE/.github/scripts/twin_lab.py" --xray /tmp/xray-linux --hysteria /tmp/hy-linux \

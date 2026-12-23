@@ -156,6 +156,7 @@ object FullReport {
                 }
                 if (hunt.tools.isNotBlank()) appendLine(hunt.tools)
             }
+            com.redteam.snitunnel.net.WifiHunter.report(ctx, netKey).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }
             // 2.71: حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · اتخطّت)
             com.redteam.snitunnel.net.ToolBox.Log.lines().takeIf { it.isNotEmpty() }?.let { l ->
                 appendLine()

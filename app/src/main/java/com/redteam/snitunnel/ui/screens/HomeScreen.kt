@@ -123,6 +123,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         if (prep != null) vpnPrepareLauncher.launch(prep) else launchService()
     }
 
+    // 2.99.52: من غير طريقة محفوظة، الزرار بيصطاد ويتصل بأول طريقة تردّ — فإذن الـ VPN الأول. رفض الإذن = صيد وحفظ بس
+    fun huntAndConnect() {
+        com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)?.let { com.redteam.snitunnel.net.ConnectionHunter.startAndConnect(ctx, it) }
+    }
+    val huntPrepareLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { huntAndConnect() }
+
     fun onDisconnect() {
         ctx.startService(Intent(ctx, SshVpnService::class.java).apply { action = SshVpnService.ACTION_DISCONNECT })
     }
@@ -136,6 +142,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
     val (netLabel, netStat, bestHere) = netInfo
     val hunting = hunt.running
+    // 2.99.52: على الواي فاي الصيّاد بيدوّر على الأسرع (WifiHunter)
+    val wifiHunt by com.redteam.snitunnel.net.WifiHunter.state.collectAsStateWithLifecycle()
     // 2.95 (علي: «الصياد بيكون شغال وبدوس علي زر الاتصال… مببقاش عارف ولا باين اني ضغطت» — والتصميم اللي وافق عليه):
     // حالة الاتصال بتسبق الصيّاد في الشاشة؛ والضغطة بتغيّر الشكل على طول (قبل ما الخدمة تبلّغ — [pendingAt])؛
     // ودوسة عادية وهو بيتصل ماتلغيش (رسالة)، والإلغاء بدوسة مطوّلة (حلقة حمرا ثانية).
@@ -149,13 +157,14 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val holding = connecting && holdProgress > 0f
     var hintAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(hintAt) { if (hintAt > 0) { delay(3500); hintAt = 0L } }
-    val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
+    val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting || wifiHunt.running -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
     val headline = when {
         connected && held -> "الطريق يعود…"
         connected -> "متصل"
         holding -> "جارٍ الإلغاء…"
         connecting -> "جارٍ الاتصال…"
         hunting -> "الصيّاد يبحث…"
+        wifiHunt.running -> "يبحث عن أسرع طريق…"
         status == VpnStatus.ERROR -> "الاتصال فشل"
         else -> "اضغط للاتصال"
     }
@@ -170,6 +179,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         holding -> "استمر في الضغط لإلغاء الاتصال، أو ارفع إصبعك للمتابعة"
         connecting -> if (busy) message else ""
         hunting && !connected -> hunt.status
+        wifiHunt.running && !connected -> wifiHunt.status
         status == VpnStatus.ERROR -> message
         else -> ""
     }
@@ -179,11 +189,13 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
         when {
             // 2.83: من غير طريقة: الزرار بيشغّل الصيّاد أو يوقفه
-            active == null -> {
+            active == null && !connected && !busy -> {
                 if (hunting) com.redteam.snitunnel.net.ConnectionHunter.stop()
+                else if (wifiHunt.running) com.redteam.snitunnel.net.WifiHunter.stop()
                 else {
                     val key = com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)
-                    if (key != null) com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) else onOpenServers()
+                    val prep = VpnService.prepare(ctx)
+                    if (key == null) onOpenServers() else if (prep != null) huntPrepareLauncher.launch(prep) else huntAndConnect()
                 }
             }
             connected -> onDisconnect()
@@ -300,7 +312,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             bestHere = bestHere,
             suggest = bestHere != null && !connected && !busy && !hunting &&
                 (netStat == null || netStat.ok == 0 || com.redteam.snitunnel.NetworkMemory.stat(ctx, bestHere.id).score > netStat.score + 10),
-            onUse = { store.setActive(it) },
+            onUse = { store.setActive(it); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx) },
             modifier = Modifier.riseIn(0),
             onOpenBook = { onOpen("lab/book") })
 
@@ -313,7 +325,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             connected && held -> ChameleonMood.HOLD
             connected -> ChameleonMood.HIDDEN
             connecting -> ChameleonMood.TRYING
-            hunting -> ChameleonMood.TRYING
+            hunting || wifiHunt.running -> ChameleonMood.TRYING
             status == VpnStatus.ERROR -> ChameleonMood.EXPOSED
             active == null && profiles.isEmpty() -> ChameleonMood.CLEAR
             else -> ChameleonMood.IDLE
@@ -338,7 +350,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     onClick { orbTap(); true }
                 }
                 // 2.95: دوسة قصيرة = orbTap؛ ضغط مطوّل وهو بيتصل = شريط أحمر ثانية ← إلغاء (لو رفع قبلها يكمّل)
-                .pointerInput(connecting, connected, active?.id, hunting) {
+                .pointerInput(connecting, connected, active?.id, hunting, wifiHunt.running) {
                     detectTapGestures(
                         onPress = {
                             if (!connecting) return@detectTapGestures
@@ -416,10 +428,10 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         if (status == VpnStatus.ERROR) {
             WhyFailed(udpMethod = active?.protocol?.let { it.isHysteria || it.isAwg } == true)
             Spacer(Modifier.height(10.dp))
-            if (active != null && !hunting) {
+            if (active != null && !hunting && !wifiHunt.running) {
                 val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
                 if (key != null) {
-                    Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, key) },
+                    Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.startAndConnect(ctx, key) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                         Text("ابحث عن طريق يشتغل")
@@ -494,6 +506,13 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             }
         }
 
+        // ---- الواي فاي: أسرع طريق (2.99.52) ----
+        if (wifiHunt.running || wifiHunt.best != null) {
+            Spacer(Modifier.height(10.dp))
+            val top = wifiHunt.best?.let { " · \u2066${it.way.label} · ${"%.1f".format(java.util.Locale.US, it.mbps)} Mbps\u2069" }.orEmpty()
+            Text((if (wifiHunt.running) "يقيس أسرع طريق على الواي فاي" else "✓ أسرع طريق على الواي فاي") + top, fontSize = 12.sp,
+                color = SigLime, maxLines = 2, modifier = Modifier.fillMaxWidth().clickable { onOpenTried() })
+        }
         // ---- الصيّاد: سطر واحد ----
         if (hunting) {
             Spacer(Modifier.height(10.dp))

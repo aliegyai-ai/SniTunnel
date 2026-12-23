@@ -135,8 +135,7 @@ pub fn run(args: &[String]) -> i32 {
         let q = Arc::clone(&queue);
         hs.push(std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
             let mut rng = Rng::new();
-            loop {
-                let h = match q.lock().ok().and_then(|mut g| g.pop_front()) { Some(h) => h, None => break };
+            while let Some(h) = q.lock().ok().and_then(|mut g| g.pop_front()) {
                 let line = match query(server, &h, timeout, retry, &mut rng) {
                     Ok((rcode, ips)) => {
                         let a: Vec<String> = ips.iter().map(|b| format!("\"{}.{}.{}.{}\"", b[0], b[1], b[2], b[3])).collect();

@@ -28,14 +28,18 @@ fn ext(out: &mut Vec<u8>, typ: u16, data: &[u8]) {
     out.extend_from_slice(data);
 }
 
-/// ClientHello شبه المتصفحات (TLS 1.3 + 1.2). [sni] فاضي = من غير server_name.
+/// ClientHello شبه المتصفحات (TLS 1.3 + 1.2) بأرقام عشوائية — لفحص أول رد بس. [sni] فاضي = من غير server_name.
 pub fn client_hello(sni: &str, rng: &mut Rng) -> Vec<u8> {
-    let mut rnd = |n: usize| -> Vec<u8> { (0..n).map(|_| (rng.next() & 0xFF) as u8).collect() };
+    hello(sni, &rng.bytes::<32>(), &rng.bytes::<32>(), &rng.bytes::<32>(), &["h2", "http/1.1"])
+}
+
+/// نفس الشكل بمفتاح X25519 حقيقي ([key]) — tls13.rs بيكمّل بيه المصافحة
+pub fn hello(sni: &str, random: &[u8; 32], session: &[u8; 32], key: &[u8; 32], alpn: &[&str]) -> Vec<u8> {
     let mut body = Vec::with_capacity(512);
     body.extend_from_slice(&[0x03, 0x03]);
-    body.extend_from_slice(&rnd(32));
+    body.extend_from_slice(random);
     body.push(32);
-    body.extend_from_slice(&rnd(32));
+    body.extend_from_slice(session);
     let suites: [u16; 15] = [0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035];
     body.extend_from_slice(&u16be(suites.len() * 2));
     for s in suites { body.extend_from_slice(&s.to_be_bytes()); }
@@ -56,13 +60,13 @@ pub fn client_hello(sni: &str, rng: &mut Rng) -> Vec<u8> {
     ext(&mut exts, 0x000a, &[0x00, 0x06, 0x00, 0x1d, 0x00, 0x17, 0x00, 0x18]);
     ext(&mut exts, 0x000b, &[0x01, 0x00]);
     ext(&mut exts, 0x0023, &[]);
-    ext(&mut exts, 0x0010, &[0x00, 0x0c, 0x02, b'h', b'2', 0x08, b'h', b't', b't', b'p', b'/', b'1', b'.', b'1']);
+    let mut names = Vec::new();
+    for a in alpn { names.push(a.len() as u8); names.extend_from_slice(a.as_bytes()); }
+    ext(&mut exts, 0x0010, &[&u16be(names.len())[..], &names].concat());
     ext(&mut exts, 0x0005, &[0x01, 0x00, 0x00, 0x00, 0x00]);
     ext(&mut exts, 0x000d, &[0x00, 0x10, 0x04, 0x03, 0x08, 0x04, 0x04, 0x01, 0x05, 0x03, 0x08, 0x05, 0x05, 0x01, 0x08, 0x06, 0x06, 0x01]);
     ext(&mut exts, 0x0012, &[]);
-    let mut ks = vec![0x00, 0x24, 0x00, 0x1d, 0x00, 0x20];
-    ks.extend_from_slice(&rnd(32));
-    ext(&mut exts, 0x0033, &ks);
+    ext(&mut exts, 0x0033, &[&[0x00, 0x24, 0x00, 0x1d, 0x00, 0x20], &key[..]].concat());
     ext(&mut exts, 0x002d, &[0x01, 0x01]);
     ext(&mut exts, 0x002b, &[0x04, 0x03, 0x04, 0x03, 0x03]);
     body.extend_from_slice(&u16be(exts.len()));
@@ -79,7 +83,7 @@ pub fn client_hello(sni: &str, rng: &mut Rng) -> Vec<u8> {
     rec
 }
 
-fn connect_why(e: &std::io::Error) -> &'static str {
+pub fn connect_why(e: &std::io::Error) -> &'static str {
     match e.kind() {
         ErrorKind::TimedOut | ErrorKind::WouldBlock => "timeout",
         ErrorKind::ConnectionRefused => "refused",
@@ -154,8 +158,7 @@ pub fn run(args: &[String]) -> i32 {
         let sni = sni.clone();
         hs.push(std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
             let mut rng = Rng::new();
-            loop {
-                let t = match q.lock().ok().and_then(|mut g| g.pop_front()) { Some(t) => t, None => break };
+            while let Some(t) = q.lock().ok().and_then(|mut g| g.pop_front()) {
                 let (r, ms) = match resolve(&t) {
                     Some(a) => probe(a, &sni, timeout, &mut rng),
                     None => ("dns", None),

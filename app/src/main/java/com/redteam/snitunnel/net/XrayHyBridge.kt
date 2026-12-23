@@ -64,8 +64,11 @@ class XrayHyBridge(
 
     fun diag(): String = "alive=${isAlive()} lastError=${lastError ?: "-"}"
 
-    /** إعداد Xray (JSON) — نفس الإعداد بيتختبر في CI بـ `xray run -test` (.github/xray-tests) */
-    fun configJson(): String {
+    /**
+     * مخرج Hysteria2 لوحده. 2.99.52: [Race] بيستخدمه لحارة بوسيطها هي ([address]/[port]) ومن غير [hop] — المنفذ العشوائي
+     * من المدى الحارة نفسها بتختاره، والنتيجة على الشبكة واحدة (اتصال QUIC واحد = منفذ واحد طول عمره)
+     */
+    internal fun outbound(tag: String = "proxy", address: String = server, port: Int = this.port, hop: String = this.hop): JSONObject {
         val pinHex = HysteriaBridge.normalizePin(pin)
         val tls = JSONObject().put("serverName", sni).put("alpn", JSONArray().put("h3"))
         if (pinHex.length == 64) tls.put("pinnedPeerCertSha256", pinHex)
@@ -84,7 +87,7 @@ class XrayHyBridge(
         // فيها الاسم) ← دفعات «no recent network activity» كل حوالي 80 ثانية — اختفت لما علي شال التنقّل (problems.md #55)
         if (hop.isNotBlank()) udp.put(JSONObject().put("type", "udphop").put("settings", JSONObject()
             .put("mode", "perConnRemote")
-            .put("remotePorts", "$port," + hop.replace(" ", ""))))
+            .put("remotePorts", "${this.port}," + hop.replace(" ", ""))))
         val fm = JSONObject()
         if (udp.length() > 0) fm.put("udp", udp)
         // 2.99.1: نفس قيم Hysteria الأصلي — إشارة كل 10 ثواني، والاتصال يتقفل بعد 30 ثانية من غير رد. Xray من غير
@@ -109,9 +112,13 @@ class XrayHyBridge(
         if (limitDownKbps > 0) qp.put("brutalDown", "${maxOf(limitDownKbps, 530)} kbps")
         fm.put("quicParams", qp)
         stream.put("finalmask", fm)
-        val outbound = JSONObject().put("tag", "proxy").put("protocol", "hysteria")
-            .put("settings", JSONObject().put("version", 2).put("address", server).put("port", port))
+        return JSONObject().put("tag", tag).put("protocol", "hysteria")
+            .put("settings", JSONObject().put("version", 2).put("address", address).put("port", port))
             .put("streamSettings", stream)
+    }
+
+    /** إعداد Xray (JSON) — نفس الإعداد بيتختبر في CI بـ `xray run -test` (.github/xray-tests) */
+    fun configJson(): String {
         // 2.99.3: وقت «حد السرعة» QUIC (UDP 443) من التطبيقات ممنوع — المتصفح بيرجع لـ TCP اللي الحد بيظبطه بدقة
         // (QUIC مالوش ضغط عكسي، فكان بيبعت بسرعة كاملة والزيادة بتقع جوه النفق، والعدّاد وfast.com بيحسبوها)
         val blockQuic = limitDownKbps > 0 || limitUpKbps > 0
@@ -133,7 +140,7 @@ class XrayHyBridge(
             // 2.99.18: مع حاجب الإعلانات سجل الاتصالات شغّال (عشان العدّ) وسطوره بتتفلتر في start
             .put("log", JSONObject().put("loglevel", "info").apply { if (adRule == null) put("access", "none") })
             .put("inbounds", JSONArray().put(inbound))
-            .put("outbounds", JSONArray().put(outbound).apply {
+            .put("outbounds", JSONArray().put(outbound()).apply {
                 if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
                 if (adRule != null) put(AdBlock.outbound())
             })

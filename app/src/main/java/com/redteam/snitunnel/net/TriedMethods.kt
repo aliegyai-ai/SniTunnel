@@ -42,7 +42,9 @@ object TriedMethods {
         val partialAt: Long = 0,
         /** "partial" (بعض المواقع بس) أو "short" (بتنقطع بعد وقت معروف — الخدمة بتجدّد الاتصال قبله) */
         val partialKind: String = "",
-        val partialNote: String = ""
+        val partialNote: String = "",
+        /** 2.99.52: ردّت رد حقيقي واحد والتأكيد الطويل لسه ماخلصش (أو البحث وقف قبله) */
+        val replied: Boolean = false
     ) {
         /** شغّالة دلوقتي: اتأكدت خلال آخر [LIVE_MS] وماوقفتش بعدها */
         fun live(now: Long = System.currentTimeMillis()) = liveAt > 0 && liveAt >= deadAt && now - liveAt < LIVE_MS
@@ -51,14 +53,14 @@ object TriedMethods {
         fun toJson(): JSONObject = JSONObject().put("sig", sig).put("label", label).put("p", profile.toJson())
             .put("net", netKey).put("netLabel", netLabel).put("first", firstAt).put("last", lastAt).put("n", count)
             .put("live", liveAt).put("dead", deadAt).put("new", isNew).put("ring", ring)
-            .put("pAt", partialAt).put("pKind", partialKind).put("pNote", partialNote)
+            .put("pAt", partialAt).put("pKind", partialKind).put("pNote", partialNote).put("rep", replied)
 
         companion object {
             fun fromJson(o: JSONObject) = Entry(o.getString("sig"), o.optString("label"),
                 ServerProfile.fromJson(o.getJSONObject("p")), o.optString("net"), o.optString("netLabel"),
                 o.optLong("first"), o.optLong("last"), o.optInt("n", 1),
                 o.optLong("live"), o.optLong("dead"), o.optBoolean("new"), o.optString("ring"),
-                o.optLong("pAt"), o.optString("pKind"), o.optString("pNote"))
+                o.optLong("pAt"), o.optString("pKind"), o.optString("pNote"), o.optBoolean("rep"))
         }
     }
 
@@ -100,7 +102,7 @@ object TriedMethods {
         val list = load(ctx).toMutableList()
         val i = list.indexOfFirst { it.sig == k }
         if (i >= 0) list[i] = list[i].copy(profile = clean(p), label = ComboLife.label(p), lastAt = now, count = list[i].count + 1,
-            netLabel = netLabel, liveAt = now)
+            netLabel = netLabel, liveAt = now, replied = false)
         else list += Entry(k, ComboLife.label(p), clean(p), netKey, netLabel, now, now, 1, liveAt = now)
         store(ctx, list)
     }
@@ -126,7 +128,7 @@ object TriedMethods {
         val i = list.indexOfFirst { it.sig == k }
         if (i < 0 && hostTaken(list, p, netKey, k)) return
         val name = ComboLife.label(p)
-        if (i >= 0) list[i] = list[i].copy(liveAt = now, lastAt = now, isNew = true, netLabel = netLabel, ring = ring.ifBlank { list[i].ring })
+        if (i >= 0) list[i] = list[i].copy(liveAt = now, lastAt = now, isNew = true, replied = false, netLabel = netLabel, ring = ring.ifBlank { list[i].ring })
         else list += Entry(k, name, clean(p).copy(name = name), netKey, netLabel, now, now, 0, liveAt = now, isNew = true, ring = ring)
         store(ctx, list)
     }
@@ -149,18 +151,19 @@ object TriedMethods {
         store(ctx, list)
     }
 
-    /** 2.75: نتيجة الفحص السريع على الشبكة الحالية */
+    /** 2.75: نتيجة الفحص السريع على الشبكة الحالية. [replied] = أول رد بس، والتأكيد الطويل جاي وراه */
     @Synchronized
-    fun markCheck(ctx: Context, p: ServerProfile, netKey: String, netLabel: String, ok: Boolean) {
+    fun markCheck(ctx: Context, p: ServerProfile, netKey: String, netLabel: String, ok: Boolean, replied: Boolean = false) {
         val now = System.currentTimeMillis()
         val k = key(p, netKey)
         val list = load(ctx).toMutableList()
         val i = list.indexOfFirst { it.sig == k }
         when {
-            i >= 0 && ok -> list[i] = list[i].copy(liveAt = now, netLabel = netLabel)
+            // اللي اتأكدت قبل كده وردّت تاني = لسه مؤكدة
+            i >= 0 && ok -> list[i] = list[i].copy(liveAt = now, netLabel = netLabel, replied = replied && (list[i].replied || !list[i].live(now)))
             i >= 0 -> list[i] = list[i].copy(deadAt = now)
             // اشتغلت على شبكة تانية من قبل وطلعت شغّالة هنا كمان → سطر للشبكة دي (2.83: لو عنوانها مالوش تركيبة شغّالة هنا)
-            ok && !hostTaken(list, p, netKey, k) -> list += Entry(k, ComboLife.label(p), clean(p), netKey, netLabel, now, now, 0, liveAt = now)
+            ok && !hostTaken(list, p, netKey, k) -> list += Entry(k, ComboLife.label(p), clean(p), netKey, netLabel, now, now, 0, liveAt = now, replied = replied)
             else -> return
         }
         store(ctx, list)
@@ -181,6 +184,8 @@ object TriedMethods {
         fun live(now: Long = System.currentTimeMillis()) = variants.any { it.live(now) }
         fun liveVariants(now: Long = System.currentTimeMillis()) = variants.filter { it.live(now) }
         val isNew get() = variants.any { it.isNew }
+        /** كل النسخ الشغّالة ردّت بس، ولا واحدة خلّصت التأكيد */
+        fun onlyReplied(now: Long = System.currentTimeMillis()) = liveVariants(now).let { l -> l.isNotEmpty() && l.all { it.replied } }
         /** 2.80: آخر «شغّالة جزئياً / لفترة قصيرة» في نسخ الطريق */
         val partialAt get() = variants.maxOf { it.partialAt }
         val partialNote get() = variants.maxByOrNull { it.partialAt }?.partialNote.orEmpty()
@@ -229,12 +234,14 @@ object TriedMethods {
      * بيجهّز الطريقة في الخوادم (لو مش موجودة) ويخليها النشطة. بيرجّع رقمها.
      * مابيستخدمش اسم الصيّاد عشان النقل التلقائي بتاع الصيّاد مايشتغلش عليها.
      */
-    fun prepare(ctx: Context, e: Entry): String {
+    fun prepare(ctx: Context, e: Entry): String = prepare(ctx, e.profile)
+
+    fun prepare(ctx: Context, p: ServerProfile): String {
         val store = ProfileStore.get(ctx)
-        val sig = ComboLife.sig(e.profile)
+        val sig = ComboLife.sig(p)
         val same = store.profiles.value.firstOrNull { ComboLife.sig(it) == sig && !it.name.startsWith(ConnectionHunter.HUNTER_PREFIX) }
-        val id = same?.id ?: e.profile.copy(id = java.util.UUID.randomUUID().toString(),
-            name = PREFIX + e.profile.name).also { store.upsert(it) }.id
+        val id = same?.id ?: p.copy(id = java.util.UUID.randomUUID().toString(),
+            name = PREFIX + clean(p).name).also { store.upsert(it) }.id
         store.setActive(id)
         return id
     }

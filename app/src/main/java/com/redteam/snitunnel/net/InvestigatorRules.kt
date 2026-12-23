@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.net
 
+import com.redteam.snitunnel.profile.AwgShapes
+
 /**
  * 2.99.50 (problems.md #100): حكم «المحقّق» ← كلام مفهوم وترتيب للصيّاد. Kotlin صافي من غير أندرويد عشان يتختبر في CI.
  * الحكم نفسه بيتحسب في native/witness/brain.go (نفس أسماء الأنواع).
@@ -19,21 +21,32 @@ object InvestigatorRules {
      * طريقة زي ما الشبكة بتشوفها. [port] = 0 لو بيتنقّل بين منافذ. [name] = فاضي لو بيتغيّر لوحده.
      * [frag] (2.99.51) = شكل تقسيم أول رسالة ([TlsTricks.FRAG_MODES]، فاضي = الافتراضي، null = من غير تقسيم).
      * [reality] = false لـ SSH-TLS: شكل أول رسالة مختلف، فمش في جدول التوأم.
+     * [cut] و[mtu] (2.99.52) = شكل حزم AmneziaWG ([com.redteam.snitunnel.profile.AwgShapes]).
      */
     data class Way(val path: Path, val port: Int = 0, val name: String = "", val obfs: Boolean = false, val trick: Boolean = false,
-                   val frag: String? = null, val reality: Boolean = true)
+                   val frag: String? = null, val reality: Boolean = true,
+                   val cut: Int = 0, val mtu: Int = 1280)
 
     private val UDP_ALL = setOf("udp_up", "udp_down", "udp_first", "udp_first_ok", "udp_big")
 
     /** الطريقة دي بتتحجب تحت [rules]؟ null = مانعرفش */
     fun blocked(rules: Set<String>, w: Way, v: Verdict): Boolean? = when (w.path) {
-        Path.HYSTERIA, Path.AWG -> when {
+        Path.AWG -> when {
+            rules.any { it == "udp_up" || it == "udp_down" || it == "udp_first" } -> true
+            "udp_first_ok" in rules && w.cut != 1 -> true
+            "udp_big" in rules && w.mtu > AwgShapes.SMALL -> true
+            "udp_443" in rules && w.port == v.udpPort -> true
+            "udp_443" in rules && w.port == 0 -> null
+            "quic_only" in rules -> if (w.cut == 1) true else null    // أول حزمة منه شكلها QUIC — ممكن تعدّي (ومع منفذ لكل حزمة مالهاش مكان)
+            "udp_big" in rules && w.mtu > AwgShapes.TINY -> null      // الحد نفسه مش معروف
+            else -> false
+        }
+        Path.HYSTERIA -> when {
             rules.any { it in UDP_ALL } -> true
             "udp_443" in rules && w.port == v.udpPort -> true
             "udp_443" in rules && w.port == 0 -> null
-            w.path == Path.AWG && "quic_only" in rules -> null    // أول حزمة منه شكلها QUIC — ممكن تعدّي
-            w.path == Path.HYSTERIA && "no_quic" in rules -> !w.obfs
-            w.path == Path.HYSTERIA && "quic_only" in rules -> w.obfs
+            "no_quic" in rules -> !w.obfs
+            "quic_only" in rules -> w.obfs
             else -> false
         }
         Path.DIRECT_TLS -> when {

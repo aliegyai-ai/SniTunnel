@@ -220,17 +220,23 @@ class XrayBridge(
 
     private fun repick() {
         // Reality بيروح لـ IP السيرفر نفسه — مفيش عنوان تاني يتنقل له (ومابنكتبش IP السيرفر في السجل)
-        if (stream.security == "reality" || extraAddresses.isEmpty()) return
+        if (stream.security == "reality") return
+        // 2.99.52: + اللي البحث العميق ([CfDeep]) عارف إنهم بيوصلوا للخادم على الشبكة دي دلوقتي
+        val ctx = ServerTester.appContext.takeIf { saverOn }
+        val net = ctx?.let { com.redteam.snitunnel.NetworkMemory.current(it).first }.orEmpty()
+        val spares = if (ctx == null) emptyList() else runCatching { CfDeep.spares(ctx, net, port = port).map { it.ip } }.getOrDefault(emptyList())
+        if (extraAddresses.isEmpty() && spares.isEmpty()) return
         if (!repicking.compareAndSet(false, true)) return
         Thread({
             try {
                 val dead = relayTargets.mapNotNull { it.address?.hostAddress }.toSet()
-                val entries = (if (stream.security == "reality") listOf(address) else listOf(address) + extraAddresses)
+                val entries = (spares + address + extraAddresses)
                     .map { e -> e.trim().let { if (it.count { ch -> ch == ':' } == 1) it.substringBefore(':') else it } }
                     .filter { it.isNotBlank() }.distinct()
                 val ips = entries.flatMap { h ->
                     runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
                 }.distinct().filter { it !in dead }
+                if (ctx != null) dead.forEach { CfDeep.closed(ctx, net, it) }
                 AppLog.w(TAG, "فشل الوسيط ${failStreak.get()} مرات متتالية على ${dead.joinToString()} — جارٍ البحث عن عنوان آخر (${ips.size} متاح)")
                 if (ips.isEmpty()) return@Thread
                 val probe = AddressPool.probeFor(stream.network, stream.security, wsHost, wsPath, sni)
@@ -394,10 +400,21 @@ class XrayBridge(
         return qp
     }
 
-    private fun outbound(o: XrayOut): JSONObject {
-        // العنوان 127.0.0.1 = الوسيط المحلي اللي بيطلع للسيرفر/Cloudflare. 2.99.8: HTTP/3 بيروح للعنوان مباشرة (UDP)
-        val settings = if (h3) JSONObject().put("address", h3Ip).put("port", port)
-            else JSONObject().put("address", "127.0.0.1").put("port", relayPort)
+    /** المخرج بيروح بـ UDP للعنوان مباشرة (HTTP/3) مش للوسيط */
+    internal val overUdp get() = h3
+
+    /** 2.99.52: مخرج الطريقة دي لحارة في [Race] — نفس الشكل بالظبط، بس الوسيط بتاع الحارة، ومخرج تقسيم خاص بيها لو محتاجاه */
+    internal fun laneOutbounds(tag: String, host: String, port: Int): List<JSONObject> {
+        val frag = "$FRAG_TAG.$tag"
+        return listOfNotNull(outbound(outs.first(), tag, host, port, frag), if (fragOn) fragOutbound(frag) else null)
+    }
+
+    // العنوان 127.0.0.1 = الوسيط المحلي اللي بيطلع للسيرفر/Cloudflare. 2.99.8: HTTP/3 بيروح للعنوان مباشرة (UDP)
+    private fun outbound(o: XrayOut): JSONObject =
+        if (h3) outbound(o, o.tag, h3Ip, port, FRAG_TAG) else outbound(o, o.tag, "127.0.0.1", relayPort, FRAG_TAG)
+
+    private fun outbound(o: XrayOut, tag: String, host: String, port: Int, fragTag: String): JSONObject {
+        val settings = JSONObject().put("address", host).put("port", port)
         when (o.proto) {
             "trojan" -> settings.put("password", o.secret.trim())
             "shadowsocks" -> settings.put("method", SS_METHOD).put("password", o.secret.trim())
@@ -408,19 +425,23 @@ class XrayBridge(
                 if (o.flow.isNotBlank()) settings.put("flow", o.flow)
             }
         }
-        val ob = JSONObject().put("tag", o.tag).put("protocol", o.proto)
+        val ob = JSONObject().put("tag", tag).put("protocol", o.proto)
             .put("settings", settings).put("streamSettings", streamSettings(o))
         // Mux مايشتغلش مع flow (Vision) وبيتعارض مع gRPC/XHTTP اللي بيعملوا multiplexing لوحدهم
         // 2.99.13: من غير Mux في وضع التوفير — كل اتصال تطبيق لوحده، فالتوزيع بين المسارات بيحصل من غير قطع
         // (الجديد على المسار الجديد والقديم بيخلص لوحده)، وأولوية التفاعلي بتقيس كل اتصال لوحده (problems.md #64)
         val muxOk = mux && !saverOn && o.proto != "shadowsocks" && o.flow.isBlank() && stream.network !in setOf("grpc", "xhttp")
         if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 8))
-        if (fragOn) (ob.getJSONObject("streamSettings")).put("sockopt", JSONObject().put("dialerProxy", FRAG_TAG))
+        if (fragOn) (ob.getJSONObject("streamSettings")).put("sockopt", JSONObject().put("dialerProxy", fragTag))
         if (smallSndBuf) ob.getJSONObject("streamSettings").let { st ->
             st.put("sockopt", (st.optJSONObject("sockopt") ?: JSONObject()).put("customSockopt", sndBufOpt()))
         }
         return ob
     }
+
+    private fun fragOutbound(tag: String) = JSONObject().put("tag", tag).put("protocol", "freedom")
+        .put("settings", JSONObject().put("fragment", TlsTricks.fragFor(fragMode)))
+        .apply { if (smallSndBuf) put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt", sndBufOpt()))) }
 
     /**
      * 2.99.3: وقت حد الرفع — مخزن إرسال صغير لاتصالات Xray للوسيط. من غيره أندرويد بيكبّر المخزن لحد 4 ميجا لكل اتصال،
@@ -454,9 +475,7 @@ class XrayBridge(
             if (blockQuic) put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
             if (adRule != null) put(AdBlock.outbound())
             // مخرج التقسيم: كل مخارج البروكسي بتطلع من خلاله (dialerProxy) فأول رسالة TLS تتقسم
-            if (fragOn) put(JSONObject().put("tag", FRAG_TAG).put("protocol", "freedom")
-                .put("settings", JSONObject().put("fragment", TlsTricks.fragFor(fragMode)))
-                .apply { if (smallSndBuf) put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt", sndBufOpt()))) })
+            if (fragOn) put(fragOutbound(FRAG_TAG))
         }
         val root = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
@@ -595,6 +614,8 @@ class XrayBridge(
         val raw = entries.map { e -> e.let { if (it.count { ch -> ch == ':' } == 1) it.substringBefore(':') else it } }
             .flatMap { h -> runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }.getOrDefault(emptyList()) }
         val order = (listOfNotNull(first) + ranked + raw).distinct().take(8)
+        // 2.99.52: الفحص ده من غير اسم، وفودافون بترميه حتى لو QUIC باسمنا بيعدّي — فهو للاختيار بين العناوين، مش حكم
+        if (order.size == 1) return order.first()
         for (ip in order) {
             if (quicAnswers(ip, port)) {
                 AppLog.i(TAG, "HTTP/3: العنوان $ip يردّ على QUIC (UDP $port)")
@@ -602,7 +623,8 @@ class XrayBridge(
             }
             AppLog.w(TAG, "HTTP/3: العنوان $ip لا يردّ على QUIC (UDP $port)")
         }
-        throw IOException("No address answers QUIC on UDP $port | لا يوجد عنوان Cloudflare يردّ على QUIC (UDP $port) من هذه الشبكة — قد يكون UDP محجوباً.")
+        AppLog.w(TAG, "HTTP/3: لا يردّ أي عنوان على الفحص — يجرّب ${order.firstOrNull()} باسم الموقع نفسه")
+        return order.firstOrNull() ?: throw IOException("No address answers QUIC on UDP $port | لا يوجد عنوان Cloudflare يردّ على QUIC (UDP $port) من هذه الشبكة — قد يكون UDP محجوباً.")
     }
 
     private fun quicAnswers(ip: String, port: Int): Boolean = runCatching {

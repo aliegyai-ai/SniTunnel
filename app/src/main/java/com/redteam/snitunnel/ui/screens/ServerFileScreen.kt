@@ -100,7 +100,12 @@ fun ServerFileScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(Modifier.riseIn(0)) { HunterCard(serverKey, group.profiles) }
+            Box(Modifier.riseIn(0)) {
+                // 2.99.52 (طلب علي): الصيّاد قسمين — فودافون والواي فاي
+                SectionCard("الصيّاد", Icons.Filled.TravelExplore) {
+                    HunterSections(serverKey) { canStart -> HunterCard(serverKey, group.profiles, canStart) }
+                }
+            }
 
             // ---- بيانات السيرفر ----
             val c = group.cred
@@ -136,7 +141,7 @@ fun ServerFileScreen(
             group.profiles.forEachIndexed { i, p ->
                 Box(Modifier.riseIn(i + 2)) {
                     MethodRow(p, active = p.id == activeId, testing = p.id in testing, result = results[p.id],
-                        onSelect = { store.setActive(p.id) }, onEdit = { onEdit(p.id) })
+                        onSelect = { store.setActive(p.id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx) }, onEdit = { onEdit(p.id) })
                 }
             }
 
@@ -203,7 +208,7 @@ private fun MethodRow(
 
 /** كارت الصيّاد: «دوّر لحد ما يشتغل» — رادار، وأرقام الجولة، وشريط الاستهلاك، وسجل التجارب */
 @Composable
-private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
+private fun HunterCard(serverKey: String, methods: List<ServerProfile>, canStart: Boolean) {
     val ctx = LocalContext.current
     val H = com.redteam.snitunnel.net.ConnectionHunter
     val st by H.state.collectAsStateWithLifecycle()
@@ -229,7 +234,7 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatBox(if (mine && st.round > 0) "${st.round}" else "—", "جولة", Modifier.weight(1f), small = true)
                 StatBox(if (mine) "${st.tried}" else "0", "تجربة", Modifier.weight(1f), small = true)
-                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميغابايت (إشعار كل 50)", Modifier.weight(1f), small = true)
+                StatBox(if (mine) "%.1f".format(st.bytes / 1048576.0) else "0.0", "ميغابايت", Modifier.weight(1f), small = true)
             }
             val frac by androidx.compose.animation.core.animateFloatAsState(
                 // 2.73: الشريط = المسافة للإشعار الجاي (الصيّاد مابيقفش عند 50 ميجا)
@@ -264,12 +269,12 @@ private fun HunterCard(serverKey: String, methods: List<ServerProfile>) {
                     border = BorderStroke(1.dp, BrandError), colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
                     Text("إيقاف", fontWeight = FontWeight.Bold)
                 }
-                mine && st.budgetHit -> Button(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                mine && st.budgetHit -> Button(onClick = { H.start(ctx, serverKey) }, enabled = canStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("كمّل (+50 ميغابايت)", fontWeight = FontWeight.Bold)
                 }
-                won -> OutlinedButton(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                won -> OutlinedButton(onClick = { H.start(ctx, serverKey) }, enabled = canStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     border = BorderStroke(1.dp, SigLime)) { Text("ابحث مجدداً", fontWeight = FontWeight.Bold) }
-                else -> Button(onClick = { H.start(ctx, serverKey) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                else -> Button(onClick = { H.start(ctx, serverKey) }, enabled = canStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("ابدأ الصيد", fontWeight = FontWeight.Bold)
                 }
             }

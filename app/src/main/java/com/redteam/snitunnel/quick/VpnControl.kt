@@ -20,8 +20,8 @@ object VpnControl {
     /** صلاحية VPN متاحة من غير ما نسأل المستخدم؟ */
     fun hasPermission(ctx: Context): Boolean = VpnService.prepare(ctx) == null
 
-    /** يتصل بالسيرفر النشط. يرجّع false لو مفيش سيرفر أو مفيش صلاحية VPN */
-    fun connect(ctx: Context): Boolean {
+    /** يتصل بالسيرفر النشط ([exact] = المستخدم داس على الطريقة دي بعينها). يرجّع false لو مفيش سيرفر أو مفيش صلاحية VPN */
+    fun connect(ctx: Context, exact: Boolean = false): Boolean {
         if (!hasPermission(ctx)) return false
         val p = ProfileStore.get(ctx).active ?: run {
             AppLog.w(TAG, "No active server | لا يوجد خادم نشط"); return false
@@ -29,6 +29,7 @@ object VpnControl {
         val i = Intent(ctx, SshVpnService::class.java).apply {
             action = SshVpnService.ACTION_CONNECT
             putExtra("profileJson", p.toJson().toString())
+            if (exact) putExtra(SshVpnService.EXTRA_BY, SshVpnService.BY_USER)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i) else ctx.startService(i)
         return true

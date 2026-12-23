@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import net.schmizz.sshj.DefaultConfig
@@ -196,11 +197,18 @@ object ServerTester {
      */
     suspend fun verify(p: ServerProfile, seconds: Int = 90, onProgress: (VerifyProgress) -> Unit = {}): VerifyResult =
         withContext(Dispatchers.IO) {
-            withTimeoutOrNull((seconds + 75) * 1000L) { realVerify(p, seconds, onProgress) }
-                ?: VerifyResult(false, "لم ينتهِ التأكيد في المهلة", seconds, 0, 0, 0, null)
+            // 2.99.52: التأكيد شغل بيستنى على السوكت، فالإلغاء لوحده مابيوقفوش — كان بيكمّل تنزيل لحد 90 ثانية بعد «إيقاف»
+            val tunnel = java.util.concurrent.atomic.AtomicReference<com.redteam.snitunnel.vpn.TunnelManager>()
+            val off = java.util.concurrent.atomic.AtomicBoolean()
+            val guard = launch { try { kotlinx.coroutines.awaitCancellation() } finally { if (!off.getAndSet(true)) runCatching { tunnel.get()?.disconnect() } } }
+            try {
+                withTimeoutOrNull((seconds + 75) * 1000L) { realVerify(p, seconds, tunnel, off, onProgress) }
+                    ?: VerifyResult(false, "لم ينتهِ التأكيد في المهلة", seconds, 0, 0, 0, null)
+            } finally { off.set(true); guard.cancel() }
         }
 
-    private fun realVerify(p: ServerProfile, seconds: Int, onProgress: (VerifyProgress) -> Unit): VerifyResult {
+    private fun realVerify(p: ServerProfile, seconds: Int, tunnel: java.util.concurrent.atomic.AtomicReference<com.redteam.snitunnel.vpn.TunnelManager>,
+                           off: java.util.concurrent.atomic.AtomicBoolean, onProgress: (VerifyProgress) -> Unit): VerifyResult {
         val ctx = appContext ?: return VerifyResult(false, "App context unavailable", 0, 0, 0, 0, null)
         val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
         val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }) }
@@ -209,6 +217,7 @@ object ServerTester {
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
             protector = noProtect, nativeLibDir = nativeLibDir,
             workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
+        tunnel.set(mgr)
         var bytes = 0L; var sitesOk = 0; var tried = 0; var badPoints = 0
         val okHosts = HashSet<String>()
         val t0 = System.currentTimeMillis()
@@ -222,10 +231,13 @@ object ServerTester {
             val directIp = runCatching { traceIp(java.net.Proxy.NO_PROXY) }.getOrNull()
             var exitIpOk: Boolean? = null
             val points = 5
+            var retry = false
             for (i in 0 until points) {
-                // نستنى لحد ميعاد النقطة دي، والنفق لازم يفضل عايش طول الوقت
-                val at = (seconds.toLong() * 1000 * i / (points - 1)).coerceAtMost(seconds * 1000L - 2000)
-                while (System.currentTimeMillis() - t0 < at) {
+                if (off.get()) return VerifyResult(false, "أُلغي التأكيد", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
+                // نستنى لحد ميعاد النقطة دي، والنفق لازم يفضل عايش طول الوقت.
+                // 2.99.52: لو اللي قبلها وقعت، دي إعادة فوراً — العنوان اللي اتقفل بيتعرف في 40 ثانية بدل دقيقة ونص
+                val at = if (retry) 0 else (seconds.toLong() * 1000 * i / (points - 1)).coerceAtMost(seconds * 1000L - 2000)
+                while (System.currentTimeMillis() - t0 < at && !off.get()) {
                     if (!mgr.isConnected()) return VerifyResult(false, "النفق انقطع بعد ${sec()} ثانية", sec(), sitesOk, okHosts.size, bytes, exitIpOk)
                     Thread.sleep(500)
                 }
@@ -242,17 +254,20 @@ object ServerTester {
                     }
                 }
                 // ٢) تنزيل 200 كيلو (محاولة تانية لو الأولى اتقطعت)
-                var got = runCatching { downloadVia(port, VERIFY_CHUNK) }.getOrDefault(0L)
-                if (got < VERIFY_CHUNK * 0.95) got = maxOf(got, runCatching { downloadVia(port, VERIFY_CHUNK) }.getOrDefault(0L))
+                // 2.99.52: كامل في الأول والآخر (التنزيل الطويل اللي بيتقطع)، و64 كيلو في النص — 40% أقل
+                val size = if (i == 0 || i == points - 1) VERIFY_CHUNK else 64_000
+                var got = runCatching { downloadVia(port, size) }.getOrDefault(0L)
+                if (got < size * 0.95 && (got > 0 || site.isSuccess)) got = maxOf(got, runCatching { downloadVia(port, size) }.getOrDefault(0L))
                 bytes += got
-                val pointOk = site.isSuccess && got >= VERIFY_CHUNK * 0.95
+                val pointOk = site.isSuccess && got >= size * 0.95
+                retry = !pointOk
                 if (!pointOk) badPoints++
                 tick(if (pointOk) "✓ $host + ${got / 1000} كيلو" else "✗ " + (if (site.isFailure) "لم يُفتح $host" else "التنزيل وقف عند ${got / 1000} كيلو"))
                 if (exitIpOk == false)
                     return VerifyResult(false, "الطلبات تخرج من عنوان الجوال نفسه — ولا تمرّ عبر الخادم", sec(), sitesOk, okHosts.size, bytes, false)
                 if (badPoints >= 2) {
                     val why = when {
-                        got in 1 until (VERIFY_CHUNK * 0.95).toLong() -> "يتوقف التنزيل في المنتصف (${got / 1000} كيلوبايت) — الشبكة تقطع الاتصالات الطويلة"
+                        got in 1 until (size * 0.95).toLong() -> "يتوقف التنزيل في المنتصف (${got / 1000} كيلوبايت) — الشبكة تقطع الاتصالات الطويلة"
                         site.isFailure -> "لا تُفتح المواقع عبر النفق (${host}: ${site.exceptionOrNull()?.describe()?.take(60)})"
                         else -> "لا يمرّ التنزيل عبر النفق"
                     }
@@ -271,11 +286,11 @@ object ServerTester {
     /** طلب HTTPS حقيقي بالاسم عبر النفق — بيرجّع (البايتات اللي اتقرت، أول [max] من الرد) */
     private fun fetchVia(port: Int, host: String, path: String, max: Int): Pair<Long, String> {
         Socket(socksProxy(port)).use { raw ->
-            raw.soTimeout = 15_000
-            raw.connect(InetSocketAddress.createUnresolved(host, 443), 15_000)
+            raw.soTimeout = 10_000
+            raw.connect(InetSocketAddress.createUnresolved(host, 443), 10_000)
             val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
                 .createSocket(raw, host, 443, true) as javax.net.ssl.SSLSocket
-            ssl.soTimeout = 15_000
+            ssl.soTimeout = 10_000
             ssl.startHandshake()
             ssl.outputStream.apply {
                 write("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0 SniTunnel-verify\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray()); flush()
@@ -296,7 +311,7 @@ object ServerTester {
     /** تنزيل [bytes] بالظبط من Cloudflare عبر النفق — بيرجّع اللي وصل فعلاً */
     private fun downloadVia(port: Int, bytes: Int): Long {
         val c = java.net.URL("https://speed.cloudflare.com/__down?bytes=$bytes").openConnection(socksProxy(port)) as java.net.HttpURLConnection
-        c.connectTimeout = 15_000; c.readTimeout = 15_000
+        c.connectTimeout = 10_000; c.readTimeout = 10_000
         try {
             val inp = c.inputStream
             val buf = ByteArray(32 * 1024); var total = 0L
@@ -322,17 +337,17 @@ object ServerTester {
     internal fun socksProxy(port: Int) = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
 
     /** طلب HTTPS حقيقي بالاسم عبر النفق (socks5h): مصافحة TLS كاملة + طلب 204 — زي التصفّح الحقيقي */
-    internal fun httpsLatency(port: Int): Long {
+    internal fun httpsLatency(port: Int, tries: Int = 2, timeoutMs: Int = 12_000): Long {
         var best = Long.MAX_VALUE; var lastErr: Exception? = null
-        repeat(2) {
+        repeat(tries) {
             try {
                 val t = System.nanoTime()
                 Socket(socksProxy(port)).use { raw ->
-                    raw.soTimeout = 12_000
-                    raw.connect(InetSocketAddress.createUnresolved("www.gstatic.com", 443), 12_000)
+                    raw.soTimeout = timeoutMs
+                    raw.connect(InetSocketAddress.createUnresolved("www.gstatic.com", 443), timeoutMs)
                     val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
                         .createSocket(raw, "www.gstatic.com", 443, true) as javax.net.ssl.SSLSocket
-                    ssl.soTimeout = 12_000
+                    ssl.soTimeout = timeoutMs
                     ssl.startHandshake()
                     ssl.outputStream.apply {
                         write("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n".toByteArray()); flush()

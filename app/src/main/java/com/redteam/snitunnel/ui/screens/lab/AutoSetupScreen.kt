@@ -139,7 +139,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
                                         fontSize = 11.sp, color = BrandSuccess)
                                 }
                             }
-                            TextButton(onClick = { store.setActive(p.id); Toast.makeText(ctx, "Active: ${p.name}", Toast.LENGTH_SHORT).show() }) {
+                            TextButton(onClick = { store.setActive(p.id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx); Toast.makeText(ctx, "Active: ${p.name}", Toast.LENGTH_SHORT).show() }) {
                                 Text("استخدام")
                             }
                         }

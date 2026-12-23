@@ -45,7 +45,7 @@ fun awgI1Title(mode: String) = AWG_I1_OPTIONS.firstOrNull { it.value == mode }?.
 /** ينقل خانات AmneziaWG من إعداد مستورد إلى الإعداد الحالي (مع الحفاظ على الاسم والمعرّف) */
 fun ServerProfile.withAwgFrom(src: ServerProfile): ServerProfile = copy(
     awgEndpoint = src.awgEndpoint, awgPrivateKey = src.awgPrivateKey, awgPublicKey = src.awgPublicKey,
-    awgPsk = src.awgPsk, awgAddress = src.awgAddress, awgDns = src.awgDns, awgMtu = src.awgMtu,
+    awgPsk = src.awgPsk, awgAddress = src.awgAddress, awgDns = src.awgDns, awgMtu = src.awgMtu, awgCut = src.awgCut,
     awgKeepalive = src.awgKeepalive, awgJc = src.awgJc, awgJmin = src.awgJmin, awgJmax = src.awgJmax,
     awgS1 = src.awgS1, awgS2 = src.awgS2, awgS3 = src.awgS3, awgS4 = src.awgS4,
     awgH1 = src.awgH1, awgH2 = src.awgH2, awgH3 = src.awgH3, awgH4 = src.awgH4,
@@ -145,6 +145,11 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
             com.redteam.snitunnel.ui.components.NumField("Keepalive (s)", p.awgKeepalive, 0..600, { onChange(p.copy(awgKeepalive = it)) },
                 modifier = Modifier.weight(1f), errorText = "من 0 لـ 600")
         }
+        // 2.99.52: «الترزي» (problems.md #102)
+        com.redteam.snitunnel.ui.components.NumField("حزم لكل منفذ (0 = بلا حد)", p.awgCut, 0..1000, { onChange(p.copy(awgCut = it)) },
+            modifier = Modifier.fillMaxWidth(), errorText = "من 0 إلى 1000")
+        Hint("لشبكة لا تمرّر إلا أول حزمة من كل اتصال UDP: اكتب 1، فيُفتح منفذ جديد لكل حزمة. الرفع الطويل يصبح أبطأ (نحو 100 كيلوبت في الثانية). " +
+            "ولشبكة تمنع الحزم الكبيرة: اجعل MTU 900. زر «قياس شكل الحزم» أدناه يختارهما تلقائياً.")
         NumRow(listOf(
             Triple("S3", p.awgS3) { v: String -> p.copy(awgS3 = v) },
             Triple("S4", p.awgS4) { v: String -> p.copy(awgS4 = v) }), onChange)
@@ -181,6 +186,16 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
     }
     val vpn by VpnStateHolder.status.collectAsState()
 
+    fun tailor() {
+        running = true; results = emptyList()
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { AwgBridge.tailor(ctx.applicationInfo.nativeLibraryDir, ctx.cacheDir.absolutePath, p) }
+            val v = r.profile
+            results = listOf(Triple("شكل الحزم", v ?: p, com.redteam.snitunnel.net.AwgProbeResult(v != null, r.handshakeMs, r.dnsMs, r.message)))
+            running = false
+        }
+    }
+
     fun label(v: ServerProfile) = if (v.awgI1Mode == AwgPresets.SNI) "SNI: ${v.awgI1Sni}" else awgI1Title(v.awgI1Mode)
 
     fun run(variants: List<ServerProfile>) {
@@ -216,6 +231,9 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
                 Text("مقارنة I1")
             }
         }
+        OutlinedButton(onClick = { tailor() }, enabled = !running && invalid == null, modifier = Modifier.fillMaxWidth()) {
+            Text("قياس شكل الحزم")
+        }
         if (vpn == VpnStatus.CONNECTED || vpn == VpnStatus.CONNECTING)
             Hint("إذا كان هذا الخادم نفسه متصلاً الآن فقد ينقطع لحظياً أثناء الاختبار لأن المفتاح نفسه يُستخدم مرتين.")
         if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -228,8 +246,9 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
                     Text(lbl + (r.handshakeMs?.let { " — مصافحة ${it}ms" } ?: "") + (r.dnsMs?.let { " · DNS ${it}ms" } ?: ""))
                     Text(r.message, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (r.ok && onUse != null && results.size > 1)
-                    TextButton(onClick = { onUse(p.copy(awgI1Mode = v.awgI1Mode, awgI1Sni = v.awgI1Sni)) }) { Text("استخدام") }
+                if (r.ok && onUse != null && (results.size > 1 || v.awgCut != p.awgCut || v.awgMtu != p.awgMtu || v.awgI1Mode != p.awgI1Mode))
+                    TextButton(onClick = { onUse(p.copy(awgI1Mode = v.awgI1Mode, awgI1Sni = v.awgI1Sni, awgExtra = v.awgExtra,
+                        awgCut = v.awgCut, awgMtu = v.awgMtu)) }) { Text("استخدام") }
             }
         }
         if (!running && results.size > 1) {

@@ -1,6 +1,9 @@
 package com.redteam.snitunnel.net
 
 import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.profile.AwgConf
+import com.redteam.snitunnel.profile.AwgShapes
+import com.redteam.snitunnel.profile.ServerProfile
 import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
@@ -15,6 +18,9 @@ import java.util.concurrent.TimeUnit
  *
  * التطبيق مستثنى من الـ VPN، فحزم UDP للسيرفر بتطلع من الشبكة العادية مش من جوه النفق.
  */
+/** نتيجة «قياس الشكل» ([AwgBridge.tailor]). [profile] = نفس الطريقة بالشكل اللي عدّى، و null = ولا شكل عدّى */
+class AwgTailorResult(val profile: ServerProfile?, val handshakeMs: Long?, val dnsMs: Long?, val message: String)
+
 /** نتيجة اختبار سريع (مصافحة + DNS) */
 class AwgProbeResult(val ok: Boolean, val handshakeMs: Long?, val dnsMs: Long?, val message: String)
 
@@ -54,33 +60,57 @@ class AwgBridge(
          * بيستخدمه المختبر لمقارنة حزم التمويه.
          */
         fun probe(nativeLibDir: String, workDir: String, conf: String, timeoutSec: Int = 8): AwgProbeResult {
+            val text = try { runOnce(nativeLibDir, workDir, conf, "-test", timeoutSec) } catch (e: Exception) {
+                return AwgProbeResult(false, null, null, e.message ?: e.javaClass.simpleName)
+            }
+            val test = text.lineSequence().firstOrNull { it.startsWith("TEST ") }
+            return when {
+                test?.startsWith("TEST ok") == true ->
+                    AwgProbeResult(true, num(test, "handshake_ms"), num(test, "dns_ms"), "المصافحة نجحت و DNS يعمل داخل النفق")
+                test?.startsWith("TEST partial") == true ->
+                    AwgProbeResult(true, num(test, "handshake_ms"), null, "المصافحة نجحت لكن DNS لم يرد داخل النفق — راجع خانة DNS")
+                else -> AwgProbeResult(false, null, null, why(text))
+            }
+        }
+
+        /**
+         * 2.99.52 — «الترزي» (problems.md #102): أنهي شكل حزم بيعدّي على الشبكة دي؟ كل الأشكال في تشغيلة واحدة وبمصافحة واحدة
+         * (الأشكال بنفس المفتاح ماينفعش تتجرّب مع بعض). بيقيس: كام حزمة بتعدّي من المنفذ الواحد، وأكبر حجم بيعدّي.
+         * [timeoutSec] = أقصى مدة لو مفيش أي رد.
+         */
+        fun tailor(nativeLibDir: String, workDir: String, p: ServerProfile, timeoutSec: Int = 6): AwgTailorResult {
+            val text = try { runOnce(nativeLibDir, workDir, AwgConf.build(AwgShapes.plain(p)), "-shapes", timeoutSec) } catch (e: Exception) {
+                return AwgTailorResult(null, null, null, e.message ?: e.javaClass.simpleName)
+            }
+            val s = text.lineSequence().firstOrNull { it.startsWith("SHAPE ") } ?: return AwgTailorResult(null, null, null, why(text))
+            val q = AwgShapes.with(p, num(s, "cut")?.toInt() ?: 0, num(s, "mtu")?.toInt() ?: p.awgMtu, num(s, "i1") != 0L)
+            return AwgTailorResult(q, num(s, "handshake_ms"), num(s, "dns_ms"), "شكل الحزم الذي يعبر: ${AwgShapes.label(q).ifEmpty { "العادي" }}")
+        }
+
+        private fun num(line: String, key: String) = Regex("\\b$key=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull()
+
+        private fun why(text: String) = text.lineSequence().firstOrNull { it.startsWith("FATAL ") }?.let { explain(it.removePrefix("FATAL ")) }
+            ?: text.trim().takeLast(200).ifBlank { "لم يصل أي رد من المحرّك" }
+
+        /** بيشغّل المحرّك في وضع اختبار ([mode]) لحد ما يقفل لوحده، وبيرجّع كل اللي كتبه */
+        private fun runOnce(nativeLibDir: String, workDir: String, conf: String, mode: String, timeoutSec: Int): String {
             val bin = File(nativeLibDir, BIN)
-            if (!bin.exists()) return AwgProbeResult(false, null, null, "مكوّن AmneziaWG غير موجود في هذه النسخة — حدّث التطبيق")
+            if (!bin.exists()) throw IOException("مكوّن AmneziaWG غير موجود في هذه النسخة — حدّث التطبيق")
             val f = writeConf(workDir, "probe_${System.nanoTime()}", conf)
-            return try {
-                val proc = ProcessBuilder(bin.absolutePath, "-c", f.absolutePath, "-test", "-timeout", timeoutSec.toString())
+            var proc: Process? = null
+            try {
+                proc = ProcessBuilder(bin.absolutePath, "-c", f.absolutePath, mode, "-timeout", timeoutSec.toString())
                     .redirectErrorStream(true).directory(f.parentFile).start()
-                val out = StringBuilder()
+                val out = StringBuffer()
                 val reader = Thread {
-                    try { proc.inputStream.bufferedReader().forEachLine { out.appendLine(it) } } catch (_: Exception) {}
+                    try { proc.inputStream.bufferedReader().forEachLine { out.append(it).append('\n') } } catch (_: Exception) {}
                 }.apply { isDaemon = true; start() }
-                if (!proc.waitFor(timeoutSec + 10L, TimeUnit.SECONDS)) proc.destroyForcibly()
+                proc.waitFor(timeoutSec + 10L, TimeUnit.SECONDS)
+                proc.destroyForcibly()
                 reader.join(1000)
-                val text = out.toString()
-                val test = text.lineSequence().firstOrNull { it.startsWith("TEST ") }
-                val fatal = text.lineSequence().firstOrNull { it.startsWith("FATAL ") }?.removePrefix("FATAL ")
-                fun num(key: String) = test?.let { Regex("$key=(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
-                when {
-                    test?.startsWith("TEST ok") == true ->
-                        AwgProbeResult(true, num("handshake_ms"), num("dns_ms"), "المصافحة نجحت و DNS يعمل داخل النفق")
-                    test?.startsWith("TEST partial") == true ->
-                        AwgProbeResult(true, num("handshake_ms"), null, "المصافحة نجحت لكن DNS لم يرد داخل النفق — راجع خانة DNS")
-                    fatal != null -> AwgProbeResult(false, null, null, explain(fatal))
-                    else -> AwgProbeResult(false, null, null, text.trim().takeLast(200).ifBlank { "لم يصل أي رد من المحرّك" })
-                }
-            } catch (e: Exception) {
-                AwgProbeResult(false, null, null, e.message ?: e.javaClass.simpleName)
+                return out.toString()
             } finally {
+                proc?.destroyForcibly()   // لو الصيّاد وقف في النص
                 f.delete()
             }
         }

@@ -23,12 +23,13 @@ class TwinTest {
         "r.other+tiny2" to tls("www.google.com", frag = "tiny2"), "r.other+tiny" to tls("www.google.com", frag = "tiny"),
         "r.other+slow" to tls("www.google.com", frag = "slow"), "r.other+std" to tls("www.google.com", frag = ""),
         "r.same+tiny2" to tls(frag = "tiny2"), "hy" to Way(Path.HYSTERIA, 443), "hy.obfs" to Way(Path.HYSTERIA, 443, obfs = true),
-        "awg" to Way(Path.AWG, 51443))
+        "awg" to Way(Path.AWG, 51443), "awg.small" to Way(Path.AWG, 51443, mtu = 900), "awg.tiny" to Way(Path.AWG, 51443, mtu = 576),
+        "awg.cut" to Way(Path.AWG, 51443, cut = 1), "awg.cut.small" to Way(Path.AWG, 51443, cut = 1, mtu = 900))
 
     @Test fun keysMatchTheTable() {
         for ((k, w) in ways) { assertEquals(k, Twin.methodOf(w, v("none"))); assertTrue(k, k in table) }
         // اللي مش في التوأم: Cloudflare، منافذ بتتنقّل، SSH-TLS، حيل تانية
-        for (w in listOf(Way(Path.OTHER), Way(Path.HYSTERIA, 0), tls().copy(reality = false), tls().copy(trick = true), tls("")))
+        for (w in listOf(Way(Path.OTHER), Way(Path.HYSTERIA, 0), tls().copy(reality = false), tls().copy(trick = true), tls(""), Way(Path.AWG, 51443, cut = 3), Way(Path.AWG, 51443, cut = 1, mtu = 576)))
             assertNull(Twin.methodOf(w, v("none")))
     }
 
@@ -96,6 +97,15 @@ class TwinTest {
         for (w in table.worlds) for (r in w.rules) repeat(200) { alone += waste(w, r, false); with += waste(w, r, true); n++ }
         println("محاولات ضايعة: المحقّق %.2f · مع التوأم %.2f".format(alone.toDouble() / n, with.toDouble() / n))
         assertTrue("$with / $alone", with < alone)
+    }
+
+    /** اللي المحقّق قال عليه «أول حزمة بس» أو «حزم كبيرة ممنوعة» وTCP مقفول: الترزي هو الطريق المباشر الوحيد (problems.md #102) */
+    @Test fun theTailorOpensWhatNothingElseDoes() {
+        for ((rules, opens) in mapOf("tcp_up,udp_first_ok" to "awg.cut", "tcp_up,udp_big" to "awg.small")) {
+            val b = Twin.belief(table, v(rules))!!
+            assertEquals(rules, 0, b.rank(ways.getValue(opens)))
+            for ((k, w) in ways) if (!k.startsWith("awg.")) assertEquals("$rules · $k", 2, b.rank(w))
+        }
     }
 
     @Test fun textIsReadable() {

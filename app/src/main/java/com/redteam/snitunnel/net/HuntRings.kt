@@ -19,7 +19,7 @@ import java.util.Locale
  *
  * - القايمة في assets/hunt_rings.json (تتعدّل من غير كود). الترتيب في الملف = ترتيب البحث.
  * - لكل شبكة: الدايرة اللي خلصت مابتتعادش 24 ساعة، فالبحث بيكمّل من الدايرة اللي بعدها.
- * - حد يومي 50 ميجا لكل شبكة (قرار علي): بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر.
+ * - حد يومي 300 ميجا لكل شبكة (كان 50؛ 2.99.52 بيتحسب بالبايتات الحقيقية): بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر.
  * - Cloudflare: الموقع بيتجرّب كعنوان بس لو فعلاً على Cloudflare (DNS على الموبايل) — النتيجة بتتحفظ 7 أيام.
  * - 2.90 (طلب علي): «عناويني» ([MINE]) — عناوين بيضيفها علي من التطبيق، أول دايرة خالص. وأي دايرة تتقفل أو تتفتح
  *   من صفحة «عناوين البحث». و«القاعدة المصرية» ([DB]) — آلاف الأسماء المصرية (assets/eg_hosts.json.gz، بيتبني في CI
@@ -35,7 +35,7 @@ object HuntRings {
     /** الدايرة الأخيرة: البحث الواسع القديم (عناوين Cloudflare عشوائية + الدفتر + CloudflareSpeedTest) */
     const val WIDE = "wide"
     /** حد البحث اليومي لكل شبكة */
-    const val DAY_BUDGET = 50L * 1024 * 1024
+    const val DAY_BUDGET = 300L * 1024 * 1024
     /** الدايرة اللي خلصت على شبكة مابتتعادش قبل كده */
     const val EXHAUST_MS = 24 * 3600_000L
     /** UDP (أسماء التمويه): عيّنة الأول، والباقي بس لو حاجة من العيّنة نجحت */
@@ -188,7 +188,7 @@ object HuntRings {
     fun dbPerDay(ctx: Context): Int = sp(ctx).getInt("db_per_day", DB_AUTO)
     fun setDbPerDay(ctx: Context, v: Int) = sp(ctx).edit().putInt("db_per_day", v).apply()
 
-    /** الحد الفعلي على الشبكة دي (أسماء). [Int.MAX_VALUE] = بلا حد (حد الاستهلاك اليومي 50 ميجا بس) */
+    /** الحد الفعلي على الشبكة دي (أسماء). [Int.MAX_VALUE] = بلا حد (حد الاستهلاك اليومي بس) */
     fun dbLimit(ctx: Context, netKey: String): Int = when (val v = dbPerDay(ctx)) {
         DB_AUTO -> if (netKey.startsWith("cell")) DB_AUTO_CELL else Int.MAX_VALUE
         DB_UNLIMITED -> Int.MAX_VALUE

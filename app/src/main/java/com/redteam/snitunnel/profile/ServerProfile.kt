@@ -120,6 +120,8 @@ data class ServerProfile(
     val awgAddress: String = "10.66.66.2/32",
     val awgDns: String = "1.1.1.1, 8.8.8.8",
     val awgMtu: Int = 1280,
+    /** 2.99.52: منفذ مصدر جديد كل كام حزمة (0 = العادي) — [AwgShapes] */
+    val awgCut: Int = 0,
     val awgKeepalive: Int = 25,
     /** قيم التمويه — لازم تطابق السيرفر بالظبط (فاضي = مش مستخدم) */
     val awgJc: String = "",
@@ -217,7 +219,7 @@ data class ServerProfile(
         put("hySni", hySni); put("hyPin", hyPin); put("hyObfs", hyObfs); put("hyHop", hyHop)
         put("awgEndpoint", awgEndpoint); put("awgPrivateKey", awgPrivateKey); put("awgPublicKey", awgPublicKey)
         put("awgPsk", awgPsk); put("awgAddress", awgAddress); put("awgDns", awgDns)
-        put("awgMtu", awgMtu); put("awgKeepalive", awgKeepalive)
+        put("awgMtu", awgMtu); put("awgCut", awgCut); put("awgKeepalive", awgKeepalive)
         put("awgJc", awgJc); put("awgJmin", awgJmin); put("awgJmax", awgJmax)
         put("awgS1", awgS1); put("awgS2", awgS2); put("awgS3", awgS3); put("awgS4", awgS4)
         put("awgH1", awgH1); put("awgH2", awgH2); put("awgH3", awgH3); put("awgH4", awgH4)
@@ -289,6 +291,7 @@ data class ServerProfile(
             awgAddress = o.optString("awgAddress", "10.66.66.2/32"),
             awgDns = o.optString("awgDns", "1.1.1.1, 8.8.8.8"),
             awgMtu = o.optInt("awgMtu", 1280),
+            awgCut = o.optInt("awgCut", 0),
             awgKeepalive = o.optInt("awgKeepalive", 25),
             awgJc = o.optString("awgJc", ""), awgJmin = o.optString("awgJmin", ""), awgJmax = o.optString("awgJmax", ""),
             awgS1 = o.optString("awgS1", ""), awgS2 = o.optString("awgS2", ""),

@@ -280,7 +280,7 @@ fun ServersScreen(
                         active = p.id == activeId,
                         result = results[p.id],
                         testing = p.id in testingIds,
-                        onSelect = { store.setActive(p.id) },
+                        onSelect = { store.setActive(p.id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx) },
                         onEdit = { onEdit(p.id) },
                         onShare = { shareTarget = p },
                         onDuplicate = { store.upsert(p.copy(id = UUID.randomUUID().toString(), name = p.name + " (copy)")) },

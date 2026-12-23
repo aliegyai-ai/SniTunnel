@@ -118,6 +118,15 @@ object ToolBox {
         }
     }
 
+    /** 2.99.52: أداة بتتكلم وهي شغّالة (سطور داخلة وطالعة) — اللي بيشغّلها هو اللي بيقفلها. رسايل الخطأ بتتساب */
+    fun start(ctx: Context, lib: String, args: List<String>, env: Map<String, String> = emptyMap()): Process? {
+        if (!has(ctx, lib)) return null
+        return try {
+            ProcessBuilder(listOf(bin(ctx, lib).absolutePath) + args).directory(ctx.filesDir).redirectErrorStream(true)
+                .apply { environment().putAll(env) }.start()
+        } catch (e: Exception) { AppLog.w(TAG, "لم يعمل $lib", e); null }
+    }
+
     // ---------- Xray TLS ping ----------
 
     /** OK: المصافحة نجحت · CERT: السيرفر رد بشهادة لاسم تاني (يعني الاسم عدّى الشبكة) · BLOCKED: اتقطعت · NOPORT: المنفذ مابيردّش */

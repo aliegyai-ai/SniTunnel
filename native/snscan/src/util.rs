@@ -1,6 +1,7 @@
 //! مساعدات صغيرة: قراية الأوامر، JSON، رقم عشوائي، ونطاقات IPv4 — من غير أي مكتبة خارجية.
 
 use std::collections::HashMap;
+use std::io::Read;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// الأوامر: `--key value` (ممكن تتكرر) والباقي أسماء/عناوين.
@@ -62,7 +63,7 @@ pub fn esc(s: &str) -> String {
     o
 }
 
-/// xorshift64* — كفاية لاختيار عيّنة عناوين (مش للتشفير)
+/// xorshift64* — كفاية لاختيار عيّنة عناوين. المفاتيح ([Rng::bytes]) من /dev/urandom
 pub struct Rng(u64);
 
 impl Rng {
@@ -84,6 +85,15 @@ impl Rng {
         x ^= x >> 27;
         self.0 = x;
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    /// بايتات عشوائية تنفع مفتاح (ولو /dev/urandom مش متاح — مابيحصلش على أندرويد — نرجع للعادي)
+    pub fn bytes<const N: usize>(&mut self) -> [u8; N] {
+        let mut b = [0u8; N];
+        if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_err() {
+            for x in &mut b { *x = self.next() as u8; }
+        }
+        b
     }
 
     /// رقم من 0 لحد n-1
@@ -187,7 +197,7 @@ mod tests {
         for ip in &s {
             assert_eq!(ip & 0xFFFF_FC00, parse_v4("103.21.244.0").unwrap());
             let last = ip & 0xFF;
-            assert!(last >= 1 && last <= 254);
+            assert!((1..=254).contains(&last));
         }
         let one = sample(&[(parse_v4("127.0.0.1").unwrap(), 32)], 1, &mut r);
         assert_eq!(one, vec![parse_v4("127.0.0.1").unwrap()]);
