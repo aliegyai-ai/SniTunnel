@@ -31,7 +31,7 @@ object BackupManager {
         "settings", "network_memory", "address_book", "resolvers", "autogen", "data_plan",
         "server_panel", "lab", "hunter_mem", "evolve_memory", "workshop",
         // 2.74: ربط «خادمي» و«الطرق المجرَّبة»
-        "my_server", "tried_methods"
+        "my_server", "tried_methods", com.redteam.snitunnel.net.MyWays.PREF
     )
     private const val META = "backup_meta"
 

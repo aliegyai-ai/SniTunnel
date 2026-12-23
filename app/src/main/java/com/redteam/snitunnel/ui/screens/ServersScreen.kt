@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +38,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.redteam.snitunnel.AppSettings
+import com.redteam.snitunnel.VpnStateHolder
+import com.redteam.snitunnel.VpnStatus
+import com.redteam.snitunnel.net.MyWay
+import com.redteam.snitunnel.net.MyWays
 import com.redteam.snitunnel.net.ServerTester
+import com.redteam.snitunnel.net.TeamBridge
+import com.redteam.snitunnel.net.TeamGain
+import com.redteam.snitunnel.net.TriedMethods
+import com.redteam.snitunnel.net.WayFamily
+import com.redteam.snitunnel.net.WayShelf
+import com.redteam.snitunnel.net.WayState
+import com.redteam.snitunnel.net.WifiHunter
+import com.redteam.snitunnel.quick.VpnControl
 import com.redteam.snitunnel.net.TestResult
 import com.redteam.snitunnel.profile.ProfileStore
 import com.redteam.snitunnel.profile.ServerProfile
@@ -48,8 +61,10 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.redteam.snitunnel.ui.components.*
 import com.redteam.snitunnel.ui.theme.BrandError
 import com.redteam.snitunnel.ui.theme.BrandSuccess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.UUID
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,16 +74,17 @@ fun ServersScreen(
     onEdit: (String) -> Unit,
     onOpenServer: (String) -> Unit = {},
     onOpen: (String) -> Unit = {},
-    onSettings: () -> Unit = {}
+    onSettings: () -> Unit = {},
+    onHome: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val store = remember { ProfileStore.get(ctx) }
     val profiles by store.profiles.collectAsStateWithLifecycle()
-    val activeId by store.activeId.collectAsStateWithLifecycle()
+    val pinnedId by store.pinnedId.collectAsStateWithLifecycle()
     val results by TestCache.results.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var testingIds by remember { mutableStateOf(setOf<String>()) }
-    var pendingDelete by remember { mutableStateOf<ServerProfile?>(null) }
+    var pendingDelete by remember { mutableStateOf<MyWay?>(null) }
     var shareTarget by remember { mutableStateOf<ServerProfile?>(null) }
     var addSheet by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -160,24 +176,58 @@ fun ServersScreen(
         ServerTester.appContext = ctx.applicationContext
     }
 
-    fun test(list: List<ServerProfile>) {
-        testingIds = testingIds + list.map { it.id }
-        list.forEach { p ->
-            scope.launch {
-                val r = ServerTester.test(p)
-                TestCache.put(p.id, r)
-                testingIds = testingIds - p.id
-            }
+    // ---------- 2.99.60 «طرقي» (problems.md #121) ----------
+    val net = rememberNetState(notify = false)
+    val status by VpnStateHolder.status.collectAsStateWithLifecycle()
+    val running by VpnStateHolder.runningKey.collectAsStateWithLifecycle()
+    val tried by TriedMethods.entries.collectAsStateWithLifecycle()
+    val wifi by WifiHunter.state.collectAsStateWithLifecycle()
+    val team by TeamBridge.view.collectAsStateWithLifecycle()
+    val bg = rememberBgScope()   // «اتصل بها» بيروح للرئيسية، والاتصال لازم يكمّل
+    var turn by remember { mutableIntStateOf(0) }
+    var page by rememberKept<MyWays.Page?>("Ways.page") { null }
+    val lanesNow = team?.lanes?.filter { it.ok }?.map { it.way.id }.orEmpty()
+    LaunchedEffect(profiles, tried, wifi.at, wifi.rows.size, net.key, status, running, lanesNow, turn) {
+        page = withContext(Dispatchers.IO) { runCatching { MyWays.load(ctx) }.onFailure { com.redteam.snitunnel.AppLog.w("Ways", "طرقي", it) }.getOrNull() } ?: page
+    }
+    var family by rememberSaveable { mutableStateOf<String?>(null) }
+    var openWay by rememberSaveable { mutableStateOf("") }
+    val shut = remember { mutableStateMapOf(WayShelf.OFF to true) }
+    val full = remember { mutableStateMapOf<WayShelf, Boolean>() }
+    var gain by remember(net.key) { mutableStateOf(TeamGain.load(ctx, net.key)) }
+    var gainStep by remember { mutableStateOf<Float?>(null) }
+
+    fun test(w: MyWay) {
+        testingIds = testingIds + w.key
+        scope.launch {
+            TestCache.put(w.key, ServerTester.test(w.profile))
+            testingIds = testingIds - w.key
         }
     }
+    /** يعيد الاتصال بالطريقة النشطة. من غير إذن الـ VPN: الرئيسية بتطلبه */
+    fun connectActive() {
+        bg.launch {
+            if (VpnControl.isActive) { VpnControl.disconnect(ctx); delay(1200) }
+            if (!VpnControl.connect(ctx, exact = true)) toast(ctx, ASK_VPN)
+        }
+    }
+    fun connect(w: MyWay) { if (!MyWays.choose(ctx, w)) connectActive(); onHome() }
+    fun pin(w: MyWay) {
+        if (pinnedId != null && pinnedId in w.profileIds) { store.pin(null); scope.launch { snackbar.showSnackbar("عاد الاتصال إلى التلقائي") }; return }
+        MyWays.pin(ctx, w); turn++
+        if (VpnControl.isActive && w.state != WayState.ON) connectActive()
+        scope.launch { snackbar.showSnackbar("سيحاول التطبيق على «${w.title}» وحدها حتى تلغي التثبيت") }
+    }
+    fun remove(w: MyWay) { MyWays.delete(ctx, w); openWay = ""; turn++ }
 
     pendingDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Filled.Delete, null) },
-            title = { Text("حذف الخادم؟") },
-            text = { Text("سيُحذف «${d.name}» نهائياً.") },
-            confirmButton = { TextButton(onClick = { store.delete(d.id); pendingDelete = null }) { Text("حذف") } },
+            title = { Text("حذف هذا الطريق؟") },
+            text = { Text("سيُحذف «${d.title}» من كل مكان حُفظ فيه." + (if (d.profileIds.size > 1) " وتُحذف معه ${d.profileIds.size} نسخ متطابقة." else "") +
+                if (d.seen.any { it.rank == 4 }) " وهو من الإعداد الأساسي على خادمك، فيعود إذا جلبت الطرق من الخادم مرة أخرى." else "") },
+            confirmButton = { TextButton(onClick = { remove(d); pendingDelete = null }) { Text("حذف", color = BrandError) } },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("إلغاء") } }
         )
     }
@@ -191,12 +241,9 @@ fun ServersScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                title = { Text("الخوادم") },
+                title = { Text("طرقي", style = MaterialTheme.typography.headlineLarge) },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
-                    TextButton(enabled = profiles.isNotEmpty() && testingIds.isEmpty(), onClick = { test(profiles) }) {
-                        Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("اختبار الكل")
-                    }
                     IconButton(onClick = onSettings) { com.redteam.snitunnel.ui.components.SettingsGlyph("الإعدادات") }
                 }
             )
@@ -252,42 +299,64 @@ fun ServersScreen(
                     }
                 }
             }
-            groups.forEach { g ->
-                item(key = "h_${g.key}") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(6.dp))
-                            .clickable { onOpenServer(g.key) }.padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.Dns, null, tint = SigLime, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(g.name, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOf(g.domain, "${g.profiles.size} طرق").filter { it.isNotBlank() }.joinToString(" · "),
-                                style = mono("ع"), fontSize = 11.sp, color = SigMuted)
+            val pg = page
+            if (pg == null) item(key = "wait") { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SigLime) } }
+            else {
+                val fam = WayFamily.entries.firstOrNull { it.name == family }
+                item(key = "families") {
+                    FamilyFilter(WayFamily.entries.associateWith { f -> pg.ways.filter { it.family == f }.distinctBy { it.key }.size }, fam) { family = it?.name }
+                }
+                WayShelf.entries.forEach { sh ->
+                    val all = pg[sh].filter { fam == null || it.family == fam }
+                    val (name, sub) = when (sh) {
+                        WayShelf.WIFI -> (if (WifiHunter.handles(pg.nets.now)) "الواي فاي الآن" else "الواي فاي") to pg.nets.wifiLabel
+                        WayShelf.CELL -> pg.nets.cellLabel to if (pg.nets.now.startsWith("cell")) "الشبكة الحالية" else ""
+                        WayShelf.OFF -> "متوقفة" to ""
+                    }
+                    val open = shut[sh] != true
+                    if (sh != WayShelf.OFF || all.isNotEmpty()) item(key = "s_$sh") { ShelfHeader(name, sub, all.size, open) { shut[sh] = open } }
+                    if (!open) return@forEach
+                    if (all.isEmpty()) { if (sh != WayShelf.OFF) item(key = "none_$sh") {
+                        Hint(if (fam != null) "لا طرق من ${fam.label} هنا بعد." else if (sh == WayShelf.WIFI) "لا طرق للواي فاي بعد. شغّل صيّاد الواي فاي من «الأدوات»." else "لا طرق لبيانات الجوال بعد. شغّل صيّاد فودافون من «الأدوات» والواي فاي مغلق.")
+                    }; return@forEach }
+                    val few = if (full[sh] == true || all.size <= FEW + 2) all else all.take(FEW)
+                    itemsIndexed(few, key = { _, w -> w.id }) { i, w ->
+                        val top = if (i == 0) 20.dp else 0.dp; val bottom = if (i == few.lastIndex) 20.dp else 0.dp
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(SigSurface)) {
+                            WayItem(w, openWay == w.id, { openWay = if (openWay == w.id) "" else w.id }) {
+                                WayDetails(w, wayFacts(w, pg.nets, name), pinned = pinnedId != null && pinnedId in w.profileIds, busy = status == VpnStatus.CONNECTING,
+                                    connect = { connect(w) }, pin = { pin(w) }, rename = { MyWays.rename(ctx, w, it); turn++ }) {
+                                    WayMore(w, results[w.key], w.key in testingIds, onTest = { test(w) }, onShare = { shareTarget = w.profile },
+                                        onEdit = w.profileIds.firstOrNull()?.let { id -> { onEdit(id) } }, onDelete = { if (AppSettings(ctx).confirmDelete || w.profileIds.size > 1) pendingDelete = w else remove(w) })
+                                }
+                            }
+                            if (i < few.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(SigLimeDim))
                         }
-                        Text("ملف الخادم ›", fontSize = 12.sp, color = SigLime)
+                    }
+                    if (few.size < all.size) item(key = "all_$sh") { TextButton(onClick = { full[sh] = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("اعرض الباقي (${all.size - few.size})") } }
+                    if (sh == WayShelf.WIFI && fam == null && WifiHunter.handles(pg.nets.now) && (team != null || all.count { it.mbps >= com.redteam.snitunnel.net.WifiHunterMath.GOOD } > 1)) item(key = "gain") {
+                        GainCard(gain, gainStep, team = team != null, busy = status == VpnStatus.CONNECTING, ago = gain?.let { ago(it.at) }.orEmpty(), run = {
+                            gainStep = 0f
+                            scope.launch {
+                                val g = runCatching { withContext(Dispatchers.IO) { TeamGain.run(ctx) { gainStep = it } } }.getOrNull()
+                                gainStep = null; if (g != null) gain = g else snackbar.showSnackbar("انقطع الاتصال قبل أن يكتمل القياس")
+                            }
+                        }, connect = { if (!WifiHunter.connectTeam(ctx)) toast(ctx, ASK_VPN) })
                     }
                 }
-                if (g.profiles.isEmpty()) item(key = "e_${g.key}") {
-                    Hint("لا توجد طرق اتصال لهذا الخادم بعد — افتح ملفه وشغّل Auto Setup.")
-                }
-                itemsIndexed(g.profiles, key = { _, it -> it.id }) { i, p ->
-                    Box(Modifier.riseIn(i + 1)) {
-                    ServerCard(
-                        p = p,
-                        active = p.id == activeId,
-                        result = results[p.id],
-                        testing = p.id in testingIds,
-                        onSelect = { store.setActive(p.id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx) },
-                        onEdit = { onEdit(p.id) },
-                        onShare = { shareTarget = p },
-                        onDuplicate = { store.upsert(p.copy(id = UUID.randomUUID().toString(), name = p.name + " (copy)")) },
-                        onTest = { test(listOf(p)) },
-                        onDelete = { if (AppSettings(ctx).confirmDelete) pendingDelete = p else store.delete(p.id) }
-                    )
+            }
+            // كل طرق الخادم وخدماته في ملفه. الطرق نفسها فوق
+            item(key = "servers") { Text("خوادمي", fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 10.dp)) }
+            items(groups, key = { "h_${it.key}" }) { g ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SigSurface).clickable { onOpenServer(g.key) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Dns, null, tint = SigLime, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (g.key == com.redteam.snitunnel.profile.ServerGroups.OTHER) "خوادم أخرى" else g.name, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (g.profiles.isEmpty()) "بلا طرق محفوظة بعد" else "${waysCount(g.profiles.size)} في الحفظ", fontSize = 13.sp, color = SigMuted)
                     }
+                    Text("ملف الخادم ›", fontSize = 13.sp, color = SigLime)
                 }
             }
         }
@@ -347,84 +416,39 @@ private fun AddTile(label: String, icon: androidx.compose.ui.graphics.vector.Ima
     }
 }
 
+/** كام سطر من الرف يظهر الأول */
+private const val FEW = 8
+
+/** حقايق الطريق: حالته وعائلته، ومين لقاه، ومحفوظ فين، وآخر نجاح */
+private fun wayFacts(w: MyWay, n: MyWays.Nets, shelf: String): List<Pair<String, String>> = buildList {
+    add("الحالة" to when (w.state) {
+        WayState.ON -> "متصل بها الآن"
+        WayState.OK -> "تعمل على هذه الشبكة"
+        WayState.PAST -> if (w.here) "نجحت، ولم تُؤكَّد حديثاً" else "نجحت على شبكة أخرى: ${w.netLabel.ifBlank { "غير معروفة" }}"
+        WayState.PART -> w.note.ifBlank { "تعمل جزئياً" }
+        WayState.NEW -> "لم تُجرَّب على هذه الشبكة"
+        WayState.OFF -> "لا تعمل. آخر محاولة ${ago(w.deadAt)}"
+    })
+    add("العائلة" to w.family.label)
+    add("مصدرها" to w.from)
+    add("محفوظة في" to "طرقي، رف $shelf" + if (w.profileIds.size > 1) " (${w.profileIds.size} نسخ متطابقة في سطر واحد)" else "")
+    if (w.both) add("تعمل أيضاً" to if (w.shelf == WayShelf.WIFI) "على ${n.cellLabel}" else "على الواي فاي")
+    if (w.okAt > 1) add("آخر نجاح" to ago(w.okAt))
+}
+
+/** اختبار ومشاركة وتعديل وحذف */
 @Composable
-private fun ServerCard(
-    p: ServerProfile, active: Boolean, result: TestResult?, testing: Boolean,
-    onSelect: () -> Unit, onEdit: () -> Unit, onShare: () -> Unit, onDuplicate: () -> Unit, onTest: () -> Unit, onDelete: () -> Unit
-) {
-    val st = p.protocol.style()
-    var menu by remember { mutableStateOf(false) }
-    val border by androidx.compose.animation.animateColorAsState(if (active) SigLime else SigLine, label = "b")
-    Card(
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, border),
-        colors = CardDefaults.cardColors(containerColor = SigSurface),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(onClick = onSelect)
-    ) {
-        // 2.99.30 (التمويه): كل خادم = لون الحرباية بتتلوّن بيه؛ المقفول هنا باهت ومتقطّع
-        val ctxIcon = LocalContext.current
-        val memIcon = remember(p.id, result) { com.redteam.snitunnel.NetworkMemory.stat(ctxIcon, p.id) }
-        val blockedHere = result?.ok == false || (memIcon.tried && memIcon.ok == 0 && memIcon.fail >= 2)
-        Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.redteam.snitunnel.ui.components.ChameleonIcon(
-                if (blockedHere) com.redteam.snitunnel.ui.components.ChameleonArt.ClearSkin
-                else com.redteam.snitunnel.ui.components.ChameleonArt.skinFor(p.id),
-                Modifier.size(56.dp, 38.dp), dashed = blockedHere)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProtoTag(st.short, active)
-                    Spacer(Modifier.width(8.dp))
-                    Text(p.cardName(), fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                }
-                Text(p.displayAddress(), style = MonoStyle, fontSize = 11.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = SigMuted)
-                if (active) Text("ترتديه الحرباية الآن", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = SigOnLime, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(SigLime).padding(horizontal = 8.dp, vertical = 1.dp))
-                val ctxNet = LocalContext.current
-                val mem = remember(p.id, result) { com.redteam.snitunnel.NetworkMemory.stat(ctxNet, p.id) }
-                if (mem.tried && result == null && !testing) {
-                    Text(if (mem.ok > 0) "هنا: ${mem.ok}/${mem.ok + mem.fail} نجاح" else "هنا: فشل ${mem.fail}×",
-                        style = mono("ع"), fontSize = 10.sp, color = if (mem.ok > 0) SigLime else BrandError)
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            when {
-                testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
-                result?.ok == true -> Text("\u2066${result.totalMs} ms\u2069", style = MonoStyle, fontSize = 12.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = SigLime)
-                result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = BrandError)
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "القائمة", tint = SigMuted) }
-                DropdownMenu(menu, { menu = false }) {
-                    MenuItem("تعديل", Icons.Filled.Edit) { menu = false; onEdit() }
-                    MenuItem("Share / QR", Icons.Filled.QrCode2) { menu = false; onShare() }
-                    MenuItem("تكرار", Icons.Filled.ContentCopy) { menu = false; onDuplicate() }
-                    MenuItem("اختبار", Icons.Filled.NetworkCheck) { menu = false; onTest() }
-                    HorizontalDivider()
-                    MenuItem("حذف", Icons.Filled.Delete, MaterialTheme.colorScheme.error) { menu = false; onDelete() }
-                }
-            }
-        }
+private fun WayMore(w: MyWay, result: TestResult?, testing: Boolean, onTest: () -> Unit, onShare: () -> Unit, onEdit: (() -> Unit)?, onDelete: () -> Unit) {
+    if (testing) Text("جارٍ الاختبار…", fontSize = 13.sp, color = SigMuted)
+    else if (result != null) Text(if (result.ok) "ردّت خلال \u2066${result.totalMs} ms\u2069" else "لم تردّ: ${result.summary}", fontSize = 13.sp, lineHeight = 19.sp, maxLines = 3, color = if (result.ok) SigLime else BrandError)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        @Composable fun act(t: String, c: Color = SigLime, on: Boolean = true, f: () -> Unit) =
+            TextButton(onClick = f, enabled = on, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(t, fontSize = 14.sp, color = if (on) c else SigMuted) }
+        act("اختبار", on = !testing, f = onTest)
+        act("مشاركة", f = onShare)
+        if (onEdit != null) act("تعديل", f = onEdit)
+        act("حذف", BrandError, f = onDelete)
     }
-}
-
-@Composable
-private fun Chip(text: String, color: Color) {
-    Text(text, fontSize = 11.sp, color = color,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.15f))
-            .padding(horizontal = 8.dp, vertical = 2.dp))
-}
-
-@Composable
-private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
-                     tint: Color = Color.Unspecified, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(text, color = tint) },
-        leadingIcon = { Icon(icon, null, tint = if (tint == Color.Unspecified) LocalContentColor.current else tint) },
-        onClick = onClick)
 }
 
 /** عرض QR + نسخ/مشاركة اللينك. اللينك بيحتوي أسرار السيرفر (UUID/كلمة مرور) فبنحذّر قبل المشاركة */

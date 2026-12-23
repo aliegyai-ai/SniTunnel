@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
 private val TABS = listOf(
     com.redteam.snitunnel.ui.components.NavItem("home", "اتصال", com.redteam.snitunnel.ui.components.NavGlyph.RADAR),
-    com.redteam.snitunnel.ui.components.NavItem("servers", "الخوادم", com.redteam.snitunnel.ui.components.NavGlyph.SERVERS),
+    com.redteam.snitunnel.ui.components.NavItem("servers", "طرقي", com.redteam.snitunnel.ui.components.NavGlyph.SERVERS),
     com.redteam.snitunnel.ui.components.NavItem("lab", "الأدوات", com.redteam.snitunnel.ui.components.NavGlyph.TOOLS)
 )
 
@@ -138,12 +138,12 @@ fun AppNav() {
             }
             composable("tried") {
                 com.redteam.snitunnel.ui.screens.TriedMethodsScreen(onBack = { nav.popBackStack() }, onGoHome = { go("home") },
-                    onOpenRings = { nav.navigate("lab/rings") })
+                    onOpenRings = { nav.navigate("lab/rings") }, onOpenWays = { go("servers") })
             }
             composable("servers") {
                 ServersScreen(onAdd = { nav.navigate("edit") }, onEdit = { id -> nav.navigate("edit/$id") },
                     onOpenServer = { key -> nav.navigate("server/$key") }, onOpen = { nav.navigate(it) },
-                    onSettings = { nav.navigate("settings") })
+                    onSettings = { nav.navigate("settings") }, onHome = { go("home") })
             }
             composable("server/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { b ->
                 com.redteam.snitunnel.ui.screens.ServerFileScreen(

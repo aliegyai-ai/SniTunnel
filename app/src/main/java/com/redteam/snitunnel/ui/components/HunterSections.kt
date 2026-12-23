@@ -237,14 +237,16 @@ internal fun wayName(w: WifiWay) = (w.site.ifBlank { w.family }) + if (w.port > 
 @Composable
 private fun LaneBar(l: TeamView.Row, mbps: Double, top: Double) {
     val w by animateFloatAsState((mbps / top).toFloat().coerceIn(0f, 1f), if (reducedMotion()) snap() else tween(500), label = "lane")
-    val name = wayName(l.way)
+    val name = l.way.site.ifBlank { "مباشر" } + if (l.way.port > 0) " :${l.way.port}" else ""
+    val fam = com.redteam.snitunnel.net.WayFamily.of(l.way)
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KindChip(l.way.family, fam)
             SiteText(name, 13, NightText, Modifier.weight(1f))
             Text(f1(mbps), style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (l.ok) NightText else WeakText)
         }
         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(NightTrack)) {
-            Box(Modifier.fillMaxWidth(w).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(if (l.ok) Gold else WeakBar))
+            Box(Modifier.fillMaxWidth(w).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(if (l.ok) fam.look().glow else WeakBar))
         }
     }
 }

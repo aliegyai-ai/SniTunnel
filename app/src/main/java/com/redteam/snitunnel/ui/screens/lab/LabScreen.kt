@@ -45,7 +45,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، والمحرّكات", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Sea),
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, com.redteam.snitunnel.ui.theme.Tone.Slate),
     // متابعة
-    LabTool("tried", "الطرق المجرَّبة", "خادمي، والطرق التي نجحت سابقاً", Icons.Outlined.History, com.redteam.snitunnel.ui.theme.Tone.Olive),
+    LabTool("tried", "خادمي والصيّاد", "ربط خادمك، والبحث عن طرق جديدة", Icons.Outlined.History, com.redteam.snitunnel.ui.theme.Tone.Olive),
     LabTool("lab/rings", "عناوين البحث", "عناويني والدوائر التي يبحث فيها الصيّاد", Icons.Outlined.TravelExplore, com.redteam.snitunnel.ui.theme.Tone.Olive),
     LabTool("lab/book", "دفتر العناوين", "العناوين حسب الشبكة، وباحث العناوين", Icons.Outlined.MenuBook, com.redteam.snitunnel.ui.theme.Tone.Teal),
     LabTool("lab/cflanes", "مسارات Cloudflare", "وضع التوفير: حصة كل عنوان، وما تعلّمه التطبيق، وتجربة قياس الحد", Icons.Outlined.Timeline, com.redteam.snitunnel.ui.theme.Tone.Sea),

@@ -383,6 +383,26 @@ object WifiHunter {
             udpOnly = o.optBoolean("udp"), tried = o.optInt("n"), together = o.optDouble("tg", 0.0), control = o.optJSONObject("ctl")?.let { score(it) })
     }.getOrNull()
 
+    /** 2.99.60 («طرقي»): آخر شبكة واي فاي اتقاست (أحدث نتيجة محفوظة). null = مفيش */
+    fun lastNet(ctx: Context): String? = sp(ctx).all.keys.filter { it.startsWith("r_") }
+        .maxByOrNull { k -> runCatching { JSONObject(sp(ctx).getString(k, "{}") ?: "{}").optLong("at") }.getOrDefault(0) }?.removePrefix("r_")
+
+    /** إعداد كل طريق في النتيجة [s]: رقمه ← الإعداد (اللي الخادم مابقاش عنده طريقته مابيرجعش) */
+    fun profiles(ctx: Context, s: State): Map<String, ServerProfile> {
+        val b = bases(ctx.applicationContext, s.serverKey)
+        return s.rows.mapNotNull { r -> WifiHunterPlan.of(r.way.id, b)?.let { r.way.id to it.profile } }.toMap()
+    }
+
+    /** المستخدم حذف الطريق ده من «طرقي» */
+    fun forget(ctx: Context, netKey: String, id: String) {
+        val s = saved(ctx, netKey) ?: return
+        val rows = s.rows.filter { it.way.id != id }
+        if (rows.size == s.rows.size) return
+        if (rows.isEmpty()) sp(ctx).edit().remove("r_$netKey").apply() else store(ctx, s.copy(rows = rows, best = rows[0]))
+        val live = _state.value
+        if (!live.running && live.netKey == netKey) _state.value = if (rows.isEmpty()) State() else live.copy(rows = rows, best = rows[0])
+    }
+
     /** سطور «التقرير الكامل» (فاضي = مااتقاسش على الشبكة دي) */
     fun report(ctx: Context, netKey: String): String {
         val s = saved(ctx, netKey) ?: return _state.value.error?.let { "صيّاد الواي فاي: $it" }.orEmpty()

@@ -144,6 +144,12 @@ object FullReport {
                     (if (s != null && com.redteam.snitunnel.net.RouteMath.isDead(s.ok, s.fail, s.lastFailAt, System.currentTimeMillis()))
                         " · لا تعمل هنا (تُتخطّى حتى ${fmt.format(Date(com.redteam.snitunnel.net.RouteMath.deadUntil(s.lastFailAt)))})" else ""))
             }
+            // 2.99.60 (problems.md #121): «طرقي» زي ما هي ظاهرة + آخر «قِس الفرق»
+            appendLine()
+            runCatching { appendLine(com.redteam.snitunnel.net.MyWays.report(ctx)) }
+            com.redteam.snitunnel.net.TeamGain.load(ctx, netKey)?.let { g ->
+                appendLine("طريق واحد أم ${g.ways} معاً (${fmt.format(Date(g.at))}): ${"%.1f".format(Locale.US, g.one)} مقابل ${"%.1f".format(Locale.US, g.all)} Mbps${if (g.parallel) " مع التنزيل المتوازي" else ""}")
+            }
             val hunt = ConnectionHunter.state.value
             if (hunt.serverKey.isNotBlank()) {
                 appendLine()

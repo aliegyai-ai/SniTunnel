@@ -185,16 +185,15 @@ private fun MethodRow(
     p: ServerProfile, active: Boolean, testing: Boolean, result: com.redteam.snitunnel.net.TestResult?,
     onSelect: () -> Unit, onEdit: () -> Unit
 ) {
-    val st = p.protocol.style()
     SigCard(Modifier.fillMaxWidth(), border = if (active) SigLime else SigLine, onClick = onSelect) {
         Row(Modifier.padding(start = 14.dp, end = 2.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProtoTag(st.short, active); Spacer(Modifier.width(8.dp))
-                    Text(p.cardName(), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    KindChip(com.redteam.snitunnel.net.MyWays.kind(p), com.redteam.snitunnel.net.WayFamily.of(p)); Spacer(Modifier.width(8.dp))
+                    Text(com.redteam.snitunnel.net.MyWays.nameOf(androidx.compose.ui.platform.LocalContext.current, p), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))   // 2.99.35: كان بيعدّي فوق الـ ms
                 }
-                Text(p.displayAddress(), style = MonoStyle, fontSize = 11.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(com.redteam.snitunnel.net.MyWays.addr(p), style = MonoStyle, fontSize = 11.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             when {
                 testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)

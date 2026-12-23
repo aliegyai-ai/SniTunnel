@@ -54,9 +54,6 @@ object ChameleonArt {
     val InkSkin = ChameleonSkin(Ink, Brown, Color(0xFF11110C))
     val ClearSkin = ChameleonSkin(Color(0xFFEFE7D2), Color(0xFFEFE7D2), Light)
     val TrySkins = listOf(OliveSkin, RedSkin, KhakiSkin, BrownSkin, InkSkin)
-    /** ألوان الخوادم: كل خادم ليه لون ثابت (من معرّفه) */
-    val ServerSkins = listOf(OliveSkin, KhakiSkin, BrownSkin, InkSkin)
-    fun skinFor(id: String?): ChameleonSkin = if (id.isNullOrEmpty()) OliveSkin else ServerSkins[Math.floorMod(id.hashCode(), ServerSkins.size)]
 
     private fun p(d: String): Path = PathParser().parsePathString(d).toPath()
 
@@ -277,8 +274,8 @@ object ChameleonArt {
                     ChameleonMood.HIDDEN -> {
                         drawLeaves()
                         drawBranch()
-                        drawChameleon(OliveSkin, leaves = true, line = Sand, dashed = floatArrayOf(5f, 5f), sw = 1.6f,
-                            pupil = f.pupil, alpha = f.fade)
+                        // 2.99.60: بلون عائلة الطريق (المعاينة)، والورق حواليها كامل
+                        drawChameleon(skin, pupil = f.pupil)
                     }
                     ChameleonMood.TRYING -> {
                         drawLeaves(alpha = 0.5f)

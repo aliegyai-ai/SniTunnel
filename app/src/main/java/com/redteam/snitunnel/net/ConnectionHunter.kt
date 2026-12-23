@@ -391,7 +391,7 @@ object ConnectionHunter {
         val bases = keyBases.ifEmpty { group?.profiles.orEmpty().filter(::eligible) }
         if (keyBases.isNotEmpty()) AppLog.i("Hunter", "الطرق الأساس من مفاتيح «خادمي»: ${keyBases.size}")
         if (bases.isEmpty() || group == null) {
-            update { it.copy(running = false, error = "لا توجد طريقة يستطيع الصيّاد تجربتها لهذا الخادم. اربط خادمك من «الطرق المجرَّبة» ثم اجلب الطرق.") }
+            update { it.copy(running = false, error = "لا توجد طريقة يستطيع الصيّاد تجربتها لهذا الخادم. اربط خادمك من «خادمي والصيّاد» ثم اجلب الطرق.") }
             return
         }
         AppLog.i("Hunter", "بدأ الصيّاد لـ ${group.name}: ${bases.size} طريقة أساس")
@@ -470,7 +470,7 @@ object ConnectionHunter {
                 if (end == RaceRun.End.STOPPED) continue   // اتصل، أو الشبكة اتغيّرت، أو كفاية — أول الدايرة بتقرّر
                 val total = _state.value.found.size
                 if (total > 0) {
-                    finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «الطرق المجرَّبة»)")
+                    finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «طرقي»)")
                     return
                 }
                 // 2.99.53 (#107): طريقة محفوظة ردّت رد حقيقي = المستخدم عنده طريق شغّال. قبلها كان بيلف على كل الدواير (في المعمل 5–6 دقايق)
@@ -688,7 +688,7 @@ object ConnectionHunter {
             // 2.99.39 (قرار علي): مفيش «بحث على فترات» — لقى طرق ← يقف؛ خلصت الدواير (جولة البحث الواسع) ← يقف
             val total = _state.value.found.size
             if (foundNow > 0 || total > 0) {
-                finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «الطرق المجرَّبة»)")
+                finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «طرقي»)")
                 return
             }
             if (wide) {
@@ -2101,7 +2101,7 @@ object ConnectionHunter {
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
             val n = _state.value.found.size
             val text = "$rl على $netLabel" + (if (ringName.isNotBlank()) " (من دائرة: $ringName)" else "") +
-                ". محفوظة في «الطرق المجرَّبة» ← تعمل الآن. الصيّاد مستمر في البحث عن طرق مختلفة."
+                ". محفوظة في «طرقي». الصيّاد مستمر في البحث عن طرق مختلفة."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
             nm.notify(4712, b.setContentTitle("الصيّاد وجد طريقة جديدة ($n)").setContentText(text)

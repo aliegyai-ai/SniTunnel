@@ -21,7 +21,7 @@ def bad(tok):
     if tok in("النت","بالنت","والنت"): return True
     b=strip(tok)
     if b in EXACT2 or re.sub(r'^[وفبلك]','',b) in EXACT2: return True
-    if tok in("اتصل","واتصل","فاتصل","اتركه","اتركها"): return False
+    if tok in("اتصل","واتصل","فاتصل","اتركه","اتركها","واتساب","بنترست"): return False
     t=re.sub(r'^[وف]','',tok) if len(tok)>3 else tok
     for x in (tok,t):
         if x in EXACT: return True

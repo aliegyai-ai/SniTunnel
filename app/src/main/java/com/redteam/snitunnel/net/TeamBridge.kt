@@ -50,6 +50,8 @@ class TeamBridge(
         private const val TAG = "TEAM"
         /** null = مش متصلين بفريق */
         val view = MutableStateFlow<TeamView?>(null)
+        /** 2.99.60: الفريق الشغّال دلوقتي ([TeamGain]) */
+        @Volatile internal var running: TeamBridge? = null
         private const val START_MS = 9_000L
         /** أول طريق رد: نستنى الباقي الوقت ده بس وبعدها نبدأ باللي ردّوا */
         private const val GRACE_MS = 1_200L
@@ -181,6 +183,7 @@ class TeamBridge(
         val lead = all[0].takeIf { it.lane.lead && it.id in brain.on }
         say((lead?.let { "متصل ${together(brain.on.size)}، ويبدأ من ${it.name}." } ?: "متصل ${together(brain.on.size)}.") + " إذا ضعف أحدها حلّ مكانه طريق احتياطي.", false)
         AppLog.i(TAG, "أسرع الطرق معاً: ${brain.on.joinToString("، ") { one(it).lane.way.label }} · احتياطي ${brain.spares}")
+        running = this
         Thread({ watch() }, "team-watch").apply { isDaemon = true; start() }
     }
 
@@ -330,6 +333,25 @@ class TeamBridge(
         } } finally { m.stop() }
     }
 
+    /** 2.99.60 «قِس الفرق»: أسرع طريق لوحده، وبعده المدخل اللي التطبيقات بتستخدمه — بالدور [TeamGain.RUNS] مرات. بيرجّع القياس وبايتاته */
+    suspend fun gain(step: (Float) -> Unit): Pair<TeamGain, Long> {
+        val on = brain.on; val best = on.map { one(it) }.maxByOrNull { it.lane.mbps } ?: all[0]
+        val m = WifiHunterMeter(object : WifiLanes {
+            override suspend fun prepare(ways: List<WifiWay>) = Unit
+            override suspend fun open(w: WifiWay) = ServerTester.socksProxy(if (w.id == "one") best.port else socksPort)
+            override fun close(w: WifiWay) = Unit
+        }, sources)
+        try {
+            val r = listOf("one", "all").associateWith { ArrayList<Double>() }; val n = TeamGain.RUNS * 2; var i = 0
+            step(0f)
+            repeat(TeamGain.RUNS) { for (id in listOf("one", "all")) {
+                r.getValue(id) += if (over) 0.0 else m.down(best.lane.way.copy(id = id), TeamGain.BYTES, TeamGain.MS, 4).mbps
+                step(++i / n.toFloat())
+            } }
+            return TeamGain(TeamGain.mean(r.getValue("one")), TeamGain.mean(r.getValue("all")), on.size, best.name, System.currentTimeMillis(), bond?.view()?.st == BondView.St.ON) to m.used
+        } finally { m.stop() }
+    }
+
     fun isAlive() = !over && proc?.isAlive == true && bond?.broken != true
     val parallel get() = bond != null
     /** 2.99.58: الواي فاي راح وبيانات الجوال جاهزة ← اللي مفتوح يكمّل عليها لحد ما الواي فاي يرجع ([rideEnd]) */
@@ -346,6 +368,7 @@ class TeamBridge(
     fun stop() {
         if (over) return
         over = true
+        if (running === this) running = null
         view.value = null
         bond?.stop()
         all.forEach { o -> o.awg?.let { a -> pool.execute { runCatching { a.stop() } } } }

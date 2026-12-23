@@ -1397,7 +1397,7 @@ class SshVpnService : VpnService() {
         // 2.99.57: الفريق كذا طريق — نجاحه وعمره مش بتوع تركيبة واحدة
         if (tunnelManager?.usesTeam == true) { comboSince = 0; com.redteam.snitunnel.net.ComboLife.resetLive(); return }
         val p = curCombo ?: com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.also { curCombo = it } ?: return
-        comboSince = System.currentTimeMillis()
+        comboSince = System.currentTimeMillis(); showWay()
         // 2.89: الـ VPN اتصل عبر Cloudflare ← حكم الصيّاد «Cloudflare مغلق» على الشبكة دي بيتشال فوراً
         if (com.redteam.snitunnel.net.ConnectionHunter.isCfRoute(p)) runCatching { com.redteam.snitunnel.net.ConnectionHunter.cfWorks(this, memNet) }
         val life = com.redteam.snitunnel.net.ComboLife.stat(this, memNet, p).lifeMs
@@ -1979,10 +1979,17 @@ class SshVpnService : VpnService() {
         }
     }
 
+    /** 2.99.60: الطريق المتصل دلوقتي — للون الحرباء في الرئيسية وصفحة «طرقي» */
+    private fun showWay() {
+        val p = curCombo ?: memProfileId.takeIf { it.isNotBlank() }?.let { com.redteam.snitunnel.profile.ProfileStore.get(this).get(it) }
+        VpnStateHolder.runningKey.value = if (VpnStateHolder.status.value == VpnStatus.CONNECTED && p != null) runCatching { com.redteam.snitunnel.net.MyWays.key(p) }.getOrDefault("") else ""
+    }
+
     private fun setState(s: VpnStatus, msg: String) {
         VpnStateHolder.status.value = s
         VpnStateHolder.message.value = msg
         VpnStateHolder.runningId.value = if (s == VpnStatus.CONNECTED && !wifiFast) memProfileId else ""
+        showWay()
         if (s != VpnStatus.CONNECTING) VpnStateHolder.pinTry.value = com.redteam.snitunnel.PinTry()
     }
 }

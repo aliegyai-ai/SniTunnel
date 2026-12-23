@@ -152,6 +152,8 @@ object VpnStateHolder {
     val pinTry = MutableStateFlow(PinTry())
     /** 2.99.54: الطريقة اللي متصلين بيها **بإعدادها المحفوظ** (فاضي = مش متصل، أو «أسرع طريق» على الواي فاي) */
     val runningId = MutableStateFlow("")
+    /** 2.99.60: مفتاح الطريق المتصل فعلاً ([com.redteam.snitunnel.net.MyWays.key]) — حتى لو الصيّاد غيّر اسم التمويه. فاضي = مش متصل */
+    val runningKey = MutableStateFlow("")
 
     fun updateStats(f: (TunnelStats) -> TunnelStats) = stats.update(f)
 }

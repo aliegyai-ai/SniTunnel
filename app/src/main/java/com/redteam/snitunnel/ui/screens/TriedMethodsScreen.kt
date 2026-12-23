@@ -1,7 +1,6 @@
 package com.redteam.snitunnel.ui.screens
 
 import android.widget.Toast
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -25,16 +24,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 2.74: «الطرق المجرَّبة» — خادمي (الربط والجلب) + الطرق من الخادم + الطرق التي نجحت سابقاً.
+ * «خادمي والصيّاد»: ربط الخادم وجلب طرقه + الصيّاد. (كانت «الطرق المجرَّبة» لحد 2.99.60، وقوايم الطرق راحت «طرقي».)
  * كل النصوص بالفصحى (قرار علي 2026-12-16).
  */
 @Composable
-fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: () -> Unit = {}) {
+fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: () -> Unit = {}, onOpenWays: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberBgScope()
     LaunchedEffect(Unit) { MyServer.load(ctx); TriedMethods.load(ctx) }
     val my by MyServer.state.collectAsStateWithLifecycle()
-    val tried by TriedMethods.entries.collectAsStateWithLifecycle()
     val profiles by ProfileStore.get(ctx).profiles.collectAsStateWithLifecycle()
     val fromServer = profiles.filter { it.name.startsWith(MyServer.PREFIX) }
     val hunt by com.redteam.snitunnel.net.ConnectionHunter.state.collectAsStateWithLifecycle()
@@ -45,11 +43,6 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
         while (hunt.waitUntil > System.currentTimeMillis()) { tickNow = System.currentTimeMillis(); delay(1000) }
         tickNow = System.currentTimeMillis()
     }
-    val now = System.currentTimeMillis()
-    // 2.75.1: كارت واحد لكل طريق (كل أسماء التمويه/العناوين بتاعته جوّاه)
-    val (liveList, notLive) = TriedMethods.routes(tried, now).partition { it.live(now) }
-    // 2.80: «شغّالة جزئياً أو لفترة قصيرة» (آخر 24 ساعة) — قسم لوحده
-    val (partialList, pastList) = notLive.partition { now - it.partialAt < 24 * 3600_000L }
 
     var busy by rememberKept("Tried.busy") { false }
     var progress by rememberKept<MyServer.Progress?>("Tried.progress") { null }
@@ -58,7 +51,6 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
     var warnings by rememberKept("Tried.warn") { emptyList<String>() }
     var authRefused by rememberKept("Tried.auth") { false }
     var askUnpair by remember { mutableStateOf(false) }
-    var askDelete by remember { mutableStateOf<TriedMethods.Route?>(null) }
 
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
 
@@ -83,10 +75,9 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
         }
     }
 
-    LabScaffold("الطرق المجرَّبة", onBack, info = "خادمي: يدخل التطبيق إلى خادمك ويقرأ الطرق المثبّتة عليه، ثم يضيفها أو يحدّثها هنا. يعمل مباشرة، وإن كان الدخول المباشر محجوباً يمرّ عبر طرق SSH المحفوظة.\n\n" +
+    LabScaffold("خادمي والصيّاد", onBack, info = "خادمي: يدخل التطبيق إلى خادمك ويقرأ الطرق المثبّتة عليه، ثم يضيفها أو يحدّثها هنا. يعمل مباشرة، وإن كان الدخول المباشر محجوباً يمرّ عبر طرق SSH المحفوظة.\n\n" +
         "الصيّاد قسمان. «الواي فاي»: كل المواقع تعمل لكن سرعتها تختلف، فيقيس طرق خادمك ويستخدم أسرعها. «فودافون»: يبحث عن طريق يتجاوز الحجب على بيانات الجوال؛ يتأكد سريعاً من الطرق القديمة، ثم يبحث عن طرق جديدة. إن شغّلته من هنا فهو يحفظ الطرق ولا يتصل بها، وإن بدأ من زر الاتصال فهو يتصل بأول طريقة تردّ ويكمل التأكيد في الخلفية. يتوقف وحده بعد 3 أنواع مؤكَّدة، أو عند انتهاء كل الدوائر، أو عند حد اليوم.\n\n" +
-        "تعمل جزئياً أو لفترة قصيرة: ليست نجاحاً كاملاً، لكنها قد تكفي عند الحاجة. شغّل الصيّاد ليبحث عن نسخة كاملة منها.\n\n" +
-        "• اضغط أي طريقة للاتصال بها، واضغط مطوّلاً للحذف.") {
+        "كل طريق يعمل يُحفظ في «طرقي»: اضغطه هناك لتتصل به أو تثبّته أو تغيّر اسمه أو تحذفه.") {
         // ── خادمي ──
         SectionCard("خادمي", Icons.Filled.Dns,
             subtitle = if (my.paired) "مربوط · ${maskIp(my.ip)}" else "اربط خادمك مرة واحدة لتُجلب الطرق منه تلقائياً") {
@@ -178,52 +169,14 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
             }
         }
 
-        // ── شغّالة الآن ──
-        SectionLabel("تعمل الآن", Modifier.padding(top = 6.dp))
-        if (liveList.isEmpty()) Hint("لا توجد طريقة تعمل خلال آخر 6 ساعات. شغّل الصيّاد ليتأكد من الطرق القديمة ويبحث عن جديدة.")
-        else liveList.forEach { r ->
-            val lv = r.liveVariants(now)
-            MethodRow(r.label, variantsLine(r.best.profile, lv.map { it.profile }),
-                "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · ${if (r.onlyReplied(now)) "ردّت ولم يكتمل تأكيدها،" else "تأكّدت"} ${ago(r.liveAt)}" +
-                    (if (r.ring.isNotBlank()) " · من دائرة: ${r.ring}" else ""),
-                badge = if (r.isNew) "جديدة ✨" else null,
-                onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
-                onLongClick = { askDelete = r })
-        }
-
-        // ── 2.80: تعمل جزئياً أو لفترة قصيرة ──
-        if (partialList.isNotEmpty()) {
-            SectionLabel("تعمل جزئياً أو لفترة قصيرة", Modifier.padding(top = 6.dp))
-            partialList.forEach { r ->
-                MethodRow(r.label, variantsLine(r.best.profile, r.variants.map { it.profile }),
-                    "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · ${r.partialNote.ifBlank { "تعمل جزئياً" }} · ${ago(r.partialAt)}" +
-                        (if (r.ring.isNotBlank()) " · من دائرة: ${r.ring}" else ""),
-                    badge = "◐",
-                    onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
-                    onLongClick = { askDelete = r })
-            }
-        }
-
-        // ── نجحت سابقاً ──
-        SectionLabel("نجحت سابقاً", Modifier.padding(top = 6.dp))
-        if (pastList.isEmpty()) Hint("ستظهر هنا كل طريقة نجحت من قبل ولم تُؤكَّد حديثاً.")
-        else {
-            pastList.forEach { r ->
-                MethodRow(r.label, variantsLine(r.best.profile, r.variants.map { it.profile }),
-                    "${r.netLabel.ifBlank { "شبكة غير معروفة" }} · " +
-                        (if (r.stopped) "توقفت على هذه الشبكة ${ago(r.deadAt)}" else "آخر نجاح ${ago(r.lastAt)}") +
-                        (if (r.count > 0) " · ${times(r.count)}" else "") +
-                        (if (r.ring.isNotBlank()) " · من دائرة: ${r.ring}" else ""),
-                    onClick = { connectTo(TriedMethods.prepare(ctx, r)) },
-                    onLongClick = { askDelete = r })
-            }
-        }
-
-        // ── مفاتيح الخادم ──
-        if (fromServer.isNotEmpty()) {
-            SectionLabel("من الخادم (الإعداد الأساسي)", Modifier.padding(top = 6.dp))
-            fromServer.forEach { p ->
-                MethodRow(p.name.removePrefix(MyServer.PREFIX), p.protocol.label, null, onClick = { connectTo(p.id) })
+        // 2.99.60 (problems.md #121): قوايم الطرق كلها بقت في «طرقي»، سطر واحد لكل طريق
+        SigCard(Modifier.fillMaxWidth(), border = SigLime, onClick = onOpenWays) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("كل الطرق في «طرقي»", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("ما وجده الصيّاد، وما جاء من خادمك، وما نجح من قبل", fontSize = 13.sp, color = SigMuted)
+                }
+                Text("افتحها ›", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SigLime)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -235,13 +188,6 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
         text = { Text("ستبقى الطرق الحالية كما هي، لكن لن يجلب التطبيق طرقاً جديدة حتى تربط الخادم مرة أخرى.") },
         confirmButton = { TextButton(onClick = { MyServer.unpair(ctx); askUnpair = false; message = null }) { Text("إلغاء الربط", color = BrandError) } },
         dismissButton = { TextButton(onClick = { askUnpair = false }) { Text("تراجع") } })
-
-    askDelete?.let { r -> AlertDialog(
-        onDismissRequest = { askDelete = null },
-        title = { Text("حذف هذه الطريقة من القائمة؟") },
-        text = { Text("${r.label}\n${r.netLabel}" + if (r.variants.size > 1) "\nستُحذف نسخها كلها (${r.variants.size})." else "") },
-        confirmButton = { TextButton(onClick = { TriedMethods.removeRoute(ctx, r); askDelete = null }) { Text("حذف", color = BrandError) } },
-        dismissButton = { TextButton(onClick = { askDelete = null }) { Text("تراجع") } }) }
 }
 
 @Composable
@@ -305,35 +251,6 @@ private fun Info(k: String, v: String) {
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun MethodRow(title: String, sub: String, line: String?, onClick: () -> Unit, onLongClick: (() -> Unit)? = null,
-                      badge: String? = null) {
-    SigCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                badge?.let { Text(it, fontSize = 11.sp, color = SigLime, fontWeight = FontWeight.Medium) }
-                // عزل من اليسار لليمين عشان الاسم اللاتيني مايتقصّش ولا يتقلب جوه النص العربي
-                Text("\u2066$title\u2069", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 18.sp)
-                Text(sub, fontSize = 11.sp, color = SigMuted, maxLines = 2, lineHeight = 15.sp)
-                line?.let { Text(it, fontSize = 11.sp, color = SigMuted, maxLines = 2) }
-            }
-            Text("اتصال ›", color = SigLime, fontSize = 12.sp)
-        }
-    }
-}
-
-/** «4 أسماء تمويه تعمل: youtube، i.ytimg.com…» أو «3 عناوين Cloudflare تعمل» */
-private fun variantsLine(sample: com.redteam.snitunnel.profile.ServerProfile, vs: List<com.redteam.snitunnel.profile.ServerProfile>): String {
-    val names = vs.map { com.redteam.snitunnel.net.ComboLife.variantLabel(it) }.filter { it.isNotBlank() }.distinct()
-    if (names.isEmpty()) return sample.protocol.label
-    val cf = sample.protocol.isXray && !sample.vSecurity.equals("reality", true)
-    val what = if (cf) (if (names.size == 1) "عنوان Cloudflare" else "عناوين Cloudflare") else (if (names.size == 1) "اسم تمويه" else "أسماء تمويه")
-    val shown = if (cf) "" else ": " + names.take(3).joinToString("، ") + if (names.size > 3) "…" else ""
-    return "${names.size} $what ${if (names.size == 1) "يعمل" else "تعمل"}" + shown
-}
-
 /** 185.12.34.56 ← 185.•••.•••.56 */
 fun maskIp(ip: String): String {
     val p = ip.trim().split('.')
@@ -341,15 +258,14 @@ fun maskIp(ip: String): String {
     return "\u2066" + (if (p.size == 4) "${p[0]}.•••.•••.${p[3]}" else ip) + "\u2069"
 }
 
-private fun times(n: Int) = when (n) { 1 -> "مرة واحدة"; 2 -> "مرتان"; in 3..10 -> "$n مرات"; else -> "$n مرة" }
-
 /** «منذ 5 دقائق» */
 fun ago(t: Long): String {
     val m = ((System.currentTimeMillis() - t) / 60_000).coerceAtLeast(0)
+    fun c(n: Long, one: String, two: String, few: String) = "منذ " + when { n == 1L -> one; n == 2L -> two; n <= 10 -> "$n $few"; else -> "$n $one" }
     return when {
         m < 1 -> "الآن"
-        m < 60 -> "منذ $m دقيقة"
-        m < 1440 -> "منذ ${m / 60} ساعة"
-        else -> "منذ ${m / 1440} يوم"
+        m < 60 -> c(m, "دقيقة", "دقيقتين", "دقائق")
+        m < 1440 -> c(m / 60, "ساعة", "ساعتين", "ساعات")
+        else -> c(m / 1440, "يوم", "يومين", "أيام")
     }
 }

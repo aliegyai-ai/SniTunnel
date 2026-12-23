@@ -89,12 +89,20 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     LaunchedEffect(heldRaw) { if (heldRaw) { delay(1500); held = true } else held = false }
 
     val connected = status == VpnStatus.CONNECTED
+    // 2.99.60 (problems.md #121): الطرق الشغّالة دلوقتي بأسمائها وألوان عائلاتها
+    val team by com.redteam.snitunnel.net.TeamBridge.view.collectAsStateWithLifecycle()
+    val runKey by VpnStateHolder.runningKey.collectAsStateWithLifecycle()
+    var ways by rememberKept<com.redteam.snitunnel.net.MyWays.Page?>("Ways.page") { null }
+    LaunchedEffect(profiles, status, runKey, team?.lanes?.size) {
+        ways = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.redteam.snitunnel.net.MyWays.load(ctx) }.getOrNull() } ?: ways
+    }
+    fun named(p: com.redteam.snitunnel.profile.ServerProfile) = com.redteam.snitunnel.net.MyWays.nameOf(ctx, p)
     // ذاكرة الشبكة: حالة السيرفر الحالي هنا + أنجح بديل (بتتحدث مع كل تغيّر في الحالة)
     val netInfo = remember(status, activeId, profiles) {
         val (key, label) = com.redteam.snitunnel.NetworkMemory.current(ctx)
         val st = active?.let { com.redteam.snitunnel.NetworkMemory.stat(ctx, it.id, key) }
         val best = com.redteam.snitunnel.NetworkMemory.best(ctx, profiles.map { it.id }, key)
-            ?.takeIf { it != active?.id }?.let { id -> profiles.firstOrNull { it.id == id } }
+            ?.takeIf { it != active?.id }?.let { id -> profiles.firstOrNull { it.id == id } }?.let { it.copy(name = "${named(it)} · ${com.redteam.snitunnel.net.MyWays.kind(it)}") }
         Triple(label, st, best)
     }
     val busy = status == VpnStatus.CONNECTING
@@ -166,6 +174,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting || wifiHunt.running -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
     val headline = when {
         connected && held -> "الطريق يعود…"
+        connected && (team?.lanes?.size ?: 0) > 1 -> "متصل بـ " + when (team!!.lanes.size) { 2 -> "طريقين"; 3 -> "ثلاثة طرق"; 4 -> "أربعة طرق"; else -> "${team!!.lanes.size} طرق" }
         connected -> "متصل"
         holding -> "جارٍ الإلغاء…"
         connecting -> "جارٍ الاتصال…"
@@ -209,7 +218,6 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             else -> { pendingAt = System.currentTimeMillis(); onConnect() }
         }
     }
-    var showMethods by remember { mutableStateOf(false) }
     val backupDue = remember(profiles.size) { backupReminder(ctx) != null }
 
     // 2.87: تفاصيل الصيّاد (بتظهر لما تفتح سطر الصيّاد)
@@ -324,6 +332,10 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
         Spacer(Modifier.height(20.dp))
 
+        // 2.99.60: وهي متصلة بتلبس لون عائلة أسرع طريق شغّال، ومن غير اتصال لونها رملي
+        val lead = if (!connected) null else team?.lanes?.filter { it.ok }?.maxByOrNull { maxOf(it.mbps, it.rated / 100) }?.let { com.redteam.snitunnel.net.WayFamily.of(it.way) }
+            ?: ways?.ways?.firstOrNull { it.key == runKey }?.family
+        val skin = com.redteam.snitunnel.ui.components.animatedSkin(lead?.look()?.skin ?: com.redteam.snitunnel.ui.components.ChameleonArt.KhakiSkin)
         // ---- 2.99.29 (التمويه — المرحلة 3): مشهد الحرباية هو زرار الاتصال ----
         // واقفة بلون الخادم ← بتجرّب ألوان (بيتصل/الصيّاد) ← مستخبية (متصل) ← مغمّضة ثابتة (الجلسة الدائمة ماسكة)
         // ← مكشوفة (فشل) ← شفافة (مفيش خوادم). نفس الضغطات: دوسة = اتصال/قطع، ومطوّلة وهو بيتصل = إلغاء.
@@ -339,7 +351,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         val caption = when {
             holding -> "استمر في الضغط للإلغاء"
             mood == ChameleonMood.HOLD -> "الاتصالات محفوظة — الطريق يعود خلال لحظات"
-            mood == ChameleonMood.HIDDEN -> "هل تجد الحرباية؟ الشبكة لم تجدها"
+            mood == ChameleonMood.HIDDEN -> if (lead != null) "مختبئة بلون \u2068${lead.label}\u2069" else "هل تجد الحرباية؟ الشبكة لم تجدها"
             connecting && pinned != null -> "تعيد اللون نفسه حتى تختبئ…"
             connecting -> "تجرّب ألواناً حتى تختبئ…"
             mood == ChameleonMood.TRYING -> "يبحث الصيّاد عن لون يناسب هذه الشبكة"
@@ -385,7 +397,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 }
         ) {
             // focus 0.40: الحرباية فوق الشريط اللي تحت (2.99.30 — كان مغطّي الديل)
-            ChameleonScene(mood, Modifier.fillMaxSize(), skin = com.redteam.snitunnel.ui.components.ChameleonArt.skinFor(active?.id), focus = 0.40f)
+            ChameleonScene(mood, Modifier.fillMaxSize(), skin = skin, focus = 0.40f)
             // الكلام اللي تحت المشهد + زرار التشغيل الصغير
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth()
@@ -407,7 +419,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         // ---- 2.99.54 «ثبّت»: تلقائي، أو طريقة واحدة بس ----
         if (profiles.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            PinChip(pinned?.name) { showPin = true }
+            PinChip(pinned?.let { "${named(it)} · ${com.redteam.snitunnel.net.MyWays.kind(it)}" }) { showPin = true }
         }
 
         Spacer(Modifier.height(if (profiles.isNotEmpty()) 16.dp else 24.dp))
@@ -433,8 +445,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(when {
                         noNet -> "لا توجد شبكة الآن — يحاول التطبيق فور عودتها."
-                        stuck -> "لم تتصل «${pinned.name}» بعد ${pinTry.fails} محاولات على هذه الشبكة، وقد تكون محجوبة هنا الآن. يستمر التطبيق في المحاولة حتى توقفه."
-                        else -> "لم تتصل «${pinned.name}» بعد، ويعيد التطبيق المحاولة عليها وحدها."
+                        stuck -> "لم تتصل «${named(pinned)}» بعد ${pinTry.fails} محاولات على هذه الشبكة، وقد تكون محجوبة هنا الآن. يستمر التطبيق في المحاولة حتى توقفه."
+                        else -> "لم تتصل «${named(pinned)}» بعد، ويعيد التطبيق المحاولة عليها وحدها."
                     }, fontSize = 14.sp, lineHeight = 20.sp)
                     if (!noNet && pinTry.why.isNotBlank()) Text("السبب: ${pinTry.why}", fontSize = 12.sp, lineHeight = 17.sp, color = SigMuted, maxLines = 4)
                     OutlinedButton(onClick = { store.pin(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -478,26 +490,29 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             // 2.74: شاشة البداية لما التطبيق فاضي
             WelcomeCard(onPair = onOpenTried, onAddLink = onAdd)
         } else {
-            // ---- الطريقة (2.87: «تغيير» بيفتح ورقة فيها خوادمي والمجرَّبة) ----
+            // ---- 2.99.60: الطرق الشغّالة بألوانها (problems.md #121). من غير اتصال: الطريقة المختارة ----
             val live by com.redteam.snitunnel.net.ComboLife.live.collectAsStateWithLifecycle()
-            SigCard(Modifier.fillMaxWidth().riseIn(1), onClick = { showMethods = true }) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(active?.name ?: "اختر طريقة", fontSize = 15.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
-                        // وهو متصل بطريقة من الصيّاد/المجرَّبة: التركيبة العاملة فعلاً
-                        val sub = if (connected && live.current.isNotBlank()) live.current
-                            else active?.let { "${it.protocol.label} · ${it.displayAddress()}" }.orEmpty()
-                        if (sub.isNotBlank()) Text(sub, style = mono(sub), fontSize = 12.sp, color = SigMuted, maxLines = 1)
-                    }
-                    Text("تغيير ›", color = SigLime, fontSize = 13.sp)
-                }
+            val t = team?.takeIf { connected }
+            // مفيش تنزيل دلوقتي = صفر، وده كان هيبان عطل: بنعرض سرعتها وقت القياس وبنقول كده
+            var usedAt by remember { mutableLongStateOf(0L) }
+            LaunchedEffect(t) { if ((t?.total ?: 0.0) > 0.5) usedAt = System.currentTimeMillis() }
+            val moving = t != null && (t.total > 0.5 || System.currentTimeMillis() - usedAt < 8_000)
+            val lanes = if (t != null) t.lanes.map { r ->
+                val w = ways?.ways?.firstOrNull { x -> x.seen.any { it.wifiId == r.way.id } }
+                com.redteam.snitunnel.ui.components.LaneShow(w?.name ?: com.redteam.snitunnel.net.WayNames.of(r.way.site).ifBlank { r.way.family }, w?.kind ?: r.way.family, com.redteam.snitunnel.net.WayFamily.of(r.way),
+                    w?.addr ?: com.redteam.snitunnel.ui.components.wayName(r.way), if (moving) r.mbps else r.rated, r.ok)
+            } else (ways?.ways?.firstOrNull { connected && it.key == runKey }?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(it.name, it.kind, it.family, it.addr, 0.0)) }
+                ?: active?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(named(it), com.redteam.snitunnel.net.MyWays.kind(it), com.redteam.snitunnel.net.WayFamily.of(it), com.redteam.snitunnel.net.MyWays.addr(it), 0.0)) }).orEmpty()
+            Column(Modifier.fillMaxWidth().riseIn(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (t != null) Text(if (moving) "السرعة الآن" else "سرعتها وقت القياس", fontSize = 13.sp, color = SigMuted)
+                com.redteam.snitunnel.ui.components.LaneList(lanes, bars = t != null)
                 // عمر التركيبة لحد دلوقتي مقارنةً بالمعتاد (سطر رفيع)
                 if (connected && live.lifeMs > 0 && live.since > 0) {
                     val f = ((now - live.since).toFloat() / live.lifeMs).coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(SigLine)) {
-                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (f >= 0.9f) BrandWarn else SigLime))
-                    }
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(SigLine)) { Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (f >= 0.9f) BrandWarn else SigLime)) }
+                }
+                OutlinedButton(onClick = onOpenServers, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(2.dp, SigLime), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                    Text("اختر طريقاً آخر", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
             }
             // 2.99.34 «خارج التمويه»: كام تطبيق بره النفق على نوع الشبكة ده
@@ -594,7 +609,6 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     }
 
     if (showPin) PinSheet(onDismiss = { showPin = false }, onConnect = { pendingAt = System.currentTimeMillis(); onConnect() })
-    if (showMethods) MethodSheet(onDismiss = { showMethods = false }, onManage = onOpenServers, onOpenTried = onOpenTried)
 }
 
 @Composable
