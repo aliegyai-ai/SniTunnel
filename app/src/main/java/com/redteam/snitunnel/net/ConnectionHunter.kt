@@ -1015,6 +1015,9 @@ object ConnectionHunter {
             if (v != V.OK) link?.drop(mine(c))
             // 2.80: الجزئي اتحفظ — مانعيدش تأكيده في نفس الشبكة
             if (v == V.PARTIAL) tried += key(c)
+            // كانت «✓ ردّت» — والسباق بيرجع لها كل شوية ([RaceRun])
+            if (v == V.FAIL && won.isEmpty()) update { it.copy(status = "${ComboLife.routeLabel(c.profile)} ردّت ثم انقطعت — " +
+                (if (c.profile.protocol.isAwg) "" else "يعيد تجربتها كل بضع ثوانٍ، ") + "والبحث مستمر") }
             if (v != V.OK) return false
             known += ComboLife.routeSig(c.profile)
             if ((c.cf || c.trick) && c.host.isNotBlank()) winHosts += hostKey(c)

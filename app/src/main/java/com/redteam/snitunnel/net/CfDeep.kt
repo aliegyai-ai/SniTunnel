@@ -32,6 +32,13 @@ object CfDeep {
     private const val REST_MS = 150 * 60_000L
     private const val HALF_MS = 6 * 3600_000L
     private const val GOOD_MS = 24 * 3600_000L
+    /**
+     * داتا الموبايل: [WAVE] عنوان، ونستنى أول رد [WAVE_NS]، وبعد أول ناجح [CALM] في الثانية بس — على شبكة مفتوحة 16 كفاية، والـ 30 اللي كانوا
+     * بيطلعوا قبل أول رد كانوا بيوصّلوا الصيد لـ 41 اتصال في 10 ثواني (معمل: قفل Cloudflare كله دقيقتين)
+     */
+    private const val WAVE = 16
+    private const val WAVE_NS = 600_000_000L
+    private const val CALM = 8
 
     /** [ms] = من فتح الاتصال لحد رد الخادم، [rtt] = رايح جاي جوه القناة، [colo] = مركز بيانات Cloudflare */
     data class Good(val ip: String, val port: Int, val ms: Int, val rtt: Int = 0, val colo: String = "", val at: Long = System.currentTimeMillis())
@@ -149,8 +156,7 @@ object CfDeep {
         val to = p.outputStream.bufferedWriter()
         try {
             val open = HashMap<String, Addr>(); val held = HashMap<String, Long>()
-            val gap = 1_000_000_000L / lim.rate
-            var slot = System.nanoTime(); var more = true
+            var slot = System.nanoTime(); var more = true; var sent = 0
             while (true) {
                 ensureActive()
                 if (good.size >= lim.want || ms() >= lim.maxMs || r.bytes >= lim.maxBytes) break
@@ -158,12 +164,13 @@ object CfDeep {
                 if (r.tcp == 0 && r.tried >= lim.tries || r.tls == 0 && r.tcp >= 16 || good.isEmpty() && held.isEmpty() && r.edge >= 5 || r.unreach >= 8) more = false
                 // فيه كفاية تحت الملاحظة ← مانفتحش جديد إلا لو حد منهم وقع
                 val can = more && good.size + held.size < lim.want && open.size < lim.conc
-                val now = System.nanoTime()
+                val now = System.nanoTime(); val gap = 1_000_000_000L / if (lim.gentle && good.size + held.size > 0) CALM else lim.rate
                 if (can && now >= slot) {
                     val a = pick.next(lim.want - good.size - held.size)
                     if (a == null) more = false
                     else {
                         open["$a"] = a; slot = maxOf(slot + gap, now - gap)
+                        if (++sent == WAVE && lim.gentle && r.tried == 0) slot = now + WAVE_NS
                         if (runCatching { to.write("$a\n"); to.flush() }.isFailure) break
                     }
                     continue
