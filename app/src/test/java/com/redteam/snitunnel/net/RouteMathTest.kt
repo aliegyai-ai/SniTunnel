@@ -54,6 +54,23 @@ class RouteMathTest {
         assertNull(RouteMath.bestTcpAtHour(listOf(HourCell("x", false, 1, 3))))
     }
 
+    @Test fun connectOrderFollowsTheInvestigator() {
+        fun t(id: String, expect: Int = 1, dead: Boolean = false) = RouteMath.Try(id, expect, dead)
+        val others = listOf(t("reality", 2), t("hy", 0), t("awg"), t("cf"))
+        // من تقرير علي 2026-12-23: المختارة Hysteria2 على 53 (0 من 8)، وTCP للخادم مقفول، وHysteria2 على 443 شغّال
+        assertEquals(listOf("hy", "awg", "cf", "reality", "hy53"), RouteMath.connectOrder(t("hy53", 0, dead = true), others))
+        // المختارة سليمة أو مانعرفش عنها ← اختيار المستخدم الأول دايماً
+        assertEquals("cf2", RouteMath.connectOrder(t("cf2"), others).first())
+        // المختارة متوقّع حجبها ← بعد اللي ممكن يعدّي، وقبل زمايلها المحجوبين
+        assertEquals(listOf("hy", "awg", "cf", "mine", "reality"), RouteMath.connectOrder(t("mine", 2), others))
+        // مفيش بديل أحسن ← زي ما هي
+        assertEquals(listOf("mine", "reality"), RouteMath.connectOrder(t("mine", 2), listOf(t("reality", 2))))
+        assertEquals(listOf("mine"), RouteMath.connectOrder(t("mine", dead = true), emptyList()))
+        // من غير حكم: نفس الترتيب القديم بالظبط
+        assertEquals(listOf("mine", "reality", "hy", "awg", "cf"),
+            RouteMath.connectOrder(t("mine"), listOf(t("reality"), t("hy"), t("awg"), t("cf"))))
+    }
+
     @Test fun errorGroups() {
         val l = listOf(
             Line(now - 100, true, "Hunter", "تجربة: مهلة 3000ms على المنفذ 443"),

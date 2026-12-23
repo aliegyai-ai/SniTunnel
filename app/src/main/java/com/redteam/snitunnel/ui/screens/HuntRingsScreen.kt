@@ -117,7 +117,7 @@ fun HuntRingsScreen(onBack: () -> Unit) {
         if (mine.isNotEmpty()) {
             val key = remember { MyServer.credId(ctx) ?: ConnectionHunter.firstHuntable(ctx) }
             if (key != null) Button(onClick = {
-                if (hunt.running) ConnectionHunter.searchNow() else ConnectionHunter.start(ctx, key)
+                if (hunt.running) ConnectionHunter.searchNow() else ConnectionHunter.start(ctx, key, fresh = true)
                 toast("الصيّاد يبدأ بعناوينك")
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                 Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))

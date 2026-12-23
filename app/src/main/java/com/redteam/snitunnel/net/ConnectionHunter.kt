@@ -160,7 +160,9 @@ object ConnectionHunter {
         val brain: String = "",
         /** 2.99.50: سطر «المحقّق» (نوع الحجب على الشبكة دي)، وتفاصيله لزرار ⓘ */
         val detective: String = "",
-        val detectiveMore: String = ""
+        val detectiveMore: String = "",
+        /** 2.99.53: أول طريقة شغّالة اتأكد منها في البحث ده (محفوظة وردّت، أو جديدة واتأكدت) — زرار «اتصل» بعد ما الصيّاد يقف */
+        val ready: ServerProfile? = null
     )
 
     /** 2.72: تقدّم التأكيد للعرض */
@@ -351,8 +353,9 @@ object ConnectionHunter {
     /**
      * [budgetBytes]: كل قد إيه يطلع إشعار الاستهلاك (2.73: الصيّاد مابيقفش عنده).
      * [blocked] = الواي فاي ده فيه حجب فعلاً (صيّاد السرعة مالقاش حاجة) ← صيد الحجب نفسه، مش التحويل لصيّاد السرعة
+     * [fresh] (2.99.53) = المستخدم طلب طرق **جديدة** بالذات ← الدواير بتكمّل حتى لو طريقة محفوظة ردّت. من غيرها بيقف عندها (problems.md #107)
      */
-    fun start(ctx: Context, serverKey: String, budgetBytes: Long = BUDGET_BYTES, blocked: Boolean = false) {
+    fun start(ctx: Context, serverKey: String, budgetBytes: Long = BUDGET_BYTES, blocked: Boolean = false, fresh: Boolean = false) {
         if (isRunning()) return
         val app = ctx.applicationContext
         // 2.99.52: على الواي فاي السؤال «مين الأسرع؟» مش «مين بيعدّي؟»
@@ -364,7 +367,7 @@ object ConnectionHunter {
         _state.value = State(running = true, serverKey = serverKey, bytes = carried, status = "جارٍ التجهيز…")
         val link = wantLink
         job = scope.launch {
-            try { hunt(app, serverKey, carried + budgetBytes, link) }
+            try { hunt(app, serverKey, carried + budgetBytes, link, fresh) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 AppLog.e("Hunter", "الصيّاد انقطع", e)
@@ -378,7 +381,7 @@ object ConnectionHunter {
 
     private fun push(a: Attempt) = update { s -> s.copy(recent = (listOf(a) + s.recent).take(6)) }
 
-    private suspend fun hunt(app: Context, serverKey: String, budget: Long, wantLink: Boolean) {
+    private suspend fun hunt(app: Context, serverKey: String, budget: Long, wantLink: Boolean, fresh: Boolean) {
         // 2.83: مابنقفلش الـ VPN — التطبيق مستثنى منه، فتجارب الصيّاد بتطلع على الشبكة الحقيقية حتى والمستخدم متصل
         val store = ProfileStore.get(app)
         val group = ServerGroups.group(store.profiles.value, CredentialsRepository(app).loadAll())
@@ -436,7 +439,7 @@ object ConnectionHunter {
                 racer = null
                 nearMiss.clear(); pollen.clear(); whyCount.clear(); dropSecs.clear(); witnessNote = ""; verdict = null
                 twin = null; lastVerdict = null; twinTries.clear()
-                update { it.copy(traits = "", nearMiss = 0, detective = "", detectiveMore = "") }
+                update { it.copy(traits = "", nearMiss = 0, detective = "", detectiveMore = "", ready = null) }
             }
             account(app, netKey)
             // 2.77: الحد اليومي لكل شبكة (2.99.52: 300 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
@@ -468,6 +471,13 @@ object ConnectionHunter {
                 val total = _state.value.found.size
                 if (total > 0) {
                     finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «الطرق المجرَّبة»)")
+                    return
+                }
+                // 2.99.53 (#107): طريقة محفوظة ردّت رد حقيقي = المستخدم عنده طريق شغّال. قبلها كان بيلف على كل الدواير (في المعمل 5–6 دقايق)
+                // ويقول «دون طرق جديدة» من غير ما يذكرها
+                val works = racer!!.oldWorking()
+                if (works.isNotEmpty() && !fresh) {
+                    finish("تعمل الآن على $netLabel: ${works.joinToString(" و")} — توقّف الصيّاد")
                     return
                 }
                 if (racer!!.serverDown) { WifiHunter.notBlocked(app, netKey); finish("الشبكة تعمل لكن خادمك لا يردّ من أي طريق — تحقق من أنه يعمل، ثم أعد البحث"); return }
@@ -682,7 +692,9 @@ object ConnectionHunter {
                 return
             }
             if (wide) {
-                finish("خلصت كل الدوائر على $netLabel دون طرق جديدة — توقّف الصيّاد. اضغط «ابحث» لتبدأ من جديد")
+                val works = racer?.oldWorking().orEmpty()   // 2.99.53: بحث عن الجديد بالذات ومالقاش — اللي شغّال أصلاً يتقال برضه
+                finish("خلصت كل الدوائر على $netLabel دون طرق جديدة — توقّف الصيّاد. " +
+                    if (works.isEmpty()) "شغّله ثانيةً لتبدأ من جديد" else "ما زالت تعمل: ${works.joinToString(" و")}")
                 return
             }
             update { it.copy(status = "انتهت الجولة $round دون طرق جديدة — تبدأ الجولة ${round + 1} الآن") }
@@ -814,6 +826,9 @@ object ConnectionHunter {
             if (done.isNotEmpty()) AppLog.i("Hunter", "من الطرق التي عملت سابقاً: ${done.count { it.second }} من ${done.size} ما زالت تعمل على $netLabel")
         }
 
+        /** المحفوظة اللي ردّت رد حقيقي دلوقتي (أسماء الطرق من غير تكرار) */
+        fun oldWorking(): List<String> = olds.filter { it.value }.keys.map { ComboLife.routeLabel(cands.getValue(it).profile) }.distinct()
+
         private fun showOlds() {
             val done = olds.map { (id, ok) -> ComboLife.routeSig(cands.getValue(id).profile) to ok }
             update { it.copy(checked = done.size, liveCount = done.count { d -> d.second }, checkedRoutes = done.map { d -> d.first }.toSet().size,
@@ -847,7 +862,7 @@ object ConnectionHunter {
                 tried += key(c)
                 val o = tryCand(app, c, netKey)
                 on(c, o)
-                if (o == Outcome.WIN) settle(c)
+                if (o == Outcome.WIN && settle(c)) update { it.copy(ready = it.ready ?: mine(c)) }
             }
             return if (stop()) RaceRun.End.STOPPED else RaceRun.End.DONE
         }
@@ -985,7 +1000,9 @@ object ConnectionHunter {
             onResult(c, if (ok) Outcome.WIN else Outcome.FULL)
             if (ok) {
                 TriedMethods.markCheck(app, mine(c), netKey, netLabel, true, replied = i.id !in oldIds)
-                update { it.copy(status = "✓ ${ComboLife.routeLabel(c.profile)} ردّت — " + (if (link?.willing == true) "يتصل بها الآن" else "يمكنك الاتصال بها الآن") + "، والتأكيد مستمر (دقيقة ونصف)") }
+                update { it.copy(status = "✓ ${ComboLife.routeLabel(c.profile)} ${if (i.id in oldIds) "ما زالت تعمل" else "ردّت"} — " +
+                    (if (link?.willing == true) "يتصل بها الآن" else "يمكنك الاتصال بها الآن") +
+                    if (i.id in oldIds) "، ويبحث لثوانٍ عن نوع آخر" else "، والتأكيد مستمر (دقيقة ونصف)") }
                 AppLog.i("Hunter", "✓ أول رد حقيقي: ${c.label} (${r.getOrNull()} ms)")
             } else free(i)
             return ok
@@ -996,7 +1013,7 @@ object ConnectionHunter {
             link?.offer(mine(c))
             try {
                 // اللي اتأكد منها قبل كده: الرد الحقيقي كفاية
-                return (i.id in oldIds || settle(c)).also { if (it) won += i.family }
+                return (i.id in oldIds || settle(c)).also { if (it) { won += i.family; update { s -> s.copy(ready = s.ready ?: mine(c)) } } }
             } finally { free(i) }
         }
 
@@ -1209,7 +1226,9 @@ object ConnectionHunter {
         val m = o?.optJSONObject("ports") ?: return ""
         val ks = m.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 0 }
         if (ks.isEmpty()) return ""
-        return "فحص QUIC: " + ks.joinToString(" ") { "$it${if (m.optBoolean(it)) "✓" else "✗"}" }
+        // 2.99.53 (#109): حزمة الفحص إصدارها غريب عشان الخادم يرد عليها، والشبكة ممكن ترميها وتعدّي QUIC العادي ← ✗ هنا مش معناها إن Hysteria2 مقفول
+        val shape = if (ks.none { m.optBoolean(it) } && InvestigatorRules.udpOpen(verdict)) " (تمنع الشبكة حزمة الفحص نفسها، وHysteria2 يمرّ)" else ""
+        return "فحص QUIC: " + ks.joinToString(" ") { "$it${if (m.optBoolean(it)) "✓" else "✗"}" } + shape
     }
 
     /** 2.84: منافذ Hysteria2 (الأساسي و53 و80 و8080 و3 من نطاق التنقّل) — حزمة QUIC صغيرة لكل منفذ (حوالي 2.5 كيلو) */
@@ -1582,6 +1601,16 @@ object ConnectionHunter {
 
     private fun isLate(p: ServerProfile) = (p.protocol.isHysteria && "hy" in lateKinds) || (p.protocol.isAwg && "awg" in lateKinds)
 
+    /**
+     * 2.99.53 (#108): المحقّق شايف إيه في الطريقة دي دلوقتي — لزرار الاتصال: 0 = متوقّع تعدّي · 1 = مانعرفش (أو مفيش حكم حديث) · 2 = متوقّع تتحجب.
+     * نجاح حقيقي على الشبكة دي بعد الحكم أصدق منه.
+     */
+    fun expected(ctx: Context, netKey: String, p: ServerProfile): Int = runCatching {
+        val f = Investigator.last(ctx, netKey)?.takeIf { it.fresh && it.verdict.usable && it.at > brain(ctx.applicationContext).shiftAt(netKey) } ?: return 1
+        if (NetworkMemory.stat(ctx, p.id, netKey).lastOkAt > f.at) return 0
+        InvestigatorRules.rank(f.verdict, wayOf(if (RealitySni.isAuto(p)) p.copy(vSni = "") else p))   // الاسم التلقائي بيتغيّر — مانحكمش بيه
+    }.getOrDefault(1)
+
     /** الطريقة زي ما الشبكة بتشوفها — عشان نعرف حكم المحقّق عليها */
     private fun wayOf(p: ServerProfile, trick: Boolean = false): InvestigatorRules.Way {
         return when {
@@ -1775,7 +1804,8 @@ object ConnectionHunter {
         // 2.84: منفذ Hysteria2 مارِدّش على فحص QUIC ← يتأخر (مابيتشالش)
         val qk = quicOk(app, netKey)
         fun lateUdp(c: Cand) = (c.base.protocol.isHysteria && ("hy" in later || (c.profile.hyPort == 53 && "hy53" in later) ||
-            qk[c.profile.hyPort] == false)) || (c.base.protocol.isAwg && "awg" in later)
+            // 2.99.53 (#109): المحقّق شايف المنفذ ده بيعدّي ← فحص QUIC مابيأخّرهوش
+            (qk[c.profile.hyPort] == false && InvestigatorRules.rank(verdict, wayOf(c.profile)) != 0))) || (c.base.protocol.isAwg && "awg" in later)
         val udpF = if (includeUdp) byOdds(app, netKey, fresh(udp), rnd) else emptyList()
         val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
         // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع

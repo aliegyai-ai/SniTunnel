@@ -366,8 +366,19 @@ class SshVpnService : VpnService() {
         // 2.99.40 (problems.md #90): «خطة الساعة» — لو المختار UDP وUDP عادةً مقفول في الساعة دي على الشبكة دي
         // (من مفكرة الشبكة)، نبدأ بأحسن طريقة TCP نجحت في نفس الساعة، والمختار بعدها على طول
         val base = listOf(profile) + others
-        val first = if (st.autoFallback) hourPlan(profile, net, store) else null
-        val ordered = if (first == null) base else listOf(first) + base.filter { it.id != first.id }
+        // 2.99.53 (problems.md #108): حكم المحقّق و«لا تعمل هنا» بيرتّبوا الزرار كمان. قبلها كان بيجرّب Reality (6 ثواني لكل اسم) والمحقّق
+        // عارف إن TCP للخادم مقفول، وبيبدأ بالمختارة حتى لو عمرها ما نجحت هنا. اللي المستخدم داس عليها بعينها، أو الصيّاد لسه مجرّبها، الأول دايماً
+        val picked = startedBy == BY_USER || startedBy == BY_HUNTER || startedBy == BY_WIFI
+        val expect = base.associate { it.id to com.redteam.snitunnel.net.ConnectionHunter.expected(this, net, it) }
+        val byId = base.associateBy { it.id }
+        val plan = com.redteam.snitunnel.net.RouteMath.connectOrder(
+            if (picked) com.redteam.snitunnel.net.RouteMath.Try(profile.id, 0)
+            else com.redteam.snitunnel.net.RouteMath.Try(profile.id, expect.getValue(profile.id), com.redteam.snitunnel.NetworkMemory.isDead(this, profile.id, net)),
+            others.map { com.redteam.snitunnel.net.RouteMath.Try(it.id, expect.getValue(it.id)) }).map { byId.getValue(it) }
+        if (plan.first().id != profile.id) AppLog.i(TAG, "${profile.name} مؤجَّلة: ${if (expect[profile.id] == 2) "المحقّق يتوقع حجبها على هذه الشبكة" else "لا تعمل على هذه الشبكة"} — نبدأ بـ ${plan.first().name}")
+        val first = if (!st.autoFallback || expect[profile.id] == 0) null
+            else hourPlan(profile, net, store)?.takeIf { com.redteam.snitunnel.net.ConnectionHunter.expected(this, net, it) < 2 }
+        val ordered = if (first == null) plan else listOf(first) + plan.filter { it.id != first.id }
         // Reality تلقائي: كل خادم بيتجرّب بأكتر من اسم يوتيوب (3 للمختار، 2 للبديل) بترتيب الشبكة دي
         // 2.99.52: الواي فاي — أسرع طريق قاسه الصيّاد هنا الأول (بإعداده بالظبط)، والمختار بعده
         val fast = when (startedBy) {
@@ -378,7 +389,7 @@ class SshVpnService : VpnService() {
         val attempts = listOfNotNull(fast).map { 0 to it } + ordered.flatMap { p ->
             val i = base.indexOfFirst { it.id == p.id }.let { if (it < 0) base.size else it }   // 0 = المختار، غيره = بديل
             if (!com.redteam.snitunnel.net.RealitySni.isAuto(p)) listOf(i to p)
-            else com.redteam.snitunnel.net.RealitySni.order(this, net).take(if (i == 0) 3 else 2).map { n -> i to p.copy(vSni = n) }
+            else com.redteam.snitunnel.net.RealitySni.order(this, net).take(if (expect[p.id] == 2) 1 else if (i == 0) 3 else 2).map { n -> i to p.copy(vSni = n) }
         }.filter { it.second != fast }   // اللي بدأنا بيها مابتتعادش
         var lastErr: Exception? = null
         attempts.forEachIndexed { k, (i, p) ->
@@ -1368,7 +1379,8 @@ class SshVpnService : VpnService() {
             ranked = com.redteam.snitunnel.NetworkMemory.rank(this, ids, memNet).filter { it != memProfileId }
         }
         // 2.99.22: نفس ترتيب الطرق (Reality ← Hysteria2 ← AmneziaWG ← Cloudflare ← الباقي)، وReality باسم الشبكة دي
-        for (p0 in ranked.mapNotNull { store.get(it) }.sortedBy { routeRank(it) }) {
+        // 2.99.53 (#108): واللي المحقّق متوقّع حجبه بعد الباقي
+        for (p0 in ranked.mapNotNull { store.get(it) }.sortedWith(compareBy({ com.redteam.snitunnel.net.ConnectionHunter.expected(this, memNet, it) }, { routeRank(it) }))) {
             val p = com.redteam.snitunnel.net.RealitySni.pick(this, p0, memNet)
             val c = try { buildCfg(p) } catch (e: Exception) { AppLog.w(TAG, "تعذّر تجهيز ${p.name}", e); tried += p.id; continue }
             return p to c

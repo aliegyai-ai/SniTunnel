@@ -142,6 +142,7 @@ object FullReport {
                 appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(Locale.US, hunt.bytes / 1048576.0)} ميغابايت" +
                     (hunt.winner?.let { " · الفايز: $it" } ?: "") + (hunt.error?.let { " · خطأ: $it" } ?: ""))
                 hunt.recent.forEach { a -> appendLine("  ${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}") }
+                if (hunt.checkedRoutes > 0) appendLine("الطرق المحفوظة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} تعمل الآن")   // 2.99.53
                 if (hunt.preCheck.isNotBlank()) appendLine(hunt.preCheck)
                 // 2.89: قفلات/فتحات Cloudflare على الشبكة دي (آخر 24 ساعة)
                 // 2.93: + «آخر نجاح» — السطر كان بيبيّن القفل بس (الفتح بيتسجّل بس لو كان فيه حكم قفل شغّال وقتها)

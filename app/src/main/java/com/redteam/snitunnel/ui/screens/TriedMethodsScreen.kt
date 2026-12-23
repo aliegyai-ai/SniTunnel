@@ -156,11 +156,23 @@ fun TriedMethodsScreen(onBack: () -> Unit, onGoHome: () -> Unit, onOpenRings: ()
                     }
                 } else {
                     hunt.error?.let { Text(it, fontSize = 12.sp, color = BrandError) }
-                    Button(onClick = {
+                    // 2.99.53 (#107): نتيجة آخر بحث — ولو فيه طريق شغّال: «اتصل» الأول، والبحث عن جديد بزرار لوحده
+                    if (hunt.serverKey.isNotBlank() && hunt.status.isNotBlank())
+                        Text(hunt.status, fontSize = 13.sp, lineHeight = 18.sp, color = if (hunt.ready != null) SigLime else SigMuted)
+                    val ready = hunt.ready
+                    val enabled = canStart && !busy && fromServer.isNotEmpty()
+                    if (ready != null) {
+                        Button(onClick = { connectTo(TriedMethods.prepare(ctx, ready)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("اتصل بـ \u2068${com.redteam.snitunnel.net.ComboLife.routeLabel(ready)}\u2069")
+                        }
+                        OutlinedButton(onClick = {
+                            MyServer.credId(ctx)?.let { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, it, fresh = true) }
+                        }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ابحث عن طرق جديدة") }
+                    } else Button(onClick = {
                         MyServer.credId(ctx)?.let { com.redteam.snitunnel.net.ConnectionHunter.start(ctx, it) }
-                    }, enabled = canStart && !busy && fromServer.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                        Text("ابحث عن طرق جديدة")
+                        Text("شغّل الصيّاد")
                     }
                 }
             }

@@ -47,6 +47,8 @@ object Investigator {
 
     data class Found(val at: Long, val verdict: Verdict, val facts: String, val kb: Double, val sec: Double) {
         val line get() = InvestigatorRules.line(verdict)
+        /** لسه ينفع نرتّب بيه */
+        val fresh get() = System.currentTimeMillis() - at < TTL
         fun more(): String = buildString {
             appendLine("أرسل الهاتف تجارب صغيرة إلى خادمك، وقال الخادم ما الذي وصله منها:")
             appendLine()
@@ -70,7 +72,7 @@ object Investigator {
 
     /** الحكم اللي الصيّاد يرتّب بيه دلوقتي (أو null) */
     fun verdict(ctx: Context, netKey: String): Verdict? =
-        last(ctx, netKey)?.takeIf { System.currentTimeMillis() - it.at < TTL }?.verdict?.takeIf { it.usable }
+        last(ctx, netKey)?.takeIf { it.fresh }?.verdict?.takeIf { it.usable }
 
     // ---------- المفتاح ----------
 

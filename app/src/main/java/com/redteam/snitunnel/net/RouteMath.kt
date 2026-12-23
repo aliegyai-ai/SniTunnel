@@ -65,6 +65,22 @@ object RouteMath {
         cells.filter { !it.udp && it.ok >= 1 && it.ok * 2 >= it.ok + it.fail }
             .maxWithOrNull(compareBy<HourCell>({ it.ok.toDouble() / (it.ok + it.fail) }, { it.ok }))?.id
 
+    // ---------------- (5) ترتيب زرار الاتصال ----------------
+
+    /** طريقة قدّام زرار الاتصال. [expect] = حكم المحقّق (0 يعدّي · 1 مانعرفش · 2 يتحجب)، [dead] = «لا تعمل هنا» */
+    data class Try(val id: String, val expect: Int = 1, val dead: Boolean = false) {
+        val late get() = if (dead) 3 else expect
+    }
+
+    /**
+     * 2.99.53 (problems.md #108): المختار الأول زي ما هو، **إلا** لو «لا تعمل هنا» أو المحقّق شايفه محجوب وفيه بديل أحسن — ساعتها بيتأخّر
+     * (مابيتشالش). والبدائل بحكم المحقّق، وجوه نفس الدرجة بترتيبها.
+     */
+    fun connectOrder(chosen: Try, others: List<Try>): List<String> {
+        val put = others.any { it.late < 2 } && chosen.late >= 2
+        return (if (put) (listOf(chosen) + others).sortedBy { it.late } else listOf(chosen) + others.sortedBy { it.late }).map { it.id }
+    }
+
     // ---------------- (1) تجميع الأخطاء للتقرير ----------------
 
     data class Line(val time: Long, val error: Boolean, val tag: String, val msg: String)
