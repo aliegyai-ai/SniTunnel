@@ -172,6 +172,9 @@ object FullReport {
                 }
                 if (hunt.tools.isNotBlank()) appendLine(hunt.tools)
             }
+            // 2.99.62 (problems.md #123): رقم الهاتف على الشبكة بيفرق؟ والمشاركة
+            runCatching { com.redteam.snitunnel.net.CellNumber.report(ctx, com.redteam.snitunnel.net.HuntMap.cellNet(ctx)) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }
+            com.redteam.snitunnel.net.TunnelShare.state.value.takeIf { it.on }?.let { appendLine("شارك النفق: ${it.addrs.size} عنوان · ${it.devices} أجهزة" + if (it.error.isBlank()) "" else " · ${it.error}") }
             // 2.99.61 (problems.md #122): كل محطة وصلت لفين
             runCatching { com.redteam.snitunnel.net.HuntMap.report(ctx, com.redteam.snitunnel.net.MyServer.credId(ctx)) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }
             com.redteam.snitunnel.net.WifiHunter.report(ctx, netKey).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }

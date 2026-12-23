@@ -46,385 +46,118 @@ val LAB_TOOLS = listOf(
     LabTool("lab/report", "تقرير شامل", "كل شيء في نص واحد، من غير IP وكلمات مرور", Icons.Outlined.Summarize, com.redteam.snitunnel.ui.theme.Tone.Slate),
     // متابعة
     LabTool("tried", "خادمي", "ربط خادمك، وجلب الطرق منه", Icons.Outlined.Dns, com.redteam.snitunnel.ui.theme.Tone.Olive),
-    LabTool("lab/rings", "عناويني", "عناوين تضيفها أنت، ويبدأ الصيّاد بها", Icons.Outlined.TravelExplore, com.redteam.snitunnel.ui.theme.Tone.Olive),
-    LabTool("lab/book", "دفتر العناوين", "العناوين حسب الشبكة، وباحث العناوين", Icons.Outlined.MenuBook, com.redteam.snitunnel.ui.theme.Tone.Teal),
     LabTool("lab/cflanes", "مسارات Cloudflare", "وضع التوفير: حصة كل عنوان، وما تعلّمه التطبيق، وتجربة قياس الحد", Icons.Outlined.Timeline, com.redteam.snitunnel.ui.theme.Tone.Sea),
     LabTool("lab/panel", "لوحة الخادم", "حالة الخادم وخدماته وسجلاته، وإعادة تشغيل أي خدمة", Icons.Outlined.Terminal, com.redteam.snitunnel.ui.theme.Tone.Amber),
     LabTool("logs", "السجلات", "سجل الأحداث مع فلترة بالمستوى والفئة", Icons.Outlined.ReceiptLong, com.redteam.snitunnel.ui.theme.Tone.Slate),
     LabTool("lab/camo", "خارج التمويه", "تطبيقات تخرج من النفق بعنوانك الحقيقي، لكل شبكة", Icons.Outlined.Visibility, com.redteam.snitunnel.ui.theme.Tone.Olive),
+    LabTool(SHARE_ROUTE, "شارك النفق", "حاسوب أو شاشة على نقطة اتصال هاتفك يستخدمان النفق نفسه", Icons.Outlined.WifiTethering, com.redteam.snitunnel.ui.theme.Tone.Sea),   // 2.99.62
+    LabTool(NUMBER_ROUTE, "رقمك في فودافون", "هل ينجح الاتصال مع رقم أكثر من رقم", Icons.Outlined.SimCard, com.redteam.snitunnel.ui.theme.Tone.Teal),   // 2.99.62
     LabTool("lab/data", "مراقب البيانات", "أي تطبيق يستهلك باقتك أكثر", Icons.Outlined.DataUsage, com.redteam.snitunnel.ui.theme.Tone.Rose),
     // معامل
     LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, com.redteam.snitunnel.ui.theme.Tone.Teal),
     LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
     LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, com.redteam.snitunnel.ui.theme.Tone.Magenta),
-    LabTool("lab/light", "اختبار خفيف", "زمن الاستجابة والسرعة بـ 2 ميغابايت فقط", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Olive),
     LabTool("lab/gtun", "اختبار نفق جوجل", "نفق عبر Google Cloud Run على حسابك: هل يصل، وهل يمر التمويه باسم جوجل، وكم سرعته", Icons.Outlined.Cloud, com.redteam.snitunnel.ui.theme.Tone.Sea),   // 2.99.49
     LabTool(PRUNE_ROUTE, "التقليم", "ما لم تستخدمه من الأدوات والطرق، وإخفاؤه", Icons.Outlined.ContentCut, com.redteam.snitunnel.ui.theme.Tone.Slate),   // 2.99.48
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 2.99.62: الأسئلة الأربعة وترتيب أدواتها (زي المعاينة). العناوين كلها مكانها «الصيّاد» */
+private val GROUPS = listOf(
+    "لا يعمل؟" to listOf("lab/doctor", "logs", HEALTH_ROUTE, "lab/report"),
+    "بطيء؟" to listOf("lab/speed", "lab/diary", NUMBER_ROUTE),
+    "الباقة والتطبيقات" to listOf("lab/data", "lab/camo", SHARE_ROUTE),
+    "خادمي" to listOf("tried", "lab/panel", "lab/auto"))
+/** لسه نازلة: الشارة بتختفي بعد أول فتحة */
+private val NEW_TOOLS = setOf(HEALTH_ROUTE, NUMBER_ROUTE, SHARE_ROUTE)
+
+/** 2.99.62 (problems.md #123): أربع مجموعات بأسئلة المستخدم، وتحت كل أداة آخر قراءة ليها على الشبكة دي (العدّادات الحية بتاعة 2.99.33) */
 @Composable
-fun LabScreen(extraTools: List<LabTool> = emptyList(), onOpen: (String) -> Unit) {
-    // 2.99.33 (طلب علي: «عاوز شيء مبتكر عبقري مناسب»): الصفحة بقت «لوحة عدّادات حيّة» + «ما الذي يزعجك؟».
-    // كل أداة أساسية بتوري آخر قراءة ليها على الشبكة دي، والباقي كلمات صغيرة تحت.
+fun LabScreen(onOpen: (String) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val profiles by com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.collectAsState()
-    val hasPayload = profiles.any { it.protocol.usesPayload }
-    val hasAwg = profiles.any { it.protocol.isAwg }
     val hidden = remember { com.redteam.snitunnel.UsageMeter.hiddenTools(ctx) }   // 2.99.48: المخفية من «التقليم»
-    val all = (LAB_TOOLS + extraTools).filter { t ->
-        if (t.route in hidden) return@filter false
-        when (t.route) {
-            "lab/payload" -> hasPayload
-            "lab/awg" -> hasAwg
+    val all = LAB_TOOLS.filter { t ->
+        t.route !in hidden && when (t.route) {
+            "lab/payload" -> profiles.any { it.protocol.usesPayload }
+            "lab/awg" -> profiles.any { it.protocol.isAwg }
             else -> true
         }
-    }
+    }.associateBy { it.route }
     val pulse by androidx.compose.runtime.produceState<ToolPulse.Pulse?>(null) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ToolPulse.read(ctx) }.getOrNull() }
     }
     val logs by com.redteam.snitunnel.AppLog.entries.collectAsState()
-    val (errs, warns) = remember(logs.size) { ToolPulse.logErrors() }
-    var symptom by com.redteam.snitunnel.ui.components.rememberKept<Int?>("Lab.symptom") { null }
+    val loud = remember(logs.size) { ToolPulse.logErrors() }
+    val share by com.redteam.snitunnel.net.TunnelShare.state.collectAsState()
+    val opened = remember { NEW_TOOLS.filter { com.redteam.snitunnel.UsageMeter.toolOpens(ctx, it) > 0 }.toSet() }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("الأدوات", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("الأدوات", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 14.dp))
+        GROUPS.forEach { (q, routes) ->
+            com.redteam.snitunnel.ui.components.ToolGroup(q, routes.mapNotNull { r -> all[r]?.let { row(it, pulse, loud, share, r in NEW_TOOLS && r !in opened) } }, onOpen)
         }
-        pulse?.let { PulseBanner(it) { onOpen("lab/doctor") } }
-
-        // ── ما الذي يزعجك؟ ──
-        com.redteam.snitunnel.ui.components.SectionLabel("ما الذي يزعجك؟", Modifier.padding(top = 6.dp))
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SYMPTOMS.forEachIndexed { i, s ->
-                val on = symptom == i
-                Text(s.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
-                    color = if (on) SigOnLime else SigText,
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp))
-                        .background(if (on) SigLime else SigSurface)
-                        .border(1.dp, if (on) SigLime else SigLine, RoundedCornerShape(20.dp))
-                        .clickable { symptom = if (on) null else i }
-                        .padding(horizontal = 14.dp, vertical = 8.dp))
-            }
-        }
-        symptom?.let { si ->
-            val s = SYMPTOMS[si]
-            com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth(), border = SigLime) {
-                Text("جرّب بالترتيب", fontSize = 12.sp, color = SigMuted, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp))
-                s.steps.forEachIndexed { n, (route, why) ->
-                    val t = all.firstOrNull { it.route == route } ?: return@forEachIndexed
-                    Row(Modifier.fillMaxWidth().clickable { onOpen(route) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("${n + 1}", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 18.sp, color = SigLime,
-                            modifier = Modifier.width(26.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(why, fontSize = 12.sp, color = SigMuted, lineHeight = 16.sp)
-                        }
-                        Icon(Icons.Filled.ChevronLeft, null, tint = SigMuted)
-                    }
-                }
-            }
-        }
-
-        // ── 2.99.47 (علي: «موافق» على الدمج): 4 أقسام بدل 19 أداة متفرّقة — والمختبر مخفي ورا زرار ──
-        val p = pulse
-        var idx = 0
-        fun tool(route: String) = all.firstOrNull { it.route == route }
-        fun tools(vararg r: String) = r.mapNotNull { tool(it) }
-
-        // 1) لماذا لا يعمل؟
-        com.redteam.snitunnel.ui.components.SectionLabel("لماذا لا يعمل؟", Modifier.padding(top = 6.dp))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            tool("lab/doctor")?.let { t ->
-                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
-                    val d = p?.doctor
-                    if (d == null || d.total == 0) {
-                        Text("لم تُفحص هذه الشبكة بعد", fontSize = 12.sp, color = SigMuted)
-                    } else {
-                        Gauge(d.ok, d.total, Modifier.fillMaxWidth().height(70.dp).padding(top = 6.dp))
-                        Text("${d.ok} سليم" + (if (d.warn > 0) " · ${d.warn} تحذير" else "") + (if (d.fail > 0) " · ${d.fail} عطل" else ""),
-                            fontSize = 12.sp, color = if (d.fail > 0) BrandError else SigMuted, maxLines = 1)
-                        Text(ToolPulse.ago(d.at), fontSize = 11.sp, color = SigMuted)
-                    }
-                }
-            }
-            tool("logs")?.let { t ->
-                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
-                    when {
-                        errs > 0 -> Dot("$errs خطأ في آخر ساعة", BrandError)
-                        warns > 0 -> Dot("$warns تحذير في آخر ساعة", BrandWarn)
-                        else -> Dot("هادئ في آخر ساعة", SigLime)
-                    }
-                }
-            }
-        }
-        tool("lab/diary")?.let { t ->
-            Tile(t, Modifier.fillMaxWidth(), idx++, onOpen, sub = "متى تعمل الطرق خلال اليوم") {
-                val hours = p?.hours
-                if (hours == null || hours.all { it < 0 }) Text("لا اتصالات مسجّلة على هذه الشبكة بعد", fontSize = 12.sp, color = SigMuted)
-                else HourStrip(hours)
-            }
-        }
-
-        ToolChips(tools(HEALTH_ROUTE, "lab/censor", "lab/report"), onOpen)
-
-        // 2) السرعة والباقة
-        com.redteam.snitunnel.ui.components.SectionLabel("السرعة والباقة", Modifier.padding(top = 6.dp))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            tool("lab/speed")?.let { t ->
-                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
-                    val s = p?.speed
-                    if (s == null) Text("لم تُقَس بعد", fontSize = 12.sp, color = SigMuted)
-                    else {
-                        Big(String.format(java.util.Locale.US, "%.1f", s.first), "Mbps")
-                        Text((if (s.second) "عبر النفق" else "مباشر") + " · " + ToolPulse.ago(s.third),
-                            fontSize = 11.sp, color = SigMuted, maxLines = 1)
-                    }
-                }
-            }
-            tool("lab/data")?.let { t ->
-                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
-                    val pct = p?.planPct
-                    if (pct != null) Bar(pct / 100f, if (p?.planWarn == true) BrandError else SigLime)
-                    Text("اليوم " + com.redteam.snitunnel.formatBytes(p?.dataToday ?: 0) +
-                        (if (pct != null) " · الباقة $pct%" else ""), fontSize = 12.sp, color = SigMuted, maxLines = 1)
-                }
-            }
-        }
-        ToolChips(tools("lab/light", "lab/camo"), onOpen)
-
-        // 3) خادمي
-        com.redteam.snitunnel.ui.components.SectionLabel("خادمي", Modifier.padding(top = 6.dp))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            tool("lab/panel")?.let { t ->
-                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
-                    val e = p?.serverErr
-                    val okAt = p?.panelOkAt ?: 0L
-                    if (e == null && okAt > 0 && System.currentTimeMillis() - okAt < 86_400_000L) Dot("آخر دخول ${ToolPulse.ago(okAt)} ✓", SigLime)
-                    else if (e == null) Dot("لا أخطاء في آخر يوم", SigLime)
-                    else Dot((if (e.tool == t.title) "" else "${e.tool}: ") + "خطأ ${ToolPulse.ago(e.at)}", BrandError)   // 2.99.37: من غير تكرار اسم الكارت
-                }
-            }
-            tool("lab/book")?.let { t ->
-                Tile(t, Modifier.weight(1f).fillMaxHeight(), idx++, onOpen) {
-                    if (p == null || p.bookTotal == 0) Text("فارغ", fontSize = 12.sp, color = SigMuted)
-                    else Big("${p.bookWorking}", "يعمل من ${p.bookTotal}")
-                }
-            }
-        }
-        ToolChips(tools("lab/auto", "lab/rings", "tried"), onOpen)
-
-        // 4) المختبر — تجارب مش يومية، مقفول افتراضياً
-        val labTools = tools(*LAB_ROUTES.toTypedArray()) + extraTools.filter { it.route !in LAB_ROUTES }
-        var labOpen by com.redteam.snitunnel.ui.components.rememberKept("Lab.experiments") { false }
-        if (labTools.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { labOpen = !labOpen }
-                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Science, null, tint = SigMuted, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+        // تجارب مش يومية: مقفولة لحد ما تتفتح
+        val lab = LAB_ROUTES.mapNotNull { all[it] }
+        var open by com.redteam.snitunnel.ui.components.rememberKept("Lab.experiments") { false }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (lab.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.5.dp, SigLine, RoundedCornerShape(16.dp)).clickable { open = !open }
+                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("المختبر", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("تجارب لا تحتاجها يومياً (\u2066${labTools.size}\u2069)", fontSize = 12.sp, color = SigMuted)
+                    Text("المختبر", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("${lab.size} تجارب لا تحتاجها يومياً", fontSize = 14.sp, color = SigMuted)
                 }
-                Icon(if (labOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = SigMuted)
+                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "أغلق" else "افتح", tint = SigMuted)
             }
-            if (labOpen) ToolChips(labTools, onOpen)
+            if (open) com.redteam.snitunnel.ui.components.ToolGroup("", lab.map { com.redteam.snitunnel.ui.components.ToolRow(it.route, it.title, it.desc) }, onOpen)
         }
-
         // 2.99.48: «التقليم» — بعد 14 يوم بيقول عدد اللي ماستخدمتوش
-        tool(PRUNE_ROUTE)?.let { t ->
+        all[PRUNE_ROUTE]?.let { t ->
             val ready = remember { com.redteam.snitunnel.UsageMeter.ready(ctx) }
-            val unused = remember { all.count { it.route != PRUNE_ROUTE && com.redteam.snitunnel.UsageMeter.toolOpens(ctx, it.route) == 0 } }
-            com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth().padding(top = 4.dp),
-                border = if (ready && unused > 0) SigLime else SigLine, onClick = { onOpen(t.route) }) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(if (ready) "أدوات لم تفتحها منذ \u2066${com.redteam.snitunnel.UsageMeter.DAYS}\u2069 يوماً: \u2066$unused\u2069 — راجِعها"
-                             else "يجمع استخدامك على هاتفك فقط · اليوم \u2066${com.redteam.snitunnel.UsageMeter.days(ctx)}\u2069 من \u2066${com.redteam.snitunnel.UsageMeter.DAYS}\u2069",
-                            fontSize = 12.sp, color = SigMuted)
-                    }
-                    Icon(Icons.Filled.ChevronLeft, null, tint = SigMuted)
-                }
-            }
+            val unused = remember { all.keys.count { it != PRUNE_ROUTE && com.redteam.snitunnel.UsageMeter.toolOpens(ctx, it) == 0 } }
+            com.redteam.snitunnel.ui.components.ToolGroup("", listOf(com.redteam.snitunnel.ui.components.ToolRow(t.route, t.title,
+                if (ready) "أدوات لم تفتحها منذ ${com.redteam.snitunnel.UsageMeter.DAYS} يوماً: $unused" else "يجمع استخدامك على هاتفك فقط. اليوم ${com.redteam.snitunnel.UsageMeter.days(ctx)} من ${com.redteam.snitunnel.UsageMeter.DAYS}",
+                mood = if (ready && unused > 0) BrandWarn else null)), onOpen)
         }
         Spacer(Modifier.height(16.dp))
     }
 }
 
-/** 2.99.47: «المختبر» — تجارب مش يومية، مخفية ورا زرار */
-private val LAB_ROUTES = listOf("lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload")
+private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload")
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ToolChips(list: List<LabTool>, onOpen: (String) -> Unit) {
-    if (list.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        list.forEach { t ->
-            Row(Modifier.clip(RoundedCornerShape(20.dp)).background(SigSurface)
-                .border(1.dp, SigLine, RoundedCornerShape(20.dp)).clickable { onOpen(t.route) }
-                .padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(t.title, fontSize = 13.sp, maxLines = 1)
-            }
-        }
+/** صف الأداة: القراءة لو فيه، وإلا وصف قصير. اللون للحاجة اللي محتاجة نظرة بس */
+private fun row(t: LabTool, p: ToolPulse.Pulse?, loud: Pair<Int, Int>, share: com.redteam.snitunnel.net.TunnelShare.State, new: Boolean): com.redteam.snitunnel.ui.components.ToolRow {
+    var mood: Color? = null; var extra: (@Composable () -> Unit)? = null
+    fun ago(at: Long) = ToolPulse.ago(at)
+    val line: String = when (t.route) {
+        "lab/doctor" -> { val d = p?.doctor; val l = p?.last
+            when {
+                l != null && !l.ok && (d == null || d.at < l.at) -> { mood = BrandError; "آخر محاولة على ${iso(p.netLabel)} فشلت، ${ago(l.at)}. افحصها." }
+                d == null || d.total == 0 -> "يفحص ويقول السبب"
+                else -> { if (d.fail > 0) mood = BrandError else if (d.warn > 0) mood = BrandWarn; "${d.ok} سليم" + (if (d.warn > 0) "، ${d.warn} تحذير" else "") + (if (d.fail > 0) "، ${d.fail} عطل" else "") + " · ${ago(d.at)}" }
+            } }
+        "logs" -> when { loud.first > 0 -> { mood = BrandError; "${loud.first} خطأ في آخر ساعة" }; loud.second > 0 -> { mood = BrandWarn; "${loud.second} تحذير في آخر ساعة" }; else -> "هادئ في آخر ساعة" }
+        HEALTH_ROUTE -> when { p == null || p.healthBad == 0 -> "البطارية والأذونات والذاكرة"; p.healthBad == 1 -> { mood = BrandError; "إعداد واحد في الهاتف يوقف الاتصال" }; else -> { mood = BrandError; "${p.healthBad} إعدادات في الهاتف توقف الاتصال" } }
+        "lab/report" -> "ترسله لمن يساعدك"
+        "lab/speed" -> p?.speed?.let { "\u2066${String.format(java.util.Locale.US, "%.1f", it.first)} Mbps\u2069 ${if (it.second) "عبر النفق" else "دون النفق"} · ${ago(it.third)}" } ?: "خفيف أو كامل"
+        "lab/diary" -> { val h = p?.hours.orEmpty(); if (h.any { it >= 0 }) extra = { com.redteam.snitunnel.ui.components.HourStrip(h) }; "أفضل ساعات اليوم" }
+        NUMBER_ROUTE -> p?.number?.let { v -> if (v.say == com.redteam.snitunnel.net.CellNumber.Say.MATTERS) mood = SigLime
+            when (v.say) { com.redteam.snitunnel.net.CellNumber.Say.MATTERS -> "الرقم يفرق على شبكتك"; com.redteam.snitunnel.net.CellNumber.Say.SAME -> "لا فرق واضح بين الأرقام"; else -> null } } ?: "أي رقم ينجح أكثر"
+        "lab/data" -> { val pct = p?.planPct; if (pct != null) extra = { com.redteam.snitunnel.ui.components.Bar(pct / 100f, if (p.planWarn) BrandError else SigLime) }; if (p?.planWarn == true) mood = BrandError
+            "اليوم \u2066${com.redteam.snitunnel.formatBytes(p?.dataToday ?: 0)}\u2069" + (if (pct != null) " · استهلكت $pct% من الباقة" else "") }
+        "lab/camo" -> (p?.camoOut ?: 0).let { if (it == 0) "تطبيقات لا تمر من النفق" else "على هذه الشبكة، التطبيقات خارج النفق: $it" }
+        SHARE_ROUTE -> if (!share.on || share.addrs.isEmpty()) "لحاسوب أو شاشة" else { mood = SigLime; if (share.devices > 0) "يعمل الآن، الأجهزة: ${share.devices}" else "يعمل الآن، ولا جهاز بعد" }
+        "tried" -> "ربط خادمك، وجلب الطرق منه"
+        "lab/panel" -> { val e = p?.serverErr; val at = p?.panelOkAt ?: 0L
+            if (e != null) { mood = BrandError; (if (e.tool == t.title) "" else "${e.tool}: ") + "خطأ ${ago(e.at)}" } else if (at > 0 && System.currentTimeMillis() - at < 86_400_000L) "آخر دخول ${ago(at)}" else "حالته وخدماته" }
+        "lab/auto" -> "يضيف طرق خادمك وحده"
+        else -> t.desc
     }
+    return com.redteam.snitunnel.ui.components.ToolRow(t.route, t.title, line, mood, new, extra)
 }
-
-private class Symptom(val title: String, val steps: List<Pair<String, String>>)
-
-/** «ما الذي يزعجك؟»: كل مشكلة ← الأدوات بالترتيب اللي يجرّبها علي */
-private val SYMPTOMS = listOf(
-    Symptom("لا يتصل", listOf(
-        "lab/doctor" to "يفحص الشبكة ويجرّب كل الطرق · دقيقة تقريباً",
-        "lab/censor" to "يحدّد نوع الحجب ومكانه، ويخبر الصيّاد بأي حيلة يبدأ · 20 ثانية",
-        "lab/camo" to "إن كان تطبيق واحد فقط لا يعمل (بنك مثلاً): أخرِجه من النفق",
-        "lab/rings" to "إن كانت كل الطرق مغلقة: يبحث الصيّاد عن عنوان جديد",
-        "lab/panel" to "يتأكد أن الخدمات تعمل على الخادم",
-        "lab/report" to "إن لم يعمل بعد: أرسل التقرير")),
-    Symptom("بطيء", listOf(
-        "lab/speed" to "يقارن سرعة الشبكة المباشرة بسرعة النفق",
-        "lab/light" to "زمن الاستجابة والسرعة بـ 2 ميغابايت فقط",
-        "lab/cflanes" to "إن كان البطء بعد استهلاك معيّن: حدّ Cloudflare")),
-    Symptom("الباقة تنفد بسرعة", listOf(
-        "lab/data" to "أي تطبيق يستهلك الباقة أكثر",
-        "lab/camo" to "أخرِج تطبيقات باقة «سوشيال» من النفق لتُحسب من باقتها",
-        "lab/cflanes" to "وضع التوفير: حصة كل عنوان")),
-    Symptom("ينقطع كثيراً", listOf(
-        HEALTH_ROUTE to "إعدادات الهاتف التي توقف الاتصال والشاشة مغلقة",
-        "lab/diary" to "هل الانقطاع في ساعات معيّنة من اليوم؟",
-        "logs" to "سبب كل انقطاع بالوقت",
-        "lab/report" to "أرسل التقرير إن تكرّر")),
-)
 
 /** 2.99.35: اسم الشبكة الإنجليزي جوه جملة عربية — يتعزل عشان مايتلخبطش («Mobile data · Vodafone») */
 private fun iso(t: String) = "\u2068$t\u2069"
-
-@Composable
-private fun PulseBanner(p: ToolPulse.Pulse, onDoctor: () -> Unit) {
-    val l = p.last
-    val bad = l != null && !l.ok
-    val bg = if (bad) com.redteam.snitunnel.ui.theme.CamoRust else SigLime
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(bg)
-        .then(if (bad) Modifier.clickable(onClick = onDoctor) else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        com.redteam.snitunnel.ui.components.ChameleonIcon(
-            com.redteam.snitunnel.ui.components.ChameleonArt.KhakiSkin, Modifier.size(44.dp, 30.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(when {
-                l == null -> "لم تتصل على ${iso(p.netLabel)} بعد"
-                l.ok -> "آخر اتصال على ${iso(p.netLabel)} نجح"
-                else -> "آخر محاولة على ${iso(p.netLabel)} فشلت"
-            }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SigOnLime, maxLines = 2)
-            Text((l?.let { "${it.name} · ${ToolPulse.ago(it.at)}" } ?: "اضغط «اتصال» في الشاشة الرئيسية") +
-                (if (bad) " · اضغط لفتح طبيب الشبكة" else ""),
-                fontSize = 12.sp, color = SigOnLime.copy(alpha = 0.85f), maxLines = 2)
-        }
-    }
-}
-
-/** 2.99.37: أسماء أقصر للكروت الصغيرة («مسارات Cloudfl…» كانت بتتقص) */
-private val TILE_SHORT = mapOf("lab/cflanes" to "Cloudflare")
-
-@Composable
-private fun Tile(t: LabTool, modifier: Modifier, index: Int, onOpen: (String) -> Unit, sub: String? = null,
-                 content: @Composable ColumnScope.() -> Unit) {
-    com.redteam.snitunnel.ui.components.SigCard(modifier.heightIn(min = 84.dp).riseIn(index), onClick = { onOpen(t.route) }) {
-        // 2.99.35: fillMaxWidth بدل fillMaxSize — كارت السرعة كان بياكل الطول كله ويخفي مراقب البيانات
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(t.icon, null, tint = SigLime, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(TILE_SHORT[t.route] ?: t.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                sub?.let { Text(" — $it", fontSize = 11.sp, color = SigMuted, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun Big(value: String, unit: String) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(value, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 24.sp, color = SigLime)
-        Spacer(Modifier.width(6.dp))
-        Text(unit, fontSize = 11.sp, color = SigMuted, modifier = Modifier.padding(bottom = 4.dp))
-    }
-}
-
-@Composable
-private fun Dot(text: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 12.sp, color = SigMuted, maxLines = 2, lineHeight = 15.sp)
-    }
-}
-
-@Composable
-private fun Bar(f: Float, color: Color) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(SigLimeDim)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(f.coerceIn(0f, 1f)).background(color))
-    }
-}
-
-/** نصف دايرة: السليم من الكل */
-@Composable
-private fun Gauge(ok: Int, total: Int, modifier: Modifier) {
-    val track = SigLimeDim; val fill = if (ok == total) SigLime else if (ok * 2 >= total) BrandWarn else BrandError
-    Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val sw = 10.dp.toPx()
-            val d = minOf(size.width, size.height * 2) - sw
-            val tl = androidx.compose.ui.geometry.Offset((size.width - d) / 2, size.height - d / 2 - sw / 2)
-            val sz = androidx.compose.ui.geometry.Size(d, d)
-            val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawArc(track, 180f, 180f, false, tl, sz, style = st)
-            if (total > 0) drawArc(fill, 180f, 180f * ok / total, false, tl, sz, style = st)
-        }
-        Text("$ok/$total", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 18.sp)
-    }
-}
-
-/** 24 مربع: كل ساعة بلون نسبة النجاح؛ الساعة الحالية ليها إطار */
-@Composable
-private fun HourStrip(hours: List<Double>) {
-    val now = com.redteam.snitunnel.NetDiary.hourNow()
-    // RTL: الصف بيبدأ من اليمين — نخلّي الساعات من الشمال لليمين زي الساعة
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-        Column {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                hours.forEachIndexed { h, r ->
-                    val c = when {
-                        r < 0 -> Color.Transparent
-                        r >= 0.5 -> SigLime.copy(alpha = (0.35f + 0.65f * r.toFloat()))
-                        else -> BrandError.copy(alpha = (0.35f + 0.65f * (1 - r.toFloat())))
-                    }
-                    Box(Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(2.dp)).background(c)
-                        .border(if (h == now) 1.5.dp else 0.5.dp, if (h == now) SigText else SigLine, RoundedCornerShape(2.dp)))
-                }
-            }
-            Row(Modifier.fillMaxWidth()) {
-                listOf("00", "06", "12", "18", "24").forEachIndexed { i, s ->
-                    Text(s, style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 9.sp, color = SigMuted)
-                    if (i < 4) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
 
 /** تبويبات أداة مدموجة (مثلاً السرعة + ترتيب السيرفرات): LabScaffold بيرسمها تحت العنوان */
 class ToolTabs(val title: String, val titles: List<String>, val selected: Int, val onSelect: (Int) -> Unit)

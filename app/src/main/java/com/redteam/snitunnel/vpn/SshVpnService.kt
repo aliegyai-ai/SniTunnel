@@ -707,6 +707,7 @@ class SshVpnService : VpnService() {
                     viaNote())
                 AppLog.i(TAG, "✔ متصل عبر ${connLabel(manager, cfg)} (اتصال خد ${manager.lastConnectMs}ms)")
                 comboStarted()
+                com.redteam.snitunnel.net.TunnelShare.ensure(this)   // 2.99.62: لو المستخدم فاتح «شارك النفق»
 
                 // 5) مراقبة الاتصال وإعادته تلقائياً لو قطع
                 superviseConnection(cfg)
@@ -1662,6 +1663,7 @@ class SshVpnService : VpnService() {
     }
 
     private fun writeTproxyConfig(socksPort: Int, udpgw: Boolean, mapDns: Boolean): String {
+        com.redteam.snitunnel.net.TunnelShare.socksPort = socksPort   // 2.99.62: المشاركة بتمشي ورا hev
         // udpgw: SOCKS5 UDP ASSOCIATE عادي → UdpgwSocks5Server → badvpn-udpgw على السيرفر
         // غير كده: UDP-in-TCP لـ hev-socks5-server على السيرفر
         val udpMode = if (udpgw) "udp" else "tcp"
@@ -1931,6 +1933,7 @@ class SshVpnService : VpnService() {
         } catch (_: Throwable) {}
         try { tunFd?.close() } catch (_: Exception) {}
         tunFd = null
+        com.redteam.snitunnel.net.TunnelShare.socksPort = 0; com.redteam.snitunnel.net.TunnelShare.stop()
         try { keeper?.stop() } catch (_: Exception) {}
         keeper = null
         keeperActive = false

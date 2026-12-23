@@ -43,7 +43,7 @@ object HuntTarget { var key by mutableStateOf<String?>(null) }
  * «الواي فاي» = مين الأسرع، ومحطاته بتتملي مع بعض. (كان جوه «خادمي والصيّاد» وفي ملف كل خادم.)
  */
 @Composable
-fun HuntScreen(onRings: () -> Unit, onPair: () -> Unit, onWays: () -> Unit, onHome: () -> Unit) {
+fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWays: () -> Unit, onHome: () -> Unit) {
     val ctx = LocalContext.current
     val net = rememberNetState(notify = false)
     val wifi by WifiHunter.state.collectAsStateWithLifecycle()
@@ -71,6 +71,10 @@ fun HuntScreen(onRings: () -> Unit, onPair: () -> Unit, onWays: () -> Unit, onHo
         }
         SegmentedTabs(listOf("فودافون", "الواي فاي"), tab) { tab = it }
         if (tab == 0) CellHunt(key, wifiNow, onRings, onWays, onHome) else WifiHunt(key, net.key, onRings)
+        // 2.99.62: كل العناوين مكانها هنا (كانت متفرقة في الأدوات)
+        com.redteam.snitunnel.ui.components.ToolGroup("العناوين", listOf(
+            com.redteam.snitunnel.ui.components.ToolRow("rings", "عناويني", "عناوين تضيفها أنت، ويبدأ البحث بها"),
+            com.redteam.snitunnel.ui.components.ToolRow("book", "دفتر العناوين", "ما نجح وما فشل على كل شبكة، وسرعته"))) { if (it == "rings") onRings() else onBook() }
         Spacer(Modifier.height(16.dp))
     }
 }

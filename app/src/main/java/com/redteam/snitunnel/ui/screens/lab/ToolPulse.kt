@@ -42,6 +42,8 @@ object ToolPulse {
         /** 2.99.38: آخر دخول ناجح للوحة الخادم (0 = ولا مرة) */
         val panelOkAt: Long = 0L,
         val cfOn: Boolean, val cfEngaged: Boolean,
+        /** 2.99.62: إعدادات الهاتف اللي بتوقف الاتصال (صحة التطبيق)، والحكم على أرقام الشبكة */
+        val healthBad: Int = 0, val camoOut: Int = 0, val number: com.redteam.snitunnel.net.CellNumber.Verdict? = null,
     )
 
     fun saveDoctor(ctx: Context, net: String, r: NetworkDoctor.Report) {
@@ -94,6 +96,9 @@ object ToolPulse {
             bookWorking = book.count { e -> (e.on(net)?.ok ?: 0) > 0 && !e.hiddenOn(net) }, bookTotal = book.size,
             serverErr = err, panelOkAt = ServerFail.lastOk(ctx, "لوحة الخادم"),
             cfOn = runCatching { CfSaver.enabled(ctx) }.getOrDefault(false), cfEngaged = CfSaver.engaged,
+            healthBad = runCatching { com.redteam.snitunnel.AppHealth.checks(ctx).count { it.st == com.redteam.snitunnel.AppHealth.St.BAD } }.getOrDefault(0),
+            camoOut = runCatching { com.redteam.snitunnel.AppSettings(ctx).bypassApps(if (net.startsWith("wifi")) "wifi" else "cell").size }.getOrDefault(0),
+            number = runCatching { com.redteam.snitunnel.net.CellNumber.verdict(com.redteam.snitunnel.net.CellNumber.load(ctx, com.redteam.snitunnel.net.HuntMap.cellNet(ctx))) }.getOrNull(),
         )
     }
 

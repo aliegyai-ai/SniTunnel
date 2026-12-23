@@ -141,7 +141,7 @@ fun AppNav() {
                 com.redteam.snitunnel.ui.screens.TriedMethodsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }, onOpenWays = { go("servers") })
             }
             composable("hunt") {
-                com.redteam.snitunnel.ui.screens.HuntScreen(onRings = { nav.navigate("lab/rings") }, onPair = { nav.navigate("tried") },
+                com.redteam.snitunnel.ui.screens.HuntScreen(onRings = { nav.navigate("lab/rings") }, onBook = { nav.navigate("lab/book") }, onPair = { nav.navigate("tried") },
                     onWays = { go("servers") }, onHome = { go("home") })
             }
             composable("servers") {
@@ -183,7 +183,8 @@ fun AppNav() {
             composable("lab/report") { com.redteam.snitunnel.ui.screens.lab.ReportScreen(onBack = { nav.popBackStack() }) }
             composable("lab/hunter") { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) }
             composable("lab/speed") {
-                com.redteam.snitunnel.ui.screens.lab.TabbedTool("اختبار السرعة", listOf("سرعة الشبكة", "ترتيب الخوادم", "المحرّكات"),
+                com.redteam.snitunnel.ui.screens.lab.TabbedTool("اختبار السرعة", listOf("خفيف", "الشبكة", "الخوادم", "المحرّكات"),
+                    { com.redteam.snitunnel.ui.screens.lab.LightTestScreen(onBack = { nav.popBackStack() }) },   // 2.99.62: كان أداة لوحده
                     { com.redteam.snitunnel.ui.screens.lab.SpeedScreen(onBack = { nav.popBackStack() }) },
                     { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) },
                     { com.redteam.snitunnel.ui.screens.lab.EngineBenchScreen(onBack = { nav.popBackStack() }) })
@@ -196,7 +197,8 @@ fun AppNav() {
             composable(com.redteam.snitunnel.ui.screens.lab.PRUNE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.PruneScreen(onBack = { nav.popBackStack() }) }   // 2.99.48
             composable("lab/gtun") { com.redteam.snitunnel.ui.screens.lab.GoogleTunnelScreen(onBack = { nav.popBackStack() }) }   // 2.99.49
             composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/light") { com.redteam.snitunnel.ui.screens.lab.LightTestScreen(onBack = { nav.popBackStack() }) }   // 2.99.24
+            composable(com.redteam.snitunnel.ui.screens.lab.SHARE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.ShareScreen(onBack = { nav.popBackStack() }) }   // 2.99.62
+            composable(com.redteam.snitunnel.ui.screens.lab.NUMBER_ROUTE) { com.redteam.snitunnel.ui.screens.lab.NumberScreen(onBack = { nav.popBackStack() }) }   // 2.99.62
             composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21
             composable("lab/cflanes") { com.redteam.snitunnel.ui.screens.lab.CfLanesScreen(onBack = { nav.popBackStack() }) }   // 2.99.14
             composable("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
