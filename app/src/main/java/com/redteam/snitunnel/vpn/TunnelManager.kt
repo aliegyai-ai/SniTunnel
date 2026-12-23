@@ -161,11 +161,17 @@ class TunnelManager(
 
     private fun connectTeam(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
-        val b = com.redteam.snitunnel.net.TeamBridge(nativeLibDir, workDir, socksPort, cfg.team)
+        val ctx = com.redteam.snitunnel.net.ServerTester.appContext
+        fun make(parallel: Boolean) = com.redteam.snitunnel.net.TeamBridge(nativeLibDir, workDir, socksPort, cfg.team, parallel = parallel,
+            cell = if (parallel && ctx != null) com.redteam.snitunnel.net.PhoneCell(ctx, com.redteam.snitunnel.net.WifiHunter.cellWays(ctx)) else null)
+        var b = make(ctx != null && com.redteam.snitunnel.AppSettings(ctx).parallelOn && com.redteam.snitunnel.net.TeamBond.usable())
         udpOverUdpgw = true
         dnsViaUdpgw = false
         try {
-            b.start()
+            try { b.start() } catch (e: com.redteam.snitunnel.net.TeamBond.Broken) {   // 2.99.58: البرنامج نفسه مااشتغلش ← زي 2.99.57
+                AppLog.w(TAG, "التنزيل المتوازي لم يبدأ — يعمل الاتصال من دونه", e)
+                com.redteam.snitunnel.net.TeamBond.skip(); b.stop(); b = make(false); b.start()
+            }
             team = b
             activeSni = b.label
             lastAddresses = emptyList()
@@ -503,6 +509,12 @@ class TunnelManager(
         val c = ssh ?: return false
         return c.isConnected && c.isAuthenticated
     }
+
+    /** 2.99.58 «التنزيل المتوازي»: الواي فاي راح وبيانات الجوال شايلة اللي مفتوح ([com.redteam.snitunnel.net.TeamBridge.ride]) */
+    val parallel: Boolean get() = team?.parallel == true
+    fun ride(): Boolean = team?.ride() == true
+    val riding: Boolean get() = team?.riding == true
+    fun rideEnd() { team?.rideEnd() }
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {

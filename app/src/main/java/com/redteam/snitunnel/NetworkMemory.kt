@@ -49,6 +49,9 @@ object NetworkMemory {
         }
     }
 
+    /** 2.99.58: التطبيق طالب بيانات الجوال جنب الواي فاي («الداتا تساعد الواي فاي») — وجودها مايخلّيهاش هي الشبكة الأساسية */
+    @Volatile var cellHeld = false
+
     /**
      * الشبكة الحقيقية تحت الـ VPN: (المفتاح، اسم للعرض).
      * - واي فاي: "wifi:<اسم الشبكة>" لو صلاحية الموقع متاحة، وإلا "wifi".
@@ -61,7 +64,8 @@ object NetworkMemory {
         val nets = cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
             .filter { (_, c) -> !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
         // 2.71: الشبكة اللي النت عليها فعلاً (VALIDATED) — واي فاي متوصّل من غير نت مايتحسبش هو الشبكة
-        val cands = nets.filter { it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }.ifEmpty { nets }
+        val mine = if (cellHeld) nets.filter { !it.second.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }.ifEmpty { nets } else nets
+        val cands = mine.filter { it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }.ifEmpty { mine }
         val pick = cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
             ?: cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
             ?: cands.firstOrNull()
@@ -77,6 +81,9 @@ object NetworkMemory {
             else -> "other" to "Other"
         }
     }
+
+    /** مفتاح شبكة بيانات الجوال، حتى والواي فاي هو الشغّال */
+    fun cellKey(ctx: Context): String = "cell:${cellInfo(ctx).first.lowercase()}"
 
     /** اسم شبكة الواي فاي (محتاج صلاحية الموقع والموقع شغّال) — null لو مش متاح */
     fun wifiSsid(ctx: Context): String? = try {

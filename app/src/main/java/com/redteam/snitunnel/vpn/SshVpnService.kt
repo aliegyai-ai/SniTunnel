@@ -67,6 +67,8 @@ class SshVpnService : VpnService() {
             } catch (_: Exception) {}
         }
         private const val TAG = "Service"
+        /** الواي فاي وقع وبيانات الجوال شايلة: نستناه قد إيه قبل ما نعيد الاتصال على بيانات الجوال نفسها */
+        private const val RIDE_MS = 30_000L
         private const val NOTIF_CHANNEL = "sni_tunnel_vpn"
         private const val NOTIF_ID = 1001
         // 8500 كانت كبيرة جدًا وغير واقعية لأي شبكة حقيقية (موبايل داتا/واي فاي) —
@@ -703,6 +705,7 @@ class SshVpnService : VpnService() {
         var healthFails = 0
         var lastStuckProbeAt = 0L
         var activeCfg = cfg
+        var rideAt = 0L; var rideOver = false   // 2.99.58: [TunnelManager.ride]
         val drops = ArrayDeque<Long>()   // أوقات آخر وقعات — لكي مانعيدش كل 5 ثواني بلا نهاية
         // 2.99.6: نوم الهاتف — المعالج بيقف (الشاشة مقفولة) فالإشارات اللي بتخلّي الاتصال عايش مابتتبعتش، وخادم Hysteria2
         // بيقفل الاتصال بعد مهلته (كانت 30 ثانية) ← «received a stateless reset» أول ما الهاتف يصحى (problems.md #59).
@@ -723,7 +726,8 @@ class SshVpnService : VpnService() {
                 napUntil = System.currentTimeMillis() + 90_000
                 val tmw = tunnelManager
                 if (tmw?.isConnected() == true && VpnStateHolder.status.value == VpnStatus.CONNECTED) {
-                    if (healthProbe(tmw.socksPort, 4_000)) {
+                    // 2.99.58: التنزيل المتوازي بيرجّع طرقه لوحده بعد النوم واللي مفتوح بيكمّل — ياخد فرصته
+                    if (healthProbe(tmw.socksPort, if (tmw.parallel) 8_000 else 4_000)) {
                         AppLog.i(TAG, "بعد النوم: الاتصال سليم ✓")
                         healthFails = 0; lastRxChangeAt = System.currentTimeMillis()
                     } else if (shouldRun) {
@@ -763,9 +767,27 @@ class SshVpnService : VpnService() {
                     continue
                 }
             }
+            // 2.99.58 «بيانات الجوال تساعد الواي فاي»: الواي فاي وقع واللي مفتوح كمّل عليها ← نستنى الواي فاي نص دقيقة قبل ما ننقل
+            if (rideAt > 0L) {
+                val back = com.redteam.snitunnel.NetworkMemory.current(this).first == memNet
+                if (back || tunnelManager?.riding != true || System.currentTimeMillis() - rideAt > RIDE_MS) {
+                    val sec = (System.currentTimeMillis() - rideAt) / 1000
+                    rideAt = 0L
+                    if (back) {
+                        netChanged = false; tunnelManager?.rideEnd()
+                        AppLog.i(TAG, "رجع الواي فاي بعد $sec ث — ما كان مفتوحاً لم ينقطع")
+                        tunnelManager?.let { setState(VpnStatus.CONNECTED, "متصل عبر ${connLabel(it, activeCfg)}" + viaNote()) }
+                    } else { netChanged = true; rideOver = true; AppLog.i(TAG, "لم يرجع الواي فاي بعد $sec ث — الانتقال إلى بيانات الجوال") }
+                } else netChanged = false
+            }
+            if (netChanged && !rideOver && memNet.startsWith("wifi") && com.redteam.snitunnel.NetworkMemory.current(this).first != memNet && tunnelManager?.ride() == true) {
+                netChanged = false; rideAt = System.currentTimeMillis()
+                AppLog.w(TAG, "انقطع الواي فاي — ما هو مفتوح يكمل عبر بيانات الجوال حتى ${RIDE_MS / 1000} ث")
+                setState(VpnStatus.CONNECTED, "انقطع الواي فاي — بيانات الجوال تكمل عنه")
+            }
             // ٢) الشبكة اتغيرت: إعادة اتصال فورية (بأنجح سيرفر للشبكة الجديدة لو الحالي ما نجحش عليها من قبل)
             if (netChanged) {
-                netChanged = false
+                netChanged = false; rideOver = false
                 Thread.sleep(1500)   // نستنى الشبكة الجديدة تستقر
                 val (newNet, label) = com.redteam.snitunnel.NetworkMemory.current(this)
                 AppLog.w(TAG, "تغيّرت الشبكة → $label — إعادة اتصال فورية")

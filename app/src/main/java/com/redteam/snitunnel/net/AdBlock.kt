@@ -68,13 +68,18 @@ object AdBlock {
     /** من قارئ سجل Xray: سطر حجب ← بيتعدّ وبيرجع true (مايدخلش السجل) */
     fun onLogLine(line: String): Boolean {
         if (!line.contains("-> $OUT_TAG]")) return false
+        count(AdLists.domainFromLog(line))
+        return true
+    }
+
+    /** طلب إعلان اتقفل (من سجل Xray، أو من «التنزيل المتوازي» اللي بيقفله قبل ما يوصل لـ Xray) */
+    fun count(domain: String?) {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         if (day != today) synchronized(this) { if (day != today) { day = today; total.set(0); byRule.clear() } }
         total.incrementAndGet()
-        AdLists.domainFromLog(line)?.let { byRule.getOrPut(AdLists.ruleFor(it)) { AtomicInteger() }.incrementAndGet() }
+        domain?.let { byRule.getOrPut(AdLists.ruleFor(it)) { AtomicInteger() }.incrementAndGet() }
         val now = System.currentTimeMillis()
         if (now - lastSave > 60_000) save(now)
-        return true
     }
 
     private fun save(now: Long) {

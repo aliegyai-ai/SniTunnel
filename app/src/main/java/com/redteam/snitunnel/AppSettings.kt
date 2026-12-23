@@ -89,6 +89,19 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("keeper_on", false)
         set(v) = sp.edit().putBoolean("keeper_on", v).apply()
 
+    /** 2.99.58: «التنزيل المتوازي» — اتصال واحد متقسّم على أسرع 4 طرق (problems.md #118). مقفول افتراضياً */
+    var parallelOn: Boolean
+        get() = sp.getBoolean("parallel_on", false)
+        set(v) = sp.edit().putBoolean("parallel_on", v).apply()
+
+    /** 2.99.58: «بيانات الجوال تساعد الواي فاي». مقفولة افتراضياً، وبحد يومي [cellHelpMb] */
+    var cellHelpOn: Boolean
+        get() = sp.getBoolean("cell_help_on", false)
+        set(v) = sp.edit().putBoolean("cell_help_on", v).apply()
+    var cellHelpMb: Int
+        get() = sp.getInt("cell_help_mb", 300)
+        set(v) = sp.edit().putInt("cell_help_mb", v).apply()
+
     /** Xray: فتح الاتصالات على 3 عناوين Cloudflare بدل واحد (تجريبي) */
     var multiAddress: Boolean
         get() = sp.getBoolean("multi_address", false)

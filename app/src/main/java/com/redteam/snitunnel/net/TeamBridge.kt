@@ -24,7 +24,8 @@ import java.util.concurrent.TimeUnit
 class TeamLane(val way: WifiWay, val mbps: Double, val profile: ServerProfile, val lead: Boolean = false) { val cfg: TunnelConfig = ConfigBuilder.build(profile) }
 
 /** اللي الشاشة بتعرضه وهو متصل بالفريق */
-data class TeamView(val lanes: List<Row>, val spares: Int, val note: String = "", val warn: Boolean = false) {
+data class TeamView(val lanes: List<Row>, val spares: Int, val note: String = "", val warn: Boolean = false, val bond: BondView? = null) {
+    // [bond] (2.99.58): null = «التنزيل المتوازي» مقفول
     /** [mbps] = السرعة اللحظية، [rated] = سرعته وقت البحث */
     data class Row(val way: WifiWay, val mbps: Double, val rated: Double, val ok: Boolean = true)
     val total get() = lanes.sumOf { it.mbps }
@@ -41,7 +42,9 @@ data class TeamView(val lanes: List<Row>, val spares: Int, val note: String = ""
 class TeamBridge(
     private val nativeLibDir: String, workDir: String, private val socksPort: Int, private val lanes: List<TeamLane>,
     private val adBlock: Boolean = true, private val pingUrl: String = "http://www.gstatic.com/generate_204",
-    private val sources: List<WifiSource> = WifiSource.ALL
+    private val sources: List<WifiSource> = WifiSource.ALL,
+    /** 2.99.58 «التنزيل المتوازي»: [TeamBond] بياخد [socksPort]، ومدخل الفريق العادي بيبقى وراه */
+    parallel: Boolean = false, private val cell: CellHelp? = null
 ) {
     companion object {
         private const val TAG = "TEAM"
@@ -68,6 +71,11 @@ class TeamBridge(
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "team").apply { isDaemon = true } }
     private val all: List<One>
     private val api: Int; private val stat: Int
+    /** مدخل التوزيع العادي في Xray: [socksPort] نفسه، أو ورا [bond] */
+    private val inner: Int
+    private val bond: TeamBond?
+    private val cells: List<CellWay>
+    private val cellOuts = ArrayList<JSONObject>()
     private val brain: TeamBrain
     @Volatile private var proc: Process? = null
     @Volatile private var over = false
@@ -79,16 +87,37 @@ class TeamBridge(
     private val now get() = System.nanoTime() / 1_000_000
 
     init {
-        val free = Race.freePorts(lanes.size * 2 + 2)
-        api = free[0]; stat = free[1]
+        val phone = if (parallel) cell?.ways.orEmpty().take(3) else emptyList()
+        val free = Race.freePorts(lanes.size * 2 + 3 + phone.size)
+        api = free[0]; stat = free[1]; inner = if (parallel) free[lanes.size * 2 + 2] else socksPort
         all = lanes.mapIndexed { i, l ->
             val awgPort = free[2 + lanes.size + i]
             One("w%02d".format(java.util.Locale.US, i), l, free[2 + i], awgPort, if (l.cfg.transport != TransportMode.AMNEZIAWG) null
                 else AwgBridge(nativeLibDir, workDir, awgPort, l.cfg.awgConf, l.cfg.awgEndpoint, 7))
         }
         brain = TeamBrain(all.map { it.id to it.lane.mbps })
+        cells = phone.mapIndexedNotNull { i, p -> runCatching { cellWay("c%02d".format(java.util.Locale.US, i), p, free[lanes.size * 2 + 3 + i]) }.getOrNull() }
+        bond = if (!parallel) null else TeamBond(nativeLibDir, dir, socksPort, inner, all.associate { o ->
+            o.id to (o.port to "${o.awg?.let { KeeperBridge.awgServerAddr(o.lane.cfg.awgConf) } ?: "127.0.0.1"}:${KeeperBridge.SERVER_PORT}") }, cell, cells, adBlock)
     }
 
+    /** طريق على بيانات الجوال: نفس مخرج الطريقة، بس عبر وسيط سوكيتاته مربوطة بالشبكة دي وبيعدّ كل بايت */
+    private fun cellWay(id: String, p: ServerProfile, port: Int): CellWay {
+        val c = ConfigBuilder.build(p); val st = LaneStats(); val via = { cell?.via }
+        val link: LaneLink; val outs: List<JSONObject>
+        if (c.transport == TransportMode.HYSTERIA) {
+            link = UdpLink(c.hyServer, Race.hopPort(c.hyPort, c.hyHop), st, via)
+            outs = listOf(XrayHyBridge(nativeLibDir, dir.path, 0, c.hyServer, c.hyPort, c.hyPassword, c.hySni, c.hyPin, c.hyObfs).outbound(id, "127.0.0.1", link.port))
+        } else {
+            val b = XrayBridge(nativeLibDir, dir.path, c.vServer, c.vPort, c.xrayOuts, emptyList(), c.stream, 0, c.vMux, fragment = c.vFragment, sniMixed = c.vSniMixed, fragMode = c.vFragMode, ech = c.vEch)
+            link = if (b.overUdp) UdpLink(c.vServer, c.vPort, st, via) else TcpLink(c.vServer, c.vPort, st, via)
+            outs = b.laneOutbounds(id, "127.0.0.1", link.port)
+        }
+        link.start(); cellOuts += outs
+        return CellWay(id, port, p.name, link, st)
+    }
+
+    private val ids get() = all.map { it.id } + cells.map { it.id }
     private fun one(id: String) = all.first { it.id == id }
 
     /** Go على أندرويد مابيعرفش DNS الجهاز: الأسماء بتتحل هنا */
@@ -105,14 +134,16 @@ class TeamBridge(
         val ad = if (adBlock) AdBlock.rule() else null
         fun socks(tag: String, port: Int) = JSONObject().put("tag", tag).put("listen", "127.0.0.1").put("port", port).put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
-        val ins = JSONArray().put(socks("socks-in", socksPort).apply { if (ad != null) put("sniffing", AdBlock.sniffing()) })
+        val ins = JSONArray().put(socks("socks-in", inner).apply { if (ad != null) put("sniffing", AdBlock.sniffing()) })
         all.forEach { ins.put(socks("in.${it.id}", it.port)) }
+        cells.forEach { ins.put(socks("in.${it.id}", it.port)) }
         val outs = JSONArray().put(JSONObject().put("tag", "none").put("protocol", "blackhole"))
         all.forEach { o -> outbounds(o).forEach { outs.put(it) } }
+        cellOuts.forEach { outs.put(it) }
         if (ad != null) outs.put(AdBlock.outbound())
         val sys = JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)
         return JSONObject().put("log", JSONObject().put("loglevel", "warning").apply { if (ad == null) put("access", "none") })
-            .put("inbounds", ins).put("outbounds", outs).put("routing", routing(all.map { it.id }, brain.on, ad))
+            .put("inbounds", ins).put("outbounds", outs).put("routing", routing(ids, brain.on, ad))
             .put("stats", JSONObject()).put("policy", JSONObject().put("system", sys))
             .put("api", JSONObject().put("tag", "api").put("listen", "127.0.0.1:$api").put("services", JSONArray().put("RoutingService")))
             .put("metrics", JSONObject().put("tag", "metrics").put("listen", "127.0.0.1:$stat")).toString()
@@ -134,7 +165,7 @@ class TeamBridge(
             val p = run("run", "-c", f.path); proc = p
             Thread({ runCatching { p.inputStream.bufferedReader().forEachLine(::onLog) } }, "team-log").apply { isDaemon = true; start() }
             val t = now
-            while (!Race.answers(all.last().port)) {
+            while (!Race.answers(cells.lastOrNull()?.port ?: all.last().port)) {
                 if (!p.isAlive || now - t > 8000) throw IOException("لم يبدأ المحرّك — $lastError")
                 Thread.sleep(40)
             }
@@ -145,6 +176,7 @@ class TeamBridge(
         brain.started(ok, now)
         if (brain.on.isEmpty()) ok.forEach { brain.join(it, true, now) }
         route()
+        bond?.let { it.start(); it.tick(brain.on); it.awaitUp(2_500) }
         val lead = all[0].takeIf { it.lane.lead && it.id in brain.on }
         say((lead?.let { "متصل ${together(brain.on.size)}، ويبدأ من ${it.name}." } ?: "متصل ${together(brain.on.size)}.") + " إذا ضعف أحدها حلّ مكانه طريق احتياطي.", false)
         AppLog.i(TAG, "أسرع الطرق معاً: ${brain.on.joinToString("، ") { one(it).lane.way.label }} · احتياطي ${brain.spares}")
@@ -211,7 +243,7 @@ class TeamBridge(
         if (on == routed || on.isEmpty()) return true
         val f = File(dir, "route-$socksPort.json")
         val ok = try {
-            f.writeText(JSONObject().put("routing", routing(all.map { it.id }, on, if (adBlock) AdBlock.rule() else null)).toString())
+            f.writeText(JSONObject().put("routing", routing(ids, on, if (adBlock) AdBlock.rule() else null)).toString())
             val p = run("api", "adrules", "--server=127.0.0.1:$api", "--timeout=3", f.path)
             val out = pool.submit<String> { p.inputStream.bufferedReader().readText() }
             if (!p.waitFor(4, TimeUnit.SECONDS)) { p.destroyForcibly(); false }
@@ -230,7 +262,7 @@ class TeamBridge(
         if (over) return
         val on = brain.on
         for (id in on - slots.toSet()) slots.indexOfFirst { it !in on }.let { if (it >= 0) slots[it] = id else slots += id }
-        view.value = TeamView(slots.map { id -> one(id).lane.let { TeamView.Row(it.way, (brain[id]?.bps ?: 0.0) / 1e6, it.mbps, id in on) } }, brain.spares, note, warn)
+        view.value = TeamView(slots.map { id -> one(id).lane.let { TeamView.Row(it.way, (brain[id]?.bps ?: 0.0) / 1e6, it.mbps, id in on) } }, brain.spares, note, warn, bond?.view())
     }
 
     private fun out(ids: List<String>, why: String) {
@@ -247,8 +279,10 @@ class TeamBridge(
             // مفيش حركة من نص دقيقة: القراءة كل 5 ثواني كفاية
             Thread.sleep(if (waiting) 500 else if (now - quietAt > 30_000) 4_000 else 1_000)
             try {
+                if (!over) bond?.tick(brain.on)
+                if (bond?.riding == true) { quietAt = now; publish(); continue }   // مفيش واي فاي نحكم على طرقه
                 val c = counters() ?: continue
-                val sum = c.values.sumOf { it.first + it.second }; if (sum != seen) { seen = sum; quietAt = now }
+                val sum = c.values.sumOf { it.first + it.second } + (bond?.cellBytes ?: 0L); if (sum != seen) { seen = sum; quietAt = now }
                 val ask = brain.tick(now, c)
                 val alive = ask.filter { it.second == TeamBrain.Ask.ALIVE }.map { it.first }
                 if (alive.isNotEmpty()) {
@@ -258,6 +292,9 @@ class TeamBridge(
                     val (a, b) = speeds(id, r)
                     AppLog.i(TAG, "${one(id).name} أبطأ من غيره: ${"%.1f".format(java.util.Locale.US, a)} أمام ${"%.1f".format(java.util.Locale.US, b)} Mbps")
                     if (brain.speed(id, a, b, now)) out(listOf(id), "ضعف")
+                } }
+                bond?.unfit()?.let { id -> if (brain.unfit(id, now)) {
+                    AppLog.w(TAG, "${one(id).name} يعمل لكنه لا يصل إلى خدمة التنزيل المتوازي على الخادم — يحلّ مكانه احتياطي"); route()
                 } }
                 if (now >= wantAt) brain.wanted()?.let { id ->
                     if (brain.join(id, ping(one(id), 4_000), now) && route()) {
@@ -288,8 +325,13 @@ class TeamBridge(
         } } finally { m.stop() }
     }
 
-    fun isAlive() = !over && proc?.isAlive == true
-    fun diag() = "alive=${isAlive()} on=${brain.on.joinToString("+") { one(it).name }} spare=${brain.spares} lastError=$lastError"
+    fun isAlive() = !over && proc?.isAlive == true && bond?.broken != true
+    val parallel get() = bond != null
+    /** 2.99.58: الواي فاي راح وبيانات الجوال جاهزة ← اللي مفتوح يكمّل عليها لحد ما الواي فاي يرجع ([rideEnd]) */
+    fun ride(): Boolean = bond?.ride() == true
+    val riding get() = bond?.ridingOk == true
+    fun rideEnd() { bond?.rideEnd(brain.on) }
+    fun diag() = "alive=${isAlive()}${bond?.let { " ${it.diag()}" } ?: ""} on=${brain.on.joinToString("+") { one(it).name }} spare=${brain.spares} lastError=$lastError"
     /** «أسرع 4 طرق معاً (Hysteria2 وAmneziaWG)» — [WifiHunter] بيعرف منها إن مفتاح AmneziaWG مشغول */
     val label get() = "أسرع ${all.size.coerceAtMost(TeamBrain.SIZE)} طرق معاً (${all.filter { it.awg != null || it.id in brain.on }.map { it.lane.way.family }.distinct().joinToString(" و")})"
 
@@ -297,6 +339,7 @@ class TeamBridge(
         if (over) return
         over = true
         view.value = null
+        bond?.stop()
         all.forEach { o -> o.awg?.let { a -> pool.execute { runCatching { a.stop() } } } }
         proc?.let { p -> runCatching { p.destroy(); if (!p.waitFor(1500, TimeUnit.MILLISECONDS)) p.destroyForcibly() } }
         pool.shutdown()

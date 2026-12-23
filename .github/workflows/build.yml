@@ -72,8 +72,8 @@ jobs:
 
       # 2.97 (علي: «شيله»): GooseRelay اتشال (libgooseclient.so — 3.2 ميجا). البناء القديم في تاريخ الملف لو رجع.
 
+      # كل مرة (مش وقت بناء المحرّكات بس): برامج الخادم بتتبني حتى لو المحرّكات من الكاش
       - uses: actions/setup-go@v5
-        if: steps.engines.outputs.cache-hit != 'true'
         with:
           go-version: 'stable'
           cache: false
@@ -124,7 +124,7 @@ jobs:
 
       # 2.99.25: keeper — «الجلسة الدائمة» (problems.md #77). للموبايل (libkeeper.so) ولخادم لينكس (بيتنشر مع الإصدار
       # عشان server/keeper-setup.sh ينزّله ويتأكد من الـ sha256). Go بس، من غير مكتبات برّه.
-      - name: Build keeper (android arm64 + linux amd64 for the server)
+      - name: Build keeper (android arm64)
         if: steps.engines.outputs.cache-hit != 'true'
         run: |
           set -e
@@ -132,15 +132,29 @@ jobs:
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$NDK_BIN/aarch64-linux-android24-clang" \
             go build -trimpath -ldflags "-s -w -buildid=" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libkeeper.so" ./
-          mkdir -p "$RUNNER_TEMP/keeper-linux"
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -buildid=" -o "$RUNNER_TEMP/keeper-linux/keeper-linux-amd64" ./
-          cd "$RUNNER_TEMP/keeper-linux" && sha256sum keeper-linux-amd64 > keeper-linux-amd64.sha256 && cat keeper-linux-amd64.sha256
+
+      # 2.99.58: برامج الخادم اللي server/port80-door.sh بينزّلها (problems.md #119). بتتبني كل مرة، حتى في البناء السريع والمحرّكات من الكاش:
+      # «التنزيل المتوازي» محتاج التطبيق والخادم يتحدّثوا مع بعض.
+      - name: Build keeper + door (linux amd64 for the server)
+        run: |
+          set -e
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=0
+          for n in keeper door; do
+            mkdir -p "$RUNNER_TEMP/$n-linux"
+            cd "$GITHUB_WORKSPACE/native/$n"
+            go build -trimpath -ldflags "-s -w -buildid=" -o "$RUNNER_TEMP/$n-linux/$n-linux-amd64" ./
+            cd "$RUNNER_TEMP/$n-linux" && sha256sum "$n-linux-amd64" > "$n-linux-amd64.sha256" && cat "$n-linux-amd64.sha256"
+          done
 
       - uses: actions/upload-artifact@v4
-        if: env.QUICK != 'true'
         with:
           name: keeper-linux
           path: ${{ runner.temp }}/keeper-linux/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: door-linux
+          path: ${{ runner.temp }}/door-linux/
 
       # shaper — تهدية الفيديو على الخادم (problems.md #99). للخادم بس، مش جوه التطبيق. server/video-shaper.sh بينزّله من الإصدار.
       - name: Build shaper (linux amd64 for the server)
@@ -379,6 +393,18 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -o /tmp/keeper-linux .
           python3 -u "$GITHUB_WORKSPACE/.github/scripts/keeper_xray_e2e.py" /tmp/xray-linux /tmp/keeper-linux /tmp/keeper-e2e
 
+      # الباب قدّام ws80 (problems.md #119): البرنامج لوحده، وبعدين server/port80-door.sh على systemd حقيقي —
+      # تركيب من غير ما الاتصالات المفتوحة تتقطع، تحديث keeper، قتل وتجميد، برنامج بايظ يرجع لوحده، والرجوع يسيب كل حاجة زي الأول.
+      - name: Test port-80 door — unit, real install next to real Xray
+        timeout-minutes: 8
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE/native/door"
+          go vet ./...
+          go test -race -count=2 ./...
+          CGO_ENABLED=0 go build -trimpath -o /tmp/door-linux .
+          sudo CI=true GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_WORKSPACE/.github/scripts/door_install_test.sh" /tmp/door-linux /tmp/keeper-linux /tmp/xray-linux
+
       # تهدية الفيديو (problems.md #99): البرنامج لوحده، وبعدين السلسلة كاملة بـ Xray وkeeper حقيقيين،
       # وبعدين السكربت نفسه على systemd حقيقي (تركيب، سرعة، إيقاف، قتل المنظّم، رجوع).
       - name: Test video shaper — unit, full chain through real Xray, real install
@@ -452,6 +478,12 @@ jobs:
           name: keeper-linux
           path: keeper-linux/
 
+      # الباب قدّام ws80 — server/port80-door.sh بينزّله من هنا ومعاه keeper (problems.md #119)
+      - uses: actions/download-artifact@v4
+        with:
+          name: door-linux
+          path: door-linux/
+
       # تهدية الفيديو على الخادم — server/video-shaper.sh بينزّله من هنا (problems.md #99)
       - uses: actions/download-artifact@v4
         with:
@@ -477,7 +509,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG موجود — مفيش Release جديد"; exit 0; fi
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER.apk"
           git log -1 --pretty=%B | sed '/^Co-Authored-By/d;/^Claude-Session/d' > notes.md
-          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 witness-linux/witness-linux-amd64 witness-linux/witness-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" "SniTunnel-$VER.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 witness-linux/witness-linux-amd64 witness-linux/witness-linux-amd64.sha256 --title "SNI Tunnel $VER" --notes-file notes.md --target "$GITHUB_SHA"
 
       # نسخة تجريبية من فروع phase-*: Pre-release باسم v<النسخة>-test (Obtainium بيتجاهلها افتراضياً)
       - name: Publish test pre-release (phase branches)
@@ -490,10 +522,10 @@ jobs:
           TAG="v$VER-test"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp app/build/outputs/apk/release/app-release.apk "SniTunnel-$VER-test.apk"
-          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 witness-linux/witness-linux-amd64 witness-linux/witness-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
+          gh release create "$TAG" "SniTunnel-$VER-test.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 shaper-linux/shaper-linux-amd64 shaper-linux/shaper-linux-amd64.sha256 witness-linux/witness-linux-amd64 witness-linux/witness-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (test)" \
             --notes "نسخة تجريبية من فرع ${GITHUB_REF_NAME} — للتجربة قبل النشر" --target "$GITHUB_SHA"
 
-  # ── البناء السريع: للتجربة على الموبايل قبل البناء الكامل. من غير ملفات الخادم، والاختبارات الطويلة مااتشغّلتش عليه ──
+  # ── البناء السريع: للتجربة على الموبايل قبل البناء الكامل. ومعاه keeper وdoor للخادم بس، والاختبارات الطويلة مااتشغّلتش عليه ──
   publish_quick:
     needs: build
     if: ${{ startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]') }}
@@ -506,6 +538,14 @@ jobs:
         with:
           name: SniTunnel-apk
           path: apk/
+      - uses: actions/download-artifact@v4
+        with:
+          name: keeper-linux
+          path: keeper-linux/
+      - uses: actions/download-artifact@v4
+        with:
+          name: door-linux
+          path: door-linux/
       - name: Publish quick pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -515,7 +555,7 @@ jobs:
           TAG="v$VER-quick"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp apk/app-release.apk "SniTunnel-$VER-quick.apk"
-          gh release create "$TAG" "SniTunnel-$VER-quick.apk" --prerelease --title "SNI Tunnel $VER (quick)" \
+          gh release create "$TAG" "SniTunnel-$VER-quick.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (quick)" \
             --notes "بناء سريع للتجربة من فرع ${GITHUB_REF_NAME} — من غير الاختبارات الطويلة" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──

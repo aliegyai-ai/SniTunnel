@@ -465,6 +465,20 @@ object WifiHunter {
     }
     private const val SPARES = 12
 
+    /**
+     * 2.99.58: طرق نفس الخادم على **بيانات الجوال** ([CellHelp]) — اللي نجحت عليها قبل كده الأول، وبعدها اللي مااتجرّبتش.
+     * من غير AmneziaWG: مفتاح واحد، ونسخة تانية منه بتقطع اللي شغّالة في الفريق.
+     */
+    fun cellWays(ctx: Context): List<ServerProfile> = runCatching {
+        val app = ctx.applicationContext; val net = NetworkMemory.cellKey(app)
+        val key = saved(app, NetworkMemory.current(app).first)?.serverKey ?: return emptyList()
+        val mine = ServerGroups.group(ProfileStore.get(app).profiles.value, CredentialsRepository(app).loadAll()).firstOrNull { it.key == key }?.profiles.orEmpty().filter(ConnectionHunter::eligible)
+        val l = (mine + bases(app, key)).distinctBy { it.id }.filter { !it.protocol.isAwg && Race.can(it) && !NetworkMemory.isDead(app, it.id, net) }
+        val rank = NetworkMemory.rank(app, l.map { it.id }, net)
+        l.sortedWith(compareBy<ServerProfile> { ConnectionHunter.expected(app, net, it) == 2 }.thenBy { NetworkMemory.stat(app, it.id, net).ok == 0 }.thenBy { rank.indexOf(it.id) })
+            .take(3).map { RealitySni.pick(app, it, net) }
+    }.getOrElse { AppLog.w(TAG, "طرق بيانات الجوال", it); emptyList() }
+
     /** يتصل بأسرع 4 مع بعض، وعلى الشبكة دي زر الاتصال بيفضل يعمل كده. [id] = يبدأ بالموقع ده. طريق واحد بس؟ اتصال عادي بيه */
     fun connectTeam(ctx: Context, id: String? = null): Boolean {
         val app = ctx.applicationContext

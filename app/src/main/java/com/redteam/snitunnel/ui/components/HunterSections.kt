@@ -35,8 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.redteam.snitunnel.AppSettings
 import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.VpnStatus
+import com.redteam.snitunnel.net.BondView
+import com.redteam.snitunnel.net.PhoneCell
 import com.redteam.snitunnel.net.SpeedLimit
 import com.redteam.snitunnel.net.TeamBridge
 import com.redteam.snitunnel.net.TeamView
@@ -128,6 +131,7 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
                 s.error?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = BrandError) }
                 val t = team
                 if (t != null) Connected(t, s) else Found(s)
+                if (t != null || remember(s.rows, s.udpOnly) { WifiHunter.teamOf(s).first.size > 1 }) ParallelCard(t)
                 TextButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ابدأ من جديد") }
             }
             else -> {
@@ -262,6 +266,69 @@ private fun Connected(t: TeamView, s: WifiHunter.State) {
     else LanesPanel("متصل الآن · سرعتها وقت القياس", s.together.takeIf { it > 0 } ?: t.lanes.maxOfOrNull { it.rated } ?: 0.0, t.spares, t.lanes) { it.rated }
     if (t.note.isNotBlank()) Note(t.note, t.warn)
 }
+
+/** مفتاح في كارت: عنوان، وتحته هو بيعمل إيه */
+@Composable
+private fun CardSwitch(title: String, about: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (enabled) SigText else SigMuted)
+            Text(about, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
+        }
+        Switch(checked = on, onCheckedChange = null, enabled = enabled)
+    }
+
+/** 2.99.58 (#118): «التنزيل المتوازي»، وتحته «بيانات الجوال تساعد الواي فاي» بحدها اليومي. الاتنين مقفولين لحد ما المستخدم يفتحهم */
+@Composable
+private fun ParallelCard(t: TeamView?) {
+    val ctx = LocalContext.current
+    val st = remember { AppSettings(ctx) }
+    var on by remember { mutableStateOf(st.parallelOn) }
+    var cell by remember { mutableStateOf(st.cellHelpOn) }
+    var cap by remember { mutableIntStateOf(st.cellHelpMb) }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CardSwitch("التنزيل المتوازي", "يقسم كل تنزيل على الطرق كلها معاً، بدلاً من طريق واحد لكل تنزيل.", on) {
+            on = it; st.parallelOn = it
+            com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = true)
+        }
+        t?.bond?.takeIf { on }?.let { b -> when (b.st) {
+            BondView.St.ON -> Text(if (b.ways == 0) "يعمل الآن عبر بيانات الجوال وحدها." else "يعمل الآن على ${waysWord(b.ways)}.", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SigLime)
+            BondView.St.STARTING -> Text("جارٍ التشغيل…", fontSize = 14.sp, color = SigMuted)
+            BondView.St.NO_SERVER -> Text("خادمك لم يُحدَّث بعد، فالاتصال يعمل كالمعتاد من دون التنزيل المتوازي. شغّل أمر التحديث على الخادم مرة واحدة.", fontSize = 14.sp, lineHeight = 21.sp, color = BrandWarn)
+        } }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(SigLine))
+        CardSwitch("مساعدة من بيانات الجوال", "تكمل السرعة حتى ${ltr("5 Mbps")} إذا ضعف الواي فاي، ويكمل عليها ما هو مفتوح إذا انقطع." + if (on) "" else " شغّل التنزيل المتوازي أولاً.",
+            cell && on, enabled = on) { cell = it; st.cellHelpOn = it }
+        if (cell && on) {
+            Text("أقصى استهلاك في اليوم", fontSize = 13.sp, color = SigMuted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PhoneCell.CAPS.forEach { mb ->
+                    val me = mb == cap; val s = RoundedCornerShape(12.dp)
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(s).background(if (me) SigLime else SigSurface).border(1.5.dp, if (me) SigLime else SigLine, s)
+                        .selectable(selected = me, role = Role.RadioButton) { cap = mb; st.cellHelpMb = mb }, contentAlignment = Alignment.Center) {
+                        Text(ltr(if (mb >= 1000) "${mb / 1000} GB" else "$mb MB"), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = if (me) SigOnLime else SigText)
+                    }
+                }
+            }
+            val c = t?.bond?.takeIf { it.st != BondView.St.NO_SERVER }?.cell
+            val used = (c?.used ?: remember(t != null) { PhoneCell.usedToday(ctx) }) / 1_000_000
+            val spent = "استُهلك اليوم ${ltr("$used\u00A0MB")} من ${ltr(if (cap >= 1000) "${cap / 1000}\u00A0GB" else "$cap\u00A0MB")}."
+            Text(when (c?.st) {
+                BondView.CellSt.HELPING -> "تساعد الآن بسرعة ${ltr("${f1(c.mbps)} Mbps")}. $spent"
+                BondView.CellSt.READY -> "جاهزة، ولا تُستهلك ما دام الواي فاي سريعاً. $spent"
+                BondView.CellSt.ASKING -> "جارٍ تجهيز بيانات الجوال…"
+                BondView.CellSt.NO_DATA -> "بيانات الجوال مغلقة في الهاتف أو لا تتوفر الآن."
+                BondView.CellSt.SPENT -> "انتهى حد اليوم. تعود غداً، أو الآن إذا رفعت الحد."
+                BondView.CellSt.NO_ANSWER -> "لا يردّ خادمك عبر بيانات الجوال الآن. تُعاد المحاولة كل دقيقة."
+                null -> spent
+            }, fontSize = 14.sp, lineHeight = 21.sp, fontWeight = if (c?.st == BondView.CellSt.HELPING) FontWeight.SemiBold else FontWeight.Normal,
+                color = when (c?.st) { BondView.CellSt.HELPING -> SigLime; BondView.CellSt.NO_DATA, BondView.CellSt.SPENT, BondView.CellSt.NO_ANSWER -> BrandWarn; else -> SigMuted })
+        }
+    }
+}
+private fun waysWord(n: Int) = when (n) { 1 -> "طريق واحد"; 2 -> "طريقين معاً"; 3 -> "ثلاثة طرق معاً"; 4 -> "أربعة طرق معاً"; else -> "$n طرق معاً" }
 
 /** نتيجة البحث قبل الاتصال */
 @Composable

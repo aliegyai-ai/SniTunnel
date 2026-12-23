@@ -11,8 +11,8 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 190
-        versionName "2.99.57"
+        versionCode 191
+        versionName "2.99.58"
         // arm64 بس: كل الموبايلات من 2017 وطالع. نسخة 32-bit كانت بتزوّد ~40 ميجا ومحدش بيستخدمها
         ndk {
             abiFilters 'arm64-v8a'
@@ -56,6 +56,8 @@ android {
     kotlinOptions { jvmTarget = '17' }
 
     buildFeatures { compose true; buildConfig true }
+    // 2.99.58: اختبارات الوحدة بتشغّل كود بيكتب في السجل (android.util.Log) — من غيرها بيرمي «not mocked»
+    testOptions { unitTests.returnDefaultValues = true }
     composeOptions { kotlinCompilerExtensionVersion '1.5.14' }
 
     packaging {

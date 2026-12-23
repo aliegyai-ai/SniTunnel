@@ -126,6 +126,14 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
         return true
     }
 
+    /** 2.99.58: عايش بس مابيوصلش لخدمة «التنزيل المتوازي» (مثلاً جدار الخادم قافلها على AmneziaWG) ← احتياطي ينفع بداله، لو فيه */
+    fun unfit(id: String, now: Long): Boolean {
+        val l = by[id] ?: return false
+        if (l.st != St.ON || spares == 0) return false
+        l.st = St.SLOW; l.bps = 0.0; l.backAt = now + BACK_MAX
+        return true
+    }
+
     /** الفريق ناقص؟ أسرع احتياطي نفحصه عشان يدخل */
     fun wanted(): String? = if (on.size >= n) null else lanes.filter { it.st == St.SPARE }.maxByOrNull { it.mbps }?.id
 

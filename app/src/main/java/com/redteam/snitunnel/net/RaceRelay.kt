@@ -72,15 +72,21 @@ class LaneStats {
 enum class How { OK, DEAD, REFUSED, RESET, SILENT, STALLED, CLOSED, NO_ROUTE, LOCAL }
 
 /** وسيط حارة: 127.0.0.1:[port] → العنوان الحقيقي */
-interface LaneLink : Closeable { val port: Int; fun start() }
+interface LaneLink : Closeable { val port: Int; fun start(); fun cut() {} }   // cut = يقفل المفتوح بس
+
+/** 2.99.58: الاتصال يطلع من شبكة بعينها (بيانات الجوال جنب الواي فاي) بدل الافتراضية */
+interface Via { fun bind(s: Socket); fun bind(s: DatagramSocket); fun resolve(host: String): InetAddress }
 
 /** عنوان الحارة — الاسم بيتحل وقت أول استخدام (الحارة اللي ماجاش دورها مابتسألش DNS) */
 private fun resolve(host: String): InetAddress = InetAddress.getAllByName(host).let { a -> a.firstOrNull { it.address.size == 4 } ?: a.first() }
 
 private val loopback: InetAddress = InetAddress.getByName("127.0.0.1")
 
-/** نفس وسيط [XrayBridge] بالظبط على الشبكة (من غير تأخير Nagle، وكل قطعة بتطلع لوحدها فالتقسيم بيفضل زي ما هو) + عدّاد */
-class TcpLink(private val host: String, private val to: Int, private val st: LaneStats) : LaneLink {
+/**
+ * نفس وسيط [XrayBridge] بالظبط على الشبكة (من غير تأخير Nagle، وكل قطعة بتطلع لوحدها فالتقسيم بيفضل زي ما هو) + عدّاد.
+ * [via] (2.99.58) = الشبكة اللي يطلع منها. بترجّع null؟ يترفض، ومايطلعش من الشبكة الافتراضية أبداً.
+ */
+class TcpLink(private val host: String, private val to: Int, private val st: LaneStats, private val via: (() -> Via?)? = null) : LaneLink {
     private val ss = ServerSocket(0, 16, loopback)
     private val open: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
     private var started = false
@@ -107,7 +113,9 @@ class TcpLink(private val host: String, private val to: Int, private val st: Lan
             if (st.openedAt == 0L) st.openedAt = t0
             st.wire.addAndGet(60)
             try {
-                r.connect(InetSocketAddress(resolve(host), to), 8000)
+                val v = via?.let { it() ?: throw ConnectException("network unreachable") }
+                v?.bind(r)
+                r.connect(InetSocketAddress(v?.resolve(host) ?: resolve(host), to), 8000)
                 if (st.connectMs < 0) st.connectMs = LaneStats.now() - t0
                 st.wire.addAndGet(2 * 60)
             } catch (e: Exception) {
@@ -126,12 +134,14 @@ class TcpLink(private val host: String, private val to: Int, private val st: Lan
     }
 
     private fun pipe(a: Socket, b: Socket, count: (Int) -> Unit) {
-        val buf = ByteArray(32 * 1024); val i = a.getInputStream(); val o = b.getOutputStream()
-        try { while (true) { val n = i.read(buf); if (n < 0) break; count(n); o.write(buf, 0, n); o.flush() } }
+        val buf = ByteArray(32 * 1024)
+        // فتح المجرى جوه الـ try (2.99.58): الطرف ممكن يكون اتقفل قبلها بلحظة، واستثناء في خيط لوحده بيقفل التطبيق كله على أندرويد
+        try { val i = a.getInputStream(); val o = b.getOutputStream(); while (true) { val n = i.read(buf); if (n < 0) break; count(n); o.write(buf, 0, n); o.flush() } }
         catch (e: Exception) { if (!ss.isClosed && e.message?.contains("reset", true) == true) st.resets.incrementAndGet() }
     }
 
-    override fun close() { runCatching { ss.close() }; open.toList().forEach { runCatching { it.close() } } }
+    override fun cut() = open.toList().forEach { runCatching { it.close() } }
+    override fun close() { runCatching { ss.close() }; cut() }
 
     companion object {
         /** 52 = عناوين IP وTCP لكل قطعة 1390 بايت، ونص تأكيد معاها */
@@ -142,7 +152,7 @@ class TcpLink(private val host: String, private val to: Int, private val st: Lan
 }
 
 /** نفس الفكرة لـ UDP (Hysteria2 وAmneziaWG وHTTP/3): كل حزمة بتعدّي زي ما هي. كل منفذ مصدر = سوكيت لوحده ناحية الخادم */
-class UdpLink(private val host: String, private val to: Int, private val st: LaneStats) : LaneLink {
+class UdpLink(private val host: String, private val to: Int, private val st: LaneStats, private val via: (() -> Via?)? = null) : LaneLink {
     private val local = DatagramSocket(0, loopback).apply { runCatching { receiveBufferSize = BUF; sendBufferSize = BUF } }
     private val outs = ConcurrentHashMap<InetSocketAddress, DatagramSocket>()
     private var started = false
@@ -153,14 +163,17 @@ class UdpLink(private val host: String, private val to: Int, private val st: Lan
         started = true
         thread(name = "race-udp", isDaemon = true) {
             val buf = ByteArray(65535)
-            var target: InetAddress? = null
+            var target: InetAddress? = null; var last: Via? = null
             while (!local.isClosed) {
                 val p = DatagramPacket(buf, buf.size)
                 try { local.receive(p) } catch (_: Exception) { if (local.isClosed) break else continue }
                 if (st.openedAt == 0L) st.openedAt = LaneStats.now()
-                val dst = target ?: try { resolve(host).also { target = it } } catch (_: Exception) { st.noRoute.incrementAndGet(); continue }
+                val v = via?.invoke()
+                if (via != null && v == null) { st.noRoute.incrementAndGet(); continue }
+                if (v !== last) { last = v; target = null; cut() }   // السوكيت المربوط بشبكة راحت مابيبعتش تاني
+                val dst = target ?: try { (v?.resolve(host) ?: resolve(host)).also { target = it } } catch (_: Exception) { st.noRoute.incrementAndGet(); continue }
                 val from = InetSocketAddress(p.address, p.port)
-                val s = outs.getOrPut(from) { DatagramSocket().also { o -> st.dials.incrementAndGet(); back(o, from) } }
+                val s = outs[from] ?: try { DatagramSocket(null).also { o -> v?.bind(o); if (!o.isBound) o.bind(InetSocketAddress(0)); st.dials.incrementAndGet(); outs[from] = o; back(o, from) } } catch (_: Exception) { st.noRoute.incrementAndGet(); continue }
                 st.sent(p.length, p.length + 28L)
                 try { s.send(DatagramPacket(buf, p.length, dst, to)) }
                 catch (e: Exception) { if (!local.isClosed && e.message?.contains("unreachable", true) == true) st.noRoute.incrementAndGet() }
@@ -179,7 +192,8 @@ class UdpLink(private val host: String, private val to: Int, private val st: Lan
         }
     }
 
-    override fun close() { runCatching { local.close() }; outs.values.forEach { runCatching { it.close() } } }
+    override fun cut() { outs.values.forEach { runCatching { it.close() } }; outs.clear() }
+    override fun close() { runCatching { local.close() }; cut() }
 
     private companion object { const val BUF = 1 shl 20 }
 }
