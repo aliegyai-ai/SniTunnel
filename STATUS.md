@@ -2,27 +2,23 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-23 10:40** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-23 11:07** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.55** (versionCode 188)، آخر تعديل 2026-12-23 10:18.
+- **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.55** (versionCode 188)، آخر تعديل 2026-12-23 10:41.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.54-test** — 2026-12-23 10:23.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.55-test** — 2026-12-23 11:06.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-16 10:44.
-  - `phase-5-ui` قدّام main بـ 282 commit ووراه بـ 0.
+  - `phase-5-ui` قدّام main بـ 283 commit ووراه بـ 0.
 - **رقم المشكلة الجاي في `docs/problems.md`:** **112** (أعلى رقم مستخدم في كل الفروع: 111).
-
-## ⚠️ تنبيهات
-
-- `phase-5-ui`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51284926414).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.55 (188) | 2026-12-23 10:18 | 2.99.55: طرق SSH بتدخل بمفتاح التطبيق — SSH-TLS كانت بتترفض على أي شب… | +282 / −0 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51284926414) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.55 (188) | 2026-12-23 10:41 | docs: حكم غلط بالصدفة في معمل المحقّق (#100) [skip ci] | +283 / −0 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/51284926414) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −0 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-16 10:44 | docs: مشكلة setup-reality رقمها 31 بدل 9 (رقم 9 في phase-5-ui واخد مف… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
@@ -43,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.55-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.55-test) | تجريبي (Pre-release) | 2026-12-23 11:06 |
 | [v2.99.54-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.54-test) | تجريبي (Pre-release) | 2026-12-23 10:23 |
 | [v2.99.53-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.53-test) | تجريبي (Pre-release) | 2026-12-23 09:16 |
 | [v2.99.52-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.52-test) | تجريبي (Pre-release) | 2026-12-23 07:57 |
@@ -50,10 +47,10 @@
 | [v2.99.50-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.50-test) | تجريبي (Pre-release) | 2026-12-22 22:14 |
 | [v2.99.49-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.49-test) | تجريبي (Pre-release) | 2026-12-22 21:18 |
 | [v2.99.48-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.48-test) | تجريبي (Pre-release) | 2026-12-22 13:13 |
-| [v2.99.47-test](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.47-test) | تجريبي (Pre-release) | 2026-12-22 11:39 |
 
 ## آخر التعديلات على `phase-5-ui`
 
+- 2026-12-23 10:41 · `f7cc554` · docs: حكم غلط بالصدفة في معمل المحقّق (#100) [skip ci]
 - 2026-12-23 10:18 · `f0b6bae` · 2.99.55: طرق SSH بتدخل بمفتاح التطبيق — SSH-TLS كانت بتترفض على أي شبكة
 - 2026-12-23 09:58 · `1807534` · 2.99.54: زر «ثبّت» — يحاول على طريقة واحدة بس ومابينقلش لغيرها
 - 2026-12-23 09:30 · `102c1a9` · docs: يوم الضابط للنسخة القديمة في القياس النهائي (#106) [skip ci]
@@ -65,7 +62,6 @@
 - 2026-12-23 06:49 · `e909a9e` · 2.99.52: الصيّاد قسمين (فودافون / الواي فاي) + السباق + الترزي + بحث Cloudflare الجديد + معمل «فودافون المزيّفة»
 - 2026-12-22 23:56 · `c0e87f3` · 2.99.51: توثيق — CI نجح والإصدار التجريبي نزل (#101) [skip ci]
 - 2026-12-22 23:18 · `f2518ef` · 2.99.51: «توأم فودافون» — جدول مين بيعدّي من إيه، والتقسيم شغّال على Reality (#101)
-- 2026-12-22 22:16 · `8e9c512` · 2.99.50: توثيق نجاح CI للمحقّق (#100) [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
