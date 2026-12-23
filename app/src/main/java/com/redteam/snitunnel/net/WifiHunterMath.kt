@@ -14,10 +14,14 @@ data class WifiSample(val mbps: Double, val respMs: Double = 0.0, val loadMs: Do
 /** كل اللي عرفناه عن طريق واحد (id = [LINE] ← الخط من غير نفق) */
 data class WifiScore(
     val way: WifiWay, val stage: Int = 0, val mbps: Double = 0.0, val respMs: Double = 0.0, val loadMs: Double = 0.0,
-    val upMbps: Double = 0.0, val runs: List<Double> = emptyList()
+    val upMbps: Double = 0.0, val runs: List<Double> = emptyList(),
+    /** وقت القياس (0 = دلوقتي، لسه ماتحفظش)، وكام مرة وقع وقت الاتصال من بعده */
+    val at: Long = 0, val fails: Int = 0
 ) {
     val ok get() = mbps > 0
     val pageMs get() = WifiHunterMath.pageMs(respMs, loadMs, mbps)
+    /** 2.99.56 (طلب علي): «القاعدة الأساسية: الطرق اللي بتوصل 5 ميجا هي المقبولة» — من قياس كفاية، مش من أول عيّنة صغيرة */
+    val accepted get() = stage >= 2 && mbps >= WifiHunterMath.GOOD
 
     companion object { const val LINE = "line" }
 }
@@ -33,6 +37,8 @@ object WifiHunterMath {
     /** الطريق وصل للسرعة الكاملة لو جاب النسبة دي من الخط */
     const val FULL = 0.9
     private const val MIN_TAIL_NS = 30_000_000L
+    /** أقل سرعة لطريق مقبول (Mbps) */
+    const val GOOD = 5.0
 
     fun median(x: List<Double>): Double {
         if (x.isEmpty()) return 0.0
@@ -106,6 +112,21 @@ object WifiHunterMath {
             r >= 0.6 -> Verdict.PARTIAL
             else -> Verdict.DIRECT
         }
+    }
+
+    /**
+     * ترتيب الاحتياطي وقت الاتصال: [first] الأول، وبعده في كل مرة الطريق اللي **أقل شبه** باللي قبله (بروتوكول أو منفذ أو اسم مختلف)،
+     * والأسرع بين المتساويين. لو الأول وقع لأن الشبكة قفلت منفذه، اللي بعده مش على نفس المنفذ.
+     */
+    fun backups(rows: List<WifiScore>, n: Int, first: WifiScore? = rows.firstOrNull()): List<WifiScore> {
+        val out = ArrayList<WifiScore>()
+        if (first != null) out += first
+        val rest = rows.filter { it.accepted && it.way.id != first?.way?.id }.sortedBy { it.pageMs }.toMutableList()
+        while (out.size < n && rest.isNotEmpty()) {
+            val used = out.flatMap { WifiHunterBrain.causesOf(it.way) }.groupingBy { it }.eachCount()
+            out += rest.minByOrNull { r -> WifiHunterBrain.causesOf(r.way).sumOf { used[it] ?: 0 } }!!.also { rest -= it }
+        }
+        return out.take(n)
     }
 
     /** سرعة كل موقع: أحسن قياس في أعلى مرحلة لكل اسم — عشان نقول «المواقع السريعة» */

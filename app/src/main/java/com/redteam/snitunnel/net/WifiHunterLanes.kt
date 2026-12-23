@@ -38,6 +38,13 @@ class WifiHunterLanes(private val busy: (ServerProfile) -> Boolean = { false }, 
     /** طرق Xray مفتوحة ببلاش (مابتبعتش حاجة لوحدها)، فاللي بيتقفل هو AmneziaWG */
     override fun close(w: WifiWay) { if (w.solo) sessions.remove(w.id)?.let { it.release(w.id); it.close() } }
 
+    /** المحرّك اللي كل طرقه خلصت بيتقفل (البحث العميق = عشرات الدفعات) */
+    override fun retire(ways: List<WifiWay>) {
+        val gone = ways.mapNotNull { sessions.remove(it.id) }.toSet()
+        val used = sessions.values.toSet()
+        gone.filter { it !in used }.forEach { it.close() }
+    }
+
     fun closeAll() { over = true; sessions.values.toSet().forEach { it.close() }; sessions.clear() }
 
     private companion object { const val HANDSHAKE_SEC = 4 }

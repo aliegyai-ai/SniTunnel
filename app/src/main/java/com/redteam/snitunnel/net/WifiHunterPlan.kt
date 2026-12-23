@@ -23,10 +23,20 @@ object WifiHunterPlan {
     val NAMES = listOf("www.youtube.com", "www.speedtest.net", "www.google.com", "www.facebook.com", "fast.com", "www.tiktok.com",
         "www.instagram.com", "i.ytimg.com", "www.netflix.com", "www.microsoft.com", "store.steampowered.com", "www.apple.com")
     private val AWG_NAMES = listOf("www.google.com", "www.speedtest.net", "www.facebook.com", "fast.com")
+    /** 2.99.56: أسماء زيادة للبحث العميق و«Hysteria2 وAmneziaWG فقط» — مكالمات وألعاب ومتاجر ومواقع مصرية زحمة */
+    val MORE = listOf("www.whatsapp.com", "discord.com", "zoom.us", "meet.google.com", "play.google.com", "www.twitch.tv", "open.spotify.com",
+        "teams.microsoft.com", "www.epicgames.com", "www.roblox.com", "www.ea.com", "www.gstatic.com", "static.xx.fbcdn.net", "scontent.xx.fbcdn.net",
+        "www.cloudflare.com", "cdn.jsdelivr.net", "www.linkedin.com", "www.snapchat.com", "x.com", "web.telegram.org", "www.pinterest.com", "www.wikipedia.org",
+        "www.amazon.eg", "www.jumia.com.eg", "www.yallakora.com", "www.filgoal.com", "www.youm7.com", "shahid.mbc.net", "www.primevideo.com", "www.samsung.com")
+    /** منافذ ألعاب معروفة جوه مدى تنقّل المنافذ (الخادم بيحوّل المدى كله لـ Hysteria2) */
+    private val GAME_PORTS = listOf(27015, 20001, 30120, 28015, 25565, 34197, 36500, 23000)
     private val REALITY_PORTS = listOf(2053, 5228)
     private val HY_PORTS = listOf(53, 80, 8080)
     private const val CF_IPS = 9
     private const val CROSS = 5
+    private const val UDP_FIRST = 28
+    private const val AWG_FIRST = 10
+    private const val CF_DEEP = 24
 
     fun isReality(p: ServerProfile) = p.protocol.isXray && p.vSecurity.equals("reality", true)
 
@@ -79,6 +89,53 @@ object WifiHunterPlan {
             out += cfs.drop(1).take(4).map { cf(it, cfIps[0]) }
             out += listOf(2053, 8443).map { cf(cfs[0], cfIps[0], it) }
         }
+        return out.distinctBy { it.way.id }
+    }
+
+    /** الاسم المكتوب في الطريقة نفسها الأول، وبعده أسماء علي */
+    private fun udpNames(bases: List<ServerProfile>, mine: List<String>) =
+        (bases.filter { it.protocol.isHysteria }.map { it.hySni.trim().lowercase() } + mine + NAMES + MORE).filter { '.' in it && '|' !in it }.distinct()
+
+    /** منافذ من مدى تنقّل المنافذ بتاع الخادم نفسه: المعروفة اللي جواه، ولو قليلة نكمّل بمنافذ موزّعة عليه */
+    internal fun rangePorts(hop: String, n: Int = GAME_PORTS.size): List<Int> {
+        val r = hop.replace(" ", "").split(',').mapNotNull { x ->
+            val a = x.substringBefore('-').toIntOrNull(); val b = x.substringAfter('-').toIntOrNull()
+            if (a == null || b == null || b < a) null else a..b }
+        if (r.isEmpty()) return emptyList()
+        val known = GAME_PORTS.filter { p -> r.any { p in it } }
+        val spread = r.flatMap { x -> (1..n).map { x.first + (x.last - x.first) * it / (n + 1) } }
+        return (known + spread).distinct().take(n)
+    }
+
+    /**
+     * 2.99.56 «Hysteria2 وAmneziaWG فقط»: أول سباق على الاتنين دول. كل طريق اسم مختلف، ونص الطرق على 443 والنص التاني كل واحد على
+     * منفذ مختلف — فلو الخنق بالاسم أو بالمنفذ بيبان من أول 15 طريق.
+     */
+    fun buildUdp(bases: List<ServerProfile>, mine: List<String> = emptyList()): List<WifiItem> {
+        val out = ArrayList<WifiItem>()
+        val names = udpNames(bases, mine)
+        bases.firstOrNull { it.protocol.isHysteria }?.let { h ->
+            val far = rangePorts(h.hyHop)
+            val ports = listOf(53, 80, 8080).flatMapIndexed { i, p -> listOf(p) + far.drop(i * 2).take(2) } + if (h.hyHop.isBlank()) emptyList() else listOf(0)
+            out += names.take(UDP_FIRST).mapIndexed { i, n -> hy(h, n, if (i % 2 == 0) 443 else ports[i / 2 % ports.size]) }
+        }
+        bases.firstOrNull { it.protocol.isAwg }?.let { a -> out += (listOf("") + mine.take(3) + AWG_NAMES + NAMES).distinct().take(AWG_FIRST).map { awg(a, it) } }
+        return out.distinctBy { it.way.id }
+    }
+
+    /** 2.99.56: كل اللي البحث العميق ممكن يجرّبه — كل اسم على كل منفذ، وكل نوع Cloudflare على كل عنوان. [WifiHunterBrain] بيختار منهم */
+    fun pool(bases: List<ServerProfile>, cfIps: List<String>, mine: List<String> = emptyList()): List<WifiItem> {
+        val out = ArrayList<WifiItem>()
+        val names = udpNames(bases, mine)
+        bases.firstOrNull { it.protocol.isHysteria }?.let { h ->
+            val ports = listOf(443) + HY_PORTS + rangePorts(h.hyHop) + if (h.hyHop.isBlank()) emptyList() else listOf(0)
+            for (n in names) for (p in ports) out += hy(h, n, p)
+        }
+        bases.firstOrNull { it.protocol.isAwg }?.let { a -> out += (listOf("") + names).map { awg(a, it) } }
+        bases.firstOrNull(::isReality)?.let { r ->
+            for (n in (listOf(r.vSni.trim()) + YtNames.ALL).filter { it.isNotBlank() }.distinct()) for (p in (listOf(r.vPort, 443) + REALITY_PORTS).distinct()) out += reality(r, n, p)
+        }
+        for (b in cfBases(bases).take(5)) for (ip in cfIps.take(CF_DEEP)) for (p in listOf(443, 2053, 8443)) out += cf(b, ip, p)
         return out.distinctBy { it.way.id }
     }
 

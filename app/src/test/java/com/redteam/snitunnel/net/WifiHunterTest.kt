@@ -55,6 +55,9 @@ class WifiHunterTest {
         }
         override suspend fun up(w: WifiWay, bytes: Long, maxMs: Long) = 1.0
         override fun close(w: WifiWay) { opened -= w.id }
+        override fun retire(ways: List<WifiWay>) { ways.forEach { opened -= it.id } }
+        /** السرعة الحقيقية على متوسط الخط، بعد أي «أول شوية سريعين» */
+        fun real(id: String): Double { val k = ways.getValue(id); return if (k.dead) 0.0 else min(line * k.eff, k.cap) }
         /** زمن الصفحة الحقيقي على متوسط الخط */
         fun page(id: String): Double { val k = ways.getValue(id); return if (k.dead) Double.POSITIVE_INFINITY else WifiHunterMath.pageMs(k.rtt * 4, k.rtt * 4.5, min(line * k.eff, k.cap)) }
     }
@@ -196,5 +199,156 @@ class WifiHunterTest {
         val some = ways.take(4)
         val o = runBlocking { WifiHunterRace(sim, some, some.map { it.id }.toSet(), maxBytes = 40_000_000).run() }
         assertTrue("${o.ms} ${o.bytes}", o.best != null && o.ms < 35_000 && o.bytes < 40_000_000)
+    }
+
+    // ---------- 2.99.56: البحث العميق ----------
+
+    /** عالم فيه سبب واحد أو اتنين للبطء: الاسم، أو المنفذ، أو Hysteria2 كله. [free] = كام ميجا بتعدّي قبل الخنق */
+    private fun deepWorld(kind: String, line: Double, pool: List<WifiWay>, r: Random): Map<String, Truth> {
+        val sites = pool.map { it.site }.distinct(); val ports = pool.filter { it.family == "Hysteria2" }.map { it.port }.distinct()
+        val fastSites = sites.shuffled(r).take(maxOf(2, sites.size / 6)).toSet(); val fastPorts = ports.shuffled(r).take(3).toSet()
+        val slow = 0.8 + 2.2 * r.nextDouble()
+        return pool.associate { w ->
+            val udp = w.family == "Hysteria2" || w.family == "AmneziaWG"
+            val good = when (kind) {
+                "names" -> w.site in fastSites
+                "ports" -> w.port in fastPorts || !udp && r.nextBoolean()
+                "both" -> w.site in fastSites && (w.port in fastPorts || w.family == "AmneziaWG")
+                "udp" -> !udp
+                else -> true
+            }
+            w.id to Truth(if (good) 1e9 else slow, 75 + 40 * r.nextDouble(), 0.9, free = if (good) 0.0 else 0.5, dead = r.nextInt(15) == 0)
+        }
+    }
+
+    private val rich = bases.map { if (it.protocol.isHysteria) it.copy(hyHop = "20000-40000") else it }
+    private val udpOnly = rich.filter { it.protocol.isHysteria || it.protocol.isAwg }
+
+    private fun deep(line: Double, kind: String, seed: Long, onlyUdp: Boolean, goal: Int, mb: Long, min: Int, quit: () -> Boolean = { false }): Triple<WifiHunterRace.Outcome, Sim, List<WifiWay>> {
+        val ips = (1..20).map { "104.16.0.$it" }
+        val pool = WifiHunterPlan.pool(if (onlyUdp) udpOnly else rich, ips).map { it.way }
+        val first = (if (onlyUdp) WifiHunterPlan.buildUdp(udpOnly) else WifiHunterPlan.build(rich, ips)).map { it.way }
+        val control = if (onlyUdp) WifiHunterPlan.build(rich, ips).map { it.way }.filter { it.family == "Reality" || it.family == "Cloudflare" }.distinctBy { it.family } else emptyList()
+        val all = (pool + first + control).distinctBy { it.id }
+        val sim = Sim(line, line, deepWorld(kind, line, all, Random(seed * 31 + kind.hashCode())), seed)
+        val o = runBlocking { WifiHunterRace(sim, first, deep = WifiHunterRace.Deep(pool, goal, mb * 1_000_000, min * 60_000L, 60, control), quit = quit).run() }
+        return Triple(o, sim, all)
+    }
+
+    @Test fun deepSearchCollectsOnlyWaysThatReach5() {
+        val out = StringBuilder()
+        for (only in listOf(false, true)) for (kind in listOf("names", "ports", "both", "same")) for (line in listOf(12.0, 40.0)) {
+            var ok = 0; var bad = 0; var ms = 0L; var mb = 0.0; var tried = 0; val n = 20; var few = 0; var share = 0.0; var top = 0
+            for (i in 0 until n) {
+                val (o, sim, all) = deep(line, kind, i * 13L + 5, only, 20, 300, 8)
+                val got = o.scores.filter { it.accepted }
+                val b = got.count { sim.real(it.way.id) < 4 }; bad += b; ok += got.size - b; ms += o.ms; mb += o.bytes / 1e6; tried += o.tried
+                if (got.size < 15) few++
+                share += all.count { sim.real(it.id) >= 5 } * 1.0 / all.size
+                if (sim.real(o.best!!.way.id) >= 5) top++
+                assertTrue("$kind $line: ${o.bytes}", o.bytes <= 310_000_000)
+            }
+            out.append(String.format(java.util.Locale.US, "%-4s %-6s line %4.0f: accepted %.1f (wrong %.2f) of %.0f tried, %2.0f%% of all are fast | %3ds %4.0f MB | <15: %d | best fast %d/%d\n",
+                if (only) "udp" else "all", kind, line, ok * 1.0 / n, bad * 1.0 / n, tried * 1.0 / n, share * 100 / n, ms / n / 1000, mb / n, few, top, n))
+            assertTrue("$out", bad <= n * 0.4 && ok >= n * 14 && few <= n / 5)
+        }
+        println(out)
+    }
+
+    /** الشبكة بتهدّي Hysteria2 وAmneziaWG بكل اسم ومنفذ: ولا طريق مقبول، والطريق التاني بيوضّح إن العيب في UDP مش في الخادم */
+    @Test fun saysWhenTheNetworkSlowsAllUdp() {
+        for (i in 1L..8L) {
+            val (o, _, _) = deep(30.0, "udp", i, true, 20, 300, 8)
+            assertTrue("${o.scores.filter { it.accepted }}", o.scores.count { it.accepted } == 0)
+            assertTrue("${o.control}", o.control!!.mbps >= 5)
+            assertTrue("صبر محدود: ${o.tried} ${o.bytes}", o.tried in 60..140 && o.bytes < 200_000_000)
+        }
+        // الخط نفسه 3 ميجا: ولا طريق يقدر يوصل 5
+        val (slow, _, _) = deep(3.0, "same", 4, false, 20, 300, 8)
+        assertEquals(0, slow.scores.count { it.accepted }); assertTrue(slow.best != null)
+    }
+
+    @Test fun stoppingKeepsWhatWasFound() {
+        var asked = 0
+        val (o, _, _) = deep(40.0, "names", 3, false, 60, 1000, 30) { ++asked > 260 }
+        val n = o.scores.count { it.accepted }
+        assertTrue("$n", n in 1..59); assertTrue(o.best != null)
+    }
+
+    @Test fun brainBlamesTheRightCause() {
+        val pool = WifiHunterPlan.pool(udpOnly, emptyList()).map { it.way }.filter { it.family == "Hysteria2" }
+        fun w(n: String, p: Int) = pool.first { it.site == n && it.port == p }
+        val b = WifiHunterBrain(pool)
+        b.learn(w("fast.com", 53), true)
+        // fast.com بريء، فالذنب على 443
+        listOf("fast.com", "www.google.com", "www.apple.com").forEach { b.learn(w(it, 443), false) }
+        assertTrue(b.chance(w("www.tiktok.com", 53)) > 2 * b.chance(w("www.tiktok.com", 443)))
+        assertTrue(b.chance(w("fast.com", 80)) > b.chance(w("fast.com", 443)))
+        val next = b.next(8, listOf(w("fast.com", 53)))
+        assertTrue("$next", next.none { it.port == 443 } && next.map { it.port }.distinct().size >= 5 && next.map { it.site }.distinct().size >= 5)
+        assertEquals(8, next.distinctBy { it.id }.size); assertTrue(b.next(5000, emptyList()).none { it in next })
+    }
+
+    @Test fun backupsAreDifferentFromEachOther() {
+        fun h(site: String, port: Int, m: Double, st: Int = 2) = WifiScore(WifiWay("h|$site|$port", "Hysteria2", site, port, ""), st, m, 300.0)
+        val best = h("a.com", 443, 30.0, 3)
+        val rows = listOf(best, h("b.com", 443, 28.0), h("a.com", 53, 26.0), h("c.com", 27015, 9.0), h("d.com", 443, 4.0), h("e.com", 53, 40.0, 1),
+            WifiScore(WifiWay("a|x.com", "AmneziaWG", "x.com", 0, "", solo = true), 2, 7.0, 300.0))
+        val l = WifiHunterMath.backups(rows, 4).map { it.way.id }
+        assertEquals(best.way.id, l[0]); assertEquals("a|x.com", l[1]); assertEquals("h|c.com|27015", l[2])
+        assertTrue("أقل من 5 أو عيّنة صغيرة بس = مش مقبول", WifiHunterMath.backups(rows, 9).none { it.way.site == "d.com" || it.way.site == "e.com" })
+    }
+
+    @Test fun udpPlanSeesEveryPortAndNameEarly() {
+        val l = WifiHunterPlan.buildUdp(udpOnly, listOf("my.example.com"))
+        assertEquals(setOf("Hysteria2", "AmneziaWG"), l.map { it.way.family }.toSet())
+        val hy = l.filter { it.way.family == "Hysteria2" }
+        assertEquals("كل طريق باسم مختلف", hy.size, hy.map { it.way.site }.distinct().size)
+        assertTrue("${hy.map { it.way.port }}", hy.map { it.way.port }.distinct().size >= 9 && hy.map { it.way.port }.containsAll(listOf(443, 53, 80, 8080, 0)))
+        assertTrue("الاسم المكتوب في الطريقة وأسماء علي الأول", hy.take(2).any { it.way.site == "my.example.com" })
+        val pool = WifiHunterPlan.pool(rich, listOf("104.16.0.1", "172.67.0.1"), listOf("my.example.com"))
+        assertTrue("${pool.size}", pool.size > 500); assertTrue(pool.map { it.way.id }.containsAll(l.map { it.way.id }))
+        for (i in l + pool.filterIndexed { k, _ -> k % 17 == 0 }) { val b = WifiHunterPlan.of(i.way.id, rich)!!; assertEquals(i.profile, b.profile); assertEquals(i.way, b.way) }
+        // من غير تنقّل منافذ على الخادم: ولا منفذ من المدى
+        val bare = WifiHunterPlan.pool(bases.map { it.copy(hyHop = "") }, emptyList()).map { it.way.port }.toSet()
+        assertTrue("$bare", bare.none { it >= 20000 })
+        assertTrue(WifiHunterPlan.rangePorts("30000-30100").let { r -> r.size == 8 && r.all { it in 30000..30100 } })
+    }
+
+    private fun ok(id: String, m: Double = 20.0, at: Long = 0, stage: Int = 2, fails: Int = 0) =
+        WifiScore(WifiWay("h|$id|443", "Hysteria2", id, 443, id), stage, m, 300.0, at = at, fails = fails)
+
+    @Test fun backupListGrowsAndForgetsWhatFailed() {
+        val day = 24 * 3600_000L; val now = 100 * day
+        val before = listOf(ok("a", at = now - day), ok("b", at = now - 2 * day), ok("old", at = now - 9 * day), ok("slow", 3.0, at = now - day), ok("c", at = now - day, fails = 1))
+        // الجولة دي: x كسب، a اتقاس تاني، وb اتجرّب ووقع
+        val r = WifiHunter.merge(listOf(ok("x", 30.0, stage = 3), ok("a", 15.0), ok("y", 2.0)), before, setOf("h|x|443", "h|a|443", "h|y|443", "h|b|443"), now)
+        assertEquals(listOf("x", "a", "c", "y"), r.map { it.way.site })
+        assertEquals("القديم بوقته، والجديد بوقت دلوقتي", listOf(now, now, now - day, now), r.map { it.at })
+        // ولا طريق وصل 5: الأسرع بيفضل الأول برضه
+        assertEquals(listOf("z", "a"), WifiHunter.merge(listOf(ok("z", 3.0, stage = 3)), before.take(1), setOf("h|z|443"), now).map { it.way.site })
+    }
+
+    @Test fun failedWayGoesLastThenDisappears() {
+        val rows = listOf(ok("a", 30.0), ok("b"), ok("c"))
+        fun ids(l: List<WifiScore>) = l.map { it.way.site }
+        val one = WifiHunter.demote(rows, setOf("h|a|443"), "h|c|443")
+        assertEquals("اللي فتح بقى الأول، واللي وقع بقى الأخير", listOf("c", "b", "a"), ids(one))
+        assertEquals(listOf("c", "b"), ids(WifiHunter.demote(one, setOf("h|a|443"), null)))
+        assertEquals("ولا طريق محفوظ تاني نافع = قياس جديد", emptyList<String>(), ids(WifiHunter.demote(listOf(ok("a")), setOf("h|a|443"), null)))
+        assertEquals("التاني كان في النهائي وقريب منه", listOf("n"), ids(WifiHunter.demote(listOf(ok("m", 3.0, stage = 3), ok("n", 2.5, stage = 3)), setOf("h|m|443"), null)))
+        assertEquals(emptyList<String>(), ids(WifiHunter.demote(listOf(ok("m", 3.0, stage = 3), ok("n", 0.4, stage = 3)), setOf("h|m|443"), null)))
+    }
+
+    @Test fun noteIsHonestWhenNothingReaches5() {
+        fun st(line: Double, udp: Boolean, c: WifiScore?, rows: List<WifiScore> = listOf(ok("a", 2.0, stage = 3))) = WifiHunter.State(at = 1, verdict = Verdict.DIRECT, line = sc("L", "line", line),
+            rows = rows, best = rows.firstOrNull(), udpOnly = udp, control = c, tried = 64)
+        val r = WifiScore(WifiWay("r|x|443", "Reality", "x", 443, "Reality · x"), 2, 22.0, 300.0)
+        assertTrue(WifiHunter.note(st(3.0, true, r)).contains("سرعة الخط المباشر نفسه الآن 3.0"))
+        assertTrue(WifiHunter.note(st(30.0, true, r)).contains("Reality إلى 22.0 Mbps"))
+        assertTrue(WifiHunter.note(st(30.0, true, r.copy(mbps = 1.0))).contains("بين الشبكة والخادم"))
+        assertTrue(WifiHunter.note(st(30.0, false, null)).contains("30.0 Mbps"))
+        assertEquals("", WifiHunter.note(st(30.0, true, null, listOf(ok("a")))))
+        assertTrue(WifiHunter.headline(st(30.0, true, null, emptyList()).copy(verdict = Verdict.NONE)).startsWith("لم يفتح Hysteria2"))
     }
 }

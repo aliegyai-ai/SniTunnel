@@ -19,6 +19,8 @@ interface WifiProbe {
     suspend fun down(w: WifiWay, bytes: Long, maxMs: Long, conns: Int, ping: Boolean = false): WifiSample
     suspend fun up(w: WifiWay, bytes: Long, maxMs: Long): Double
     fun close(w: WifiWay)
+    /** الدفعة دي خلصت ومش راجعين لها: المحرّك بتاعها يتقفل */
+    fun retire(ways: List<WifiWay>)
     /** كل اللي اتنزّل واترفع من أول السباق */
     val used: Long
     fun now(): Long
@@ -31,6 +33,8 @@ interface WifiProbe {
  *  2. تصفية: عيّنة صغيرة من كل طريق — الفتح بالتوازي، والتنزيل واحد واحد (اتنين مع بعض بيقسموا الخط فالفرق بيضيع)
  *  3. نصف نهائي: عيّنة أكبر لأحسن [semi]، وعليهم تركيبة «أحسن اسم × أحسن منفذ»
  *  4. النهائي: أحسن [finals] ومعاهم الخط المباشر، جولات ورا بعض (أ ب ج ج ب أ) عشان تغيّر الخط يقع على الكل بالتساوي، والوسيط هو الحكم
+ *  5. 2.99.56 الاحتياطي ([deep]): [WifiHunterBrain] بيختار من مئات التركيبات، وكل واحد لازم يثبت إنه بيوصل 5 Mbps
+ *     ([WifiHunterMath.GOOD]). لو لقى أسرع من الفايز بيعيد النهائي بينهم
  */
 class WifiHunterRace(
     private val probe: WifiProbe,
@@ -40,15 +44,26 @@ class WifiHunterRace(
     private val cross: (List<WifiScore>) -> List<WifiWay> = { emptyList() },
     private val maxBytes: Long = MAX_BYTES,
     private val maxMs: Long = MAX_MS,
+    private val deep: Deep? = null,
+    /** المستخدم قال «كفاية»: اللي اتلقى يتحفظ */
+    private val quit: () -> Boolean = { false },
     private val onStep: (Step) -> Unit = {}
 ) {
-    enum class Phase { LINE, SCREEN, SEMI, FINAL, DONE }
+    enum class Phase { LINE, SCREEN, SEMI, FINAL, MORE, DONE }
+
+    /**
+     * البحث عن الاحتياطي بعد السباق: لحد [goal] طريق مقبول، أو [maxBytes]/[maxMs] (من أول السباق كله)، أو [patience] محاولة من غير ولا
+     * طريق مقبول. [pool] = كل اللي ممكن يتجرّب. [control] = طرق من نوع تاني بتتقاس بس لو مفيش ولا واحد عدّى — عشان نعرف العيب في مين
+     */
+    class Deep(val pool: List<WifiWay>, val goal: Int, val maxBytes: Long, val maxMs: Long, val patience: Int, val control: List<WifiWay> = emptyList())
 
     data class Step(val phase: Phase, val done: Int, val of: Int, val sites: List<Pair<String, WifiSample>>, val line: WifiScore,
-                    val scores: List<WifiScore>, val best: WifiScore?, val now: String = "")
+                    val scores: List<WifiScore>, val best: WifiScore?, val now: String = "", val tried: Int = 0)
 
     data class Outcome(val line: WifiScore, val sites: List<Pair<String, WifiSample>>, val scores: List<WifiScore>, val best: WifiScore?,
-                       val verdict: WifiHunterMath.Verdict, val ms: Long, val bytes: Long)
+                       val verdict: WifiHunterMath.Verdict, val ms: Long, val bytes: Long,
+                       /** كام طريق اتجرّب فعلاً، وأحسن طريق من النوع التاني لو اتقاس (null = ماكانش له داعي) */
+                       val tried: Int = scores.size, val control: WifiScore? = null)
 
     companion object {
         const val MAX_BYTES = 130_000_000L
@@ -63,6 +78,11 @@ class WifiHunterRace(
         private const val MIN_SCREEN = 12
         /** كل دول من كل البروتوكولات ومفيش واحد فتح = الشبكة بتحجب، مش بطيئة */
         private const val ALL_DEAD = 20
+        private const val BATCH = 12
+        /** الإثبات: 2 ميجا بايت أو 1.8 ثانية (اللي بيوصل 5 Mbps بينزّل فيها 1.1 ميجا) */
+        private const val PROOF = 2_000_000L
+        /** كام مرة ورا بعض الخط نفسه يطلع واقع قبل ما نوقف */
+        private const val MAX_DIPS = 6
     }
 
     private val lineWay = WifiWay(WifiScore.LINE, WifiScore.LINE, "", 0, "الخط من غير نفق")
@@ -70,14 +90,17 @@ class WifiHunterRace(
     private var sites = emptyList<Pair<String, WifiSample>>()
     private val scores = LinkedHashMap<String, WifiScore>()
     private var same = false
+    private var control: WifiScore? = null
+    private var capBytes = maxBytes
+    private var capMs = maxMs
     private val t0 = probe.now()
 
     private val ms get() = probe.now() - t0
-    private fun left(share: Double) = ((maxBytes - probe.used) * share).toLong().coerceAtLeast(40_000)
-    private fun over(byteShare: Double, msShare: Double) = probe.used >= maxBytes * byteShare || ms >= maxMs * msShare
+    private fun left(share: Double) = ((capBytes - probe.used) * share).toLong().coerceAtLeast(40_000)
+    private fun over(byteShare: Double, msShare: Double) = probe.used >= capBytes * byteShare || ms >= capMs * msShare || quit()
     private fun best() = scores.values.filter { it.ok }.maxWithOrNull(compareBy<WifiScore> { it.stage }.thenByDescending { it.pageMs })
     private fun step(p: Phase, done: Int, of: Int, now: String = "") =
-        onStep(Step(p, done, of, sites, line, scores.values.toList(), best(), now))
+        onStep(Step(p, done, of, sites, line, scores.values.toList(), best(), now, scores.size))
 
     suspend fun run(): Outcome {
         step(Phase.LINE, 0, 1)
@@ -86,9 +109,11 @@ class WifiHunterRace(
         sites.map { it.second }.filter { it.ok }.maxByOrNull { it.mbps }?.let { line = line.copy(mbps = it.mbps, respMs = it.respMs, loadMs = it.loadMs) }
         screen()
         semi()
-        val best = finals()
+        var best = finals(WifiHunterMath.keep(scores.values.filter { it.stage == 2 }, if (same) FINALS / 2 else FINALS, 1, slack = 1.6, always = known).map { it.way })
+        if (deep != null) best = more(deep, best)
         step(Phase.DONE, 1, 1)
-        return Outcome(line, sites, scores.values.toList(), best, WifiHunterMath.verdict(best, line, maxOf(line.mbps, sites.maxOfOrNull { it.second.mbps } ?: 0.0, line.runs.maxOrNull() ?: 0.0)), ms, probe.used)
+        return Outcome(line, sites, scores.values.toList(), best, WifiHunterMath.verdict(best, line, maxOf(line.mbps, sites.maxOfOrNull { it.second.mbps } ?: 0.0, line.runs.maxOrNull() ?: 0.0)), ms, probe.used,
+            scores.size, control)
     }
 
     /** المعروف الأول، وبعدين واحد من كل بروتوكول بالدور: أول إجابة مفيدة بتيجي بدري */
@@ -177,8 +202,8 @@ class WifiHunterRace(
         }
     }
 
-    private suspend fun finals(): WifiScore? {
-        var run = WifiHunterMath.keep(scores.values.filter { it.stage == 2 }, if (same) FINALS / 2 else FINALS, 1, slack = 1.6, always = known).map { it.way }
+    private suspend fun finals(contenders: List<WifiWay>): WifiScore? {
+        var run = contenders
         if (run.isEmpty()) return null
         val got = HashMap<String, MutableList<WifiSample>>()
         val rounds = if (same) ROUNDS - 1 else ROUNDS
@@ -212,5 +237,82 @@ class WifiHunterRace(
         line = line.copy(upMbps = probe.up(lineWay, ub, 1500))
         scores[win.way.id] = win
         return win
+    }
+
+    // ---------- 2.99.56: الاحتياطي ----------
+
+    private fun accepted() = scores.values.filter { it.accepted }
+
+    /**
+     * بيوصل 5 Mbps فعلاً؟ عيّنة صغيرة بترفض البطيء بأقل بيانات، وبعدها تنزيل كفاية عشان يعدّي «أول شوية سريعين» اللي بعض الشبكات
+     * بتسيبهم قبل الخنق. قريب من الحد؟ قياس تاني والحكم على المتوسط.
+     */
+    private suspend fun prove(w: WifiWay): WifiSample {
+        val good = WifiHunterMath.GOOD
+        val a = probe.down(w, 300_000, 800, 1)
+        if (a.mbps < good / 2) return a
+        val b = probe.down(w, PROOF, 1800, 3)
+        if (b.mbps < good * 0.75 || b.mbps > good * 1.25) return b
+        return b.copy(mbps = (b.mbps + probe.down(w, PROOF, 1800, 3).mbps) / 2)
+    }
+
+    private suspend fun more(d: Deep, first: WifiScore?): WifiScore? {
+        val brain = WifiHunterBrain(d.pool + ways.filter { it.id !in scores })
+        for (s in scores.values) when {
+            s.accepted -> brain.learn(s.way, true)
+            s.stage >= 2 || !s.ok -> brain.learn(s.way, false)
+            // عيّنة صغيرة: بتلمّح بس، واللي في النص مابيتحسبش
+            s.mbps < WifiHunterMath.GOOD / 2 -> brain.learn(s.way, false, 0.5)
+            s.mbps >= WifiHunterMath.GOOD * 1.5 -> brain.learn(s.way, true, 0.4)
+        }
+        capBytes = d.maxBytes; capMs = d.maxMs
+        // اللي نقارن بيه لو طريق فرصته عالية وقع: الفايز نفسه، وإلا الخط المباشر
+        val ref = accepted().filter { !it.way.solo }.minByOrNull { it.pageMs }?.way ?: lineWay.takeIf { line.mbps >= WifiHunterMath.GOOD * 1.3 }
+        suspend fun lineIsUp(): Boolean = ref == null || probe.open(ref) != null && probe.down(ref, 700_000, 1100, 3).mbps >= WifiHunterMath.GOOD
+        val again = HashSet<String>()
+        var tries = 0; var dips = 0; var okAt = Long.MIN_VALUE / 2; var go = true
+        while (go) {
+            if (over(0.88, 0.9) || accepted().size >= d.goal || accepted().isEmpty() && tries >= d.patience) break
+            val batch = brain.next(BATCH, accepted().map { it.way })
+            if (batch.isEmpty()) break
+            probe.prepare(batch)
+            each(batch) { _, w, up ->
+                step(Phase.MORE, accepted().size, d.goal, w.label)
+                val s = if (up) prove(w) else WifiSample(0.0)
+                if (quit()) { go = false; return@each false }   // اتقطع في النص: مش حكم على الطريق
+                val pass = s.mbps >= WifiHunterMath.GOOD
+                // كان متوقع يعدّي ووقع: يمكن الخط نفسه هو اللي وقع في اللحظة دي
+                if (!pass && brain.chance(w) >= 0.4 && probe.now() - okAt > 4000) {
+                    if (!lineIsUp()) {
+                        if (again.add(w.id)) brain.putBack(w)
+                        go = ++dips < MAX_DIPS
+                        return@each go
+                    }
+                    okAt = probe.now(); dips = 0
+                }
+                if (pass) { okAt = probe.now(); dips = 0 }
+                tries++
+                scores[w.id] = WifiScore(w, 2, s.mbps, s.respMs)
+                brain.learn(w, pass)
+                probe.close(w)
+                step(Phase.MORE, accepted().size, d.goal)
+                !over(0.88, 0.9) && accepted().size < d.goal && (accepted().isNotEmpty() || tries < d.patience)
+            }
+            probe.retire(batch)
+        }
+        if (accepted().isEmpty() && !quit()) for (w in d.control) {
+            step(Phase.MORE, 0, d.goal, w.label)
+            probe.prepare(listOf(w))
+            val s = if (probe.open(w) != null) prove(w) else WifiSample(0.0)
+            if (control.let { it == null || it.mbps < s.mbps }) control = WifiScore(w, 2, s.mbps, s.respMs)
+            probe.close(w)
+            if (s.mbps >= WifiHunterMath.GOOD) break
+        }
+        // حد من الجداد أسرع من الفايز؟ النهائي بيتعاد بينهم (العيّنة لوحدها مابتحكمش)
+        val new = scores.values.filter { it.stage == 2 && it.ok && it.way.id != first?.way?.id && it.pageMs < (first?.pageMs ?: Double.POSITIVE_INFINITY) * 0.9 }
+            .sortedBy { it.pageMs }.take(FINALS - 1).map { it.way }
+        if (new.isEmpty() || quit()) return first ?: scores.values.filter { it.stage == 2 && it.ok }.minByOrNull { it.pageMs }
+        probe.prepare(new)
+        return finals(listOfNotNull(first?.way) + new) ?: first
     }
 }

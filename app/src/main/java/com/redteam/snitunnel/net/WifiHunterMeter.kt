@@ -22,6 +22,7 @@ interface WifiLanes {
     /** بروكسي SOCKS5 بتاع الطريق (بيرجّع نفسه لو مفتوح)، أو استثناء لو مافتحش */
     suspend fun open(w: WifiWay): Proxy
     fun close(w: WifiWay)
+    fun retire(ways: List<WifiWay>) = Unit
 }
 
 /** موقع بننزّل منه للقياس. [path] بياخد عدد البايتات؛ [ranged] = ملف ثابت بناخد منه حتة، و[up] = مسار الرفع لو موجود */
@@ -164,6 +165,7 @@ class WifiHunterMeter(private val lanes: WifiLanes, private val sources: List<Wi
 
     private fun drop(w: WifiWay) { warm.remove(w.id)?.close() }
     override fun close(w: WifiWay) { if (!direct(w)) { drop(w); lanes.close(w) } }
+    override fun retire(ways: List<WifiWay>) { ways.forEach(::drop); lanes.retire(ways) }
 
     @Synchronized private fun next(e: Refused): Boolean = (src < sources.size - 1).also { if (it) src++ }
 
