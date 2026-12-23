@@ -12,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -195,9 +194,14 @@ class TeamBridge(
 
     /** بايتات كل طريق لحد دلوقتي (رفع، تنزيل) */
     private fun counters(): Map<String, Pair<Long, Long>>? = try {
-        val c = URL("http://127.0.0.1:$stat/debug/vars").openConnection(Proxy.NO_PROXY) as HttpURLConnection
-        c.connectTimeout = 1000; c.readTimeout = 1000
-        val o = JSONObject(c.inputStream.use { it.bufferedReader().readText() }).getJSONObject("stats").getJSONObject("outbound")
+        // سوكت مباشر: أندرويد بيمنع http:// العادي في HttpURLConnection، حتى على 127.0.0.1 (والمعمل مابيكشفش ده). HTTP/1.0 = من غير chunked
+        val body = Socket(Proxy.NO_PROXY).use { s ->
+            s.soTimeout = 1000
+            s.connect(InetSocketAddress("127.0.0.1", stat), 1000)
+            s.getOutputStream().apply { write("GET /debug/vars HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n".toByteArray()); flush() }
+            s.getInputStream().bufferedReader().readText().substringAfter("\r\n\r\n")
+        }
+        val o = JSONObject(body).getJSONObject("stats").getJSONObject("outbound")
         all.associate { a -> a.id to (o.optJSONObject(a.id)?.let { it.optLong("uplink") to it.optLong("downlink") } ?: (0L to 0L)) }
     } catch (_: Exception) { null }
 
