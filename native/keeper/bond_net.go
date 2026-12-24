@@ -133,7 +133,7 @@ func (c *bondClient) renew(old *bondSession, why string) {
 }
 
 func (c *bondClient) start() error {
-	ln, err := net.Listen("tcp", c.cfg.listen)
+	ln, err := smallBufListen(c.cfg.listen)
 	if err != nil {
 		return err
 	}

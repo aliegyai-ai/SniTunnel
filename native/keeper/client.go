@@ -125,7 +125,7 @@ func (c *client) current() *session {
 }
 
 func (c *client) start() error {
-	ln, err := net.Listen("tcp", c.cfg.listen)
+	ln, err := smallBufListen(c.cfg.listen)
 	if err != nil {
 		return err
 	}

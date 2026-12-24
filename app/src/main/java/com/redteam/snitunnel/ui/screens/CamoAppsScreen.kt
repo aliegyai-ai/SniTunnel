@@ -118,13 +118,7 @@ object CamoApps {
         }.getOrNull()
     }
 
-    fun hasUsage(ctx: Context): Boolean = runCatching {
-        val ops = ctx.getSystemService(AppOpsManager::class.java)
-        val m = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
-        else @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
-        m == AppOpsManager.MODE_ALLOWED
-    }.getOrDefault(false)
+    fun hasUsage(ctx: Context): Boolean = com.redteam.snitunnel.net.UsageAccess.granted(ctx)
 
     /** استهلاك كل تطبيق على الداتا من أول الشهر (لو فيه صلاحية الاستخدام) */
     private fun monthUsage(ctx: Context, pkgs: Collection<String>): Map<String, Long> {

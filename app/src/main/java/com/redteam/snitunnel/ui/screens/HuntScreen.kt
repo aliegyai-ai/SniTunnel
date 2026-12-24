@@ -63,7 +63,7 @@ fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWa
             Text("الصيّاد", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             InfoButton("الصيّاد", "يبحث عن طرق جديدة إلى خادمك، ويحفظ كل طريق يعمل في «طرقي».\n\n" +
                 "«فودافون»: يبحث عن طريق يتجاوز الحجب على بيانات الجوال. العناوين مقسومة إلى مجموعات، يمر عليها واحدة بعد الأخرى، ويكمل كل مرة من حيث وقف. المجموعة المنتهية تُترك يوماً كاملاً.\n\n" +
-                "«الواي فاي»: يبحث عن عناوين كثيرة مختلفة تصل إلى خادمك، ويحفظ كل عنوان سرعته ${ltr("1 Mbps")} أو أكثر. أسرع أربعة تعمل معاً، والباقي احتياطي. كل بحث يضيف إلى المحفوظ، ولا يعيد عنواناً قيس خلال 3 أيام.\n\n" +
+                "«الواي فاي»: يبحث عن عناوين رقمية كثيرة تصل إلى خادمك حول عنوان سريع تعرفه، ويتجه إلى المجموعات الأسرع، ويحفظ كل عنوان سرعته ${ltr("1 Mbps")} أو أكثر. أسرع أربعة تعمل معاً، والباقي احتياطي. كل بحث يضيف إلى المحفوظ، ولا يعيد عنواناً قيس خلال 3 أيام.\n\n" +
                 "اضغط أي مجموعة لترى عناوينها ونتيجة كل عنوان.")
         }
         if (key == null && turn > 0) SectionCard("يحتاج الصيّاد خادماً", Icons.Filled.Dns, subtitle = "اربط خادمك مرة واحدة، ثم ابحث من هنا.") {
@@ -202,6 +202,15 @@ private fun WifiHunt(key: String?, netKey: String, onRings: () -> Unit) {
     LifecycleResumeEffect(Unit) { turn++; onPauseOrDispose { } }
     WifiHunterPanel(key, netKey, here)
     if (!here) return
+    PacerCard()
+    // «أرقام فقط»: المجموعات الرقمية بتظهر فوق بأرقامها، والمحطات دي للبحث بالأسماء
+    if (remember(live.at, live.running, turn) { WifiHunter.mode(ctx) } != WifiHunter.Mode.NUMBERS) WifiStops(key, netKey, live, turn, onRings)
+    BookCard(key, netKey, here)
+}
+
+@Composable
+private fun WifiStops(key: String?, netKey: String, live: WifiHunter.State, turn: Int, onRings: () -> Unit) {
+    val ctx = LocalContext.current
     var udpOnly by remember { mutableStateOf(WifiHunter.udpOnly(ctx)) }
     val stops = rememberStops(netKey, key, turn, live.running, moves = snapshotFlow { Triple(live.tried, live.now, live.at) }) { udpOnly = WifiHunter.udpOnly(ctx); HuntMap.loadWifi(ctx, key, netKey, udpOnly) }.orEmpty()
     var open by rememberKept("Hunt.wopen") { "" }
@@ -213,7 +222,11 @@ private fun WifiHunt(key: String?, netKey: String, onRings: () -> Unit) {
         if (s.id == "mine") StopButton(if (s.st == HuntMap.St.EMPTY) "أضف عناوين" else "أضف أو احذف عناوين", onRings)
         else if (s.hosts.isEmpty()) Text(s.say, fontSize = 13.sp, color = SigMuted)
     }
-    // دفتر السرعة: كل موقع بأسرع قياس ليه، والدوسة = اتصال أو قياس
+}
+
+/** دفتر السرعة: كل موقع بأسرع قياس ليه، والدوسة = اتصال أو قياس */
+@Composable
+private fun BookCard(key: String?, netKey: String, here: Boolean) {
     var book by rememberKept("Hunt.book") { false }
     SigCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp)) {

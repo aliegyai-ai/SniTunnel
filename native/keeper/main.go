@@ -5,6 +5,7 @@ package main
 //	keeper client -listen 127.0.0.1:1080 -server 127.0.0.1:7443 -via 127.0.0.1:10808[,127.0.0.1:10809]
 //	keeper bond   -listen 127.0.0.1:1080 -fallback 127.0.0.1:1091   (الأوامر على stdin — bond_net.go)
 //	keeper share  -port 8899   (الأوامر على stdin — share.go)
+//	keeper direct -listen 127.0.0.1:1095 -dns 192.168.1.1   (direct.go)
 //	keeper server -listen 127.0.0.1:7443 [-out 127.0.0.1:10900 | direct] [-ttl 15m]
 //
 // المرحلة ب: البرنامج والاختبار بس — مش جوه التطبيق ومش شغّال على الخادم.
@@ -12,6 +13,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -91,6 +93,13 @@ func main() {
 		port := fs.Int("port", 8899, "منفذ الوكيل على نقطة الاتصال")
 		fs.Parse(os.Args[2:])
 		shareMain(*port, logf)
+	case "direct": // 2.99.64: مخرج مباشر لـ «منظّم الرفع»
+		if err := directMain(os.Args[2:], logf); err != nil {
+			lg.Fatal(err)
+		}
+		fmt.Fprintln(os.Stdout, "READY")
+		go func() { wait(); os.Exit(0) }()
+		io.Copy(io.Discard, os.Stdin) // stdin اتقفل = التطبيق مات
 	case "server":
 		cfg := defaultServerConfig()
 		fs := flag.NewFlagSet("server", flag.ExitOnError)

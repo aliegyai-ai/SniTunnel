@@ -113,6 +113,25 @@ object CfDeep {
     /** عنوان وقف وإحنا بنستعمله ← يرتاح */
     fun closed(ctx: Context, netKey: String, ip: String) = listOf(true, false).forEach { tls -> edit(ctx, netKey, tls) { it.close(ip, System.currentTimeMillis()) } }
 
+    /**
+     * 2.99.64 «صيّاد الأرقام» (#127): [hunt] هو اللي بيختار العناوين. الصبر على قد الخط: مشوار 300 مللي ثانية مايتعاملش زي 30. والخط اتزحم وإحنا
+     * بنفحص؟ اللي ماردّش مايتحسبش عليه ([NumberHunt.forgive]).
+     */
+    suspend fun around(ctx: Context, ask: Ask, netKey: String, hunt: NumberHunt, want: Int, maxMs: Long = 25_000, onPass: (Good) -> Unit = {}): Found = withContext(Dispatchers.IO) {
+        fun rtt() = (1..3).mapNotNull { AddressPool.check("1.1.1.1", 443, 4000) }.minOrNull()
+        val r = rtt(); val lim = Limits(want, false, want * 9_000L + 200_000, maxMs, tcpMs = patience(r))
+        hunt.begin()
+        val f = search({ a, e -> ToolBox.start(ctx, ToolBox.ENGINE, a, e) }, ask, lim, hunt, onPass)
+        val after = rtt()
+        if (after == null || after > lim.tcpMs * .6 || r != null && after > r * 4 + 200) { hunt.forgive(); AppLog.i(TAG, "الخط مزدحم الآن (زمن الرد ${after ?: "—"} مللي ثانية) — ما لم يردّ يُعاد فحصه لاحقاً") }
+        if (f.good.isNotEmpty()) edit(ctx, netKey, ask.tls) { it.add(f.good, System.currentTimeMillis()) }
+        f.good.forEach { CfIps.ok(it.ip, it.ms.toLong()) }
+        AppLog.i(TAG, "صيّاد الأرقام: ${f.line()}")
+        f
+    }
+    /** مهلة فتح الاتصال من زمن رد الخط نفسه */
+    internal fun patience(rtt: Long?): Int = ((rtt ?: 1000) * 3 + 400).toInt().coerceIn(950, 3000)
+
     private suspend fun go(ctx: Context, ask: Ask, netKey: String, seeds: List<String>, lim: Limits, skip: Collection<String>, onPass: (Good) -> Unit): Found = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val mem = load(ctx, netKey, ask.tls)
@@ -134,7 +153,7 @@ object CfDeep {
     private class Run { var tried = 0; var tcp = 0; var tls = 0; var edge = 0; var bytes = 0L; var unreach = 0 }
 
     /** البحث نفسه من غير Android: [launch] بيشغّل المحرك (الأوامر، والمتغيرات). [ca] = جذور المعمل */
-    internal suspend fun search(launch: (List<String>, Map<String, String>) -> Process?, ask: Ask, lim: Limits, pick: CfPicker,
+    internal suspend fun search(launch: (List<String>, Map<String, String>) -> Process?, ask: Ask, lim: Limits, pick: AddrPicker,
                                 onPass: (Good) -> Unit = {}, ca: String? = null): Found = coroutineScope {
         val t0 = System.nanoTime()
         fun ms() = (System.nanoTime() - t0) / 1_000_000
@@ -235,10 +254,14 @@ object CfDeep {
             p.nets().forEach { (n, s) -> nets[n] = doubleArrayOf(s.tcp, s.dead, s.good, s.cut, now.toDouble()) }
             if (nets.size > 1500) nets.entries.sortedByDescending { it.value[4] }.drop(1500).forEach { nets.remove(it.key) }
             known.filter { p.end(it.ip, it.port).let { e -> e == End.DEAD || e == End.CUT } }.forEach { close(it.ip, now) }
+            add(found, now)
+            rest.entries.removeAll { it.value <= now }
+        }
+
+        fun add(found: List<Good>, now: Long) {
             good.removeAll { g -> found.any { it.ip == g.ip && it.port == g.port } || now - g.at > GOOD_MS }
             good.addAll(0, found)
             while (good.size > 40) good.removeAt(good.size - 1)
-            rest.entries.removeAll { it.value <= now }
         }
 
         fun json(): String = JSONObject()
@@ -260,6 +283,11 @@ object CfDeep {
     private fun sp(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     /** الطرق من غير TLS ذاكرتها لوحدها: منفذ 80 مفتوح مش معناه إن 443 مفتوح */
     private fun slot(netKey: String, tls: Boolean) = if (tls) netKey else "$netKey·80"
+    /** 2.99.64 (#126): أحكام «ماردّش» على الواي فاي اتاخدت والخط مزحوم — اللي نجح بيفضل، والباقي يتجرّب من جديد */
+    @Synchronized fun forgetWifi(ctx: Context) = sp(ctx).all.keys.filter { WifiHunter.handles(it.removeSuffix("·80")) }.forEach { k ->
+        val m = Memory.of(sp(ctx).getString(k, null)); sp(ctx).edit().putString(k, Memory(m.good).json()).apply()
+    }
+
     private fun load(ctx: Context, netKey: String, tls: Boolean) = Memory.of(sp(ctx).getString(slot(netKey, tls), null))
 
     @Synchronized

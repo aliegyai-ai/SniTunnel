@@ -231,12 +231,14 @@ class SshVpnService : VpnService() {
                 list.forEach { pkg -> try { b.addAllowedApplication(pkg) } catch (_: Exception) {} }
             else -> {
                 try { b.addDisallowedApplication(packageName) } catch (_: Exception) {}
+                // 2.99.64: تطبيق مستثنى بيرفع كتير بيدخل من هنا عشان رفعه يتنظّم، ويخرج مباشر بعنوانه الحقيقي
+                val through = com.redteam.snitunnel.net.UploadPacer.through
                 if (st.perAppMode == "exclude")
-                    list.forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
+                    (list - through).forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
                 // 2.99.34: «خارج التمويه» — قايمة نوع الشبكة الحالية (داتا / واي فاي)
                 val type = if (com.redteam.snitunnel.NetworkMemory.current(this).first.startsWith("wifi")) "wifi" else "cell"
                 tunType = type
-                val bypass = st.bypassApps(type) - packageName - (if (st.perAppMode == "exclude") list else emptySet())
+                val bypass = st.bypassApps(type) - packageName - through - (if (st.perAppMode == "exclude") list else emptySet())
                 bypass.forEach { pkg -> try { b.addDisallowedApplication(pkg) } catch (_: Exception) {} }
                 if (bypass.isNotEmpty()) com.redteam.snitunnel.AppLog.i("VPN", "خارج التمويه (${if (type == "wifi") "واي فاي" else "بيانات الجوال"}): ${bypass.size} تطبيقاً خارج النفق")
             }
@@ -669,6 +671,7 @@ class SshVpnService : VpnService() {
                 // 2) واجهة TUN
                 val st = com.redteam.snitunnel.AppSettings(this)
                 mtu = st.mtu
+                com.redteam.snitunnel.net.UploadPacer.endHunt()   // 2.99.64: ممر البحث المؤقت
                 val builder = tunBuilder(manager, cfg, st)
                 tunCfg = cfg
 
@@ -797,6 +800,8 @@ class SshVpnService : VpnService() {
             updateNotification()
             keeperWatch()
             keeperRetry()
+            // 2.99.64 (#126): «منظّم الرفع»
+            com.redteam.snitunnel.net.UploadPacer.tick(this, memNet, nativeRunning && VpnStateHolder.status.value == VpnStatus.CONNECTED, tunnelManager?.socksPort ?: enginePort())
             tick++
 
             // ١) تبديل السيرفر من الإشعار
@@ -1925,6 +1930,7 @@ class SshVpnService : VpnService() {
         if (w != null && w != Thread.currentThread()) w.interrupt()
 
         sampleTraffic()
+        com.redteam.snitunnel.net.UploadPacer.stop()
         try {
             // نسأل المكتبة نفسها: العلامة nativeRunning بترجع false لو الخدمة اتعملت من جديد
             val running = nativeRunning || runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)

@@ -80,6 +80,13 @@ object SpeedBook {
         }
     }.getOrDefault(emptyList())
 
+    /** 2.99.64 (#126): اللي اتسجّل بطيء قبل «منظّم الرفع» ممكن يكون الخط هو اللي كان مزحوم — يتقاس من جديد */
+    @Synchronized fun dropSlow(ctx: Context) = sp(ctx).all.keys.filter { it.startsWith("n_") }.forEach { k ->
+        runCatching { val a = JSONArray(sp(ctx).getString(k, "[]")); val b = JSONArray()
+            for (i in 0 until a.length()) a.getJSONObject(i).let { if (it.optDouble("m", 0.0) >= WifiHunterMath.GOOD) b.put(it) }
+            sp(ctx).edit().putString(k, b.toString()).apply() }
+    }
+
     @Synchronized fun add(ctx: Context, netKey: String, new: List<Entry>) {
         if (new.isEmpty() || !WifiHunter.handles(netKey)) return
         val l = merge(load(ctx, netKey), new, System.currentTimeMillis())

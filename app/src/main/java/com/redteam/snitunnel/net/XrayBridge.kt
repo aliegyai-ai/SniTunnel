@@ -125,7 +125,7 @@ class XrayBridge(
         // 2.99.4: وقت حد الرفع مخزن استقبال صغير — الوسيط بيقرا بالحد، فمن غيره أندرويد (حوالي 6 ميجا لكل اتصال) كان
         // بيكوّم الرفع هنا (problems.md #57). لازم قبل bind عشان الاتصالات المقبولة تورثه
         val ss = java.net.ServerSocket().apply {
-            if (smallSndBuf) runCatching { receiveBufferSize = SpeedLimit.RCVBUF_BYTES }
+            if (smallIn) runCatching { receiveBufferSize = SpeedLimit.RCVBUF_BYTES }
             bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 128)
         }
         relayServer = ss
@@ -449,6 +449,8 @@ class XrayBridge(
      * SOL_SOCKET=1 وSO_SNDBUF=7 (لينكس وأندرويد)؛ النواة بتضاعف القيمة.
      */
     private val smallSndBuf get() = limited && SpeedLimit.appliedUpKbps() > 0
+    /** 2.99.64: مخازن الدخول بس — «منظّم الرفع» محتاجها صغيرة من أول لحظة، وإلا 4 ميجا بتتخزّن قبل ما يبدأ (#126) */
+    private val smallIn get() = limited && (SpeedLimit.appliedUpKbps() > 0 || UploadPacer.armed)
     private fun sndBufOpt() = JSONArray().put(JSONObject().put("network", "tcp").put("level", "1").put("opt", "7")
         .put("value", SpeedLimit.SNDBUF_BYTES.toString()).put("type", "int"))
     /** 2.99.4: مخزن استقبال صغير لمدخل SOCKS (SO_RCVBUF=8) — Xray بيطبّقه على سوكيت الاستماع والاتصالات بتورثه */
@@ -468,7 +470,7 @@ class XrayBridge(
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true).put("ip", "127.0.0.1"))
             // 2.99.4: الرفع اللي tun2socks بيكتبه مايتكوّمش هنا وقت الحد (أندرويد بيدي كل اتصال حوالي 6 ميجا — problems.md #57)
-            .apply { if (smallSndBuf) put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt", rcvBufOpt()))) }
+            .apply { if (smallIn) put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt", rcvBufOpt()))) }
             .apply { if (adRule != null) put("sniffing", AdBlock.sniffing()) }
         val outbounds = JSONArray().apply {
             outs.forEach { put(outbound(it)) }
@@ -483,7 +485,7 @@ class XrayBridge(
             .put("outbounds", outbounds)
         // 2.99.4: مخزن Xray الداخلي لكل اتصال 4 كيلو صريح وقت حد الرفع — ده الافتراضي على arm64 أصلاً، وكتبناه عشان
         // اختبار CI (amd64 افتراضيه 512 كيلو) يبقى زي الموبايل
-        if (smallSndBuf) root.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject().put("bufferSize", 4))))
+        if (smallIn) root.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject().put("bufferSize", 4))))
         val rules = JSONArray()
         if (adRule != null) rules.put(adRule)   // 2.99.18: الإعلانات أول قاعدة
         if (blockQuic) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))

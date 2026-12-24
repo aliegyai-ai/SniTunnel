@@ -38,8 +38,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.redteam.snitunnel.AppSettings
 import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.VpnStatus
+import com.redteam.snitunnel.net.AddressPool
 import com.redteam.snitunnel.net.BondView
 import com.redteam.snitunnel.net.HuntMap
+import com.redteam.snitunnel.net.NumberHunt
 import com.redteam.snitunnel.net.PhoneCell
 import com.redteam.snitunnel.net.SpeedLimit
 import com.redteam.snitunnel.net.TeamBridge
@@ -50,6 +52,7 @@ import com.redteam.snitunnel.net.WifiHunterPlan
 import com.redteam.snitunnel.net.WifiHunterRace
 import com.redteam.snitunnel.net.WifiWay
 import com.redteam.snitunnel.ui.screens.SegmentedTabs
+import com.redteam.snitunnel.ui.screens.ago
 import com.redteam.snitunnel.ui.theme.*
 
 /** ألوان اللوح الغامق: زيتوني ليل، والدهبي = طريق سريع */
@@ -101,6 +104,8 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
     DisposableEffect(live.running) { view.keepScreenOn = live.running; onDispose { view.keepScreenOn = false } }
 
     val result = s.at > 0 || team != null
+    /** ذاكرة المجموعات (الدواير بتفضل بعد قفل التطبيق) */
+    val kept = remember(netKey, live.at, live.running) { WifiHunter.numbers(ctx, netKey).also { h -> (AddressPool.v4(s.center) ?: h.fastest()).takeIf { it > 0 }?.let(h::around) } }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when {
             !here && !live.running -> Hint("هذا القسم يقارن سرعة الطرق على الواي فاي ويختار أسرعها. اتصل بشبكة واي فاي لاستخدامه.")
@@ -109,6 +114,7 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
                 s.error?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = BrandError) }
                 val t = team
                 if (t != null) Connected(t, s) else Found(s)
+                if (s.numbers) GroupsCard(s.circles.ifEmpty { kept.circles() }, s.groups.ifEmpty { kept.rows() })
                 if (t != null || remember(s.rows, s.udpOnly) { WifiHunter.teamOf(s).first.size > 1 }) ParallelCard(t)
                 TextButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ابدأ من جديد") }
             }
@@ -125,7 +131,10 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
 @Composable
 private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, saved: Int, started: () -> Unit) {
     val ctx = LocalContext.current
-    var udpOnly by remember { mutableStateOf(WifiHunter.udpOnly(ctx)) }
+    var mode by remember { mutableStateOf(WifiHunter.mode(ctx)) }
+    val udpOnly = mode == WifiHunter.Mode.UDP; val numbers = mode == WifiHunter.Mode.NUMBERS
+    var around by rememberSaveable(netKey) { mutableStateOf(WifiHunter.around(ctx, netKey)) }
+    val center = remember(around) { NumberHunt.parse(around) }
     var pick by rememberSaveable { mutableIntStateOf(WifiHunter.Depth.DEEP.ordinal) }
     Column {
         Text(if (udpOnly) "كم طريقاً تريد؟" else "كم عنواناً مختلفاً تريد؟", style = big(32))
@@ -145,19 +154,20 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
         }
     }
     val shape = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(SigSurface).border(1.dp, SigLine, shape)
-        .toggleable(udpOnly, role = Role.Switch) { udpOnly = it; WifiHunter.setUdpOnly(ctx, it) }.padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("${ltr("Hysteria2")} و${ltr("AmneziaWG")} فقط", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(if (udpOnly) "كلها على عنوان خادمك نفسه، فتختلف الأسماء والمنافذ لا العناوين." else "مغلق: يبحث في كل الأنواع، ويجمع عناوين مختلفة.", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
-        }
-        Switch(checked = udpOnly, onCheckedChange = null)
+    // 2.99.64 (#127): أرقام بس، أو كل الطرق، أو الاتنين بتوع UDP
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SegmentedTabs(listOf("أرقام فقط", "كل الطرق", "خادمك مباشرة"), mode.ordinal) { mode = WifiHunter.Mode.entries[it]; WifiHunter.setMode(ctx, mode) }
+        Text(when (mode) {
+            WifiHunter.Mode.NUMBERS -> "يبحث في عناوين Cloudflare الرقمية وحدها، ويبدأ من عنوان سريع ثم يتوسع حوله."
+            WifiHunter.Mode.ALL -> "يبحث في كل الأنواع: العناوين الرقمية وأسماء المواقع والمنافذ."
+            WifiHunter.Mode.UDP -> "${ltr("Hysteria2")} و${ltr("AmneziaWG")} فقط. كلها على عنوان خادمك نفسه، فتختلف الأسماء والمنافذ لا العناوين."
+        }, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
     }
+    if (numbers) AroundField(around, center, remember(netKey, live.at) { WifiHunter.numbers(ctx, netKey).fastest().takeIf { it > 0 }?.let { com.redteam.snitunnel.net.CfPicker.str(it) } }) { around = it }
     // 2.99.61 (علي: «هل كل مرة بيعيد من نفس المكان؟»): البطيء اللي اتقاس قريب بيتساب، ومكانه جديد
     var again by rememberSaveable(netKey) { mutableStateOf(false) }
     val skip = remember(netKey, live.at) { WifiHunter.willSkip(ctx, netKey) }
-    if (skip > 0) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(SigSurface).border(1.dp, SigLine, shape)
+    if (skip > 0 && !numbers) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(SigSurface).border(1.dp, SigLine, shape)
         .toggleable(!again, role = Role.Switch) { again = !it }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("تخطَّ البطيء المعروف", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -167,7 +177,9 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
     }
     if (udpOnly && remember(live.at, live.running) { WifiHunter.awgInUse() })
         Text("الاتصال الحالي يستخدم ${ltr("AmneziaWG")}، فلن يدخل في القياس. افصل الاتصال أولاً ليُقاس معها.", fontSize = 13.sp, lineHeight = 19.sp, color = BrandWarn)
-    BigButton("ابحث الآن", enabled = serverKey != null) { serverKey?.let { WifiHunter.start(ctx, it, depth = WifiHunter.Depth.entries[pick], udpOnly = udpOnly, again = again); started() } }
+    BigButton("ابحث الآن", enabled = serverKey != null && !(numbers && around.isNotBlank() && center == null)) { serverKey?.let {
+        if (numbers) WifiHunter.setAround(ctx, netKey, center.orEmpty())
+        WifiHunter.start(ctx, it, depth = WifiHunter.Depth.entries[pick], udpOnly = udpOnly, again = again, numbers = numbers, center = center); started() } }
 }
 
 /** البحث: كام طريق سريع لحد دلوقتي، وكل نقطة طريق اتجرّب */
@@ -183,6 +195,8 @@ private fun Searching(s: WifiHunter.State) {
     Dots(s.dots, s.now)
     Text((if (s.reached > 0) "وصل إلى خادمك ${HuntMap.addresses(s.reached)}، ويُقاس كل منها. " else "") + "جُرّب ${s.tried}، واستُهلك ${ltr("${s.bytes / 1_000_000}\u00A0MB")}. النقاط المضيئة ناجحة.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
     if (s.byAddr) AddressList(s, 5)
+    if (s.numbers) GroupsCard(s.circles, s.groups, s.center)
+    if (s.paced) Text("رفع التطبيقات الأخرى منظَّم الآن، فتُقاس العناوين بسرعتها الحقيقية.", fontSize = 13.sp, lineHeight = 19.sp, color = SigLime)
     if (s.phase != WifiHunterRace.Phase.MORE && s.status.isNotBlank()) Text(s.status, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
     if (s.depth != null) Text("أبقِ هذه الصفحة مفتوحة.", fontSize = 13.sp, color = SigMuted)
     OutlinedButton(onClick = { WifiHunter.stop() }, enabled = !s.quitting, shape = RoundedCornerShape(16.dp), border = BorderStroke(2.dp, if (s.quitting) SigLine else BrandError),
@@ -215,23 +229,36 @@ private fun Dots(dots: List<WifiHunter.Dot>, at: WifiWay?) {
     }
 }
 
-/** 2.99.63 (طلب علي): سطر لكل عنوان مختلف بسرعته، الأسرع الأول. أول [few]، والباقي بدوسة */
+/**
+ * 2.99.63 (طلب علي): سطر لكل عنوان مختلف بسرعته، الأسرع الأول. أول [few]، والباقي بدوسة. 2.99.64: الجديد لوحده، والمحفوظ من قبل لوحده ومكتوب
+ * قدّامه اتقاس إمتى — بحث مالقاش حاجة بيقول كده بصراحة
+ */
 @Composable
 private fun AddressList(s: WifiHunter.State, few: Int = 8) {
-    val l = remember(s.rows) { s.list }
-    if (l.isEmpty()) return
-    var all by rememberSaveable(s.netKey) { mutableStateOf(false) }
+    val (new, old) = remember(s.rows, s.had, s.at) { s.fresher to s.older }
+    if (new.isEmpty() && old.isEmpty()) return
+    if (!s.running && new.isEmpty() && s.at > 0) Text("لم يُعثر على عناوين جديدة في آخر بحث.", fontSize = 15.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, color = CamoRust)
+    if (new.isNotEmpty()) AddressCard("عناوين جديدة: ${new.size}", new, few, s, false)
+    if (old.isNotEmpty()) AddressCard("محفوظة من قبل: ${old.size}", old, if (new.isEmpty()) few else 3, s, true)
+}
+
+@Composable
+private fun AddressCard(title: String, l: List<com.redteam.snitunnel.net.WifiScore>, few: Int, s: WifiHunter.State, times: Boolean) {
+    var all by rememberSaveable(s.netKey, times) { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("عناوين مختلفة: ${l.size}", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Mbps", fontSize = 12.sp, color = SigMuted)
         }
         (if (all) l else l.take(few)).forEach { r ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = if (times) 5.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 KindChip(if (r.way.family == WifiHunterPlan.CF) WifiHunterPlan.kindOf(r.way).substringAfterLast(' ') else r.way.family, com.redteam.snitunnel.net.WayFamily.of(r.way))
-                if (r.way.addr == WifiWay.SERVER) Text("عنوان خادمك المباشر", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                else SiteText(r.way.site, 13, SigText, Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    if (r.way.addr == WifiWay.SERVER) Text("عنوان خادمك المباشر", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else SiteText(r.way.site, 13, SigText, Modifier.fillMaxWidth())
+                    if (times) Text(if (r.at == 0L || r.at == s.at) "قيس في هذا البحث" else "قيس ${ago(r.at)}", fontSize = 12.sp, lineHeight = 17.sp, color = SigMuted)
+                }
                 Text(f1(r.mbps), style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -389,6 +416,7 @@ private fun Found(s: WifiHunter.State) {
             s.byAddr && s.accepted < four.size -> "وُجد ${HuntMap.addresses(s.accepted)} فقط، والباقي طرق أخرى على ${if (s.accepted == 1) "العنوان نفسه" else "العناوين نفسها"}. ابحث مرة أخرى لإضافة عناوين جديدة."
             limited -> "حد السرعة مفعّل على هذه الشبكة، فسيكون الاتصال بأسرعها وحده."
             s.together > 0 && s.together < best * 1.15 -> "لم يزد جمعها السرعة على هذه الشبكة. فائدتها هنا أن الاتصال يبقى إذا ضعف أحدها."
+            s.byAddr && spare == 0 -> "عناوين مختلفة تعمل معاً. ابحث مرة أخرى لإضافة احتياطي لها."
             s.byAddr -> "أربعة عناوين مختلفة تعمل معاً، والباقي احتياطي يحل محل أي عنوان يقف."
             else -> "تتوزع عليها الصفحات والتنزيلات معاً، فتجمع سرعتها إذا كانت الشبكة تبطئ كل طريق وحده."
         })

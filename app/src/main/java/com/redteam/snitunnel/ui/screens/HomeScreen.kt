@@ -487,6 +487,11 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 Text(it, fontSize = 12.sp, color = SigMuted, modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
+            // 2.99.64: «منظّم الرفع» ماسك رفع التطبيقات دلوقتي (#126)
+            com.redteam.snitunnel.net.UploadPacer.homeLine().takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, fontSize = 12.sp, color = SigMuted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
             // 2.99.18: حاجب الإعلانات — عدد الطلبات المحجوبة اليوم
             com.redteam.snitunnel.net.AdBlock.homeLine().takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(4.dp))

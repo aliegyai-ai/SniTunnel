@@ -93,5 +93,11 @@
             </intent-filter>
         </service>
 
+        <!-- 2.99.64: ممر مؤقت وقت البحث (منظّم الرفع). من غير intent-filter عن قصد: Always-on يفضل على الخدمة الأساسية بس -->
+        <service
+            android:name=".vpn.PaceVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE" />
+
     </application>
 </manifest>

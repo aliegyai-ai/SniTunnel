@@ -622,6 +622,7 @@ func main() {
 	verbose := flag.Bool("v", false, "سجل تفصيلي")
 	down := flag.Int("down", 0, "حد التنزيل بالكيلوبت/ث (0 = بلا حد)")
 	up := flag.Int("up", 0, "حد الرفع بالكيلوبت/ث (0 = بلا حد)")
+	smallIn := flag.Bool("smallin", false, "مخزن استقبال صغير على مدخل SOCKS («منظّم الرفع» في التطبيق)")
 	noq := flag.Bool("noquic", false, "منع QUIC (UDP 443) — وقت حد السرعة")
 	flag.Parse()
 	downLim, upLim, noQuic = newLimiter(*down), newLimiter(*up), *noq
@@ -693,7 +694,7 @@ func main() {
 	// 2.99.4: وقت حد الرفع مخزن استقبال صغير على مدخل SOCKS (الاتصالات المقبولة بتورثه). الحد بيقرا بالراحة، فمن غيره
 	// أندرويد (حوالي 6 ميجا لكل اتصال) كان بيكوّم الرفع هنا بسرعة كاملة والعدّاد بيعدّه (problems.md #57)
 	lc := net.ListenConfig{}
-	if *up > 0 {
+	if *up > 0 || *smallIn {
 		lc.Control = func(network, address string, c syscall.RawConn) error {
 			var serr error
 			if err := c.Control(func(fd uintptr) {

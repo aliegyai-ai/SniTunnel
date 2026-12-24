@@ -130,7 +130,8 @@ class XrayHyBridge(
         // 2.99.4: وقت حد الرفع مخزن استقبال صغير لمدخل SOCKS (SOL_SOCKET=1، SO_RCVBUF=8؛ الاتصالات بتورثه من سوكيت
         // الاستماع). أندرويد بيدي كل اتصال حوالي 6 ميجا، فالرفع اللي tun2socks بيكتبه كان بيتكوّم هنا بسرعة كاملة —
         // العدّاد زاد 32 ميجا في 25 ثانية والحد نص ميجا، والزيادة بتترمي لما التطبيق يقفل (problems.md #57)
-        if (limitUpKbps > 0) inbound.put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt",
+        val small = limitUpKbps > 0 || UploadPacer.armed   // 2.99.64: و«منظّم الرفع» محتاجه من أول لحظة (#126)
+        if (small) inbound.put("streamSettings", JSONObject().put("sockopt", JSONObject().put("customSockopt",
             JSONArray().put(JSONObject().put("network", "tcp").put("level", "1").put("opt", "8")
                 .put("value", SpeedLimit.RCVBUF_BYTES.toString()).put("type", "int")))))
         val root = JSONObject()
@@ -145,7 +146,7 @@ class XrayHyBridge(
                 if (adRule != null) put(AdBlock.outbound())
             })
         // 2.99.4: مخزن Xray الداخلي 4 كيلو صريح وقت حد الرفع (الافتراضي على arm64 — عشان CI على amd64 يبقى زي الموبايل)
-        if (limitUpKbps > 0) root.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject().put("bufferSize", 4))))
+        if (small) root.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject().put("bufferSize", 4))))
         val rules = JSONArray()
         if (adRule != null) rules.put(adRule)   // 2.99.18: الإعلانات الأول
         if (blockQuic) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))

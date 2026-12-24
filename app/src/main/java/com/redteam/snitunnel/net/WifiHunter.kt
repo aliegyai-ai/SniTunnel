@@ -46,6 +46,9 @@ object WifiHunter {
     private const val KNOWN = 6
     /** في بحث العناوين المحفوظ بيدخل للمقارنة بس: المطلوب عناوين جديدة */
     private const val KNOWN_ADDR = 3
+    /** «صيّاد الأرقام»: كام عنوان محفوظ يتقاس معاهم، وكام عنوان في الدفعة */
+    private const val KNOWN_NUMS = 3
+    private const val NUMS = 12
     /** عناوين زيادة عن المطلوب: مش كل اللي وصل للخادم سرعته كفاية */
     private const val EXTRA = 8
     /** الطريق المقبول اللي مااتقاسش تاني بيفضل احتياطي أسبوع */
@@ -88,8 +91,14 @@ object WifiHunter {
         /** 2.99.61 (الخريطة): الطريق اللي بيتقاس دلوقتي، وكل اللي اتقاس في البحث ده، وكام طريق بطيء اتخطّى */
         val now: WifiWay? = null, val all: List<WifiScore> = emptyList(), val skipped: Int = 0,
         /** 2.99.63: بنعدّ عناوين مختلفة (false = طرق، زي قبل كده) · كام عنوان اتفحص قبل القياس، وكام وصل للخادم · كام واحد جديد في البحث ده */
-        val byAddr: Boolean = false, val swept: Int = 0, val reached: Int = 0, val fresh: Int = 0
+        val byAddr: Boolean = false, val swept: Int = 0, val reached: Int = 0, val fresh: Int = 0,
+        /** 2.99.64 «صيّاد الأرقام»: عناوين رقمية بس · مركز البحث · كل دايرة وكل مجموعة بأرقامها · عناوين كانت محفوظة قبل البحث ده · الرفع بيتنظّم؟ */
+        val numbers: Boolean = false, val center: String = "", val circles: List<NumberHunt.Circle> = emptyList(), val groups: List<NumberHunt.Row> = emptyList(),
+        val had: Set<String> = emptySet(), val paced: Boolean = false
     ) {
+        /** سطور البحث ده ([list] مقسومة): عناوين جديدة، وعناوين كانت محفوظة */
+        val fresher: List<WifiScore> get() = list.filter { it.way.addr !in had && (it.at == 0L || it.at == at) }
+        val older: List<WifiScore> get() = list.filter { it.way.addr in had || it.at != 0L && it.at != at }
         /** كام عنوان مختلف (أو طريق) وصل للحد */
         val accepted: Int get() = if (byAddr) WifiHunterMath.addresses(rows) else rows.count { it.accepted }
         /** اللي بيتعرض: سطر لكل عنوان */
@@ -129,6 +138,17 @@ object WifiHunter {
     // 2.99.63: المفتاح جديد — القديم كان مفتوح من نفسه، والاتنين دول عنوان واحد بس، فمش هما اللي بيجيبوا عناوين كتير
     fun udpOnly(ctx: Context) = sp(ctx).getBoolean("udp_only_2", false)
     fun setUdpOnly(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean("udp_only_2", on).apply()
+    /** 2.99.64: بيدوّر على إيه؟ أرقام Cloudflare بس (الافتراضي)، أو كل الطرق والأسماء، أو Hysteria2 وAmneziaWG */
+    enum class Mode { NUMBERS, ALL, UDP }
+    fun mode(ctx: Context) = if (udpOnly(ctx)) Mode.UDP else if (sp(ctx).getBoolean("numbers", true)) Mode.NUMBERS else Mode.ALL
+    fun setMode(ctx: Context, m: Mode) { setUdpOnly(ctx, m == Mode.UDP); if (m != Mode.UDP) sp(ctx).edit().putBoolean("numbers", m == Mode.NUMBERS).apply() }
+    /** «ابحث حول عنوان»: آخر عنوان المستخدم كتبه للشبكة دي (فاضي = أسرع عنوان معروف) */
+    fun around(ctx: Context, netKey: String): String = sp(ctx).getString("ar_$netKey", "").orEmpty()
+    fun setAround(ctx: Context, netKey: String, ip: String) = sp(ctx).edit().putString("ar_$netKey", ip).apply()
+    /** ذاكرة «صيّاد الأرقام» للشبكة دي: الدواير والمجموعات (فاضية = لسه مابدأش) */
+    fun numbers(ctx: Context, netKey: String): NumberHunt = NumberHunt(NumberHunt.ranges()).load(sp(ctx).getString("num_$netKey", null), System.currentTimeMillis())
+    fun forgetNumbers(ctx: Context, netKey: String) = sp(ctx).edit().remove("num_$netKey").apply()
+
     /** AmneziaWG مش هيدخل القياس دلوقتي؟ (النفق الشغّال بنفس مفتاحه) */
     fun awgInUse() = onAwg()
     /** المستخدم اختار طريقة بإيده على الشبكة دي: كلمته بتمشي على «أسرع طريق» لحد قياس جديد أو «اتصل بأسرع طريق» */
@@ -159,23 +179,28 @@ object WifiHunter {
         } else if (s.running && app != null) learn(app, s.netKey, s.all, lineOf(s))   // البطيء اللي عرفناه مايتعادش المرة الجاية
     }
 
-    private class Ask(val connect: Boolean, val depth: Depth, val udpOnly: Boolean, val again: Boolean)
+    /** قياسات اتاخدت قبل ما «منظّم الرفع» يفتح في نص البحث (#126) */
+    @Volatile private var loaded: Set<String> = emptySet()
+
+    private class Ask(val connect: Boolean, val depth: Depth, val udpOnly: Boolean, val again: Boolean, val numbers: Boolean, val center: String?)
 
     /**
      * [connect]: من زر الاتصال — لو مش متصل، اتصل بالفايز على طول. من شاشة الصيّاد النتيجة بتتعرض والمستخدم هو اللي يوصّل.
      * [udpOnly] = Hysteria2 وAmneziaWG بس · [again] (2.99.61) = «من المجموعة الأولى»: يقيس حتى اللي طلع بطيء قريب
      */
     @JvmOverloads
-    fun start(ctx: Context, serverKey: String, connect: Boolean = false, depth: Depth = Depth.NORMAL, udpOnly: Boolean = false, again: Boolean = false) {
+    fun start(ctx: Context, serverKey: String, connect: Boolean = false, depth: Depth = Depth.NORMAL, udpOnly: Boolean = false, again: Boolean = false, numbers: Boolean = false, center: String? = null) {
         if (isRunning()) return
         val app = ctx.applicationContext
+        if (!sp(app).getBoolean("clean64", false)) { SpeedBook.dropSlow(app); CfDeep.forgetWifi(app); sp(app).edit().putBoolean("clean64", true).apply() }
         ServerTester.appContext = app
         ServerTester.nativeLibDir = app.applicationInfo.nativeLibraryDir
         val (netKey, net) = NetworkMemory.current(app)
-        quitAt = 0
+        quitAt = 0; loaded = emptySet()
         _state.value = State(running = true, serverKey = serverKey, netKey = netKey, net = net, status = "جارٍ التجهيز…", udpOnly = udpOnly)
         job = scope.launch {
-            try { if (!hunt(app, serverKey, netKey, net, Ask(connect, depth, udpOnly, again))) handOff(app, serverKey, connect) }
+            val pacer = UploadPacer.Hunt(app, netKey)   // 2.99.64 (#126): رفع التطبيقات مايزحمش القياس
+            try { if (!hunt(app, serverKey, netKey, net, Ask(connect, depth, udpOnly, again, numbers, center), pacer)) handOff(app, serverKey, connect) }
             catch (e: CancellationException) { throw e }
             catch (_: NetChanged) {
                 val s = _state.value
@@ -184,6 +209,7 @@ object WifiHunter {
                 fail("تغيّرت الشبكة أثناء القياس." + if (kept) " حُفظت الطرق التي وُجدت." else " أعد البحث على الشبكة الجديدة.")
             }
             catch (e: Exception) { AppLog.e(TAG, "انقطع صيّاد الواي فاي", e); fail(e.message ?: e.toString()) }
+            finally { pacer.close() }
         }
     }
 
@@ -222,7 +248,7 @@ object WifiHunter {
             .let { l -> if (l.count { it !in seen } >= CF_NEW) l else l + AddressPool.randomCloudflare(CF_NEW).filter { it !in l } }
 
     /** false = ولا طريق فتح */
-    private suspend fun hunt(app: Context, serverKey: String, netKey: String, net: String, ask: Ask): Boolean {
+    private suspend fun hunt(app: Context, serverKey: String, netKey: String, net: String, ask: Ask, pacer: UploadPacer.Hunt): Boolean {
         val connect = ask.connect; val udpOnly = ask.udpOnly
         // العميق اختيار صريح بحدّه هو؛ العادي من حد اليوم
         val room = if (ask.depth == Depth.NORMAL) HuntRings.DAY_BUDGET - HuntRings.spentToday(app, netKey) else ask.depth.bytes
@@ -240,11 +266,14 @@ object WifiHunter {
         val old = saved(app, netKey)?.takeIf { it.serverKey == serverKey }?.rows.orEmpty()
         // «اتصل» عاوز نت دلوقتي، و«Hysteria2 وAmneziaWG فقط» كلهم على عنوان واحد ← نعدّ طرق. غير كده نعدّ عناوين
         val addrs = !udpOnly && WifiHunterPlan.cfWays(bases).isNotEmpty(); val byAddr = addrs && !connect
-        _state.value = _state.value.copy(byAddr = addrs)
+        _state.value = _state.value.copy(byAddr = addrs, had = if (addrs) old.filter { it.accepted }.map { it.way.addr }.toSet() else emptySet())
+        // 2.99.64: الهاتف بيرفع حاجة دلوقتي؟ الرفع يتنظّم الأول، وبعده القياس (#126)
+        if (!connect) { _state.value = _state.value.copy(status = "يتأكد أن الخط هادئ قبل القياس…"); if (pacer.settle()) _state.value = _state.value.copy(paced = true) }
         // نبدأ من أسرع اللي في دفتر السرعة، وبعده نتيجة آخر بحث
         val book = SpeedBook.load(app, netKey)
+        val nums = if (byAddr && ask.numbers) numbers(app, netKey) else null
         val known = (book.filter { it.fast }.sortedByDescending { it.mbps }.map { it.way.id } + old.filter { it.stage == 3 || it.accepted }.map { it.way.id }).distinct()
-            .mapNotNull { WifiHunterPlan.of(it, bases) }.let { l -> if (byAddr) l.distinctBy { it.way.addr }.take(KNOWN_ADDR) else l.take(KNOWN) }
+            .mapNotNull { WifiHunterPlan.of(it, bases) }.filter { nums == null || it.way.family == WifiHunterPlan.CF }.let { l -> if (nums != null) l.distinctBy { it.way.addr }.take(KNOWN_NUMS) else if (byAddr) l.distinctBy { it.way.addr }.take(KNOWN_ADDR) else l.take(KNOWN) }
         // 2.99.61 (طلب علي، problems.md #122): البطيء اللي اتقاس من أقل من 3 أيام بيتساب، والأسماء والعناوين اللي لسه ماتجرّبتش بتاخد مكانه
         val t = System.currentTimeMillis()
         val slow = if (ask.again) emptyMap() else SpeedBook.slow(book, t)
@@ -255,8 +284,34 @@ object WifiHunter {
         // العناوين اللي تتساب: المحفوظة، واللي اتقاست قريب (سريعة أو بطيئة)
         val had = if (!byAddr || ask.again) emptySet() else old.filter { it.accepted }.map { it.way.addr }.toSet()
         val hit = ArrayList<Pair<String, Int>>(); val gone = HashSet<String>(); var swept = 0
+        var scored = emptyList<WifiScore>()
+        /** السرعات اللي اتقاست لحد دلوقتي تدخل «صيّاد الأرقام»: هي اللي بتقوله يروح فين بعد كده */
+        fun teach(save: Boolean) {
+            val h = nums ?: return
+            scored.filter { it.way.family == WifiHunterPlan.CF }.groupBy { it.way.addr }.forEach { (a, l) -> AddressPool.v4(a)?.let { h.speed(it, l.maxOf { x -> x.mbps }) } }
+            _state.value = _state.value.copy(circles = h.circles(), groups = h.rows())
+            if (save) sp(app).edit().putString("num_$netKey", h.json()).apply()
+        }
+        if (nums != null) {
+            (book.filter { it.fair || it.fast }.map { it.way to it.mbps } + old.map { it.way to it.mbps }).filter { it.first.family == WifiHunterPlan.CF }.forEach { (w, m) -> AddressPool.v4(w.addr)?.let { nums.hint(it, m) } }
+            val c = ask.center?.let { AddressPool.v4(it) } ?: nums.fastest().takeIf { it > 0 }
+            if (c != null) nums.around(c) else nums.seed(ips.mapNotNull { AddressPool.v4(it) })
+            _state.value = _state.value.copy(numbers = true, center = c?.let { CfPicker.str(it) }.orEmpty())
+            teach(false)
+        }
+        val probe = WifiHunterPlan.cfWays(bases).firstNotNullOfOrNull { CfDeep.Ask.of(it) }
         suspend fun more(n: Int): List<Pair<String, Int>> {
             val was = hit.size
+            if (nums != null && probe != null) {
+                teach(true)
+                var x = 0
+                // دفعات صغيرة: كل دفعة بتتقاس قبل ما نختار اللي بعدها
+                val f = CfDeep.around(app, probe, netKey, nums, minOf(n, NUMS)) { _state.value = _state.value.copy(reached = was + ++x, status = "يفحص عناوين جديدة: ${was + x} تصل إلى خادمك") }
+                val new = f.good.map { it.ip to it.port }.filter { gone.add(it.first) }
+                hit += new; swept += f.tried; _state.value = _state.value.copy(swept = swept, reached = hit.size)
+                teach(true)
+                return new
+            }
             val f = sweep(app, bases, netKey, n, seen + had + gone, if (was == 0) ips else emptyList()) { x -> _state.value = _state.value.copy(reached = was + x, status = "يبحث عن عناوين تصل إلى خادمك: ${was + x}") } ?: return emptyList()
             val new = CfDeep.spread(f.good).map { it.ip to it.port }.filter { gone.add(it.first) }
             hit += new; swept += f.tried; _state.value = _state.value.copy(swept = swept, reached = hit.size)
@@ -265,9 +320,10 @@ object WifiHunter {
         if (byAddr) {
             _state.value = _state.value.copy(depth = ask.depth, phase = WifiHunterRace.Phase.SWEEP, status = "يبحث عن عناوين تصل إلى خادمك…")
             // الفحص ماقدرش يوصل لحاجة؟ القايمة المعروفة تدخل السباق زي ما كانت، والقياس هو اللي يحكم
-            if (more(ask.depth.goal + EXTRA).isEmpty()) hit += ips.map { it to 443 }
+            if (more(ask.depth.goal + EXTRA).isEmpty()) hit += ips.filter { nums == null || AddressPool.v4(it) != null }.map { it to 443 }
         }
-        val plan = (known + WifiHunterPlan.fresh(if (byAddr) WifiHunterPlan.buildAddr(bases, hit, mine.take(4), seen) else if (udpOnly) WifiHunterPlan.buildUdp(bases, mine.take(6), seen, spare) else WifiHunterPlan.build(bases, ips, mine.take(4), seen, spare), slow, if (byAddr) 0 else MIN_PLAN)).distinctBy { it.way.id }
+        // العنوان اللي بنبحث حوله بيتقاس دايماً، حتى لو كان بطيء إمبارح
+        val plan = (known + WifiHunterPlan.fresh(if (nums != null) WifiHunterPlan.buildNums(bases, hit) else if (byAddr) WifiHunterPlan.buildAddr(bases, hit, mine.take(4), seen) else if (udpOnly) WifiHunterPlan.buildUdp(bases, mine.take(6), seen, spare) else WifiHunterPlan.build(bases, ips, mine.take(4), seen, spare), slow.filterKeys { nums == null || !it.contains("|${_state.value.center}|") }, if (byAddr) 0 else MIN_PLAN)).distinctBy { it.way.id }
         if (plan.isEmpty()) return true.also { fail(if (udpOnly) "لا يوجد Hysteria2 ولا AmneziaWG متاح للقياس في هذا الخادم الآن." else "لا توجد طريقة تصلح للمقارنة في هذا الخادم. اربط خادمك ثم اجلب الطرق.") }
         // من زر الاتصال: السباق بس — هو عاوز نت دلوقتي، مش يجمّع احتياطي
         // والسريع المحفوظ أصلاً مابيتعدّش تاني: العدد المطلوب = طرق جديدة
@@ -278,7 +334,7 @@ object WifiHunter {
             .filter { it.way.family == WifiHunterPlan.REALITY || it.way.family == WifiHunterPlan.CF }.distinctBy { it.way.family }
         val items = ConcurrentHashMap((pool + control + plan).associateBy { it.way.id })
         val more = if (pool.isEmpty()) null else WifiHunterRace.Deep(pool.map { it.way }, ask.depth.goal, minOf(ask.depth.bytes, room), ask.depth.min * 60_000L, ask.depth.patience, control.map { it.way },
-            byAddr = byAddr, had = had, refill = { n -> if (byAddr) WifiHunterPlan.poolAddr(bases, more(n + EXTRA)).onEach { items[it.way.id] = it }.map { it.way } else emptyList() },
+            byAddr = byAddr, had = had, refill = { n -> if (byAddr) WifiHunterPlan.poolAddr(bases, more(n + EXTRA).ifEmpty { if (nums != null) more(n + EXTRA) else emptyList() }).onEach { items[it.way.id] = it }.map { it.way } else emptyList() },
             hints = book.filter { it.sure && System.currentTimeMillis() - it.at < SpeedBook.RECENT_MS }.associateBy { it.way.id }.let { b -> pool.mapNotNull { p -> b[p.way.id]?.let { p.way to it.fast } } })
         _state.value = _state.value.copy(depth = ask.depth.takeIf { more != null }, noAwg = awgBusy, skipped = skipped)
         AppLog.i(TAG, "بدأ على $net: ${plan.size} طريقاً (${known.size} معروف)" + (if (udpOnly) " — Hysteria2 وAmneziaWG فقط" else "") +
@@ -298,16 +354,24 @@ object WifiHunter {
                 // من زر الاتصال: اتصل بأسرع واحد من أول كام طريق فتحوا، والقياس يكمّل والمستخدم شغّال
                 if (connect && early == null && VpnStateHolder.status.value in IDLE) firstWay(s.scores)?.let { w -> items[w.way.id]?.let { early = w.way.id; launchVpn(app, it.profile) } }
                 show(s, m.used, ((m.now() - t0) / 1000).toInt())
+                if (pacer.openedAt > 0 && !_state.value.paced) {
+                    // المنظّم اشتغل في نص البحث: اللي طلع بطيء قبله ممكن يكون مظلوم، فمايتكتبش عليه حاجة
+                    _state.value = _state.value.copy(paced = true)
+                    loaded = s.scores.filter { !it.accepted }.map { it.way.id }.toSet()
+                    s.scores.filter { it.way.id in loaded }.forEach { x -> AddressPool.v4(x.way.addr)?.let { nums?.forget(it) } }
+                }
+                if (nums != null) { scored = s.scores.filter { it.way.id !in loaded }; teach(false) }
                 // بحث نص ساعة ممكن يتقطع (بطارية، النظام قفل التطبيق): اللي اتلقى بيتحفظ أول بأول
                 if (s.phase == WifiHunterRace.Phase.MORE) _state.value.let { if (it.accepted >= kept + 5) { kept = it.accepted; save(app, it.copy(at = System.currentTimeMillis())); learn(app, netKey, s.scores, lineOf(it)) } }
             }.run()
             finish(app, o, items, ask, early)
             return o.best != null || udpOnly
-        } finally { if (meter === m) meter = null; m.stop(); lanes.closeAll(); if (ask.depth == Depth.NORMAL) HuntRings.spend(app, netKey, m.used) }
+        } finally { runCatching { teach(true) }; if (meter === m) meter = null; m.stop(); lanes.closeAll(); if (ask.depth == Depth.NORMAL) HuntRings.spend(app, netKey, m.used) }
     }
 
     /** كل اللي اتقاس يدخل دفتر السرعة؛ وعناوين Cloudflare سرعتها تتكتب في دفتر العناوين كمان */
-    private fun learn(app: Context, netKey: String, l: List<WifiScore>, line: Double) = runCatching {
+    private fun learn(app: Context, netKey: String, all: List<WifiScore>, line: Double) = runCatching {
+        val l = all.filter { it.way.id !in loaded }
         SpeedBook.add(app, netKey, SpeedBook.of(l, System.currentTimeMillis(), line))
         l.filter { it.way.family == WifiHunterPlan.CF && it.stage >= 2 && it.ok }.groupBy { it.way.site }.values.map { x -> x.maxBy { it.mbps } }
             .forEach { AddressBook.record(app, it.way.site, true, it.respMs.toLong(), it.mbps, netKey, addIfMissing = it.accepted) }
@@ -346,11 +410,11 @@ object WifiHunter {
 
     /** الحكم في جملة واحدة، من اللي اتقاس فعلاً */
     fun say(v: WifiHunterMath.Verdict?): String = when (v) {
-        WifiHunterMath.Verdict.FASTER -> "وُجد طريق أسرع من الاتصال المباشر. المشغّل يبطئ بعض المواقع، وهذا الطريق يتجاوز ذلك."
+        WifiHunterMath.Verdict.FASTER -> "أسرع عنوان وُجد يعطيك سرعة أعلى من قياس الخط قبله."
         WifiHunterMath.Verdict.FULL_SPEED -> "أسرع طريق يعطيك سرعة الخط كاملة تقريباً."
-        WifiHunterMath.Verdict.PARTIAL -> "هذا أسرع طريق عبر خادمك الآن، والاتصال المباشر أسرع منه قليلاً."
+        WifiHunterMath.Verdict.PARTIAL -> "هذا أسرع طريق عبر خادمك الآن، وسرعته قريبة من سرعة الخط."
         WifiHunterMath.Verdict.LINE_SLOW -> "الخط نفسه بطيء الآن، ولا يوجد طريق يزيد سرعته. اقترب من جهاز الواي فاي أو جرّب في وقت آخر."
-        WifiHunterMath.Verdict.DIRECT -> "الاتصال المباشر أسرع بوضوح من كل طرق خادمك الآن. لأعلى سرعة على هذه الشبكة افصل النفق."
+        WifiHunterMath.Verdict.DIRECT -> "هذا أسرع طريق إلى خادمك وُجد حتى الآن. بحث جديد يكمل من حيث توقّف."
         WifiHunterMath.Verdict.ONLY -> "هذا أسرع طريق عبر خادمك. لم ينجح قياس الاتصال المباشر الآن، فلا توجد مقارنة به."
         WifiHunterMath.Verdict.NONE -> "لم يفتح أي طريق على هذه الشبكة: إما أنها تحجب الاتصال بخادمك أو أن الخادم متوقف. انتقل البحث إلى قسم «فودافون» ليحدد السبب."
         WifiHunterMath.Verdict.OFFLINE -> "لم يفتح أي طريق، والإنترنت نفسه لا يعمل على هذه الشبكة الآن. يستأنف البحث فور عودته."
@@ -358,7 +422,8 @@ object WifiHunter {
     }
 
     /** الحكم، وفي «Hysteria2 وAmneziaWG فقط» مفيش تحويل لصيّاد الحجب */
-    fun headline(s: State): String = if (s.udpOnly && s.verdict == WifiHunterMath.Verdict.NONE)
+    fun headline(s: State): String = if (s.byAddr && s.at > 0 && s.fresher.isEmpty() && s.verdict != WifiHunterMath.Verdict.OFFLINE)
+        "لم يُعثر على عناوين جديدة في هذا البحث." + (if (s.older.isNotEmpty()) " العناوين المحفوظة أدناه كما هي." else "") else if (s.udpOnly && s.verdict == WifiHunterMath.Verdict.NONE)
         "لم يفتح Hysteria2 ولا AmneziaWG على هذه الشبكة بأي اسم أو منفذ جُرّب." else say(s.verdict)
 
     /** قاعدة الحد ([WifiHunterMath.GOOD]): ولا طريق وصله — ليه، من اللي اتقاس بس */
@@ -425,7 +490,7 @@ object WifiHunter {
 
     private fun store(ctx: Context, s: State) {
         val o = JSONObject().put("at", s.at).put("key", s.serverKey).put("net", s.net).put("v", s.verdict?.name).put("bytes", s.bytes).put("sec", s.sec)
-            .put("udp", s.udpOnly).put("n", s.tried).put("tg", s.together).put("ad", s.byAddr).put("sw", s.swept).put("rc", s.reached)
+            .put("udp", s.udpOnly).put("n", s.tried).put("tg", s.together).put("ad", s.byAddr).put("sw", s.swept).put("rc", s.reached).put("nm", s.numbers).put("ce", s.center).put("hd", JSONArray(s.had)).put("pc", s.paced)
             .put("rows", JSONArray().also { a -> s.rows.forEach { a.put(json(it)) } })
             .put("sites", JSONArray().also { a -> s.sites.forEach { a.put(JSONObject().put("n", it.first).put("m", it.second)) } })
         s.line?.let { o.put("line", json(it)) }
@@ -442,7 +507,8 @@ object WifiHunter {
             sites = o.optJSONArray("sites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { x -> x.getString("n") to x.optDouble("m", 0.0) } } }.orEmpty(),
             verdict = WifiHunterMath.Verdict.entries.firstOrNull { it.name == o.optString("v") }, bytes = o.optLong("bytes"), sec = o.optInt("sec"), at = o.optLong("at"),
             udpOnly = o.optBoolean("udp"), tried = o.optInt("n"), together = o.optDouble("tg", 0.0),
-            byAddr = o.optBoolean("ad", !o.optBoolean("udp")), swept = o.optInt("sw"), reached = o.optInt("rc"), control = o.optJSONObject("ctl")?.let { score(it) })
+            byAddr = o.optBoolean("ad", !o.optBoolean("udp")), swept = o.optInt("sw"), reached = o.optInt("rc"), numbers = o.optBoolean("nm"), center = o.optString("ce"), paced = o.optBoolean("pc"),
+            had = o.optJSONArray("hd")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty(), control = o.optJSONObject("ctl")?.let { score(it) })
     }.getOrNull()
 
     /** 2.99.60 («طرقي»): آخر شبكة واي فاي اتقاست (أحدث نتيجة محفوظة). null = مفيش */

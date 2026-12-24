@@ -152,6 +152,13 @@ object WifiHunterPlan {
         return out.distinctBy { it.way.id }
     }
 
+    /** 2.99.64 «صيّاد الأرقام»: عناوين رقمية بس. أول واحد (مركز البحث) بكل الأنواع عشان نعرف الأسرع منهم هنا، والباقي بالنوع الأول */
+    fun buildNums(bases: List<ServerProfile>, found: List<Pair<String, Int>>): List<WifiItem> {
+        val t = cfBases(bases).take(TYPES)
+        return found.take(FIRST_NUMS).flatMapIndexed { i, (ip, port) -> (if (i == 0) t else t.take(1)).map { cf(it, ip, port) } }.distinctBy { it.way.id }
+    }
+    private const val FIRST_NUMS = 12
+
     /** كل عنوان بكل نوع، وعلى المنفذ اللي وصل عليه. [WifiHunterRace] بياخد من كل عنوان طريق واحد */
     fun poolAddr(bases: List<ServerProfile>, found: List<Pair<String, Int>>): List<WifiItem> =
         cfBases(bases).take(TYPES).let { t -> found.flatMap { (ip, port) -> t.map { cf(it, ip, port) } } }.distinctBy { it.way.id }

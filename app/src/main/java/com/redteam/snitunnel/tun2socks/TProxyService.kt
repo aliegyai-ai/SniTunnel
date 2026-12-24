@@ -22,4 +22,13 @@ object TProxyService {
 
     /** 2.99.3 (باتش في hev — native/hev/0001-sndbuf.patch): مخزن الإرسال لكل اتصال SOCKS جديد؛ 0 = زي ما هو */
     external fun TProxySetSndBuf(bytes: Int)
+
+    /** 2.99.64 «منظّم الرفع» (native/hev/0003-pace.patch): سرعة رفع كل التطبيقات بالبايت/ثانية، 0 = من غير تنظيم */
+    external fun TProxySetPace(bytesPerSec: Long)
+
+    /** [بايتات الرفع اللي خرجت، كام مرة اتصال استنى دوره] */
+    external fun TProxyPaceStats(): LongArray?
+
+    /** 2.99.64 (native/hev/0004-split.patch): منفذ «الاتصال ده تبع مين؟»، ومنفذ المخرج المباشر. 0 = كله من النفق */
+    external fun TProxySetSplit(askPort: Int, directPort: Int)
 }

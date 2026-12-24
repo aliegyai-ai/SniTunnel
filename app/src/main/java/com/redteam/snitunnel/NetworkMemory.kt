@@ -59,16 +59,7 @@ object NetworkMemory {
      */
     fun current(ctx: Context): Pair<String, String> {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
-        @Suppress("DEPRECATION")
-        // ممكن الواي فاي والداتا يبقوا شغالين مع بعض — أندرويد بيفضّل الواي فاي، فإحنا كمان
-        val nets = cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
-            .filter { (_, c) -> !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
-        // 2.71: الشبكة اللي النت عليها فعلاً (VALIDATED) — واي فاي متوصّل من غير نت مايتحسبش هو الشبكة
-        val mine = if (cellHeld) nets.filter { !it.second.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }.ifEmpty { nets } else nets
-        val cands = mine.filter { it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }.ifEmpty { mine }
-        val pick = cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
-            ?: cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
-            ?: cands.firstOrNull()
+        val pick = pick(cm)
         val caps = pick?.second
         return when {
             caps == null -> "none" to "No network"
@@ -80,6 +71,22 @@ object NetworkMemory {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "eth" to "Ethernet"
             else -> "other" to "Other"
         }
+    }
+
+    /** الشبكة الحقيقية تحت الـ VPN — null = مفيش */
+    fun physical(ctx: Context): android.net.Network? = pick(ctx.getSystemService(ConnectivityManager::class.java))?.first
+
+    private fun pick(cm: ConnectivityManager): Pair<android.net.Network, NetworkCapabilities>? {
+        @Suppress("DEPRECATION")
+        // ممكن الواي فاي والداتا يبقوا شغالين مع بعض — أندرويد بيفضّل الواي فاي، فإحنا كمان
+        val nets = cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
+            .filter { (_, c) -> !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+        // 2.71: الشبكة اللي النت عليها فعلاً (VALIDATED) — واي فاي متوصّل من غير نت مايتحسبش هو الشبكة
+        val mine = if (cellHeld) nets.filter { !it.second.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }.ifEmpty { nets } else nets
+        val cands = mine.filter { it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }.ifEmpty { mine }
+        return cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+            ?: cands.firstOrNull { it.second.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) }
+            ?: cands.firstOrNull()
     }
 
     /** مفتاح شبكة بيانات الجوال، حتى والواي فاي هو الشغّال */

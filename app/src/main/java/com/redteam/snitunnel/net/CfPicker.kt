@@ -5,6 +5,12 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+/** بيختار العنوان الجاي وبيسمع نتيجته: [CfPicker] (يفتح ولا لأ)، و[NumberHunt] (سرعته كام) */
+interface AddrPicker {
+    fun next(need: Int = Int.MAX_VALUE): CfPicker.Addr?
+    fun report(a: CfPicker.Addr, end: CfPicker.End)
+}
+
 /**
  * 2.99.52 — مين العنوان الجاي في «البحث العميق عن عناوين Cloudflare» ([CfDeep])؟ حسابات صافية من غير شبكة ولا Android.
  *
@@ -16,7 +22,7 @@ import kotlin.math.sqrt
  *
  * كل عنوان ليه مرحلتين: بيفتح TCP؟ وبعد ما فتح بيكمّل لحد الخادم؟ — بلوك كله بيفتح ومابيكمّلش مايخدعناش.
  */
-class CfPicker(private val ranges: List<Block>, private val rnd: Random = Random(), tls: Boolean = true) {
+class CfPicker(private val ranges: List<Block>, private val rnd: Random = Random(), tls: Boolean = true) : AddrPicker {
     /** المنفذ الأساسي، والبديلة لما يبقى ميت: Cloudflare بيسمع TLS على مجموعة ومن غيره على مجموعة تانية */
     val main = if (tls) 443 else 80
     val alt = if (tls) TLS_ALT else PLAIN_ALT
@@ -70,7 +76,7 @@ class CfPicker(private val ranges: List<Block>, private val rnd: Random = Random
     }
 
     /** [need] = كام عنوان لسه ناقص: الحفر مابيسبقش اللي محتاجينه (كل نجاح زيادة حوالي 4 كيلو ضايعة) */
-    fun next(need: Int = Int.MAX_VALUE): Addr? {
+    override fun next(need: Int): Addr? {
         while (first.isNotEmpty()) first.removeFirst().let { if (tried.add(it)) return start(it, 0) }
         repeat(40) {
             val root = st(ROOT)
@@ -116,7 +122,7 @@ class CfPicker(private val ranges: List<Block>, private val rnd: Random = Random
         return a
     }
 
-    fun report(a: Addr, end: End) {
+    override fun report(a: Addr, end: End) {
         val why = open.remove(a) ?: return
         ended[a] = end
         if (end == End.GOOD) found.merge(a.ip and 0xFFFFFF00, 1, Int::plus)

@@ -91,11 +91,7 @@ object PhoneRing {
 
     /** استهلاك بيانات الجوال لكل تطبيق آخر 7 أيام — فاضي لو «الوصول إلى الاستخدام» مش مفعّل */
     private fun mobileUsage(ctx: Context): Map<String, Long> {
-        val ops = ctx.getSystemService(AppOpsManager::class.java) ?: return emptyMap()
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
-        else @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
-        if (mode != AppOpsManager.MODE_ALLOWED) return emptyMap()
+        if (!UsageAccess.granted(ctx)) return emptyMap()
         return runCatching {
             val nsm = ctx.getSystemService(NetworkStatsManager::class.java) ?: return emptyMap()
             val now = System.currentTimeMillis()
@@ -114,4 +110,15 @@ object PhoneRing {
             out
         }.getOrDefault(emptyMap())
     }
+}
+
+/** صلاحية «الوصول إلى بيانات الاستخدام» ممنوحة؟ */
+object UsageAccess {
+    fun granted(ctx: Context): Boolean = runCatching {
+        val ops = ctx.getSystemService(AppOpsManager::class.java)
+        val m = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+        else @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+        m == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
 }

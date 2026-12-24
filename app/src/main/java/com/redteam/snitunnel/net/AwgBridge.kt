@@ -163,6 +163,7 @@ class AwgBridge(
             (if (limited) " (حد السرعة ↓ ${SpeedLimit.mbps(limitDownKbps)} ↑ ${SpeedLimit.mbps(limitUpKbps)}، QUIC ممنوع)" else ""))
         val args = mutableListOf(bin.absolutePath, "-c", cfgFile.absolutePath,
             "-listen", "127.0.0.1:$socksPort", "-timeout", handshakeTimeoutSec.toString())
+        if (UploadPacer.armed) args += "-smallin"
         if (limited) args += listOf("-down", limitDownKbps.toString(), "-up", limitUpKbps.toString(), "-noquic")
         val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
