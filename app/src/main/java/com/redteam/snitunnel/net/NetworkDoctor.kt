@@ -368,9 +368,9 @@ object NetworkDoctor {
             runCatching { udpRoundTrip(env, r, 53, q) { b, n -> n > 12 && b[0] == 0x12.toByte() && b[1] == 0x34.toByte() } }.getOrDefault(false)
         }
         val ok = results.filterValues { it }.keys
-        // 2.99.70 (#133): المنفذ 53 (UDP) مفتوح = ممكن يكون ملاذ نفق DNS لو كل شيء آخر محجوب
+        // 2.99.70 (#133): المنفذ 53 (UDP) مفتوح = معلومة للتشخيص
         return when {
-            ok.size == 2 -> State.OK to "UDP يعمل (DNS إلى 8.8.8.8 و1.1.1.1). المنفذ 53 مفتوح — صالح كملاذ نفق DNS."
+            ok.size == 2 -> State.OK to "UDP يعمل (DNS إلى 8.8.8.8 و1.1.1.1). المنفذ 53 مفتوح."
             ok.isNotEmpty() -> State.WARN to "UDP يعمل مع ${ok.joinToString()} فقط."
             else -> State.FAIL to "UDP إلى خوادم DNS العامة محجوب."
         }
@@ -470,9 +470,9 @@ object NetworkDoctor {
         else if (cf) v += "Cloudflare يعمل على 443 فقط — استخدم أوضاع TLS."
         else if (cf80) v += "Cloudflare يعمل على 80 فقط — استخدم أوضاع بدون TLS (VLESS 80 / SSH-Proxy-Payload)."
         else v += "Cloudflare لا يعمل على هذه الشبكة."
-        // 2.99.70 (#133): كل الطرق محجوبة إلا DNS (المنفذ 53) ← شرط «ملاذ DNS». النفق نفسه يحتاج تشغيل خدمته على الخادم (راجع التقرير)
+        // 2.99.70 (#133): كل الطرق محجوبة إلا DNS (المنفذ 53) ← شرط «ملاذ DNS». تشخيص بس: مفيش عميل نفق DNS في التطبيق من 2.99.47
         if (st("direct") == State.FAIL && !cf && !cf80 && (st("udp") == State.OK || st("udp") == State.WARN || st("dns") != State.FAIL))
-            v += "كل الطرق إلى خادمك محجوبة إلا DNS (المنفذ 53). الملاذ الأخير نفق DNS — يحتاج تشغيل خدمته على خادمك."
+            v += "كل الطرق إلى خادمك محجوبة إلا DNS (المنفذ 53). لا يوجد في التطبيق حالياً طريق يعمل عبر DNS — جرّب شبكة أخرى."
         if (st("sni") == State.FAIL) v += "دومينك ${env.domain} محجوب بالـ SNI — استخدم SNI مختلفاً في أوضاع SSH، أو دوميناً آخر على Cloudflare."
         if (st("dns") == State.FAIL) v += "DNS الشبكة متلاعَب به — اضبط VPN DNS في الإعدادات على 1.1.1.1، واعتمد على العناوين الرقمية المحفوظة لا أسماء المواقع."
         if (st("udp") == State.FAIL) v += "UDP محجوب على هذه الشبكة."
