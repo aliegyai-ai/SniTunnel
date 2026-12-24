@@ -346,7 +346,7 @@ class TeamBridge(
         for (id in on - slots.toSet()) slots.indexOfFirst { it !in on }.let { if (it >= 0) slots[it] = id else slots += id }
         // السرب صغر: أماكن اللي خرجوا بتتشال
         while (slots.size > brain.n) { val i = slots.indexOfLast { it !in on }; if (i < 0) break; slots.removeAt(i) }
-        val sw = swarm?.view(building, bond?.serverLevel == 0, now)
+        val sw = swarm?.view(building, bond?.serverLevel?.let { it < TeamBond.SERVER }, now)
         if (sw != null && sw.steps.isNotEmpty()) lastSwarm = System.currentTimeMillis() to sw
         view.value = TeamView(slots.map { id -> one(id).lane.let { TeamView.Row(it.way, (brain[id]?.bps ?: 0.0) / 1e6, it.mbps, id in on) } }, brain.spares, note, warn, bond?.view(), sw)
     }

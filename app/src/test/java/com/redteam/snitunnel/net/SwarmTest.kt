@@ -69,6 +69,13 @@ class SwarmTest {
         }
     }
 
+    /** خط 2 ميجا والقياس مهزوز: «زادت من 1.5 لـ 1.9» مش زيادة (حصلت في المعمل، و12 عنوان فضلوا شغّالين على الفاضي) */
+    @Test fun smallGainOnAWeakLineIsNotAGain() {
+        val n = Net(SwarmBrain(), noise = 0.0) { k, _ -> if (k <= 4) 1.5 else 1.95 }.run(60)
+        assertEquals(4, n.brain.size); assertEquals(Say.SAME, n.brain.view().say)
+        assertEquals(12, Net(SwarmBrain(), noise = 0.0) { k, _ -> if (k <= 4) 1.2 else if (k <= 12) 2.4 else 2.5 }.run(75).brain.size)   // دي زيادة بجد
+    }
+
     /** زحمة مهزوزة (±35%): في أغلب المرات السرب بيكبر، وعمره ما بيثبت على 24 في خط بيتأذى منه */
     @Test fun noisyNetworks() {
         val jam = (1..60L).count { s -> Net(SwarmBrain(), s, 0.35) { k, _ -> when { k <= 4 -> 1.8; k <= 12 -> 4.7; else -> 6.9 } }.run(90).brain.size >= 12 }
@@ -119,6 +126,12 @@ class SwarmTest {
     @Test fun rebuildAndWakeUp() {
         val n = Net(SwarmBrain(), speed = slowAddresses).run(45); n.brain.kick(); n.run(2); assertEquals(4, n.brain.size); n.run(45); assertEquals(24, n.up)
         val m = Net(SwarmBrain(), speed = slowAddresses).run(12); assertTrue(m.brain.busy); m.brain.reset(); assertFalse(m.brain.busy); m.run(45); assertEquals(24, m.up)
+    }
+
+    /** سطر التقرير بيقول الحقيقة عن الخادم: ماردّش مش معناها محدّث */
+    @Test fun reportTellsTheServerState() {
+        val b = SwarmBrain()
+        assertTrue(b.view(oldServer = null).report().endsWith("لم يردّ بعد")); assertTrue(b.view(oldServer = true).report().contains("يحتاج تحديثاً")); assertTrue(b.view(oldServer = false).report().endsWith("محدّث"))
     }
 
     @Test fun words() {

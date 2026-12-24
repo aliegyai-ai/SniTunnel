@@ -49,6 +49,7 @@ object SwarmLab {
             while (m < 30_000) { val n = s.getInputStream().read(b); if (n < 0) break; m += n } } } } }.forEach { it.join() }; (System.nanoTime() - p0) / 1e9 }.sorted()
         val v = TeamBridge.view.value
         println("RESULT " + JSONObject().put("first", mbps(1.0, 6.0)).put("last", mbps(sec - 20.0, sec - 0.5)).put("page", Math.round(pages[2] * 100) / 100.0).put("gap", Math.round(gap * 100) / 100.0).put("cuts", cuts.get())
+            .put("each5", org.json.JSONArray((0 until sec / 5).map { k -> runCatching { mbps(k * 5.0, k * 5.0 + 5) }.getOrDefault(0.0) }))
             .put("lanes", v?.lanes?.size ?: 0).put("size", v?.swarm?.size ?: 0).put("log", log).put("diag", t.diag().take(400)))
         stop.set(true); t.stop(); Thread.sleep(300); System.exit(0)
     }

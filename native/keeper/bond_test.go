@@ -612,87 +612,126 @@ func TestBondClockJump(t *testing.T) {
 	}
 }
 
-// ── 2.99.68 «زحمة مين؟» (problems.md #132) ──
+// ── 2.99.69 «زحمة مين؟» (problems.md #132) ──
 
-// jam: خادم بيبعت والطابور [q] مابيروحش مهما هدّينا، وسرعته [rate] بايت/ث حسب إحنا بنزوّد ولا لأ
-func jam(t *testing.T, s *bondSession, start time.Time, sec float64, q time.Duration, rate func(pushing bool) float64) time.Time {
-	t.Helper()
-	now := start
+// jamRig: خادم بيبعت، و[rate] = سرعته (بايت/ث) حسب إحنا بنزوّد ولا لأ، والطابور [q] زي ما هو. كل 100 ملي زي [police]
+type jamRig struct {
+	s     *bondSession
+	now   time.Time
+	q     time.Duration
+	quiet bool // مفيش بيانات مستنية
+	rate  func(push bool) float64
+	tries int
+	push  time.Duration // قضّينا قد إيه بنزوّد
+}
+
+func newJamRig(rate func(push bool) float64) *jamRig {
+	r := &jamRig{s: newBondSession(false, bondLimits{}, func(string, ...any) {}), now: time.Now(), q: 150 * time.Millisecond, rate: rate}
+	r.s.v2, r.s.lineK, r.s.calmT = true, .5, r.now.Add(-time.Hour)
+	return r
+}
+
+func (r *jamRig) run(sec float64) *jamRig {
 	for i := 0; i < int(sec*10); i++ {
-		now = now.Add(100 * time.Millisecond)
-		s.hist = append(s.hist, rateAt{now, rate(s.foreign)})
-		s.notOurs(q, 100*time.Millisecond, now)
-	}
-	return now
-}
-
-func jamSession(client bool) (*bondSession, time.Time) {
-	s := newBondSession(client, bondLimits{}, func(string, ...any) {})
-	s.v2, s.lineK = true, .5
-	now := time.Now()
-	s.calmT = now.Add(-time.Hour) // فيه بيانات مستنية طول الوقت
-	return s, now
-}
-
-// زحمة عند الشركة: نزوّد، السرعة تزيد، فنكمّل. ولما الطابور يروح نرجع للعادي
-func TestBondPushesThroughForeignQueue(t *testing.T) {
-	s, now := jamSession(false)
-	speed := func(on bool) float64 {
-		if on {
-			return 900e3
+		r.now = r.now.Add(100 * time.Millisecond)
+		if r.quiet {
+			r.s.calmT = r.now
 		}
-		return 150e3
+		r.s.hist = append(r.s.hist, rateAt{r.now, r.rate(r.s.pushing())})
+		if len(r.s.hist) > 80 {
+			r.s.hist = r.s.hist[1:]
+		}
+		was := r.s.jam
+		r.s.notOurs(r.q, 100*time.Millisecond, r.now)
+		if r.s.jam == jamTry && was != jamTry {
+			r.tries++
+		}
+		if r.s.pushing() {
+			r.push += 100 * time.Millisecond
+		}
 	}
-	now = jam(t, s, now, 2, 150*time.Millisecond, speed)
-	if s.foreign {
+	return r
+}
+
+func either(push, calm float64) func(bool) float64 {
+	return func(on bool) float64 {
+		if on {
+			return push
+		}
+		return calm
+	}
+}
+
+// زحمة عند الشركة: نزوّد، السرعة تزيد، فنكمّل، وبنتأكد كل شوية من غير ما نخسر أكتر من كام ثانية. ولما الزحمة تروح نرجع للهادي
+func TestBondPushesThroughForeignJam(t *testing.T) {
+	r := newJamRig(either(900e3, 150e3))
+	if r.run(2); r.s.pushing() {
 		t.Fatal("شك من بدري")
 	}
-	now = jam(t, s, now, 10, 150*time.Millisecond, speed)
-	if !s.foreign || !s.forSure || s.lineFull(now) {
-		t.Fatalf("المفروض يكمّل: foreign %v، sure %v", s.foreign, s.forSure)
+	if r.run(4); r.s.jam != jamPush || r.s.lineFull(r.now) {
+		t.Fatalf("المفروض يكمّل: %d", r.s.jam)
 	}
-	now = jam(t, s, now, 60, 150*time.Millisecond, speed)
-	if !s.foreign {
-		t.Fatal("رجع والزحمة لسه موجودة")
+	r.push = 0
+	if r.run(300); r.push < 285*time.Second || r.tries != 1 {
+		t.Fatalf("زوّد %v من 300 ثانية، وجرّب %d مرة", r.push, r.tries)
 	}
-	jam(t, s, now, 4, 5*time.Millisecond, speed)
-	if s.foreign {
+	r.rate, r.q, r.s.lineK = either(900e3, 890e3), 5*time.Millisecond, 1.2 // راحت
+	if r.run(90); r.s.jam != jamCalm {
 		t.Fatal("الزحمة راحت ولسه بيزوّد")
 	}
 }
 
-// الخط بتاعنا هو المليان: التجربة 5 ثواني ومازادتش، فنرجع ومانعيدهاش قبل دقيقة
-func TestBondKeepsCalmOnItsOwnQueue(t *testing.T) {
-	s, now := jamSession(false)
-	tries, was := 0, false
-	for i := 0; i < 600; i++ {
-		now = jam(t, s, now, .1, 150*time.Millisecond, func(bool) float64 { return 240e3 })
-		if s.foreign && !was {
-			tries++
-		}
-		was = s.foreign
-		if s.forSure {
-			t.Fatal("صدّق إن الزحمة مش منه")
-		}
+// البيانات بتخلص لحظة كل شوية (التنزيل بقى أسرع من الموقع): مش سبب نلغي التجربة ولا نرجع
+func TestBondJamSurvivesShortGaps(t *testing.T) {
+	r := newJamRig(either(900e3, 150e3))
+	r.run(3)
+	for i := 0; i < 60; i++ {
+		r.quiet = true
+		r.run(.3)
+		r.quiet = false
+		r.s.calmT = r.now
+		r.run(.9)
 	}
-	if tries != 1 {
-		t.Fatalf("جرّب %d مرة في الدقيقة", tries)
+	if r.tries != 1 || !r.s.pushing() {
+		t.Fatalf("جرّب %d مرة، والوضع %d", r.tries, r.s.jam)
+	}
+}
+
+// الخط بتاعنا هو المليان: التجربة مازادتش، فنرجع، والتجارب بتتباعد
+func TestBondKeepsCalmOnItsOwnQueue(t *testing.T) {
+	r := newJamRig(either(240e3, 235e3)).run(600)
+	if r.s.jam == jamPush || r.push > 80*time.Second {
+		t.Fatalf("زوّد %v من 10 دقايق على خطنا", r.push)
+	}
+	if r.tries < 5 || r.tries > 12 {
+		t.Fatalf("جرّب %d مرة", r.tries)
+	}
+}
+
+// السرعة وقعت والطابور بيقول «فاضي» (24 طريق: أقلهم دايماً صفر): حد الهادي محسوب من سرعتنا نفسها، فلازم نسأل
+func TestBondBreaksItsOwnSpiral(t *testing.T) {
+	r := newJamRig(either(1500e3, 1700e3))
+	r.q, r.s.lineK = 0, 2
+	r.run(20)
+	if r.tries != 0 {
+		t.Fatal("مفيش سبب يشك")
+	}
+	r.rate = either(1500e3, 150e3)
+	if r.run(7); r.s.jam != jamPush {
+		t.Fatalf("فضل على 1.2 ميجا: %d", r.s.jam)
 	}
 }
 
 // مفيش تنزيل كفاية (الموقع هو البطيء) أو الموبايل بيرفع: مفيش تجربة خالص
 func TestBondNeverPushesWithoutDemand(t *testing.T) {
-	s, now := jamSession(false)
-	for i := 0; i < 300; i++ {
-		s.calmT = now
-		now = jam(t, s, now, .1, 150*time.Millisecond, func(bool) float64 { return 100e3 })
-	}
-	if s.foreign || s.pushed > 1 {
+	r := newJamRig(either(100e3, 100e3))
+	r.quiet = true
+	if r.run(60); r.tries != 0 {
 		t.Fatal("شك من غير ما يكون فيه بيانات مستنية")
 	}
-	c, now := jamSession(true)
-	jam(t, c, now, 30, 150*time.Millisecond, func(bool) float64 { return 100e3 })
-	if c.foreign {
+	c := newJamRig(either(900e3, 150e3))
+	c.s.client = true
+	if c.run(60); c.s.pushing() {
 		t.Fatal("الموبايل مالوش دعوة")
 	}
 }
@@ -706,7 +745,7 @@ func TestBondCountsOnlyWhatArrived(t *testing.T) {
 	}
 	r.eng[1].rate.Store(200 << 10)
 	r.fetch(t, fileServer(t), 24<<20)
-	if !r.has("SERVER 1") {
+	if !r.has(fmt.Sprintf("SERVER %d", bondLevel)) {
 		t.Error("الموبايل ماعرفش إن الخادم محدّث")
 	}
 	if g := r.cl.got.Load(); g != 24<<20 {

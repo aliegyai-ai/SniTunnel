@@ -6,8 +6,8 @@ import java.util.Locale
 data class SwarmView(
     /** شغّالين دلوقتي · بيتجرّبوا (0 = مفيش تجربة) · أقصى عدد ممكن بالعناوين الموجودة */
     val size: Int, val trying: Int, val have: Int, val steps: List<SwarmBrain.Step>, val say: SwarmBrain.Say, val from: Double = 0.0, val to: Double = 0.0,
-    /** العدد اللي نرجعله أول ما يبدأ تنزيل (0 = لسه مانعرفش) · بيقيس بتنزيل تجريبي دلوقتي · برنامج الخادم أقدم من 2.99.68 */
-    val best: Int = 0, val building: Boolean = false, val oldServer: Boolean = false,
+    /** العدد اللي نرجعله أول ما يبدأ تنزيل (0 = لسه مانعرفش) · بيقيس بتنزيل تجريبي دلوقتي · برنامج الخادم أقدم من المطلوب (null = لسه ماردّش) */
+    val best: Int = 0, val building: Boolean = false, val oldServer: Boolean? = false,
     /** اللي بيوصل للتطبيقات دلوقتي (من غير النسخ المكررة) */
     val mbps: Double = 0.0
 ) {
@@ -31,7 +31,7 @@ data class SwarmView(
 
     /** سطر التقرير الشامل: كل خطوة بسرعتها، والحكم بالكلام */
     fun report(): String = "$size من $have عنواناً يعمل · " + (if (steps.isEmpty()) "لم يُقَس بعد" else steps.joinToString(" ← ") { "${it.n}: ${"%.1f".format(Locale.US, it.mbps)}${if (it.ok) "" else " (لم تفد)"}" } + " Mbps") +
-        " · ${text()} · برنامج الخادم ${if (oldServer) "أقدم، ويحتاج تحديثاً" else "محدّث"}"
+        " · ${text()} · برنامج الخادم ${when (oldServer) { null -> "لم يردّ بعد"; true -> "أقدم، ويحتاج تحديثاً"; else -> "محدّث" }}"
 
     companion object {
         private fun f(x: Double) = "\u2066${"%.1f".format(Locale.US, x)}\u2069"
@@ -82,6 +82,11 @@ class SwarmBrain(
         const val GAIN = 1.15
         /** ومازادش عن القياس **الأول** بس زاد عن التاني؟ الشبكة بتتهز، فمحتاجين دليل أقوى */
         const val SURE = 1.3
+        /**
+         * والزيادة لازم تبقى حاجة تتحس كمان (Mbps). على خط ضعيف 15% = 0.3 ميجا، والقياس بيتهز كده لوحده: في المعمل 12 عنوان اتقبلوا على
+         * خط 2 ميجا عشان «زادت من 1.5 لـ 1.9». السرب الحقيقي بيزوّد من 5 ميجا وطالع، فالشرط ده مابيلمسوش
+         */
+        const val LEAST = 0.6
         /** أقل من كده مش تنزيل: رسايل وصفحات صغيرة */
         const val DEMAND = 0.4
         const val AGAIN = 60_000L
@@ -171,12 +176,14 @@ class SwarmBrain(
         base = flow; trial = n; say = Say.TRYING; begin(now, Phase.TRY, n)
     }
 
+    private fun gained(x: Double, than: Double, k: Double) = x >= than * k && x - than >= LEAST
+
     private fun judge(now: Long, x: Double) { when (phase) {
-        Phase.TRY -> if (x >= base * GAIN) accept(now, x) else { tried = x.coerceAtLeast(0.0); say = Say.CHECKING; begin(now, Phase.CHECK, size) }
+        Phase.TRY -> if (gained(x, base, GAIN)) accept(now, x) else { tried = x.coerceAtLeast(0.0); say = Say.CHECKING; begin(now, Phase.CHECK, size) }
         Phase.CHECK -> when {
             // التنزيل خلص في النص: مفيش حكم، ونجرّب مع اللي بعده
             x < 0 -> { phase = Phase.REST; steps = steps.filter { it.n <= size }; say = if (size > BASE) Say.GREW else Say.READY; nextAt = now + 15_000 }
-            tried >= x * (if (tried >= base) GAIN else SURE) -> { base = x; steps = steps.map { if (it.n == size) it.copy(mbps = x) else it }; accept(now, tried, back = true) }
+            gained(tried, x, if (tried >= base) GAIN else SURE) -> { base = x; steps = steps.map { if (it.n == size) it.copy(mbps = x) else it }; accept(now, tried, back = true) }
             else -> reject(now, x)
         }
         Phase.GUARD -> {
@@ -204,7 +211,7 @@ class SwarmBrain(
         say = if (line > 0 && x >= line * 0.75) Say.LINE else Say.SAME
     }
 
-    @Synchronized fun view(building: Boolean = false, oldServer: Boolean = false, now: Long = 0): SwarmView {
+    @Synchronized fun view(building: Boolean = false, oldServer: Boolean? = false, now: Long = 0): SwarmView {
         val trying = if (phase == Phase.TRY) target else 0
         // «زادت السرعة» بتفضل مكتوبة أول ثانيتين من التجربة اللي بعدها، عشان تتقري
         val s = if (phase == Phase.TRY && !(say == Say.GREW && t0 == 0L)) Say.TRYING else say

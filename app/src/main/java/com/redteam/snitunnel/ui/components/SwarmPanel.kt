@@ -140,7 +140,7 @@ fun SwarmBoard(t: TeamView, s: SwarmView, moving: Boolean, usual: Double) {
 fun SwarmSay(s: SwarmView) {
     Text(if (s.building && s.trying == 0 && s.steps.isEmpty()) "يقيس سرعة أسرع أربعة عناوين أولاً." else s.text(), fontSize = 15.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold,
         color = if (s.warn) CamoRust else SigLime, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).semantics { liveRegion = LiveRegionMode.Polite })
-    if (s.oldServer) Text("برنامج خادمك أقدم من التطبيق. حدّثه مرة واحدة ليبقى التنزيل سريعاً وقت الازدحام.", fontSize = 13.sp, lineHeight = 19.sp, color = BrandWarn)
+    if (s.oldServer == true) Text("برنامج خادمك أقدم من التطبيق. حدّثه مرة واحدة ليبقى التنزيل سريعاً وقت الازدحام.", fontSize = 13.sp, lineHeight = 19.sp, color = BrandWarn)
 }
 
 /** «كيف كبر السرب»: كل خطوة وسرعتها، واللي مانفعتش مفرّغة */

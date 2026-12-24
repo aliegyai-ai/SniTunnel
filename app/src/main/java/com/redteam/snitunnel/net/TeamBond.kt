@@ -39,6 +39,8 @@ internal class TeamBond(
 ) {
     companion object {
         private const val TAG = "BOND"
+        /** أقل رقم قدرات لبرنامج الخادم (`bondLevel` في keeper) بيتعامل صح مع زحمة الشركة (#132) */
+        const val SERVER = 2
         /** بيانات الجوال بتكمّل لحد 5 Mbps بس (قاعدة علي) — بايت/ثانية */
         const val FLOOR = 625_000L
         private const val CELL = "cell"
@@ -68,7 +70,7 @@ internal class TeamBond(
     @Volatile private var old = false
     /** 2.99.68 «السرب»: (الوقت، كل اللي وصل للتطبيقات من الواي فاي) بوقت وصول السطر نفسه، عشان القياس مايتهزش بدورة المتابعة */
     private val goods = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, Long>>()
-    /** برنامج الخادم بيعرف «زحمة مين؟» (#132)؟ null = لسه ماردّش */
+    /** قدرات برنامج الخادم، والمطلوب [SERVER]. null = لسه ماردّش */
     @Volatile var serverLevel: Int? = null; private set
     private var ever = false; private var askedAt = 0L; private var retryAt = 0L
     /** الواي فاي راح: الطرق العادية برّه لحد ما يرجع */

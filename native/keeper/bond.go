@@ -45,8 +45,8 @@ const (
 	flagResume = 2 // الجلسة كان ليها طريق قبل كده
 	flagV2     = 4 // 2.99.63: الناحية دي بتفهم تأكيد كل الطرق على طريق واحد (الخادم بيرد برقم الطريق في off)، والوقت على القطع (aux)
 
-	// رقم قدرات الخادم في رد الترحيب (id): 0 = قبل 2.99.68، و1 = بيعرف «زحمة مين؟» (#132). الموبايل بيعرف منه إن الخادم محتاج تحديث
-	bondLevel = 1
+	// رقم قدرات الخادم في رد الترحيب (id): 0 = قبل 2.99.68، و1 = «زحمة مين؟» اللي بيمسك مرة ويفلت مرة، و2 = المظبوط (2.99.69، #132). الموبايل بيعرف منه إن الخادم محتاج تحديث
+	bondLevel = 2
 )
 
 type bframe struct {
@@ -237,14 +237,17 @@ type bondSession struct {
 	copT     time.Time
 	busyT    time.Time // آخر مرة كان فيه طابور
 	lowT     time.Time
-	// 2.99.68 «زحمة مين؟» (problems.md #132): الطابور ممكن يكون عند شركة الإنترنت مش في خط البيت، والتهدئة ساعتها بتسيب مكاننا لغيرنا
-	foreign bool      // بنزوّد بدل ما نهدّي (تجربة، أو اتأكدت)
-	forSure bool      // التجربة نجحت: السرعة زادت فعلاً
-	forT    time.Time // بدأت إمتى
-	forBase float64   // السرعة قبلها
-	forNot  time.Time // مانفعتش: ماتتعادش قبل كده
-	pushed  float64   // كام ثانية هدّينا فيها والطابور لسه موجود
-	queueT  time.Time // آخر مرة كان فيه طابور
+	// «زحمة مين؟» (2.99.68، واتكتب من جديد في 2.99.69، problems.md #132): الطابور ممكن يكون عند شركة الإنترنت مش في خط البيت، والتهدئة ساعتها بتسيب مكاننا لغيرنا
+	jam     jamMode
+	jamT    time.Time     // دخلنا الوضع ده إمتى
+	jamBase float64       // السرعة قبله
+	jamNot  time.Time     // التجربة فشلت: ماتتعادش قبل كده
+	jamRest time.Duration // وبتطول مع كل فشل
+	jamAsk  time.Time     // إمتى نتأكد إن الزحمة لسه موجودة
+	jamGap  time.Duration
+	pushed  float64   // كام ثانية وإحنا مقيّدين على الفاضي
+	top     float64   // أعلى سرعة قريبة (بتنسى بالراحة)
+	busyAt  time.Time // آخر مرة كان فيه بيانات مستنية
 	hist    []rateAt  // السرعة الفعلية آخر 8 ثواني
 	rival   time.Time // جهاز تاني في البيت مالي الخط: ننافسه لحد إمتى
 	clean   *bway     // الطريق المستعجل: التأكيدات والطلبات الصغيرة
@@ -532,11 +535,14 @@ func (w *bway) cwnd() uint64 {
 	// الزيادة فوق اللي في السكة: 50 ملي من سرعة كل الطرق. 32 كيلو ثابتة لكل طريق كانت على رفع 1 Mbps = ثانية انتظار لكل حاجة
 	slack, first := min(max(all*.05, 8<<10), 32<<10), w.first()
 	rtt := w.minrtt + w.lag
-	if w.s.foreign { // الطابور ده جزء من السكة: نسيب TCP بتاع كل طريق ياخد نصيبه زي أي اتصال
-		rtt, g, slack = rtt+150*time.Millisecond, 2.5, 96<<10
+	if w.s.pushing() {
+		// [lag] بحد: فيه طابور السوكت بتاعنا نفسه، ومن غير الحد النافذة بتكبّر نفسها بنفسها (4 ميجا و3 ثواني انتظار في المعمل).
+		// والزيادة متقسّمة على الطرق: 64 كيلو لكل واحد من 24 = ميجا ونص، يعني تجربة واحدة على خط 2 ميجا كانت بتوقّف التنزيل 6 ثواني
+		rtt, g, slack = w.minrtt+min(w.lag, 60*time.Millisecond)+150*time.Millisecond, 2, min(max(256<<10/float64(len(w.s.ways)), 12<<10), 64<<10)
+		first = slack
 	}
 	c := g*w.rate*rtt.Seconds() + slack
-	if c < first && (w.s.foreign || !w.full || !w.s.client && now.Sub(w.s.busyT) > time.Second) {
+	if c < first && (!w.full || !w.s.client && now.Sub(w.s.busyT) > time.Second) {
 		c = first
 	}
 	return uint64(min(c, bondCwndMax))
@@ -593,66 +599,100 @@ func (s *bondSession) police(now time.Time) {
 	}
 }
 
-// speed: متوسط السرعة الفعلية من [from] لدلوقتي
-func (s *bondSession) speed(from time.Time) float64 {
+// speed: متوسط السرعة الفعلية آخر [d]
+func (s *bondSession) speed(d time.Duration, now time.Time) float64 {
 	sum, n := 0.0, 0
-	for _, x := range s.hist {
-		if x.t.After(from) {
-			sum, n = sum+x.r, n+1
-		}
+	for i := len(s.hist) - 1; i >= 0 && now.Sub(s.hist[i].t) < d; i-- {
+		sum, n = sum+s.hist[i].r, n+1
 	}
 	return sum / float64(max(n, 1))
 }
 
+type jamMode byte
+
 const (
-	foreignAfter = 2.5             // ثواني من التهدئة على الفاضي قبل ما نشك
-	foreignTry   = 5 * time.Second // مدة التجربة
-	foreignGain  = 1.3             // السرعة لازم تزيد كده على الأقل
-	foreignRest  = time.Minute     // فشلت؟ مانعيدهاش قبل كده
+	jamCalm  jamMode = iota // العادي: [lineFull] بيخلّي الطابور قصير
+	jamTry                  // بنزوّد عشان نعرف: الزحمة مننا ولا لأ؟
+	jamPush                 // مش مننا: TCP بتاع كل طريق ياخد نصيبه زي أي اتصال عادي
+	jamCheck                // رجعنا نهدّي لحظة: الزحمة لسه موجودة؟
 )
 
-// notOurs (2.99.68): هدّينا والطابور لسه موجود. ده طابورنا ولا زحمة عند شركة الإنترنت؟ الرقم لوحده مايقولش، فبنسأل الشبكة: نزوّد 5 ثواني.
-// السرعة زادت ← الزحمة مش مننا، ونكمّل زي أي اتصال عادي (TCP بتاع كل طريق ياخد نصيبه). مازادتش ← الخط بتاعنا هو المليان، ونرجع نهدّي.
+const (
+	jamAfter   = 2.5              // ثواني وإحنا مقيّدين قبل ما نشك
+	jamTryFor  = 6 * time.Second  // مدة التجربة على الأكتر
+	jamGain    = 1.3              // السرعة لازم تزيد كده
+	jamRestMin = 15 * time.Second // بين تجربة فاشلة واللي بعدها، وبتتضاعف
+	jamRestMax = time.Minute
+	jamAskMin  = 20 * time.Second // كل قد إيه نتأكد إن الزحمة لسه موجودة، وبتتضاعف
+	jamAskMax  = 80 * time.Second
+)
+
+// pushing: الطابور ده جزء من السكة مش إحنا اللي عاملينه، فمانهدّيش
+func (s *bondSession) pushing() bool { return s.jam == jamTry || s.jam == jamPush }
+
+// notOurs (2.99.69): الطابور موجود والسرعة قليلة. ده طابورنا ولا زحمة عند شركة الإنترنت؟ الرقم لوحده مايقولش، فبنسأل الشبكة: نزوّد كام ثانية.
+// السرعة زادت ← الزحمة مش مننا، ونكمّل كده. مازادتش ← الخط بتاعنا هو المليان، ونرجع نهدّي ونستنى أكتر قبل ما نسأل تاني.
+// وكل شوية نهدّي 3 ثواني: لو السرعة فضلت زي ما هي يبقى الزحمة راحت، ونفضل على الهادي (الصفحات أسرع).
+//
+// بنشك في حالتين: هدّينا والطابور لسه موجود، أو السرعة وقعت لأقل من 60% من اللي كانت من شوية. التانية لأن حد [lineFull] محسوب من
+// سرعتنا نفسها: لو نزلت بينزل معاها، وفي الزحمة كانت بتلفّ على نفسها من 14 ميجا لـ 1.2.
 func (s *bondSession) notOurs(q, d time.Duration, now time.Time) {
 	if s.client {
 		return // الرفع ليه «منظّم الرفع»، وخط البيت رفعه أضيق من أي زحمة
 	}
-	half := s.target() / 2
-	busy := now.Sub(s.calmT) > 500*time.Millisecond // فيه بيانات مستنية طول الوقت: السرعة المقيسة سرعتنا فعلاً
-	if q > half {
-		s.queueT = now
+	busy := now.Sub(s.calmT) > 500*time.Millisecond // فيه بيانات مستنية: السرعة المقيسة سرعتنا إحنا مش سرعة الموقع
+	dt := min(d.Seconds(), .5)
+	v := s.speed(2*time.Second, now)
+	if busy {
+		s.busyAt = now
 	}
-	if !s.foreign {
-		dt := min(d.Seconds(), .5)
-		if busy && q > half && s.lineK < .85 {
+	s.top = max(s.top*(1-dt/60), v)
+	set := func(m jamMode, base float64) { s.jam, s.jamT, s.jamBase, s.pushed = m, now, base, 0 }
+	in := now.Sub(s.jamT)
+	switch s.jam {
+	case jamCalm:
+		if busy && (q > s.target()/2 && s.lineK < .85 || v < .6*s.top) {
 			s.pushed += dt
 		} else {
 			s.pushed = max(0, s.pushed-dt/2)
 		}
-		if s.pushed > foreignAfter && now.After(s.forNot) {
-			s.foreign, s.forSure, s.forT, s.pushed = true, false, now, 0
-			s.forBase = s.speed(now.Add(-3 * time.Second))
+		if s.pushed > jamAfter && now.After(s.jamNot) {
+			set(jamTry, s.speed(3*time.Second, now))
 		}
-		return
-	}
-	switch {
-	case !s.forSure && !busy: // مابقاش فيه تنزيل: التجربة مالهاش معنى
-		s.foreign = false
-	case !s.forSure && now.Sub(s.forT) > foreignTry:
-		if v := s.speed(now.Add(-3 * time.Second)); v > foreignGain*s.forBase {
-			s.forSure = true
-			s.logf("الزحمة خارج الخط: %.1f ← %.1f Mbps", s.forBase*8/1e6, v*8/1e6)
-		} else {
-			s.foreign, s.forNot = false, now.Add(foreignRest)
+	case jamTry:
+		if x := s.speed(1500*time.Millisecond, now); in > 1700*time.Millisecond && x > jamGain*s.jamBase {
+			s.logf("الزحمة خارج الخط: %.1f ← %.1f Mbps", s.jamBase*8/1e6, x*8/1e6)
+			s.jamRest, s.jamGap, s.jamAsk = 0, jamAskMin, now.Add(jamAskMin)
+			set(jamPush, x)
+		} else if in > jamTryFor {
+			s.jamRest = min(max(2*s.jamRest, jamRestMin), jamRestMax)
+			s.jamNot, s.top = now.Add(s.jamRest), v // دي السرعة الحقيقية دلوقتي
+			set(jamCalm, 0)
 		}
-	case s.forSure && now.Sub(s.queueT) > 3*time.Second: // الزحمة راحت
-		s.foreign = false
+	case jamPush:
+		if now.Sub(s.busyAt) > 3*time.Second { // مفيش تنزيل
+			set(jamCalm, 0)
+			s.top = 0
+		} else if busy && now.After(s.jamAsk) {
+			set(jamCheck, s.speed(4*time.Second, now))
+			s.lineRate, s.lineK, s.rates = s.jamBase, 1, []rateAt{{now, s.jamBase}} // نهدّي من السرعة اللي وصلناها، مش من أول وجديد
+		}
+	case jamCheck:
+		x := s.speed(1200*time.Millisecond, now)
+		if in > 1500*time.Millisecond && x < .6*s.jamBase || in > 3*time.Second && x < .8*s.jamBase {
+			s.jamGap = min(2*s.jamGap, jamAskMax)
+			s.jamAsk = now.Add(s.jamGap)
+			set(jamPush, x)
+		} else if in > 3*time.Second {
+			set(jamCalm, 0)
+			s.top = x
+		}
 	}
 }
 
 // lineFull: كل الطرق بتعدّي من نفس خط البيت، فالحد عليهم كلهم مش على كل واحد
 func (s *bondSession) lineFull(now time.Time) bool {
-	if s.foreign {
+	if s.pushing() {
 		return false // نصيبنا من الزحمة بيحدده TCP بتاع كل طريق
 	}
 	if now.Sub(s.busyT) > 3*time.Second && !(s.client && s.lineRate == 0) {
