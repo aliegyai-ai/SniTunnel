@@ -611,3 +611,110 @@ func TestBondClockJump(t *testing.T) {
 		t.Errorf("لسه فاكر طابور وهمي %v بعد 40 ثانية", w.fwdQ)
 	}
 }
+
+// ── 2.99.68 «زحمة مين؟» (problems.md #132) ──
+
+// jam: خادم بيبعت والطابور [q] مابيروحش مهما هدّينا، وسرعته [rate] بايت/ث حسب إحنا بنزوّد ولا لأ
+func jam(t *testing.T, s *bondSession, start time.Time, sec float64, q time.Duration, rate func(pushing bool) float64) time.Time {
+	t.Helper()
+	now := start
+	for i := 0; i < int(sec*10); i++ {
+		now = now.Add(100 * time.Millisecond)
+		s.hist = append(s.hist, rateAt{now, rate(s.foreign)})
+		s.notOurs(q, 100*time.Millisecond, now)
+	}
+	return now
+}
+
+func jamSession(client bool) (*bondSession, time.Time) {
+	s := newBondSession(client, bondLimits{}, func(string, ...any) {})
+	s.v2, s.lineK = true, .5
+	now := time.Now()
+	s.calmT = now.Add(-time.Hour) // فيه بيانات مستنية طول الوقت
+	return s, now
+}
+
+// زحمة عند الشركة: نزوّد، السرعة تزيد، فنكمّل. ولما الطابور يروح نرجع للعادي
+func TestBondPushesThroughForeignQueue(t *testing.T) {
+	s, now := jamSession(false)
+	speed := func(on bool) float64 {
+		if on {
+			return 900e3
+		}
+		return 150e3
+	}
+	now = jam(t, s, now, 2, 150*time.Millisecond, speed)
+	if s.foreign {
+		t.Fatal("شك من بدري")
+	}
+	now = jam(t, s, now, 10, 150*time.Millisecond, speed)
+	if !s.foreign || !s.forSure || s.lineFull(now) {
+		t.Fatalf("المفروض يكمّل: foreign %v، sure %v", s.foreign, s.forSure)
+	}
+	now = jam(t, s, now, 60, 150*time.Millisecond, speed)
+	if !s.foreign {
+		t.Fatal("رجع والزحمة لسه موجودة")
+	}
+	jam(t, s, now, 4, 5*time.Millisecond, speed)
+	if s.foreign {
+		t.Fatal("الزحمة راحت ولسه بيزوّد")
+	}
+}
+
+// الخط بتاعنا هو المليان: التجربة 5 ثواني ومازادتش، فنرجع ومانعيدهاش قبل دقيقة
+func TestBondKeepsCalmOnItsOwnQueue(t *testing.T) {
+	s, now := jamSession(false)
+	tries, was := 0, false
+	for i := 0; i < 600; i++ {
+		now = jam(t, s, now, .1, 150*time.Millisecond, func(bool) float64 { return 240e3 })
+		if s.foreign && !was {
+			tries++
+		}
+		was = s.foreign
+		if s.forSure {
+			t.Fatal("صدّق إن الزحمة مش منه")
+		}
+	}
+	if tries != 1 {
+		t.Fatalf("جرّب %d مرة في الدقيقة", tries)
+	}
+}
+
+// مفيش تنزيل كفاية (الموقع هو البطيء) أو الموبايل بيرفع: مفيش تجربة خالص
+func TestBondNeverPushesWithoutDemand(t *testing.T) {
+	s, now := jamSession(false)
+	for i := 0; i < 300; i++ {
+		s.calmT = now
+		now = jam(t, s, now, .1, 150*time.Millisecond, func(bool) float64 { return 100e3 })
+	}
+	if s.foreign || s.pushed > 1 {
+		t.Fatal("شك من غير ما يكون فيه بيانات مستنية")
+	}
+	c, now := jamSession(true)
+	jam(t, c, now, 30, 150*time.Millisecond, func(bool) float64 { return 100e3 })
+	if c.foreign {
+		t.Fatal("الموبايل مالوش دعوة")
+	}
+}
+
+// «GOOD» = اللي وصل للتطبيق بالظبط، حتى لو طريق وقف في النص واتبعتت نسخ
+func TestBondCountsOnlyWhatArrived(t *testing.T) {
+	t.Parallel()
+	r := newBondRig(t, 4)
+	for _, e := range r.eng {
+		e.rate.Store(4 << 20)
+	}
+	r.eng[1].rate.Store(200 << 10)
+	r.fetch(t, fileServer(t), 24<<20)
+	if !r.has("SERVER 1") {
+		t.Error("الموبايل ماعرفش إن الخادم محدّث")
+	}
+	if g := r.cl.got.Load(); g != 24<<20 {
+		t.Fatalf("العدّاد %d والملف %d", g, 24<<20)
+	}
+	for end := time.Now().Add(5 * time.Second); !r.has(fmt.Sprintf("GOOD %d", 24<<20)); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("مابلّغش الشاشة")
+		}
+	}
+}

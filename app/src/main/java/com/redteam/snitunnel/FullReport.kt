@@ -150,6 +150,9 @@ object FullReport {
             com.redteam.snitunnel.net.TeamGain.load(ctx, netKey)?.let { g ->
                 appendLine("طريق واحد أم ${g.ways} معاً (${fmt.format(Date(g.at))}): ${"%.1f".format(Locale.US, g.one)} مقابل ${"%.1f".format(Locale.US, g.all)} Mbps${if (g.parallel) " مع التنزيل المتوازي" else ""}")
             }
+            // 2.99.68 (problems.md #132): السرب وصل لكام، وليه وقف
+            if (AppSettings(ctx).swarmOn) appendLine("السرب" + (com.redteam.snitunnel.net.TeamBridge.view.value?.swarm?.let { " (الآن): ${it.report()}" }
+                ?: com.redteam.snitunnel.net.TeamBridge.lastSwarm?.let { (at, v) -> " (${fmt.format(Date(at))}): ${v.report()}" } ?: ": مفعّل، ولم يعمل بعد منذ فتح التطبيق"))
             val hunt = ConnectionHunter.state.value
             if (hunt.serverKey.isNotBlank()) {
                 appendLine()

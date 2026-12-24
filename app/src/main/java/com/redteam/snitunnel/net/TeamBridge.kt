@@ -20,12 +20,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-/** طريق في الفريق: اسمه وسرعته من الصيّاد، وإعداده الكامل. [lead] = المستخدم اختار يبدأ بيه من دفتر السرعة */
-class TeamLane(val way: WifiWay, val mbps: Double, val profile: ServerProfile, val lead: Boolean = false) { val cfg: TunnelConfig = ConfigBuilder.build(profile) }
+/** طريق في الفريق: اسمه وسرعته من الصيّاد، وإعداده الكامل. [lead] = المستخدم اختار يبدأ بيه من دفتر السرعة، و[guest] = أبطأ من الحد، لـ «السرب» بس */
+class TeamLane(val way: WifiWay, val mbps: Double, val profile: ServerProfile, val lead: Boolean = false, val guest: Boolean = false) { val cfg: TunnelConfig = ConfigBuilder.build(profile) }
 
 /** اللي الشاشة بتعرضه وهو متصل بالفريق */
-data class TeamView(val lanes: List<Row>, val spares: Int, val note: String = "", val warn: Boolean = false, val bond: BondView? = null) {
-    // [bond] (2.99.58): null = «التنزيل المتوازي» مقفول
+data class TeamView(val lanes: List<Row>, val spares: Int, val note: String = "", val warn: Boolean = false, val bond: BondView? = null, val swarm: SwarmView? = null) {
+    // [bond] (2.99.58): null = «التنزيل المتوازي» مقفول. [swarm] (2.99.68): null = «السرب» مقفول
     /** [mbps] = السرعة اللحظية، [rated] = سرعته وقت البحث */
     data class Row(val way: WifiWay, val mbps: Double, val rated: Double, val ok: Boolean = true)
     val total get() = lanes.sumOf { it.mbps }
@@ -44,7 +44,9 @@ class TeamBridge(
     private val adBlock: Boolean = true, private val pingUrl: String = "http://www.gstatic.com/generate_204",
     private val sources: List<WifiSource> = WifiSource.ALL,
     /** 2.99.58 «التنزيل المتوازي»: [TeamBond] بياخد [socksPort]، ومدخل الفريق العادي بيبقى وراه */
-    parallel: Boolean = false, private val cell: CellHelp? = null
+    parallel: Boolean = false, private val cell: CellHelp? = null,
+    /** 2.99.68 «السرب»: محتاج [parallel]. [swarmBest] = العدد اللي نفع آخر مرة على الشبكة دي، و[line] = سرعة الخط من غير نفق */
+    swarm: Boolean = false, swarmBest: Int = 0, private val line: Double = 0.0, private val swarmSave: (Int) -> Unit = {}, private val spend: (Long) -> Unit = {}
 ) {
     companion object {
         private const val TAG = "TEAM"
@@ -56,6 +58,13 @@ class TeamBridge(
         /** أول طريق رد: نستنى الباقي الوقت ده بس وبعدها نبدأ باللي ردّوا */
         private const val GRACE_MS = 1_200L
         private const val CALM_MS = 8_000L
+        /** «ابنِ السرب»: تنزيل تجريبي لحد كده */
+        private const val BUILD_MS = 60_000L
+        private const val BUILD_BYTES = 150_000_000L
+        /** المستخدم شغّل السرب والاتصال بيتعاد: يتبني أول ما نتصل */
+        @Volatile var buildNext = false
+        /** آخر حالة للسرب ووقتها، عشان التقرير يقولها حتى بعد ما الاتصال يتقفل */
+        @Volatile var lastSwarm: Pair<Long, SwarmView>? = null; private set
 
         /** قواعد التوجيه: كل طريق له مدخل لوحده (للفحص)، والمدخل الأساسي بيتوزّع على [on] */
         internal fun routing(ids: List<String>, on: List<String>, ad: JSONObject?): JSONObject {
@@ -84,6 +93,14 @@ class TeamBridge(
     @Volatile private var over = false
     @Volatile private var lastError = "-"
     private var routed = emptyList<String>()
+    @Volatile private var swarm: SwarmBrain? = if (swarm && parallel) SwarmBrain(line, swarmBest) else null
+    private var saved = swarmBest
+    /** مين كان شغّال عند كل عدد: لما نرجع، بنرجع لنفس الناس */
+    private val crews = HashMap<Int, List<String>>()
+    @Volatile private var building = false
+    /** التنزيل التجريبي شغّال: بيقف أول ما السرب يعرف عدده */
+    @Volatile private var meter: WifiHunterMeter? = null
+    @Volatile private var began = false
     /** أماكن الأربعة على الشاشة: الاحتياطي بياخد مكان اللي خرج */
     private val slots = ArrayList<String>()
     private var note = ""; private var warn = false
@@ -98,7 +115,7 @@ class TeamBridge(
             One("w%02d".format(java.util.Locale.US, i), l, free[2 + i], awgPort, if (l.cfg.transport != TransportMode.AMNEZIAWG) null
                 else AwgBridge(nativeLibDir, workDir, awgPort, l.cfg.awgConf, l.cfg.awgEndpoint, 7))
         }
-        brain = TeamBrain(all.map { it.id to it.lane.mbps })
+        brain = TeamBrain(all.map { it.id to it.lane.mbps }, guests = all.filter { it.lane.guest }.map { it.id }.toSet())
         cells = phone.mapIndexedNotNull { i, p -> runCatching { cellWay("c%02d".format(java.util.Locale.US, i), p, free[lanes.size * 2 + 3 + i]) }.getOrNull() }
         bond = if (!parallel) null else TeamBond(nativeLibDir, dir, socksPort, inner, all.associate { o ->
             o.id to (o.port to "${o.awg?.let { KeeperBridge.awgServerAddr(o.lane.cfg.awgConf) } ?: "127.0.0.1"}:${KeeperBridge.SERVER_PORT}") }, cell, cells, adBlock)
@@ -173,7 +190,7 @@ class TeamBridge(
             }
         } finally { f.delete() }   // الملف فيه أسرار الطرق
         routed = brain.on
-        val ok = firstUp(brain.on).ifEmpty { firstUp(all.map { it.id } - brain.on.toSet()) }
+        val ok = firstUp(brain.on).ifEmpty { firstUp(all.filter { !it.lane.guest }.map { it.id } - brain.on.toSet()) }
         if (over) gone()
         if (ok.isEmpty()) throw IOException("No fast way answers | لا يردّ أي طريق من الطرق السريعة الآن ($lastError)")
         brain.started(ok, now)
@@ -186,6 +203,66 @@ class TeamBridge(
         AppLog.i(TAG, "أسرع الطرق معاً: ${brain.on.joinToString("، ") { one(it).lane.way.label }} · احتياطي ${brain.spares}")
         running = this
         Thread({ watch() }, "team-watch").apply { isDaemon = true; start() }
+        if (buildNext) { buildNext = false; build() }
+    }
+
+    // ---------- 2.99.68 «السرب» (problems.md #132) ----------
+
+    /** المفتاح اتغيّر والاتصال شغّال: من غير إعادة اتصال. false = محتاج «التنزيل المتوازي» الأول */
+    fun swarm(on: Boolean): Boolean {
+        if (bond == null) return false
+        if (on == (swarm != null)) return true
+        swarm = if (on) SwarmBrain(line, saved) else null
+        return true
+    }
+
+    /** ثانية من ثواني السرب: القراءات الجديدة، والعدد المطلوب */
+    private fun swarmTick() {
+        val b = bond ?: return; val s = swarm
+        if (s == null) { if (brain.n > TeamBrain.SIZE) resize(TeamBrain.SIZE); return }
+        b.goods().forEach { (t, n) -> s.good(t, n) }
+        if (b.view().st != BondView.St.ON) return
+        s.have = brain.able
+        val to = s.tick(now, b.upCount)
+        if (to != brain.n) resize(to)
+        if (building && s.busy) began = true else if (building && began && !s.busy) meter?.stop()
+        if (s.best != saved && !s.busy) { saved = s.best; swarmSave(saved) }
+    }
+
+    /** يكبر أو يصغر من غير ما يقطع حاجة: الجديد بيتفحص الأول، واللي بيخرج اتصالاته المفتوحة بتكمّل على الباقي */
+    private fun resize(to: Int) {
+        val on = brain.on; val was = brain.n
+        if (to > was) {
+            crews[was] = on
+            repeat(2) { val ask = brain.grow(to); if (ask.isNotEmpty() && !over) pings(ask, 4_000).forEach { (id, ok) -> brain.join(id, ok, now) } }
+        } else brain.shrink(to, crews[to].orEmpty())
+        route()
+        bond?.tick(brain.on)
+        AppLog.i("SWARM", "${on.size} ← ${brain.on.size} عنواناً (المطلوب $to)")
+    }
+
+    /** يقيس دلوقتي بتنزيل تجريبي بدل ما يستنى تنزيل حقيقي. بيقف أول ما يعرف العدد المناسب */
+    fun build(): Boolean {
+        val s = swarm ?: return false
+        if (building) return true
+        building = true; began = false; s.kick(); publish()
+        pool.execute {
+            val m = WifiHunterMeter(object : WifiLanes {
+                override suspend fun prepare(ways: List<WifiWay>) = Unit
+                override suspend fun open(w: WifiWay) = ServerTester.socksProxy(socksPort)
+                override fun close(w: WifiWay) = Unit
+            }, sources)
+            meter = m
+            try {
+                val from = now
+                while (!over && swarm === s && !(began && !s.busy) && now - from < BUILD_MS && m.used < BUILD_BYTES) {
+                    val x = runBlocking { m.down(all[0].lane.way.copy(id = "all"), 50_000_000, 15_000, 4) }
+                    if (!x.ok && !over) Thread.sleep(1_000)
+                }
+            } catch (e: Exception) { if (!over) AppLog.w("SWARM", "التنزيل التجريبي", e) }
+            finally { m.stop(); meter = null; building = false; spend(m.used); if (!over) publish() }
+        }
+        return true
     }
 
     /** يفحصهم مع بعض: أول واحد يرد بيدّي الباقي [GRACE_MS] */
@@ -263,31 +340,36 @@ class TeamBridge(
     private fun rest(n: Int) = when (n) { 1 -> "والطريق الباقي يعمل كما هو"; 2 -> "والطريقان الباقيان يعملان كما هما"; 3 -> "والثلاثة الباقية تعمل كما هي"; else -> "والباقي يعمل كما هو" }
 
     private fun say(s: String, bad: Boolean) { note = s; warn = bad; publish() }
-    private fun publish() {
+    @Synchronized private fun publish() {
         if (over) return
         val on = brain.on
         for (id in on - slots.toSet()) slots.indexOfFirst { it !in on }.let { if (it >= 0) slots[it] = id else slots += id }
-        view.value = TeamView(slots.map { id -> one(id).lane.let { TeamView.Row(it.way, (brain[id]?.bps ?: 0.0) / 1e6, it.mbps, id in on) } }, brain.spares, note, warn, bond?.view())
+        // السرب صغر: أماكن اللي خرجوا بتتشال
+        while (slots.size > brain.n) { val i = slots.indexOfLast { it !in on }; if (i < 0) break; slots.removeAt(i) }
+        val sw = swarm?.view(building, bond?.serverLevel == 0, now)
+        if (sw != null && sw.steps.isNotEmpty()) lastSwarm = System.currentTimeMillis() to sw
+        view.value = TeamView(slots.map { id -> one(id).lane.let { TeamView.Row(it.way, (brain[id]?.bps ?: 0.0) / 1e6, it.mbps, id in on) } }, brain.spares, note, warn, bond?.view(), sw)
     }
 
     private fun out(ids: List<String>, why: String) {
         val names = ids.joinToString("، ") { one(it).name }
         AppLog.w(TAG, "$names: $why — يعمل الآن ${brain.on.joinToString("، ") { one(it).name }}")
         route()
-        say("ضعف $names، ${rest(brain.on.size)}.", true)
+        if (brain.n > TeamBrain.SIZE) publish() else say("ضعف $names، ${rest(brain.on.size)}.", true)   // واحد من 24 مش خبر
     }
 
     private fun watch() {
         var quietAt = now; var seen = 0L; var wantAt = 0L
         while (!over && isAlive()) {
-            if (woke) { woke = false; brain.calm(now, CALM_MS) }
+            if (woke) { woke = false; brain.calm(now, CALM_MS); swarm?.reset() }
             val waiting = brain.on.any { (brain[it]?.silentAt ?: 0L) > 0 }
             // مفيش حركة من نص دقيقة: القراءة كل 5 ثواني كفاية
-            Thread.sleep(if (waiting) 500 else if (now - quietAt > 30_000) 4_000 else 1_000)
+            Thread.sleep(if (waiting) 500 else if (now - quietAt > 30_000 && !building) 4_000 else 1_000)
             try {
                 if (woke) continue
                 if (!over) bond?.tick(brain.on)
                 if (bond?.riding == true) { quietAt = now; publish(); continue }   // مفيش واي فاي نحكم على طرقه
+                swarmTick()
                 val c = counters() ?: continue
                 val sum = c.values.sumOf { it.first + it.second } + (bond?.cellBytes ?: 0L); if (sum != seen) { seen = sum; quietAt = now }
                 val ask = brain.tick(now, c)
@@ -308,7 +390,7 @@ class TeamBridge(
                 if (now >= wantAt) brain.wanted()?.let { id ->
                     if (brain.join(id, ping(one(id), 4_000), now) && route()) {
                         AppLog.i(TAG, "دخل ${one(id).lane.way.label} (احتياطي ${brain.spares})")
-                        say(if (warn) "حلّ ${one(id).name} مكانه من دون أن ينقطع الاتصال." else "انضم ${one(id).name}.", false)
+                        if (brain.n > TeamBrain.SIZE) publish() else say(if (warn) "حلّ ${one(id).name} مكانه من دون أن ينقطع الاتصال." else "انضم ${one(id).name}.", false)
                     } else wantAt = now + 1_000
                 }
                 if (routed != brain.on) route()
@@ -317,8 +399,8 @@ class TeamBridge(
         }
     }
 
-    private fun pings(ids: List<String>): Map<String, Boolean> =
-        ids.map { it to pool.submit<Boolean> { ping(one(it), 2_000) } }.associate { (id, f) -> id to f.answer() }
+    private fun pings(ids: List<String>, ms: Int = 2_000): Map<String, Boolean> =
+        ids.map { it to pool.submit<Boolean> { ping(one(it), ms) } }.associate { (id, f) -> id to f.answer() }
     private fun Future<Boolean>.answer() = try { get(9, TimeUnit.SECONDS) } catch (e: java.util.concurrent.ExecutionException) { false } catch (e: java.util.concurrent.TimeoutException) { cancel(true); false }
 
     /** المشكوك فيه وواحد سليم **في نفس اللحظة**: نفس زحمة الخط على الاتنين. لحد ميجابايت لكل واحد */
@@ -362,7 +444,7 @@ class TeamBridge(
     @Volatile private var woke = false
     /** 2.99.59 (#120): الهاتف صحي أو الشبكة رجعت: الطرق تتفتح من جديد حالاً، ومحدش يتحكم عليه وهو لسه بيقوم */
     fun wake() { woke = true; bond?.net() }
-    fun diag() = "alive=${isAlive()}${bond?.let { " ${it.diag()}" } ?: ""} on=${brain.on.joinToString("+") { one(it).name }} spare=${brain.spares} lastError=$lastError"
+    fun diag() = "alive=${isAlive()}${bond?.let { " ${it.diag()}" } ?: ""} on=${brain.on.joinToString("+") { one(it).name }} spare=${brain.spares}${swarm?.let { s -> " swarm=${s.phase}/${s.size}>${s.target} best=${s.best} have=${s.have} steps=${s.steps.joinToString(",") { "${it.n}:${"%.1f".format(java.util.Locale.US, it.mbps)}${if (it.ok) "" else "x"}" }} server=${bond?.serverLevel}" } ?: ""} lastError=$lastError"
     /** «أسرع 4 طرق معاً (Hysteria2 وAmneziaWG)» — [WifiHunter] بيعرف منها إن مفتاح AmneziaWG مشغول */
     val label get() = "أسرع ${all.size.coerceAtMost(TeamBrain.SIZE)} طرق معاً (${all.filter { it.awg != null || it.id in brain.on }.map { it.lane.way.family }.distinct().joinToString(" و")})"
 
@@ -375,6 +457,7 @@ class TeamBridge(
     private fun shut() {
         if (running === this) running = null
         view.value = null
+        meter?.stop()
         bond?.stop()
         all.forEach { o -> o.awg?.let { a -> runCatching { pool.execute { runCatching { a.stop() } } }.onFailure { a.stop() } } }
         proc?.let { LocalPort.kill(it) }

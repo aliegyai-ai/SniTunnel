@@ -174,7 +174,8 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting || wifiHunt.running -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
     val headline = when {
         connected && held -> "الطريق يعود…"
-        connected && (team?.lanes?.size ?: 0) > 1 -> "متصل بـ " + when (team!!.lanes.size) { 2 -> "طريقين"; 3 -> "ثلاثة طرق"; 4 -> "أربعة طرق"; else -> "${team!!.lanes.size} طرق" }
+        connected && team?.swarm != null && team!!.lanes.size > com.redteam.snitunnel.net.SwarmBrain.BASE -> "متصل بسرب من ${com.redteam.snitunnel.net.SwarmBrain.word(team!!.lanes.size)}"
+        connected && (team?.lanes?.size ?: 0) > 1 -> "متصل بـ " + when (team!!.lanes.size) { 2 -> "طريقين"; 3 -> "ثلاثة طرق"; 4 -> "أربعة طرق"; else -> com.redteam.snitunnel.ui.components.waysCount(team!!.lanes.size) }
         connected -> "متصل"
         holding -> "جارٍ الإلغاء…"
         connecting -> "جارٍ الاتصال…"
@@ -451,8 +452,13 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             } else (ways?.ways?.firstOrNull { connected && it.key == runKey }?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(it.name, it.kind, it.family, it.addr, 0.0)) }
                 ?: active?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(named(it), com.redteam.snitunnel.net.MyWays.kind(it), com.redteam.snitunnel.net.WayFamily.of(it), com.redteam.snitunnel.net.MyWays.addr(it), 0.0)) }).orEmpty()
             Column(Modifier.fillMaxWidth().riseIn(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (t != null) Text(if (moving) "السرعة الآن" else "سرعتها وقت القياس", fontSize = 13.sp, color = SigMuted)
-                com.redteam.snitunnel.ui.components.LaneList(lanes, bars = t != null)
+                val flock = t?.swarm
+                if (t != null && flock != null) {   // 2.99.68: 24 سطر مالهمش مكان هنا
+                    com.redteam.snitunnel.ui.components.SwarmBoard(t, flock, moving, flock.held.takeIf { it > 0 } ?: t.lanes.maxOfOrNull { it.rated } ?: 0.0)
+                } else {
+                    if (t != null) Text(if (moving) "السرعة الآن" else "سرعتها وقت القياس", fontSize = 13.sp, color = SigMuted)
+                    com.redteam.snitunnel.ui.components.LaneList(lanes, bars = t != null)
+                }
                 // عمر التركيبة لحد دلوقتي مقارنةً بالمعتاد (سطر رفيع)
                 if (connected && live.lifeMs > 0 && live.since > 0) {
                     val f = ((now - live.since).toFloat() / live.lifeMs).coerceIn(0f, 1f)

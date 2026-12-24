@@ -44,6 +44,7 @@ import com.redteam.snitunnel.net.HuntMap
 import com.redteam.snitunnel.net.NumberHunt
 import com.redteam.snitunnel.net.PhoneCell
 import com.redteam.snitunnel.net.SpeedLimit
+import com.redteam.snitunnel.net.SwarmBrain
 import com.redteam.snitunnel.net.TeamBridge
 import com.redteam.snitunnel.net.TeamView
 import com.redteam.snitunnel.net.WifiHunter
@@ -117,7 +118,7 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
                 val t = team
                 if (t != null) Connected(t, s) else Found(s)
                 if (s.numbers) GroupsCard(s.circles.ifEmpty { kept.circles() }, s.groups.ifEmpty { kept.rows() })
-                if (t != null || remember(s.rows, s.udpOnly) { WifiHunter.teamOf(s).first.size > 1 }) ParallelCard(t)
+                if (t != null || remember(s.rows, s.udpOnly) { WifiHunter.teamOf(s).first.size > 1 }) ParallelCard(t, s)
                 TextButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ابدأ من جديد") }
             }
             else -> {
@@ -333,6 +334,13 @@ private fun Connected(t: TeamView, s: WifiHunter.State) {
     var usedAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(t) { if (t.total > 0.5) usedAt = System.currentTimeMillis() }
     val now = t.total > 0.5 || System.currentTimeMillis() - usedAt < 8_000
+    t.swarm?.let { w ->
+        SwarmBoard(t, w, now, w.held.takeIf { it > 0 } ?: s.together.takeIf { it > 0 } ?: t.lanes.maxOfOrNull { it.rated } ?: 0.0)
+        SwarmSay(w)
+        SwarmSteps(w.steps)
+        SwarmLanes(t, now)
+        return
+    }
     if (now) LanesPanel("متصل الآن", t.total, t.spares, t.lanes) { it.mbps }
     else LanesPanel("متصل الآن · سرعتها وقت القياس", s.together.takeIf { it > 0 } ?: t.lanes.maxOfOrNull { it.rated } ?: 0.0, t.spares, t.lanes) { it.rated }
     if (t.note.isNotBlank()) Note(t.note, t.warn)
@@ -353,11 +361,12 @@ private fun CardSwitch(title: String, about: String, on: Boolean, enabled: Boole
 
 /** 2.99.58 (#118): «التنزيل المتوازي»، وتحته «بيانات الجوال تساعد الواي فاي» بحدها اليومي. الاتنين مقفولين لحد ما المستخدم يفتحهم */
 @Composable
-private fun ParallelCard(t: TeamView?) {
+private fun ParallelCard(t: TeamView?, s: WifiHunter.State) {
     val ctx = LocalContext.current
     val st = remember { AppSettings(ctx) }
     var on by remember { mutableStateOf(st.parallelOn) }
     var cell by remember { mutableStateOf(st.cellHelpOn) }
+    var swarm by remember { mutableStateOf(st.swarmOn) }
     var cap by remember { mutableIntStateOf(st.cellHelpMb) }
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -370,6 +379,22 @@ private fun ParallelCard(t: TeamView?) {
             BondView.St.STARTING -> Text("جارٍ التشغيل…", fontSize = 14.sp, color = SigMuted)
             BondView.St.NO_SERVER -> Text("خادمك لم يُحدَّث بعد، فالاتصال يعمل كالمعتاد من دون التنزيل المتوازي. شغّل أمر التحديث على الخادم مرة واحدة.", fontSize = 14.sp, lineHeight = 21.sp, color = BrandWarn)
         } }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(SigLine))
+        // 2.99.68 (#132): «السرب» بدوسة واحدة، حتى لو «التنزيل المتوازي» مقفول. متصل بيه؟ من غير إعادة اتصال
+        CardSwitch("السرب", "يجمع سرعة العناوين البطيئة، حتى ${SwarmBrain.word(SwarmBrain.MAX)} معاً، ويترك ما لا يفيد." + if (on || swarm) "" else " يعمل مع التنزيل المتوازي.", swarm && on) { want ->
+            swarm = want; st.swarmOn = want
+            val run = TeamBridge.running
+            if (!want) run?.swarm(false)
+            else if (on && run?.swarm(true) == true) run.build()
+            else { if (!on) { on = true; st.parallelOn = true }; TeamBridge.buildNext = run != null; com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = true) }
+        }
+        if (swarm && on) {
+            val w = t?.swarm
+            if (w == null) Text(WifiHunter.swarmOf(s).let { n -> if (n > SwarmBrain.BASE + 1) "جاهز له ${SwarmBrain.word(n)} من آخر بحث." else "لا توجد عناوين كافية بعد. ابحث عن عناوين أكثر ليكبر السرب." }, fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted)
+            else OutlinedButton(onClick = { TeamBridge.running?.build() }, enabled = !w.building && w.have > SwarmBrain.BASE + 1, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                Text(if (w.building) "يقيس السرعة الآن…" else if (w.steps.isEmpty()) "ابنِ السرب الآن" else "أعد بناء السرب", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(SigLine))
         CardSwitch("مساعدة من بيانات الجوال", "تكمل السرعة حتى ${ltr("5 Mbps")} إذا ضعف الواي فاي، ويكمل عليها ما هو مفتوح إذا انقطع." + if (on) "" else " شغّل التنزيل المتوازي أولاً.",
             cell && on, enabled = on) { cell = it; st.cellHelpOn = it }
@@ -400,7 +425,7 @@ private fun ParallelCard(t: TeamView?) {
         }
     }
 }
-private fun waysWord(n: Int) = when (n) { 1 -> "طريق واحد"; 2 -> "طريقين معاً"; 3 -> "ثلاثة طرق معاً"; 4 -> "أربعة طرق معاً"; else -> "$n طرق معاً" }
+private fun waysWord(n: Int) = when (n) { 1 -> "طريق واحد"; 2 -> "طريقين معاً"; 3 -> "ثلاثة طرق معاً"; 4 -> "أربعة طرق معاً"; else -> "${waysCount(n)} معاً" }
 
 /** نتيجة البحث قبل الاتصال */
 @Composable

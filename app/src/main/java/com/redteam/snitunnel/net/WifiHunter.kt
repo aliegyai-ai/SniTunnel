@@ -94,7 +94,9 @@ object WifiHunter {
         val byAddr: Boolean = false, val swept: Int = 0, val reached: Int = 0, val fresh: Int = 0,
         /** 2.99.64 «صيّاد الأرقام»: عناوين رقمية بس · مركز البحث · كل دايرة وكل مجموعة بأرقامها · عناوين كانت محفوظة قبل البحث ده · الرفع بيتنظّم؟ */
         val numbers: Boolean = false, val center: String = "", val circles: List<NumberHunt.Circle> = emptyList(), val groups: List<NumberHunt.Row> = emptyList(),
-        val had: Set<String> = emptySet(), val paced: Boolean = false
+        val had: Set<String> = emptySet(), val paced: Boolean = false,
+        /** 2.99.68: وصلت للخادم بس أبطأ من الحد، واحد لكل عنوان. مابتظهرش في النتيجة: «السرب» بس بيستخدمها */
+        val slow: List<WifiScore> = emptyList()
     ) {
         /** سطور البحث ده ([list] مقسومة): عناوين جديدة، وعناوين كانت محفوظة */
         val fresher: List<WifiScore> get() = list.filter { it.way.addr !in had && (it.at == 0L || it.at == at) }
@@ -467,7 +469,7 @@ object WifiHunter {
         learn(app, s.netKey, o.scores, lineOf(s))
         val best = o.best ?: return
         save(app, s, o.scores.map { it.way.id }.toSet())
-        saved(app, s.netKey)?.let { _state.value = s.copy(rows = it.rows) }   // ومعاهم الاحتياطي اللي من قياسات قبل كده
+        saved(app, s.netKey)?.let { _state.value = s.copy(rows = it.rows, slow = it.slow) }   // ومعاهم الاحتياطي اللي من قياسات قبل كده
         items[best.way.id]?.let { TriedMethods.recordNew(app, it.profile, s.netKey, s.net, "الواي فاي") }
         if (com.redteam.snitunnel.vpn.HuntService.refused.value) com.redteam.snitunnel.vpn.HuntService.announce(app, true)
         // داس «اتصال»، فبيتصل مهما كان الحكم. متصل من بدري بغيره؟ يتنقل لو الفرق يستاهل قطع ثانيتين، ولو فصل بإيده بنسيبه
@@ -486,8 +488,9 @@ object WifiHunter {
 
     /** الجديد الأول، وبعده المقبول من قبل كده اللي مااتجرّبش المرة دي ([tested] = كل اللي اتجرّب، حتى اللي وقع) */
     private fun save(ctx: Context, s: State, tested: Set<String> = s.rows.map { it.way.id }.toSet()) {
-        val before = saved(ctx, s.netKey)?.takeIf { it.serverKey == s.serverKey }?.rows.orEmpty()
-        store(ctx, s.copy(rows = merge(s.rows, before, tested, s.at)))
+        val old = saved(ctx, s.netKey)?.takeIf { it.serverKey == s.serverKey }
+        val rows = merge(s.rows, old?.rows.orEmpty(), tested, s.at)
+        store(ctx, s.copy(rows = rows, slow = slowOnes(s.all, old?.slow.orEmpty(), rows, tested, s.at)))
     }
 
     internal fun merge(now: List<WifiScore>, before: List<WifiScore>, tested: Set<String>, at: Long): List<WifiScore> {
@@ -498,10 +501,20 @@ object WifiHunter {
         return (good + keep).take(MAX_SAVED) + (fresh - good.toSet()).take(6)
     }
 
+    /** البطيء اللي بيوصل: الجديد الأول، والأسرع منه الأول. مابيدخلش فيه عنوان مقبول، ولا AmneziaWG (مفتاح واحد) */
+    internal fun slowOnes(now: List<WifiScore>, before: List<WifiScore>, rows: List<WifiScore>, tested: Set<String>, at: Long): List<WifiScore> {
+        val good = rows.filter { it.accepted }.map { it.way.addr }.toSet()
+        val keep = before.filter { it.way.id !in tested && at - it.at in 0..KEEP_MS }
+        return (now.filter { !it.accepted && it.mbps >= SLOWEST && it.way.id != WifiScore.LINE }.map { it.copy(at = at, fails = 0) } + keep)
+            .filter { !it.way.solo && it.way.addr != WifiWay.SERVER && it.way.addr !in good }.sortedByDescending { it.mbps }.distinctBy { it.way.addr }.take(SwarmBrain.MAX)
+    }
+    /** أبطأ من كده مكسبه أقل من تمن الاتصال نفسه */
+    private const val SLOWEST = 0.2
+
     private fun store(ctx: Context, s: State) {
         val o = JSONObject().put("at", s.at).put("key", s.serverKey).put("net", s.net).put("v", s.verdict?.name).put("bytes", s.bytes).put("sec", s.sec)
             .put("udp", s.udpOnly).put("n", s.tried).put("tg", s.together).put("ad", s.byAddr).put("sw", s.swept).put("rc", s.reached).put("nm", s.numbers).put("ce", s.center).put("hd", JSONArray(s.had)).put("pc", s.paced)
-            .put("rows", JSONArray().also { a -> s.rows.forEach { a.put(json(it)) } })
+            .put("rows", JSONArray().also { a -> s.rows.forEach { a.put(json(it)) } }).put("slow", JSONArray().also { a -> s.slow.forEach { a.put(json(it)) } })
             .put("sites", JSONArray().also { a -> s.sites.forEach { a.put(JSONObject().put("n", it.first).put("m", it.second)) } })
         s.line?.let { o.put("line", json(it)) }
         s.control?.let { o.put("ctl", json(it)) }
@@ -518,7 +531,8 @@ object WifiHunter {
             verdict = WifiHunterMath.Verdict.entries.firstOrNull { it.name == o.optString("v") }, bytes = o.optLong("bytes"), sec = o.optInt("sec"), at = o.optLong("at"),
             udpOnly = o.optBoolean("udp"), tried = o.optInt("n"), together = o.optDouble("tg", 0.0),
             byAddr = o.optBoolean("ad", !o.optBoolean("udp")), swept = o.optInt("sw"), reached = o.optInt("rc"), numbers = o.optBoolean("nm"), center = o.optString("ce"), paced = o.optBoolean("pc"),
-            had = o.optJSONArray("hd")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty(), control = o.optJSONObject("ctl")?.let { score(it) })
+            had = o.optJSONArray("hd")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty(), control = o.optJSONObject("ctl")?.let { score(it) },
+            slow = o.optJSONArray("slow")?.let { a -> (0 until a.length()).map { score(a.getJSONObject(it)) } }.orEmpty())
     }.getOrNull()
 
     /** 2.99.60 («طرقي»): آخر شبكة واي فاي اتقاست (أحدث نتيجة محفوظة). null = مفيش */
@@ -662,8 +676,24 @@ object WifiHunter {
         val b = bases(ctx.applicationContext, s.serverKey)
         val rows = fits(s).filter { r -> WifiHunterPlan.of(r.way.id, b)?.let { Race.can(it.profile) } == true }
         val four = four(s, rows, first)
-        return (four + spares(s, rows, four)).mapNotNull { r -> runCatching { TeamLane(r.way, r.mbps, WifiHunterPlan.of(r.way.id, b)!!.profile, lead = r.way.id == first) }.getOrNull() }.takeIf { it.size > 1 }.orEmpty()
+        val spare = spares(s, rows, four)
+        val used = (four + spare).map { it.way.addr }.toSet()
+        // 2.99.68: البطيء اللي بيوصل يكمّل «السرب» لحد 24
+        val guests = if (s.udpOnly) emptyList() else s.slow.filter { it.way.addr !in used }.take((SwarmBrain.MAX - four.size - spare.size).coerceAtLeast(0))
+        fun lane(r: WifiScore, guest: Boolean) = runCatching { TeamLane(r.way, r.mbps, WifiHunterPlan.of(r.way.id, b)!!.profile.also { require(!guest || Race.can(it)) }, lead = r.way.id == first, guest = guest) }.getOrNull()
+        val l = (four + spare).mapNotNull { lane(it, false) }
+        return if (l.size > 1) l + guests.mapNotNull { lane(it, true) } else emptyList()
     }
+
+    // ---------- 2.99.68 «السرب» (problems.md #132) ----------
+
+    /** كام عنوان ينفع يدخل السرب من النتيجة دي */
+    fun swarmOf(s: State): Int { val (t, sp) = teamOf(s); return (t.size + sp + if (s.udpOnly) 0 else s.slow.size).coerceAtMost(SwarmBrain.MAX) }
+    /** العدد اللي نفع آخر مرة على الشبكة دي (0 = مفيش) */
+    fun swarmBest(ctx: Context, netKey: String): Int = sp(ctx).getInt("sw_$netKey", 0)
+    fun swarmBest(ctx: Context, netKey: String, n: Int) = sp(ctx).edit().putInt("sw_$netKey", n).apply()
+    /** سرعة الخط من غير نفق في آخر بحث (0 = مش معروفة) */
+    fun lineMbps(ctx: Context, netKey: String): Double = saved(ctx, netKey)?.let(::lineOf) ?: 0.0
     /** كل واحد فيهم مخرج في نفس المحرّك، فالعدد ده رخيص */
     private const val SPARES = 24
 

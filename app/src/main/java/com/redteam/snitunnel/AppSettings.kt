@@ -94,6 +94,11 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("parallel_on", false)
         set(v) = sp.edit().putBoolean("parallel_on", v).apply()
 
+    /** 2.99.68 «السرب»: التنزيل المتوازي على لحد 24 عنوان بدل 4 (problems.md #132). مقفول افتراضياً، ومحتاج [parallelOn] */
+    var swarmOn: Boolean
+        get() = sp.getBoolean("swarm_on", false)
+        set(v) = sp.edit().putBoolean("swarm_on", v).apply()
+
     /** 2.99.58: «بيانات الجوال تساعد الواي فاي». مقفولة افتراضياً، وبحد يومي [cellHelpMb] */
     var cellHelpOn: Boolean
         get() = sp.getBoolean("cell_help_on", false)

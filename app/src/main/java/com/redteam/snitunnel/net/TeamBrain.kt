@@ -8,7 +8,14 @@ package com.redteam.snitunnel.net
  * الاتنين لازم يتأكدوا بفحص حقيقي، والحكم دايماً **قدّام طريق تاني**: لو كلهم مابيردّوش يبقى الشبكة هي الواقعة، ومفيش تبديل.
  * التبديل نفسه مابيقطعش حاجة (الاتصالات القديمة بتكمّل على طريقها)، فالشك الغلط رخيص.
  */
-class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
+class TeamBrain(
+    ways: List<Pair<String, Double>>, n: Int = SIZE,
+    /** 2.99.68: أبطأ من الحد، بيشتغلوا في «السرب» بس */
+    private val guests: Set<String> = emptySet()
+) {
+
+    /** كام طريق يشتغلوا مع بعض. أكبر من [SIZE] = «السرب» ([SwarmBrain]): البطيء فيه مكسب مش عيب */
+    var n = n; private set
 
     enum class St { ON, SPARE, DEAD, SLOW }
     enum class Ask { ALIVE, SPEED }
@@ -54,10 +61,12 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
     private var nextSpeed = 0L; private var speedGap = SPEED_GAP
     private var speedAsked: String? = null
 
-    init { lanes.take(n).forEach { it.st = St.ON } }
+    init { lanes.filter { it.id !in guests }.take(n).forEach { it.st = St.ON } }
 
     val on get() = lanes.filter { it.st == St.ON }.map { it.id }
-    val spares get() = lanes.count { it.st == St.SPARE }
+    val spares get() = lanes.count { it.st == St.SPARE && it.id !in guests }
+    /** كل اللي ينفع يشتغل: الواقع بس هو اللي برّه */
+    val able get() = lanes.count { it.st != St.DEAD }
     operator fun get(id: String) = by[id]
 
     /** قراءة العدّادات: (رفع، تنزيل) لكل طريق من أول الاتصال. بترجّع اللي محتاج فحص */
@@ -81,7 +90,7 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
         }
         lanes.filter { (it.st == St.DEAD) && now >= it.backAt }.take(1).forEach { ask += it.id to Ask.ALIVE; it.backAt = now + it.backGap }
         lanes.filter { it.st == St.SLOW && now >= it.backAt }.forEach { it.st = St.SPARE }
-        if (ask.isEmpty() && speedAsked == null && now >= nextSpeed && live.size > 1) {
+        if (n <= SIZE && ask.isEmpty() && speedAsked == null && now >= nextSpeed && live.size > 1) {
             val slow = live.filter { it.steady }.minByOrNull { it.peak }
             val ref = live.filter { it !== slow }.maxOf { it.peak }
             if (slow != null && ref >= BUSY_BPS && slow.peak < ref * SUSPECT) { ask += slow.id to Ask.SPEED; speedAsked = slow.id; nextSpeed = now + speedGap }
@@ -96,7 +105,21 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
      * مين يتفحص مع المشكوك فيهم [ids] **في نفس اللحظة**: كل الشغّالين. بايتات وصلت من ثانية مش دليل إن الشبكة شغّالة دلوقتي
      * (في المعمل طريق نزّل آخر بايتاته بعد ما الشبكة كلها وقعت، فالباقي اتظلم). راجع من الموت بس؟ يتفحص لوحده.
      */
-    fun jury(ids: List<String>): List<String> = if (ids.any { by[it]?.st == St.ON }) (ids + on).distinct() else ids
+    fun jury(ids: List<String>): List<String> = if (ids.any { by[it]?.st == St.ON }) (ids + on.filter { it !in ids }.take(SIZE)).distinct() else ids
+
+    /** 2.99.68: العدد اتغيّر. بترجّع اللي يتفحصوا مع بعض عشان يدخلوا: الأسرع الأول، والبطيء ([guests]) في الآخر */
+    fun grow(to: Int): List<String> {
+        n = to; speedAsked = null
+        return lanes.filter { it.st == St.SPARE || it.st == St.SLOW }.sortedWith(compareBy<Lane> { it.id in guests }.thenByDescending { it.mbps }).take(to - on.size).map { it.id }
+            .onEach { by.getValue(it).st = St.SPARE }
+    }
+
+    /** يرجع لـ [to]: اللي كانوا شغّالين قبلها ([keep]) الأول، ولو حد منهم وقع يكمّل الأسرع. اللي بيخرج بيبقى احتياطي (الاتصالات المفتوحة بتكمّل) */
+    fun shrink(to: Int, keep: List<String>) {
+        n = to; speedAsked = null
+        val stay = lanes.filter { it.st == St.ON }.sortedWith(compareBy<Lane> { it.id !in keep }.thenBy { it.id in guests }.thenByDescending { it.mbps }).take(to).map { it.id }.toSet()
+        lanes.filter { it.st == St.ON && it.id !in stay }.forEach { it.st = St.SPARE; it.bps = 0.0; it.silentAt = 0; it.peaks.clear() }
+    }
 
     /** نتيجة الفحص [all] ← المشكوك فيهم [ids] اللي خرجوا من الفريق (فاضي = الشبكة كلها واقعة، أو كلهم سليمين). الشهود مابيخرجوش بفحص واحد */
     fun alive(ids: List<String>, all: Map<String, Boolean>, now: Long): List<String> {
@@ -138,7 +161,7 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
     }
 
     /** الفريق ناقص؟ أسرع احتياطي نفحصه عشان يدخل */
-    fun wanted(): String? = if (on.size >= n) null else lanes.filter { it.st == St.SPARE }.maxByOrNull { it.mbps }?.id
+    fun wanted(): String? = if (on.size >= n) null else lanes.filter { it.st == St.SPARE && (n > SIZE || it.id !in guests) }.sortedWith(compareBy<Lane> { it.id in guests }.thenByDescending { it.mbps }).firstOrNull()?.id
 
     /** نتيجة فحص الاحتياطي [id] */
     fun join(id: String, ok: Boolean, now: Long): Boolean {

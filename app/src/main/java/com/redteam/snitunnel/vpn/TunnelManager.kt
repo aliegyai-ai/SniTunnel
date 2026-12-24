@@ -192,8 +192,13 @@ class TunnelManager(
     private fun connectTeam(cfg: TunnelConfig) {
         val t0 = System.nanoTime()
         val ctx = com.redteam.snitunnel.net.ServerTester.appContext
+        val net = ctx?.let { com.redteam.snitunnel.NetworkMemory.current(it).first }.orEmpty()
         fun make(parallel: Boolean) = com.redteam.snitunnel.net.TeamBridge(nativeLibDir, workDir, socksPort, cfg.team, parallel = parallel,
-            cell = if (parallel && ctx != null) com.redteam.snitunnel.net.PhoneCell(ctx, com.redteam.snitunnel.net.WifiHunter.cellWays(ctx)) else null)
+            cell = if (parallel && ctx != null) com.redteam.snitunnel.net.PhoneCell(ctx, com.redteam.snitunnel.net.WifiHunter.cellWays(ctx)) else null,
+            // 2.99.68 «السرب» (problems.md #132)
+            swarm = parallel && ctx != null && com.redteam.snitunnel.AppSettings(ctx).swarmOn,
+            swarmBest = ctx?.let { com.redteam.snitunnel.net.WifiHunter.swarmBest(it, net) } ?: 0, line = ctx?.let { com.redteam.snitunnel.net.WifiHunter.lineMbps(it, net) } ?: 0.0,
+            swarmSave = { n -> ctx?.let { com.redteam.snitunnel.net.WifiHunter.swarmBest(it, net, n) } }, spend = { n -> ctx?.let { com.redteam.snitunnel.net.HuntRings.spend(it, net, n) } })
         var b = make(ctx != null && com.redteam.snitunnel.AppSettings(ctx).parallelOn && com.redteam.snitunnel.net.TeamBond.usable())
         udpOverUdpgw = true
         dnsViaUdpgw = false

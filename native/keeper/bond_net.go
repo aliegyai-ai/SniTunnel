@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -56,8 +57,10 @@ type bondClient struct {
 	known  bool // الخادم بيعرف التنزيل المتوازي (رد علينا مرة)
 	nextID uint32
 	lanes  map[string]*blane
-	floor  uint64 // بايت/ث
-	budget uint64 // الباقي من باقة اليوم دلوقتي
+	floor  uint64        // بايت/ث
+	budget uint64        // الباقي من باقة اليوم دلوقتي
+	level  atomic.Int32  // bondLevel بتاع الخادم + 1 (0 = لسه مااتكلمناش)
+	got    atomic.Uint64 // 2.99.68: اللي وصل للتطبيقات فعلاً («السرب» بيقيس بيه)
 	ln     net.Listener
 	stop   chan struct{}
 }
@@ -71,7 +74,7 @@ func newBondClient(cfg bondConfig) *bondClient {
 
 func (c *bondClient) fresh() *bondSession {
 	s := newBondSession(true, c.cfg.lim, c.cfg.logf)
-	s.floor, s.budget = float64(c.floor), c.budget
+	s.floor, s.budget, s.got = float64(c.floor), c.budget, &c.got
 	s.onDown = func(w *bway, why string) {
 		c.emit(fmt.Sprintf("DOWN %s %s", w.name, strings.ReplaceAll(why, "\n", " ")))
 	}
@@ -331,6 +334,9 @@ func (c *bondClient) lane(l *blane) error {
 	if f.t != bWelcome {
 		return errBadFrame
 	}
+	if lv := int32(f.id) + 1; c.level.Swap(lv) != lv {
+		c.emit(fmt.Sprintf("SERVER %d", f.id))
+	}
 	num := uint32(f.off)
 	if num > 0 {
 		s.mu.Lock()
@@ -467,7 +473,7 @@ func (c *bondClient) direct(conn net.Conn, target string) {
 
 // watch: إحصاء للشاشة كل ثانية، وجلسة من غير طريق لفترة طويلة تتقفل
 func (c *bondClient) watch() {
-	last, same := "", 0
+	last, same, good := "", 0, uint64(0)
 	for {
 		each := time.Second
 		if same > 30 { // ساكت: مانصحّيش المعالج كل ثانية
@@ -490,6 +496,10 @@ func (c *bondClient) watch() {
 		if stuck {
 			c.renew(s, "لا طريق منذ "+c.cfg.giveUp.String())
 			continue
+		}
+		if g := c.got.Load(); g != good {
+			good = g
+			c.emit(fmt.Sprintf("GOOD %d", g))
 		}
 		sort.Strings(o)
 		if e := fmt.Sprintf("STAT %d %s", n, strings.Join(o, " ")); e != last {
@@ -554,7 +564,7 @@ func (sv *server) bond(c net.Conn, br *bufio.Reader) {
 		s.floor, s.budget = float64(f.off), s.paidUsed+f.aux
 		s.mu.Unlock()
 	}
-	w := bframe{t: bWelcome}
+	w := bframe{t: bWelcome, id: bondLevel}
 	if f.id&flagV2 != 0 && !sv.cfg.v1 {
 		s.mu.Lock()
 		s.v2 = true

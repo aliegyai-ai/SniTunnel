@@ -66,6 +66,10 @@ internal class TeamBond(
     /** دخلوا مرة على الأقل من وقت ما اتبعتوا */
     private val joined: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var old = false
+    /** 2.99.68 «السرب»: (الوقت، كل اللي وصل للتطبيقات من الواي فاي) بوقت وصول السطر نفسه، عشان القياس مايتهزش بدورة المتابعة */
+    private val goods = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, Long>>()
+    /** برنامج الخادم بيعرف «زحمة مين؟» (#132)؟ null = لسه ماردّش */
+    @Volatile var serverLevel: Int? = null; private set
     private var ever = false; private var askedAt = 0L; private var retryAt = 0L
     /** الواي فاي راح: الطرق العادية برّه لحد ما يرجع */
     @Volatile var riding = false; private set
@@ -102,6 +106,8 @@ internal class TeamBond(
             "FAIL" -> { up -= w[1]; if (w.getOrNull(2)?.startsWith("OLD") == true) { if (w[1] != CELL) old = true } else fail(w[1], w.getOrNull(2)) }
             "BLOCK" -> AdBlock.count(w[1].substringBeforeLast(':'))
             "STAT", "" -> Unit
+            "GOOD" -> w.getOrNull(1)?.toLongOrNull()?.let { goods += now to it - cellWays.sumOf { c -> c.stats.down.get() }; while (goods.size > 40) goods.poll() }
+            "SERVER" -> serverLevel = w.getOrNull(1)?.toIntOrNull()
             else -> AppLog.i(TAG, l.removePrefix("keeper ").take(200))
         }
     }
@@ -109,6 +115,11 @@ internal class TeamBond(
     /** طريق واقع بيعيد كل كام ثانية: سطر في الدقيقة كفاية */
     private fun fail(id: String, why: String?) { if (now - (failAt[id] ?: -99_999L) > 60_000) { failAt[id] = now; AppLog.i(TAG, "${label(id)} لم يدخل بعد: ${why?.take(120)}") } }
     private fun label(id: String) = if (id == CELL) "بيانات الجوال (${cellWays.getOrNull(cellNo)?.name})" else id
+
+    /** القراءات الجديدة من آخر مرة */
+    fun goods(): List<Pair<Long, Long>> = generateSequence { goods.poll() }.toList()
+    /** كام طريق عادي داخل فعلاً */
+    val upCount get() = up.count { it != CELL }
 
     /** 2.99.59 (#120): الشبكة رجعت ← البرنامج يسأل الطرق المفتوحة ويعيد فتح الباقي دلوقتي */
     fun net() = tell("NET")
