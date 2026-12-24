@@ -126,6 +126,39 @@ object WifiHunterPlan {
         return out.distinctBy { it.way.id }
     }
 
+    /** نوع Cloudflare من رقم الطريق («VLESS XHTTP») */
+    internal fun kindOf(w: WifiWay) = w.id.split('|').getOrElse(1) { "" }
+
+    /** طرق Cloudflare اللي الخادم عنده (نوع واحد من كل شكل). فاضي = الخادم له عنوانه هو بس */
+    fun cfWays(bases: List<ServerProfile>): List<ServerProfile> = cfBases(bases)
+
+    /**
+     * 2.99.63 «صيّاد العناوين»: أول سباق. [found] = عناوين وصلت لخادمك فعلاً ([CfDeep])، وكل واحد طريق واحد. أول عنوان بيتقاس بكل الأنواع
+     * عشان نعرف الأسرع منهم هنا، وعنوان الخادم المباشر ليه كام طريق بس (كلهم عنوان واحد).
+     */
+    fun buildAddr(bases: List<ServerProfile>, found: List<Pair<String, Int>>, mine: List<String> = emptyList(), seen: Set<String> = emptySet()): List<WifiItem> {
+        val out = ArrayList<WifiItem>(); val cfs = cfBases(bases).take(TYPES)
+        if (cfs.isNotEmpty()) {
+            found.take(FIRST_ADDR).forEach { (ip, port) -> out += cf(cfs[0], ip, port) }
+            found.firstOrNull()?.let { (ip, port) -> cfs.drop(1).forEach { out += cf(it, ip, port) } }
+        }
+        val names = udpNames(bases, mine).sortedBy { it in seen }
+        bases.firstOrNull { it.protocol.isHysteria }?.let { h ->
+            out += hy(h, names[0]); out += hy(h, names[1]); out += hy(h, names[2], 53)
+            if (h.hyHop.isNotBlank()) out += hy(h, names[0], 0)
+        }
+        bases.firstOrNull { it.protocol.isAwg }?.let { a -> out += awg(a, ""); out += awg(a, names[0]) }
+        bases.firstOrNull(::isReality)?.let { r -> (listOf(r.vSni.trim()) + YtNames.ALL).filter { it.isNotBlank() }.distinct().take(3).forEach { out += reality(r, it) } }
+        return out.distinctBy { it.way.id }
+    }
+
+    /** كل عنوان بكل نوع، وعلى المنفذ اللي وصل عليه. [WifiHunterRace] بياخد من كل عنوان طريق واحد */
+    fun poolAddr(bases: List<ServerProfile>, found: List<Pair<String, Int>>): List<WifiItem> =
+        cfBases(bases).take(TYPES).let { t -> found.flatMap { (ip, port) -> t.map { cf(it, ip, port) } } }.distinctBy { it.way.id }
+
+    private const val TYPES = 4
+    private const val FIRST_ADDR = 10
+
     /** 2.99.61: نص الأسماء اتقاس قريب؟ أسماء [more] تدخل البحث، عشان يفضل فيه جديد كل مرة */
     fun spare(bases: List<ServerProfile>, mine: List<String>, seen: Set<String>, more: List<String>): List<String> =
         udpNames(bases, mine).let { l -> if (l.count { it in seen } * 2 >= l.size) more.filter { it !in l } else emptyList() }

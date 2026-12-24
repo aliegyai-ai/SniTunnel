@@ -119,8 +119,8 @@ class TeamTest {
         // الباقي بعيد في السرعة؟ السرعة الأول
         val far = listOf(row("a", 53, 20.0), row("b", 53, 19.0), row("c", 53, 18.0), row("d", 443, 6.0))
         assertEquals(listOf("a", "b", "c", "d"), WifiHunterMath.team(far).map { it.way.site })
-        // AmneziaWG واحد بس، والأبطأ من 5 مايدخلش
-        val awg = listOf(row("a", 0, 20.0, WifiHunterPlan.AWG), row("b", 0, 19.0, WifiHunterPlan.AWG), row("c", 53, 7.0), row("d", 53, 4.9), row("e", 80, 30.0, stage = 1))
+        // AmneziaWG واحد بس، والأبطأ من الحد مايدخلش
+        val awg = listOf(row("a", 0, 20.0, WifiHunterPlan.AWG), row("b", 0, 19.0, WifiHunterPlan.AWG), row("c", 53, 7.0), row("d", 53, 0.9), row("e", 80, 30.0, stage = 1))
         assertEquals(listOf("a", "c"), WifiHunterMath.team(awg).map { it.way.site })
         assertEquals("d", WifiHunterMath.team(l, first = "${WifiHunterPlan.HY}|d|443").first().way.site)
         assertEquals(4, WifiHunterMath.team(l, first = "${WifiHunterPlan.HY}|d|443").distinct().size)
@@ -136,8 +136,8 @@ class TeamTest {
     @Test fun speedBookSortsAndRemembers() {
         val now = 100L * 24 * 3600_000
         fun e(site: String, port: Int, mbps: Double, ago: Long = 0, sure: Boolean = true) = SpeedBook.Entry(row(site, port, mbps).way, mbps, now - ago, sure)
-        val b = SpeedBook.merge(listOf(e("a", 443, 2.0, 3600_000), e("a", 53, 9.0, 3600_000), e("old", 53, 9.0, 40L * 24 * 3600_000)),
-            listOf(e("a", 443, 3.0), e("b", 53, 12.0), e("c", 53, 1.0), e("a", 53, 1.0, sure = false), e("d", 80, 8.0, sure = false)), now)
+        val b = SpeedBook.merge(listOf(e("a", 443, 0.2, 3600_000), e("a", 53, 9.0, 3600_000), e("old", 53, 9.0, 40L * 24 * 3600_000)),
+            listOf(e("a", 443, 0.3), e("b", 53, 12.0), e("c", 53, 0.4), e("a", 53, 1.0, sure = false), e("d", 80, 8.0, sure = false)), now)
         // عيّنة صغيرة مابتمسحش قياس كامل، والقديم من شهر بيتشال
         assertEquals(9.0, b.first { it.way.site == "a" && it.way.port == 53 }.mbps, 0.0); assertTrue(b.none { it.way.site == "old" })
         val s = SpeedBook.sites(b, listOf("a", "z"))

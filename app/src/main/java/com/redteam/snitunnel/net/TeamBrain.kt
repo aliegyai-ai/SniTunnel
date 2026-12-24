@@ -44,6 +44,8 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
         private const val SUSPECT = 0.25
         private const val WEAK = 0.5
         private const val BUSY_BPS = 2_000_000.0
+        /** فوق السرعة دي (Mbps) الطريق مش ضعيف مهما كان إخواته أسرع */
+        private const val FAST = 5.0
     }
 
     val lanes = ways.map { Lane(it.first, it.second) }
@@ -119,7 +121,8 @@ class TeamBrain(ways: List<Pair<String, Double>>, private val n: Int = SIZE) {
     fun speed(id: String, mbps: Double, ref: Double, now: Long): Boolean {
         speedAsked = null
         val l = by[id] ?: return false
-        val weak = l.st == St.ON && ref > 0 && mbps < WifiHunterMath.GOOD && mbps < ref * WEAK
+        // 2.99.63: عناوين كتير احتياطي وبعضها 1–2 Mbps: مانبدّلش البطيء بأبطأ منه
+        val weak = l.st == St.ON && ref > 0 && mbps < FAST && mbps < ref * WEAK && (mbps < WifiHunterMath.GOOD || lanes.any { it.st == St.SPARE && it.mbps > mbps * 1.3 })
         if (!weak || on.size <= 2 && spares == 0) { speedGap = (speedGap * 2).coerceAtMost(SPEED_GAP_MAX); return false }
         speedGap = SPEED_GAP
         l.st = St.SLOW; l.bps = 0.0; l.backAt = now + BACK_MAX

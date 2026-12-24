@@ -36,10 +36,13 @@ const (
 	bondMaxLen  = 64 << 10
 	bondWin0    = 512 << 10 // أول نافذة لكل اتصال (الناحيتين عارفينها)
 	bondCwndMin = 64 << 10
+	bondCwndUp  = 16 << 10 // بداية الرفع من الموبايل: خط البيت رفعه ضعيف، و64 كيلو × 4 طرق كانت بتملاه ثانيتين
 	bondCwndMax = 8 << 20
+	bondClock   = 15 * time.Second
 
 	flagPaid   = 1 // داتا الموبايل: بتشتغل لما الواي فاي يقلّ عن الحد بس
 	flagResume = 2 // الجلسة كان ليها طريق قبل كده
+	flagV2     = 4 // 2.99.63: الناحية دي بتفهم تأكيد كل الطرق على طريق واحد (الخادم بيرد برقم الطريق في off)، والوقت على القطع (aux)
 )
 
 type bframe struct {
@@ -130,6 +133,17 @@ type bway struct {
 	pingAt        time.Time // مستنيين PONG من إمتى (صفر = لأ)
 
 	minrtt, srtt time.Duration
+	lag          time.Duration // تأخير رجوع التأكيد بس (الاتجاه التاني زحمة)، من غير زحمة اتجاهنا
+	outQ         time.Duration // الطابور اللي إحنا عاملينه في اتجاهنا، من كلام الناحية التانية
+	outT         time.Time     // آخر مرة عرفنا outQ
+	fwdLow       [2]float64    // أقل (وصل − اتبعت) بالملي في آخر فترة واللي قبلها. الساعتين مختلفتين، فالفرق عن الأقل بس هو المفيد
+	fwdSince     time.Time
+	fwdQ         float64   // الطابور في الاتجاه اللي جايلنا دلوقتي (ملي)
+	num          uint32    // رقم الطريق في الجلسة (الناحيتين عارفينه)
+	ownAck       time.Time // آخر تأكيد اتبعت عليه هو
+	dataT        time.Time // آخر مرة بعتنا عليه حاجة
+	again        bool      // بيتجرّب من تاني بعد ما كان واقف ([forget])
+	rest         bool      // ساكت وغيره شغّال: مايتبعتش عليه جديد لحد ما يرد
 	rates        []rateAt
 	rate, peak   float64 // بايت/ث
 	flat         int
@@ -206,6 +220,23 @@ type bondSession struct {
 	wokeAt     time.Time
 	swept      time.Time
 
+	// 2.99.63 «شرطي المرور»: كل الطرق بتعدّي من نفس خط البيت، فالحد عليهم كلهم مع بعض (problems.md #124)
+	v2       bool // الناحية التانية 2.99.63 أو أحدث
+	nums     uint32
+	lineRate float64 // سرعة الخط في اتجاهنا (بايت/ث)
+	rates    []rateAt
+	lineAck  uint64
+	lineT    time.Time
+	known    bool          // اتقاست والخط مليان فعلاً
+	lineK    float64       // معامل النافذة الكلية
+	lineQ    time.Duration // الطابور بتاعنا دلوقتي
+	copT     time.Time
+	busyT    time.Time // آخر مرة كان فيه طابور
+	lowT     time.Time
+	rival    time.Time // جهاز تاني في البيت مالي الخط: ننافسه لحد إمتى
+	clean    *bway     // الطريق المستعجل: التأكيدات والطلبات الصغيرة
+	cleanT   time.Time
+
 	// الداتا
 	floor    float64 // بايت/ث: الداتا بتكمّل لحد كده بس. صفر = بتجمع على طول
 	budget   uint64  // باقي باقة اليوم (رفع + تنزيل على الطريق المدفوع)
@@ -262,6 +293,7 @@ func (s *bondSession) loop() {
 
 func (s *bondSession) tick(now time.Time) bool {
 	s.sleepCheck(now)
+	s.police(now)
 	var latest time.Time
 	var ack uint64
 	busy := len(s.lost) > 0 || len(s.late) > 0 || len(s.hot)+len(s.bulk) > 0
@@ -282,6 +314,27 @@ func (s *bondSession) tick(now time.Time) bool {
 		}
 		s.freeAck, s.freeSeen = ack, now
 	}
+	// سرعة الخط: قراية وإحنا مش مستعملين الخط كله بترفع الرقم بس، ماتنزّلوش (زي ذاكرة للخط)
+	if d := now.Sub(s.lineT); d > 250*time.Millisecond {
+		if ack >= s.lineAck && !s.lineT.IsZero() && d < 2*time.Second {
+			v := float64(ack-s.lineAck) / d.Seconds()
+			full := now.Sub(s.calmT) > d+200*time.Millisecond
+			if full && now.Sub(s.busyT) < time.Second {
+				s.rates = append(s.rates, rateAt{now, v})
+				for len(s.rates) > 10 {
+					s.rates = s.rates[1:]
+				}
+				s.lineRate = 0
+				for _, x := range s.rates {
+					s.lineRate = max(s.lineRate, x.r)
+				}
+				s.known = s.known || len(s.rates) >= 4
+			} else {
+				s.lineRate = max(s.lineRate, v)
+			}
+		}
+		s.lineAck, s.lineT = ack, now
+	}
 	if len(s.hot)+len(s.bulk)+len(s.lost)+len(s.late) == 0 {
 		s.calmT = now
 	}
@@ -301,6 +354,7 @@ func (s *bondSession) tick(now time.Time) bool {
 	s.tokT = now
 
 	for _, w := range append([]*bway(nil), s.ways...) {
+		w.forget(now)
 		if d := now.Sub(w.seenT); d > 500*time.Millisecond {
 			got := float64(w.acked-w.seen) / d.Seconds()
 			// هبوط مفاجئ (اتخنق ومااتقفلش): نصدّق السرعة الجديدة فوراً بدل ما نفضل نبعت على القديمة
@@ -334,7 +388,21 @@ func (s *bondSession) tick(now time.Time) bool {
 					o.ping(now)
 				}
 			}
-			if q > lim && latest.After(w.lastRecv.Add(lim/2)) && now.Sub(latest) < lim || q > hard {
+			quiet := q > lim && latest.After(w.lastRecv.Add(lim/2)) && now.Sub(latest) < lim
+			if quiet && s.v2 && !w.paid && q < 8*time.Second && len(s.ways) > 1 { // يستريح مايتقفلش: اللي عليه يتبعت على غيره حالاً، ولو رجع يكمّل من غير ما يتصل من الأول
+				if !w.rest {
+					w.rest, w.slow = true, true
+					s.clean = nil
+					for _, m := range w.marks {
+						if g := m.g; !g.done && !g.waiting && g.way == w {
+							g.waiting = true
+							s.late = append(s.late, g)
+						}
+					}
+				}
+				quiet, hard = false, 8*time.Second
+			}
+			if quiet || q > hard {
 				s.drop(w, "لا رد")
 				continue
 			}
@@ -409,27 +477,209 @@ func (w *bway) ping(now time.Time) {
 // ── الطرق ──
 
 func (w *bway) est() float64 {
-	if w.rate > 0 {
+	if w.rate > 0 && w.full {
 		return w.rate
 	}
-	return bondCwndMin / max(w.minrtt.Seconds(), .02)
+	// لسه ماتملاش: رقمه من رسايل صغيرة، مش سرعته. من غير كده كان بيتحسب بطيء، فمايتبعتش عليه، فمايتقاسش أبداً
+	return max(w.rate, w.first()/max(w.srtt.Seconds(), .02))
+}
+
+// first: أول نافذة لطريق لسه مانعرفش سرعته
+func (w *bway) first() float64 {
+	if w.s.client {
+		return bondCwndUp
+	}
+	if w.again {
+		return bondCwndMin / 2
+	}
+	return bondCwndMin
+}
+
+// forget: مابعتناش عليه بيانات من 3 ثواني ← رقمه قديم، يتجرّب تاني بقطعة صغيرة
+func (w *bway) forget(now time.Time) {
+	if w.rate > 0 && len(w.marks) == 0 && now.Sub(w.dataT) > 3*time.Second && !w.rest {
+		w.rate, w.peak, w.rates, w.flat, w.full, w.slow, w.again = 0, 0, nil, 0, false, false, true
+	}
 }
 
 func (w *bway) cwnd() uint64 {
-	g := 2.0
+	now := time.Now()
+	g, all := 2.0, 0.0
 	if w.full {
 		g = 1.5
 	}
-	c := uint64(g*w.rate*w.minrtt.Seconds()) + 32<<10
-	if c < bondCwndMin && !w.full {
-		c = bondCwndMin
+	for _, o := range w.s.ways {
+		all += o.rate
 	}
-	return min(c, bondCwndMax)
+	// الزيادة فوق اللي في السكة: 50 ملي من سرعة كل الطرق. 32 كيلو ثابتة لكل طريق كانت على رفع 1 Mbps = ثانية انتظار لكل حاجة
+	slack, first := min(max(all*.05, 8<<10), 32<<10), w.first()
+	c := g*w.rate*(w.minrtt+w.lag).Seconds() + slack
+	if c < first && (!w.full || !w.s.client && now.Sub(w.s.busyT) > time.Second) {
+		c = first
+	}
+	return uint64(min(c, bondCwndMax))
+}
+
+// target: الطابور المسموح عند أضيق نقطة في الخط. أكبر = التأكيدات والصفحات بتستنى، وأصغر = الخط بيفضى شوية
+func (s *bondSession) target() time.Duration {
+	if !s.v2 {
+		return 120 * time.Millisecond // خادم قديم: بنقيس الرايح والجاي مع بعض
+	}
+	if s.client {
+		return 40 * time.Millisecond
+	}
+	return 60 * time.Millisecond
+}
+
+// police: كل 100 ملي نشوف الطابور كام، ونظبّط النافذة الكلية ([lineFull]) عشان يفضل حوالين الهدف
+func (s *bondSession) police(now time.Time) {
+	d := now.Sub(s.copT)
+	if d < 100*time.Millisecond {
+		return
+	}
+	s.copT = now
+	if d > time.Second || s.lineK == 0 {
+		s.lineK = 1.2
+	}
+	q, ok := time.Hour, false
+	for _, w := range s.ways {
+		if x := w.outQ; !w.paid && now.Sub(w.outT) < 600*time.Millisecond {
+			if !s.v2 {
+				x = max(0, w.srtt-w.minrtt)
+			}
+			q, ok = min(q, x), true
+		}
+	}
+	if !ok {
+		return
+	}
+	s.lineQ = q
+	T := s.target()
+	if q > T/2 {
+		s.busyT = now
+	}
+	e := min(1, max(-1, float64(T-q)/float64(T)))
+	if e < 0 {
+		e *= 1.5
+	}
+	s.lineK = min(2, max(.5, s.lineK*(1+.08*e)))
+	if s.lineK > .55 || q < 2*T {
+		s.lowT = now
+	} else if now.Sub(s.lowT) > 4*time.Second { // قللنا والطابور زي ما هو: مش إحنا، حد تاني في البيت
+		s.rival, s.lowT = now.Add(20*time.Second), now
+	}
+}
+
+// lineFull: كل الطرق بتعدّي من نفس خط البيت، فالحد عليهم كلهم مش على كل واحد
+func (s *bondSession) lineFull(now time.Time) bool {
+	if now.Sub(s.busyT) > 3*time.Second && !(s.client && s.lineRate == 0) {
+		return false // مفيش زحمة: حد كل طريق كفاية
+	}
+	var fly uint64
+	rtt, lag := time.Hour, time.Hour
+	for _, w := range s.ways {
+		if !w.paid && !w.rest && !w.silent(now) { // اللي على طريق واقف مش في سكة الخط
+			fly += w.sent - w.acked
+			rtt, lag = min(rtt, w.minrtt), min(lag, w.lag)
+		}
+	}
+	k, low := s.lineK, 64<<10
+	if !s.known {
+		low = 160 << 10 // لسه مانعرفش الخط: التنزيل يبدأ بسرعة
+	}
+	if !s.known {
+		if s.lineQ < s.target() && !(s.client && s.lineRate == 0) {
+			return false
+		}
+		k = max(k, 1.5)
+	}
+	if s.client {
+		low = 24 << 10
+	}
+	if now.Before(s.rival) {
+		k = 1.6
+	}
+	return float64(fly) >= max(k*s.lineRate*(rtt+lag+s.target()).Seconds(), float64(low))
+}
+
+// lane0: الطريق اللي الرسايل المستعجلة هتوصل عليه أسرع
+func (s *bondSession) lane0(now time.Time) *bway {
+	var heard time.Time
+	for _, w := range s.ways {
+		if !w.paid && w.lastRecv.After(heard) {
+			heard = w.lastRecv
+		}
+	}
+	mute := func(w *bway) bool { // غيره بيتكلم وهو ساكت: ممكن يكون واقف
+		return w.rest || w.silent(now) || heard.Sub(w.lastRecv) > 250*time.Millisecond
+	}
+	if s.clean != nil && !s.clean.dead && now.Sub(s.cleanT) < time.Second && !mute(s.clean) {
+		return s.clean
+	}
+	var best *bway
+	b := 0.0
+	for _, w := range s.ways {
+		if w.paid || w.rest && len(s.ways) > 1 {
+			continue
+		}
+		e := w.eta(0, now) + w.outQ.Seconds()
+		if w == s.clean {
+			e *= .7
+		}
+		if mute(w) {
+			e += 10
+		}
+		if best == nil || e < b {
+			best, b = w, e
+		}
+	}
+	if best == nil && len(s.ways) > 0 {
+		best = s.ways[0]
+	}
+	if best != s.clean { // اللي اتبعت على اللي قبله ممكن مايكونش وصل
+		for _, w := range s.ways {
+			w.rcvdAck = 0
+		}
+	}
+	s.clean, s.cleanT = best, now
+	return best
+}
+
+// stamp: وقت الإرسال على كل قطعة بيانات (aux)، والمستقبِل بيقيس منه زحمة الاتجاه ده لوحده. نسخة قديمة بتتجاهله
+func stamp(now time.Time) uint64 { return uint64(now.UnixMilli()) }
+
+func (w *bway) arrived(sent uint64, now time.Time) {
+	if sent == 0 {
+		return
+	}
+	d := float64(now.UnixMilli()) - float64(sent)
+	switch age := now.Sub(w.fwdSince); {
+	case age > 2*bondClock || d-min(w.fwdLow[0], w.fwdLow[1]) > 10_000: // أول قطعة، أو كان نايم، أو الساعة اتظبطت
+		w.fwdLow, w.fwdSince = [2]float64{d, d}, now
+	case age > bondClock: // الأقل من زمان بيتنسى: ساعة الموبايل بتتظبط، والطريق نفسه بيتغيّر
+		w.fwdLow, w.fwdSince = [2]float64{d, min(w.fwdLow[0], d)}, now
+	default:
+		w.fwdLow[0] = min(w.fwdLow[0], d)
+	}
+	w.fwdQ = d - min(w.fwdLow[0], w.fwdLow[1])
+}
+
+// silent: عليه حاجة، ومفيش تأكيد من زمان
+func (w *bway) silent(now time.Time) bool {
+	if len(w.marks) == 0 {
+		return false
+	}
+	t := w.marks[0].at
+	if w.ackT.After(t) {
+		t = w.ackT
+	}
+	return now.Sub(t) > w.srtt*3/2+200*time.Millisecond
 }
 
 // eta: لو الطريق ده أخد extra بايت كمان، آخرهم يوصل بعد كام ثانية
 func (w *bway) eta(extra int, now time.Time) float64 {
-	e := w.minrtt.Seconds()/2 + (float64(w.sent-w.acked)+float64(extra))/w.est()
+	fly := max(0, float64(w.sent-w.acked)-w.rate*w.lag.Seconds()) // اللي وصل وتأكيده لسه في السكة مش مستني حاجة
+	e := w.minrtt.Seconds()/2 + (fly+float64(extra))/w.est()
 	if len(w.marks) > 0 { // مستنيين تأكيد أكتر من المعتاد: غالباً بيموت، مانستناهوش
 		t := w.marks[0].at
 		if w.ackT.After(t) {
@@ -443,9 +693,9 @@ func (w *bway) eta(extra int, now time.Time) float64 {
 }
 
 // attach: طريق جديد دخل الجلسة. بيرجع لما الطريق يموت
-func (s *bondSession) attach(name string, conn net.Conn, br *bufio.Reader, rtt time.Duration, paid bool) {
+func (s *bondSession) attach(name string, num uint32, conn net.Conn, br *bufio.Reader, rtt time.Duration, paid bool) {
 	now := time.Now()
-	w := &bway{s: s, name: name, c: conn, paid: paid, kick: make(chan struct{}, 1), since: now, ackT: now, lastRecv: now, lastSend: now, seenT: now,
+	w := &bway{s: s, name: name, num: num, c: conn, paid: paid, kick: make(chan struct{}, 1), since: now, ackT: now, lastRecv: now, lastSend: now, seenT: now,
 		minrtt: max(rtt, time.Millisecond), srtt: max(rtt, time.Millisecond)}
 	s.mu.Lock()
 	if s.dead {
@@ -506,6 +756,9 @@ func (s *bondSession) drop(w *bway, why string) {
 		}
 	}
 	w.marks = nil
+	for _, o := range s.ways {
+		o.rcvdAck = 0 // تأكيداتهم ممكن كانت في السكة على اللي وقع
+	}
 	if len(s.ways) == 0 {
 		s.noWay = time.Now()
 	}
@@ -536,17 +789,52 @@ func (w *bway) writer() {
 		now := time.Now()
 		out := w.ctl
 		w.ctl = nil
-		if w.rcvd > w.rcvdAck && (w.rcvd-w.rcvdAck >= 32<<10 || len(out) > 0 || now.Sub(w.lastSend) >= 10*time.Millisecond) {
-			w.rcvdAck = w.rcvd
-			out = append(out, bframe{t: bCack, off: w.rcvd})
+		mk := func(o *bway) {
+			o.rcvdAck = o.rcvd
+			f := bframe{t: bCack, off: o.rcvd}
+			if s.v2 {
+				f.id = o.num
+			}
+			if !o.fwdSince.IsZero() {
+				f.aux = 1 + uint64(o.fwdQ)
+			}
+			out = append(out, f)
+		}
+		if !s.v2 || w.paid {
+			if w.rcvd > w.rcvdAck && (w.rcvd-w.rcvdAck >= 32<<10 || len(out) > 0 || now.Sub(w.lastSend) >= 10*time.Millisecond) {
+				mk(w)
+			}
+		} else if w == s.lane0(now) { // تأكيد كل الطرق في رسالة واحدة على أسرع طريق
+			var n uint64
+			for _, o := range s.ways {
+				if !o.paid {
+					n += o.rcvd - o.rcvdAck
+				}
+			}
+			if n > 0 && (n >= 48<<10 || len(out) > 0 || now.Sub(w.lastSend) >= 10*time.Millisecond) {
+				for _, o := range s.ways {
+					if !o.paid && o.rcvd > o.rcvdAck {
+						mk(o)
+					}
+				}
+				w.ownAck = now
+			}
+		} else if w.rcvd > 0 && now.Sub(w.ownAck) > 700*time.Millisecond { // عشان الناحية التانية تعرف إنه عايش
+			w.ownAck = now
+			mk(w)
 		}
 		if g := s.pick(w, now); g != nil {
 			n := uint64(len(g.f.data)) + bondHdr
 			from := w.sent
 			w.sent += n
 			w.tx += n
+			w.dataT = now
 			w.marks = append(w.marks, mark{g: g, from: from, upto: w.sent, acked: w.acked, at: now, ackT: w.ackT})
-			out = append(out, g.f)
+			f := g.f
+			if f.t == bData {
+				f.aux = stamp(now)
+			}
+			out = append(out, f)
 		} else if len(w.marks) > 0 && w.sent-w.acked < w.cwnd() {
 			w.marks[len(w.marks)-1].limited = true
 		}
@@ -580,7 +868,10 @@ func (w *bway) writer() {
 
 // pick: اللي الطريق ده يبعته دلوقتي. nil = يستنى (ماسكين mu)
 func (s *bondSession) pick(w *bway, now time.Time) *bseg {
-	if w.sent-w.acked >= w.cwnd() {
+	if w.rest || w.sent-w.acked >= w.cwnd() {
+		return nil
+	}
+	if !w.paid && s.lineFull(now) {
 		return nil
 	}
 	if w.paid && (s.floor > 0 && s.tok <= 0 || s.paidUsed >= s.budget) {
@@ -608,6 +899,11 @@ func (s *bondSession) pick(w *bway, now time.Time) *bseg {
 		return s.take(w, g, now)
 	}
 	if w.paid { // الداتا رصيدها محدود: القطعة المتأخرة على الواي فاي هي اللي موقّفة الاتصال، فقبل الجديد
+		if g := s.rescue(w); g != nil {
+			return s.take(w, g, now)
+		}
+	}
+	if s.v2 && len(s.late) > 0 && s.late[0].way != nil && s.late[0].way.silent(now) { // واقف: اللي عليه قبل الجديد، عشان هو اللي موقّف الاتصال
 		if g := s.rescue(w); g != nil {
 			return s.take(w, g, now)
 		}
@@ -646,8 +942,16 @@ func (s *bondSession) take(w *bway, g *bseg, now time.Time) *bseg {
 	g.way = w
 	g.waiting = false
 	n := len(g.f.data) + bondHdr
+	// رسالة صغيرة (طلب صفحة، فتح اتصال): نسخة منها على طريق تاني كمان، واللي توصل الأول تكسب
+	if s.v2 && !w.paid && g.tries == 0 && n < 1500 && len(s.ways) > 1 && (g.st == nil || g.f.off < 128<<10) {
+		g.waiting = true
+		s.late = append(s.late, g)
+		for _, o := range s.ways {
+			poke(o.kick)
+		}
+	}
 	e := w.eta(n, now) + w.minrtt.Seconds()/2
-	g.due = now.Add(time.Duration((1.5*e + .1) * 1e9))
+	g.due = now.Add(w.lag + time.Duration((1.5*e+.1)*1e9))
 	if w.paid {
 		s.tok -= float64(n)
 		s.paidUsed += uint64(n)
@@ -660,19 +964,29 @@ func (s *bondSession) fresh(w *bway, now time.Time) *bseg {
 	if len(s.hot)+len(s.bulk) == 0 {
 		return nil
 	}
+	// الموبايل: الطريق المستعجل مايشيلش رفع كبير
+	if s.client && s.v2 && len(s.hot) == 0 && len(s.ways) > 2 && w == s.lane0(now) {
+		return nil
+	}
 	if b := s.readyN; b > 0 && !w.paid {
 		me := w.eta(min(bondChunk, b), now)
 		for _, o := range s.ways {
-			if o != w && (!o.paid || s.floor == 0) && o.eta(0, now) < me && me > o.eta(b, now)+.005 {
+			if o != w && !o.rest && (!o.paid || s.floor == 0) && o.eta(0, now) < me && me > o.eta(b, now)+.005 {
 				return nil
 			}
 		}
 	}
-	return s.next(now)
+	most := uint64(bondChunk)
+	if w.rate == 0 && s.client {
+		most = 4 << 10
+	} else if w.rate > 0 { // 30 ملي على الأكتر في القطعة: التأكيدات بتستنى وراها
+		most = uint64(min(max(w.rate*.03, 4<<10), bondChunk))
+	}
+	return s.next(now, most)
 }
 
 // next: القطعة الجديدة اللي عليها الدور
-func (s *bondSession) next(now time.Time) *bseg {
+func (s *bondSession) next(now time.Time, most uint64) *bseg {
 	for {
 		var st *bstream
 		if len(s.hot) > 0 {
@@ -689,7 +1003,7 @@ func (s *bondSession) next(now time.Time) *bseg {
 		var g *bseg
 		if len(st.pend) > 0 {
 			b := st.pend[0]
-			if room := st.peerWin - st.off; uint64(len(b)) > room {
+			if room := min(st.peerWin-st.off, most); uint64(len(b)) > room {
 				st.pend[0] = b[room:]
 				b = b[:room:room]
 			} else {
@@ -784,6 +1098,7 @@ func (s *bondSession) handle(w *bway, f bframe) {
 	now := time.Now()
 	w.lastRecv = now
 	w.pingAt = time.Time{}
+	w.rest = false
 	switch f.t {
 	case bPing:
 		w.ctl = append(w.ctl, bframe{t: bPong})
@@ -792,7 +1107,7 @@ func (s *bondSession) handle(w *bway, f bframe) {
 	case bPong:
 		return
 	case bCack:
-		s.cack(w, f.off, now)
+		s.cack(w, f.id, f.off, f.aux, now)
 		return
 	case bOpen, bData, bFin, bWin, bRst:
 	default:
@@ -805,7 +1120,11 @@ func (s *bondSession) handle(w *bway, f bframe) {
 		s.paidUsed += n
 	}
 	if w.rcvd-w.rcvdAck >= 32<<10 {
-		poke(w.kick)
+		if s.v2 && !w.paid {
+			poke(s.lane0(now).kick)
+		} else {
+			poke(w.kick)
+		}
 	}
 	poke(s.wake) // الساعة بتبعت التأكيد لو مفيش حاجة تانية رايحة
 	st := s.streams[f.id]
@@ -841,6 +1160,9 @@ func (s *bondSession) handle(w *bway, f bframe) {
 	case bRst:
 		s.abort(st, false)
 	case bData, bFin:
+		if f.t == bData {
+			w.arrived(f.aux, now)
+		}
 		s.dataAt, st.actT = now, now
 		if f.t == bFin {
 			st.hasFin, st.finAt = true, f.off
@@ -870,8 +1192,20 @@ func (st *bstream) push(b []byte) {
 	st.rnext += uint64(len(b))
 }
 
-// cack: تأكيد بعدد البايتات اللي وصلت على الطريق + قياس سرعته (بطريقة BBR)
-func (s *bondSession) cack(w *bway, off uint64, now time.Time) {
+// cack: تأكيد بعدد البايتات اللي وصلت على الطريق + قياس سرعته (بطريقة BBR). num = تأكيد طريق تاني (0 = نفس الطريق)، وfwd = 1 + طابور اتجاهنا
+func (s *bondSession) cack(w *bway, num uint32, off, fwd uint64, now time.Time) {
+	if num != 0 && num != w.num {
+		var o *bway
+		for _, x := range s.ways {
+			if x.num == num {
+				o = x
+			}
+		}
+		if o == nil {
+			return
+		}
+		w = o
+	}
 	if off <= w.acked || off > w.sent {
 		return
 	}
@@ -890,6 +1224,14 @@ func (s *bondSession) cack(w *bway, off uint64, now time.Time) {
 		r := max(now.Sub(m.at), time.Millisecond)
 		w.minrtt = min(w.minrtt, r)
 		w.srtt = (7*w.srtt + r) / 8
+		if !s.v2 {
+			w.outT = now
+		}
+		if fwd > 0 {
+			w.outQ, w.outT = time.Duration(fwd-1)*time.Millisecond, now
+			l := min(max(0, r-w.minrtt-w.outQ), 3*time.Second)
+			w.lag = (3*w.lag + l) / 4
+		}
 		if d := now.Sub(m.ackT).Seconds(); d > 0 && m.upto > m.acked {
 			v := float64(w.acked-m.acked) / d
 			if !m.limited || v > w.rate {
@@ -918,6 +1260,11 @@ func (s *bondSession) cack(w *bway, off uint64, now time.Time) {
 	}
 	w.ackT = now
 	poke(w.kick)
+	if s.client || s.v2 { // المكان اللي فضي ممكن ياخده أي طريق
+		for _, o := range s.ways {
+			poke(o.kick)
+		}
+	}
 }
 
 // ── الاتصالات ──

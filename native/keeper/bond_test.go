@@ -24,9 +24,14 @@ type bondRig struct {
 }
 
 func newBondRig(t *testing.T, ways int, opts ...func(*bondConfig)) *bondRig {
+	return newBondRigS(t, ways, func(*serverConfig) {}, opts...)
+}
+
+func newBondRigS(t *testing.T, ways int, srv func(*serverConfig), opts ...func(*bondConfig)) *bondRig {
 	logf := func(f string, a ...any) { t.Logf(f, a...) }
 	scfg := defaultServerConfig()
 	scfg.listen, scfg.allowPrivate, scfg.logf = "127.0.0.1:0", true, logf
+	srv(&scfg)
 	r := &bondRig{sv: newServer(scfg)}
 	if err := r.sv.start(); err != nil {
 		t.Fatal(err)
@@ -465,5 +470,144 @@ func TestBondOrphans(t *testing.T) {
 	sv.bondSweep()
 	if got := left(); got != "14" {
 		t.Fatalf("فاضل %s", got)
+	}
+}
+
+// ── 2.99.63 (problems.md #124) ──
+
+// التطبيق القديم مع الخادم الجديد، والعكس: كل واحد يتكلم باللغة اللي الناحيتين فاهمينها، والبيانات سليمة
+func TestBondOldAndNewTogether(t *testing.T) {
+	t.Parallel()
+	for _, x := range []struct{ app, srv bool }{{true, false}, {false, true}, {false, false}} {
+		r := newBondRigS(t, 3, func(c *serverConfig) { c.v1 = x.srv }, func(c *bondConfig) { c.v1 = x.app })
+		r.fetch(t, fileServer(t), 12<<20)
+		s := r.cl.current()
+		s.mu.Lock()
+		v2 := s.v2
+		s.mu.Unlock()
+		if v2 != (!x.app && !x.srv) {
+			t.Errorf("التطبيق قديم=%v والخادم قديم=%v ← v2=%v", x.app, x.srv, v2)
+		}
+		up := r.dial(t, sinkServer(t))
+		sum := upload(t, up, payload(5<<20, 9))
+		if sum == "" {
+			t.Errorf("الرفع وقف (التطبيق قديم=%v، الخادم قديم=%v)", x.app, x.srv)
+		}
+		up.Close()
+	}
+}
+
+func upload(t *testing.T, up net.Conn, data []byte) string {
+	t.Helper()
+	if _, err := up.Write(data); err != nil {
+		t.Error(err)
+		return ""
+	}
+	closeWrite(up)
+	got, err := io.ReadAll(up)
+	h := sha256.Sum256(data)
+	if err != nil || strings.TrimSpace(string(got)) != hex.EncodeToString(h[:]) {
+		t.Errorf("الرفع وصل غلط: %q %v", got, err)
+		return ""
+	}
+	return string(got)
+}
+
+// رفع مالي خط البيت (250 كيلو/ث لكل الطرق مع بعض) وتنزيل في نفس الوقت. قبل 2.99.63 تأكيدات التنزيل كانت بتستنى ورا الرفع والتنزيل بيقف
+func TestBondDownloadDuringUpload(t *testing.T) {
+	line := &lineLimit{rate: 250 << 10}
+	r := newBondRig(t, 0)
+	for i := 0; i < 4; i++ {
+		e := newFakeEngine(t)
+		e.upLim = line
+		if err := r.cl.command(fmt.Sprintf("WAY w%d %s %s free", i, e.addr(), r.sv.ln.Addr())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.waitUp(t, 4)
+	big := listen(t, func(c net.Conn) { // تنزيل من غير آخر
+		defer c.Close()
+		for b := make([]byte, 64<<10); ; {
+			if _, err := c.Write(b); err != nil {
+				return
+			}
+		}
+	})
+	up := r.dial(t, sinkServer(t))
+	defer up.Close()
+	go io.Copy(up, bytes.NewReader(payload(64<<20, 4)))
+	time.Sleep(2 * time.Second)
+	c := r.dial(t, big)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	n, _ := io.Copy(io.Discard, c)
+	s := r.cl.current()
+	s.mu.Lock()
+	rate, q := s.lineRate, s.lineQ
+	s.mu.Unlock()
+	t.Logf("وصل %d كيلو في 5 ثواني · الرفع %.0f كيلو/ث · الطابور %v", n>>10, rate/1024, q)
+	if n < 8<<20 {
+		t.Errorf("التنزيل اتخنق ورا الرفع: %d كيلو في 5 ثواني", n>>10)
+	}
+}
+
+// طريق وقف 3 ثواني ورجع: التنزيل مايحسّش، والطريق يكمّل من غير ما يتقفل ويدخل من الأول
+func TestBondStalledWayRests(t *testing.T) {
+	t.Parallel()
+	r := newBondRig(t, 4)
+	for _, e := range r.eng {
+		e.rate.Store(2 << 20)
+	}
+	site, data := slowSite(t, 16<<20, 2<<20)
+	c := r.dial(t, site)
+	defer c.Close()
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		r.eng[1].stall.Store(true)
+		time.Sleep(3 * time.Second)
+		r.eng[1].stall.Store(false)
+	}()
+	var got bytes.Buffer
+	buf, last, worst := make([]byte, 64<<10), time.Now(), time.Duration(0)
+	for {
+		n, err := c.Read(buf)
+		got.Write(buf[:n])
+		worst, last = max(worst, time.Since(last)), time.Now()
+		if err != nil {
+			break
+		}
+	}
+	if !bytes.Equal(got.Bytes(), data) {
+		t.Fatalf("%d من %d", got.Len(), len(data))
+	}
+	t.Logf("أطول وقفة %v", worst)
+	if worst > 2*time.Second {
+		t.Errorf("التنزيل وقف %v", worst)
+	}
+	if r.has("DOWN") {
+		t.Errorf("الطريق اتقفل بدل ما يستريح: %v", r.ev)
+	}
+}
+
+// ساعة الموبايل اتقدّمت أو كان نايم: الطابور الوهمي لازم يتنسي لوحده
+func TestBondClockJump(t *testing.T) {
+	w, now := &bway{}, time.Now()
+	send := func(d time.Duration, skew int64) { // قطعة وصلت بعد d من ساعة الناحية التانية المختلفة بـ skew
+		w.arrived(uint64(now.Add(-d).UnixMilli()-skew), now)
+	}
+	for i := 0; i < 50; i++ {
+		send(45*time.Millisecond, 7000)
+		now = now.Add(100 * time.Millisecond)
+	}
+	send(145*time.Millisecond, 7000)
+	if w.fwdQ < 95 || w.fwdQ > 105 {
+		t.Errorf("الطابور %v والمفروض 100", w.fwdQ)
+	}
+	for i := 0; i < 400; i++ { // الساعة اتظبطت 600 ملي
+		now = now.Add(100 * time.Millisecond)
+		send(45*time.Millisecond, 7600)
+	}
+	if w.fwdQ > 2 {
+		t.Errorf("لسه فاكر طابور وهمي %v بعد 40 ثانية", w.fwdQ)
 	}
 }

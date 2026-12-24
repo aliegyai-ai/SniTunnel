@@ -4,7 +4,12 @@ package com.redteam.snitunnel.net
  * طريق واحد داخل سباق الواي فاي: [family] = البروتوكول، [site] = اسم الموقع أو عنوان Cloudflare، [port] = المنفذ.
  * [solo] = مايشتغلش مع إخواته في نفس الوقت (AmneziaWG: الخادم بيعرف الموبايل بمفتاح واحد) ← بيتفتح في دوره وبيتقفل بعده
  */
-data class WifiWay(val id: String, val family: String, val site: String, val port: Int, val label: String, val solo: Boolean = false)
+data class WifiWay(val id: String, val family: String, val site: String, val port: Int, val label: String, val solo: Boolean = false) {
+    /** 2.99.63: العنوان اللي بندخل منه. في Cloudflare = [site]، والباقي كله عنوان الخادم نفسه: الاسم والمنفذ بيتغيّروا والعنوان واحد */
+    val addr get() = if (family == WifiHunterPlan.CF) site else SERVER
+
+    companion object { const val SERVER = "server" }
+}
 
 /** قياس واحد. [respMs] = فتح اتصال HTTPS كامل لحد أول رد، [loadMs] = زمن الرد والخط مشغول (0 = ماتقاسش) */
 data class WifiSample(val mbps: Double, val respMs: Double = 0.0, val loadMs: Double = 0.0, val bytes: Long = 0) {
@@ -20,7 +25,7 @@ data class WifiScore(
 ) {
     val ok get() = mbps > 0
     val pageMs get() = WifiHunterMath.pageMs(respMs, loadMs, mbps)
-    /** 2.99.56 (طلب علي): «القاعدة الأساسية: الطرق اللي بتوصل 5 ميجا هي المقبولة» — من قياس كفاية، مش من أول عيّنة صغيرة */
+    /** بيوصل [WifiHunterMath.GOOD] — من قياس كفاية، مش من أول عيّنة صغيرة */
     val accepted get() = stage >= 2 && mbps >= WifiHunterMath.GOOD
 
     companion object { const val LINE = "line" }
@@ -37,8 +42,8 @@ object WifiHunterMath {
     /** الطريق وصل للسرعة الكاملة لو جاب النسبة دي من الخط */
     const val FULL = 0.9
     private const val MIN_TAIL_NS = 30_000_000L
-    /** أقل سرعة لطريق مقبول (Mbps) */
-    const val GOOD = 5.0
+    /** أقل سرعة لطريق مقبول (Mbps). 2.99.63 (طلب علي، problems.md #125): 1 بدل 5 — العناوين الكتير المختلفة أهم من سرعة كل واحد */
+    const val GOOD = 1.0
 
     fun median(x: List<Double>): Double {
         if (x.isEmpty()) return 0.0
@@ -127,6 +132,29 @@ object WifiHunterMath {
             out += rest.minByOrNull { r -> WifiHunterBrain.causesOf(r.way).sumOf { used[it] ?: 0 } }!!.also { rest -= it }
         }
         return out.take(n)
+    }
+
+    /** كام عنوان **مختلف** وصل للحد. نفس العنوان بمنفذ أو نوع تاني = نفس العنوان */
+    fun addresses(rows: List<WifiScore>): Int = rows.filter { it.accepted }.distinctBy { it.way.addr }.size
+
+    /** سطر واحد لكل عنوان: أسرع طريق مقبول عليه، والأسرع الأول */
+    fun onePer(rows: List<WifiScore>): List<WifiScore> = rows.filter { it.accepted }.groupBy { it.way.addr }.values.map { l -> l.maxBy { it.mbps } }.sortedByDescending { it.mbps }
+
+    /**
+     * 2.99.63: أربع **عناوين مختلفة** يشتغلوا مع بعض، الأسرع الأول. وطول ما فيه حد قريب في السرعة بناخد من مجموعة عناوين (24 بت) تانية:
+     * قفل مجموعة مايوقعش اتنين. العناوين أقل من [n]؟ نكمّل بطرق تانية على نفس العناوين ([team]) — أحسن من مكان فاضي.
+     */
+    fun crew(rows: List<WifiScore>, n: Int = TeamBrain.SIZE, first: String? = null): List<WifiScore> {
+        val out = ArrayList<WifiScore>()
+        rows.firstOrNull { it.way.id == first }?.let { out += it }
+        val rest = onePer(rows).filter { r -> out.none { it.way.addr == r.way.addr } }.toMutableList()
+        while (out.size < n && rest.isNotEmpty()) {
+            val top = rest.first()
+            val pick = rest.firstOrNull { r -> r.mbps >= top.mbps * 0.6 && out.none { HuntPlanner.key24(it.way.addr) == HuntPlanner.key24(r.way.addr) } } ?: top
+            out += pick; rest -= pick
+        }
+        val awg = out.any { it.way.family == WifiHunterPlan.AWG }
+        return out + team(rows.filter { r -> out.none { it.way.id == r.way.id } && !(awg && r.way.family == WifiHunterPlan.AWG) }, n - out.size)
     }
 
     /**

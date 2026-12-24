@@ -92,19 +92,19 @@ object CfDeep {
 
     /**
      * [want] عنوان شغّال لحد الخادم. اللي نجح قبل كده الأول، وبعده [seeds] (IP أو IP:منفذ)، وبعده البحث. بيقف أول ما يكفّي أو
-     * توصل [maxBytes]/[maxMs]. [onPass]: أول ما عنوان يعدّي كل المراحل، قبل ما نتأكد إنه بيفضل مفتوح (حوالي ثانيتين) — عشان
+     * توصل [maxBytes]/[maxMs]. [skip] = عناوين مش عاوزينها. [onPass]: أول ما عنوان يعدّي كل المراحل، قبل ما نتأكد إنه بيفضل مفتوح (حوالي ثانيتين) — عشان
      * الاختبار الكامل يبدأ بدري.
      */
     suspend fun find(ctx: Context, ask: Ask, want: Int, netKey: String, gentle: Boolean, maxBytes: Long = 400_000, maxMs: Long = 30_000,
-                     seeds: List<String> = emptyList(), frag: Int = 0, onPass: (Good) -> Unit = {}): Found =
-        go(ctx, ask, netKey, seeds, Limits(want, gentle, maxBytes, maxMs, frag = frag), onPass)
+                     seeds: List<String> = emptyList(), frag: Int = 0, skip: Collection<String> = emptyList(), onPass: (Good) -> Unit = {}): Found =
+        go(ctx, ask, netKey, seeds, Limits(want, gentle, maxBytes, maxMs, frag = frag), skip, onPass)
 
     /**
      * Cloudflare مفتوح على الشبكة دي؟ (بدل انتظار الدقيقتين في فحص المنافذ.) بيقف مع أول عنوان يوصل، أو بعد [tries] عنوان من
      * نطاقات مختلفة من غير ولا رد — لو عُشر العناوين مفتوح، فرصة إن 64 عنوان يغلطوا حوالي 1 في 1000.
      */
     suspend fun alive(ctx: Context, ask: Ask, netKey: String, gentle: Boolean, tries: Int = 64, seeds: List<String> = emptyList()): Found =
-        go(ctx, ask, netKey, seeds, Limits(1, gentle, 60_000, 10_000, tries, tcpMs = 1500, holdMs = 0)) {}
+        go(ctx, ask, netKey, seeds, Limits(1, gentle, 60_000, 10_000, tries, tcpMs = 1500, holdMs = 0), emptyList()) {}
 
     /** عناوين جاهزة من الذاكرة من غير أي شبكة: الأحدث، ومن بلوكات مختلفة، ومن غير اللي اتقفل. [not] = اللي شغّالين دلوقتي، [tls] = false للطرق من غير TLS */
     fun spares(ctx: Context, netKey: String, n: Int = 4, not: Collection<String> = emptyList(), port: Int? = null, tls: Boolean = true): List<Good> =
@@ -113,12 +113,12 @@ object CfDeep {
     /** عنوان وقف وإحنا بنستعمله ← يرتاح */
     fun closed(ctx: Context, netKey: String, ip: String) = listOf(true, false).forEach { tls -> edit(ctx, netKey, tls) { it.close(ip, System.currentTimeMillis()) } }
 
-    private suspend fun go(ctx: Context, ask: Ask, netKey: String, seeds: List<String>, lim: Limits, onPass: (Good) -> Unit): Found = withContext(Dispatchers.IO) {
+    private suspend fun go(ctx: Context, ask: Ask, netKey: String, seeds: List<String>, lim: Limits, skip: Collection<String>, onPass: (Good) -> Unit): Found = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val mem = load(ctx, netKey, ask.tls)
         val pick = CfPicker(HuntPlanner.ranges.map { CfPicker.Block(it.base, it.bits) }, tls = ask.tls)
         val dead = (mem.good.map { it.ip } + seeds.map { it.substringBefore(':') }).filter { CfIps.isDead(it) }
-        mem.prime(pick, now, dead, seeds)
+        mem.prime(pick, now, dead + skip, seeds)
         val f = search({ a, e -> ToolBox.start(ctx, ToolBox.ENGINE, a, e) }, ask, lim, pick, onPass).let {
             if (it.state == State.CLOSED && AddressPool.check("8.8.8.8", 443, 2500) == null) it.copy(state = State.OFFLINE) else it
         }

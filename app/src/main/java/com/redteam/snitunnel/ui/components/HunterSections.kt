@@ -39,12 +39,14 @@ import com.redteam.snitunnel.AppSettings
 import com.redteam.snitunnel.VpnStateHolder
 import com.redteam.snitunnel.VpnStatus
 import com.redteam.snitunnel.net.BondView
+import com.redteam.snitunnel.net.HuntMap
 import com.redteam.snitunnel.net.PhoneCell
 import com.redteam.snitunnel.net.SpeedLimit
 import com.redteam.snitunnel.net.TeamBridge
 import com.redteam.snitunnel.net.TeamView
 import com.redteam.snitunnel.net.WifiHunter
 import com.redteam.snitunnel.net.WifiHunterMath
+import com.redteam.snitunnel.net.WifiHunterPlan
 import com.redteam.snitunnel.net.WifiHunterRace
 import com.redteam.snitunnel.net.WifiWay
 import com.redteam.snitunnel.ui.screens.SegmentedTabs
@@ -82,8 +84,8 @@ internal fun toast(ctx: android.content.Context, s: String) = android.widget.Toa
 internal const val ASK_VPN = "اضغط زر الاتصال في الشاشة الرئيسية."
 
 /**
- * قسم «الواي فاي» (2.99.57، زي المعاينة اللي علي وافق عليها، problems.md #114): سؤال واحد «كم طريقاً سريعاً تريد؟»، وبعده البحث بنقطه،
- * وبعده الأربعة مع بعض. والكلام كله من اللي اتقاس فعلاً.
+ * قسم «الواي فاي» (2.99.57، زي المعاينة اللي علي وافق عليها، problems.md #114): سؤال واحد، وبعده البحث بنقطه، وبعده الأربعة مع بعض. والكلام
+ * كله من اللي اتقاس فعلاً. 2.99.63 (#125): السؤال بقى «كم عنواناً مختلفاً تريد؟»، والنتيجة سطر لكل عنوان ([AddressList]).
  */
 @Composable
 fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
@@ -112,7 +114,7 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
             }
             else -> {
                 s.error?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = BrandError) }
-                HowMany(serverKey, netKey, live) { ask = false }
+                HowMany(serverKey, netKey, live, saved?.takeIf { it.byAddr }?.accepted ?: 0) { ask = false }
                 if (result) TextButton(onClick = { ask = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ارجع إلى آخر نتيجة") }
             }
         }
@@ -121,13 +123,14 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
 
 /** السؤال الوحيد: كام طريق؟ والوقت والاستهلاك مكتوبين عليه */
 @Composable
-private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, started: () -> Unit) {
+private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, saved: Int, started: () -> Unit) {
     val ctx = LocalContext.current
     var udpOnly by remember { mutableStateOf(WifiHunter.udpOnly(ctx)) }
     var pick by rememberSaveable { mutableIntStateOf(WifiHunter.Depth.DEEP.ordinal) }
     Column {
-        Text("كم طريقاً سريعاً تريد؟", style = big(32))
-        Text("لا يُحسب الطريق سريعاً إلا إذا وصل إلى ${ltr("5 Mbps")} فعلاً. الوقت والاستهلاك حد أقصى.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
+        Text(if (udpOnly) "كم طريقاً تريد؟" else "كم عنواناً مختلفاً تريد؟", style = big(32))
+        Text("يُقبل ${if (udpOnly) "الطريق" else "العنوان"} إذا وصل إلى خادمك بسرعة ${ltr("1 Mbps")} أو أكثر. الوقت والاستهلاك حد أقصى.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
+        if (!udpOnly && saved > 0) Text("المحفوظ الآن ${HuntMap.addresses(saved)}، ويُضاف إليها الجديد.", fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = SigLime)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         WifiHunter.Depth.entries.forEach { d ->
@@ -145,7 +148,10 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(SigSurface).border(1.dp, SigLine, shape)
         .toggleable(udpOnly, role = Role.Switch) { udpOnly = it; WifiHunter.setUdpOnly(ctx, it) }.padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text("${ltr("Hysteria2")} و${ltr("AmneziaWG")} فقط", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text("${ltr("Hysteria2")} و${ltr("AmneziaWG")} فقط", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (udpOnly) "كلها على عنوان خادمك نفسه، فتختلف الأسماء والمنافذ لا العناوين." else "مغلق: يبحث في كل الأنواع، ويجمع عناوين مختلفة.", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
+        }
         Switch(checked = udpOnly, onCheckedChange = null)
     }
     // 2.99.61 (علي: «هل كل مرة بيعيد من نفس المكان؟»): البطيء اللي اتقاس قريب بيتساب، ومكانه جديد
@@ -169,11 +175,14 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
 private fun Searching(s: WifiHunter.State) {
     val goal = s.depth?.goal
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("${s.accepted}", style = big(72), color = SigLime, modifier = Modifier.alignByBaseline())
-        Text(if (goal != null) "من $goal طريقاً سريعاً" else "طريقاً سريعاً حتى الآن", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+        val n = if (s.byAddr && s.depth != null) s.fresh else s.accepted
+        val what = if (s.byAddr) if (goal == 10) "عناوين جديدة" else "عنواناً جديداً" else if (goal == 10) "طرق" else "طريقاً"
+        Text("$n", style = big(72), color = SigLime, modifier = Modifier.alignByBaseline())
+        Text(if (goal != null) "من $goal $what" else if (s.byAddr) "حتى الآن من العناوين المختلفة" else "حتى الآن من الطرق", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
     }
     Dots(s.dots, s.now)
-    Text("جُرّب ${s.tried} طريقاً · ${ltr("${s.bytes / 1_000_000} MB")}. النقاط المضيئة سريعة، والبحث يتجه إلى ما يشبهها.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
+    Text((if (s.reached > 0) "وصل إلى خادمك ${HuntMap.addresses(s.reached)}، ويُقاس كل منها. " else "") + "جُرّب ${s.tried}، واستُهلك ${ltr("${s.bytes / 1_000_000}\u00A0MB")}. النقاط المضيئة ناجحة.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
+    if (s.byAddr) AddressList(s, 5)
     if (s.phase != WifiHunterRace.Phase.MORE && s.status.isNotBlank()) Text(s.status, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
     if (s.depth != null) Text("أبقِ هذه الصفحة مفتوحة.", fontSize = 13.sp, color = SigMuted)
     OutlinedButton(onClick = { WifiHunter.stop() }, enabled = !s.quitting, shape = RoundedCornerShape(16.dp), border = BorderStroke(2.dp, if (s.quitting) SigLine else BrandError),
@@ -193,7 +202,7 @@ private fun Dots(dots: List<WifiHunter.Dot>, at: WifiWay?) {
         SiteText(at?.let(::wayName).orEmpty(), 13, Gold, Modifier.weight(1f))
     }
     BoxWithConstraints(Modifier.fillMaxWidth()
-        .semantics { contentDescription = "كل نقطة طريق جُرّب: $fast سريعة من ${dots.size}" }) {
+        .semantics { contentDescription = "كل نقطة طريق جُرّب: $fast ناجحة من ${dots.size}" }) {
         val gap = 9.dp; val d = (maxWidth - gap * 9) / 10
         Canvas(Modifier.fillMaxWidth().height(d * 6 + gap * 5)) {
             val r = d.toPx() / 2; val step = (d + gap).toPx()
@@ -203,6 +212,30 @@ private fun Dots(dots: List<WifiHunter.Dot>, at: WifiWay?) {
             }
         }
     }
+    }
+}
+
+/** 2.99.63 (طلب علي): سطر لكل عنوان مختلف بسرعته، الأسرع الأول. أول [few]، والباقي بدوسة */
+@Composable
+private fun AddressList(s: WifiHunter.State, few: Int = 8) {
+    val l = remember(s.rows) { s.list }
+    if (l.isEmpty()) return
+    var all by rememberSaveable(s.netKey) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("عناوين مختلفة: ${l.size}", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Mbps", fontSize = 12.sp, color = SigMuted)
+        }
+        (if (all) l else l.take(few)).forEach { r ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KindChip(if (r.way.family == WifiHunterPlan.CF) WifiHunterPlan.kindOf(r.way).substringAfterLast(' ') else r.way.family, com.redteam.snitunnel.net.WayFamily.of(r.way))
+                if (r.way.addr == WifiWay.SERVER) Text("عنوان خادمك المباشر", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                else SiteText(r.way.site, 13, SigText, Modifier.weight(1f))
+                Text(f1(r.mbps), style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (l.size > few) TextButton(onClick = { all = !all }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (all) "أظهر أول $few فقط" else "اعرض الباقي (${l.size - few})") }
     }
 }
 
@@ -230,7 +263,8 @@ internal fun wayName(w: WifiWay) = (w.site.ifBlank { w.family }) + if (w.port > 
 @Composable
 private fun LaneBar(l: TeamView.Row, mbps: Double, top: Double) {
     val w by animateFloatAsState((mbps / top).toFloat().coerceIn(0f, 1f), if (reducedMotion()) snap() else tween(500), label = "lane")
-    val name = l.way.site.ifBlank { "مباشر" } + if (l.way.port > 0) " :${l.way.port}" else ""
+    // المنفذ العادي مابيتكتبش: العنوان كله لازم يبان حتى مع الخط الكبير
+    val name = l.way.site.ifBlank { "مباشر" } + if (l.way.port > 0 && l.way.port != 443) " :${l.way.port}" else ""
     val fam = com.redteam.snitunnel.net.WayFamily.of(l.way)
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,6 +294,7 @@ private fun Connected(t: TeamView, s: WifiHunter.State) {
     if (now) LanesPanel("متصل الآن", t.total, t.spares, t.lanes) { it.mbps }
     else LanesPanel("متصل الآن · سرعتها وقت القياس", s.together.takeIf { it > 0 } ?: t.lanes.maxOfOrNull { it.rated } ?: 0.0, t.spares, t.lanes) { it.rated }
     if (t.note.isNotBlank()) Note(t.note, t.warn)
+    if (s.byAddr) AddressList(s)
 }
 
 /** مفتاح في كارت: عنوان، وتحته هو بيعمل إيه */
@@ -350,16 +385,19 @@ private fun Found(s: WifiHunter.State) {
         val label = if (!many) "أسرع طريق" else if (s.together > 0) "سرعة ${count(four.size)} معاً" else "أسرعها وحده"
         LanesPanel(label, if (many && s.together > 0) s.together else best, spare, four.map { TeamView.Row(it.way, it.mbps, it.mbps) }) { it.rated }
         Note(when {
-            !many -> "وُجد طريق سريع واحد. ابحث عن طرق أكثر لتعمل معاً."
+            !many -> "وُجد طريق واحد مقبول. ابحث عن طرق أكثر لتعمل معاً."
+            s.byAddr && s.accepted < four.size -> "وُجد ${HuntMap.addresses(s.accepted)} فقط، والباقي طرق أخرى على ${if (s.accepted == 1) "العنوان نفسه" else "العناوين نفسها"}. ابحث مرة أخرى لإضافة عناوين جديدة."
             limited -> "حد السرعة مفعّل على هذه الشبكة، فسيكون الاتصال بأسرعها وحده."
             s.together > 0 && s.together < best * 1.15 -> "لم يزد جمعها السرعة على هذه الشبكة. فائدتها هنا أن الاتصال يبقى إذا ضعف أحدها."
-            else -> "كل طريق وحده سريع. معاً تتوزع عليهم الصفحات والتنزيلات، فتجمع سرعتهم إذا كانت الشبكة تبطئ كل طريق وحده."
+            s.byAddr -> "أربعة عناوين مختلفة تعمل معاً، والباقي احتياطي يحل محل أي عنوان يقف."
+            else -> "تتوزع عليها الصفحات والتنزيلات معاً، فتجمع سرعتها إذا كانت الشبكة تبطئ كل طريق وحده."
         })
         if (s.verdict == WifiHunterMath.Verdict.DIRECT || s.verdict == WifiHunterMath.Verdict.LINE_SLOW)
             Text(WifiHunter.say(s.verdict), fontSize = 14.sp, lineHeight = 22.sp, color = BrandWarn)
         BigButton(if (busy) "جارٍ الاتصال…" else if (!many) "اتصل به" else if (limited) "اتصل بأسرعها" else "اتصل ب${count(four.size)} معاً", enabled = !busy) {
             go(if (many && !limited) WifiHunter.connectTeam(ctx) else WifiHunter.connect(ctx, four.first().way.id))
         }
+        if (s.byAddr) AddressList(s)
     }
     if (busy || status == VpnStatus.CONNECTED) Text(message, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
 }

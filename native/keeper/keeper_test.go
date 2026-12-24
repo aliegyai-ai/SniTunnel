@@ -44,6 +44,8 @@ type fakeEngine struct {
 	n     atomic.Int32 // كام حامل عدّى
 	epoch atomic.Int32 // رقم كل اتصال بيدخل المحرّك
 	rate  atomic.Int64 // بايت/ث لكل اتصال واتجاه (0 = من غير حد)
+	stall atomic.Bool  // الاتجاهين واقفين من غير ما حاجة تضيع، وبيكمّلوا بعدها (لحظة شبكة وحشة)
+	upLim *lineLimit   // خط بيت: الرفع كله من نفس الماسورة
 	stale atomic.Int32 // الاتصالات اللي رقمها ≤ ده «ماتت» من غير ما تتقفل (زي حامل نام عليه فودافون)
 }
 
@@ -110,12 +112,18 @@ func (e *fakeEngine) serve(c net.Conn) {
 	}
 	e.track(up)
 	e.n.Add(1)
-	pipe := func(dst net.Conn, src io.Reader) {
+	pipe := func(dst net.Conn, src io.Reader, lim *lineLimit) {
 		buf := make([]byte, 32<<10)
 		for {
 			n, err := src.Read(buf)
 			if r := e.rate.Load(); r > 0 && n > 0 {
 				time.Sleep(time.Duration(n) * time.Second / time.Duration(r))
+			}
+			for e.stall.Load() {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if lim != nil {
+				lim.wait(n)
 			}
 			if n > 0 && e.mode.Load() == 0 && ep > e.stale.Load() {
 				if _, werr := dst.Write(buf[:n]); werr != nil {
@@ -128,8 +136,27 @@ func (e *fakeEngine) serve(c net.Conn) {
 		}
 		dst.Close()
 	}
-	go pipe(up, br)
-	go pipe(c, up)
+	go pipe(up, br, e.upLim)
+	go pipe(c, up, nil)
+}
+
+// lineLimit: ماسورة واحدة بسرعة محدودة لكل اللي بيعدّي منها
+type lineLimit struct {
+	mu   sync.Mutex
+	rate float64
+	free time.Time
+}
+
+func (l *lineLimit) wait(n int) {
+	l.mu.Lock()
+	now := time.Now()
+	if l.free.Before(now) {
+		l.free = now
+	}
+	l.free = l.free.Add(time.Duration(float64(n) / l.rate * 1e9))
+	d := l.free.Sub(now)
+	l.mu.Unlock()
+	time.Sleep(d)
 }
 
 // udp: UDP ASSOCIATE بأبسط شكل (زي المحرّكات): حزمة من العميل ← للعنوان، والرد ← للعميل بنفس الهيدر

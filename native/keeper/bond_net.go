@@ -29,6 +29,7 @@ type bondConfig struct {
 	lim      bondLimits
 	logf     func(string, ...any)
 	event    func(string)
+	v1       bool // للاختبار: يتكلم زي 2.99.62
 }
 
 func defaultBondConfig() bondConfig {
@@ -289,6 +290,9 @@ func (c *bondClient) lane(l *blane) error {
 	c.mu.Lock()
 	s, sid := c.sess, c.sid
 	h := bframe{t: bHello, off: c.floor, data: append([]byte{bondVersion}, sid[:]...)}
+	if !c.cfg.v1 {
+		h.id |= flagV2
+	}
 	if c.had {
 		h.id |= flagResume
 	}
@@ -327,6 +331,12 @@ func (c *bondClient) lane(l *blane) error {
 	if f.t != bWelcome {
 		return errBadFrame
 	}
+	num := uint32(f.off)
+	if num > 0 {
+		s.mu.Lock()
+		s.v2 = true
+		s.mu.Unlock()
+	}
 	// أول رد فيه وقت فتح الطريق نفسه، فبنقيس الرحلة لوحدها
 	t := time.Now()
 	if err := writeBond(conn, bframe{t: bPing}); err != nil {
@@ -349,7 +359,7 @@ func (c *bondClient) lane(l *blane) error {
 	l.in = true
 	l.mu.Unlock()
 	c.emit(fmt.Sprintf("UP %s %d", l.id, rtt.Milliseconds()))
-	s.attach(l.id, conn, br, rtt, l.paid)
+	s.attach(l.id, num, conn, br, rtt, l.paid)
 	return nil
 }
 
@@ -545,6 +555,13 @@ func (sv *server) bond(c net.Conn, br *bufio.Reader) {
 		s.mu.Unlock()
 	}
 	w := bframe{t: bWelcome}
+	if f.id&flagV2 != 0 && !sv.cfg.v1 {
+		s.mu.Lock()
+		s.v2 = true
+		s.nums++
+		w.off = uint64(s.nums)
+		s.mu.Unlock()
+	}
 	if old {
 		w.aux = 1
 	}
@@ -563,7 +580,7 @@ func (sv *server) bond(c net.Conn, br *bufio.Reader) {
 	if !old {
 		sv.logf("تنزيل متوازٍ: جلسة جديدة %x", sid[:4])
 	}
-	s.attach("w", c, br, rtt, paid)
+	s.attach("w", uint32(w.off), c, br, rtt, paid)
 }
 
 func (sv *server) evictBondLocked() {

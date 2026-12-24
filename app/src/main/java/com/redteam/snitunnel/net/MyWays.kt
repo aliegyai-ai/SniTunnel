@@ -215,11 +215,13 @@ object MyWays {
         val app = ctx.applicationContext; val at = System.currentTimeMillis()
         val tried = TriedMethods.load(app); val n = nets(app, tried)
         val seen = ArrayList<WaySeen>()
-        // 1) نتيجة صيّاد الواي فاي: المقبولة (5 Mbps فأكتر) والأولى
+        // 1) نتيجة صيّاد الواي فاي: المقبولة والأولى. 2.99.63: عنوان Cloudflare = سطر واحد بأسرع طريق عليه، واللي شغّال دلوقتي
+        val on = TeamBridge.view.value?.lanes?.map { it.way.id }.orEmpty()
         val mine = HuntRings.mine(app)
         WifiHunter.saved(app, n.wifi)?.let { s ->
             val made = WifiHunter.profiles(app, s)
-            s.rows.filterIndexed { i, r -> i == 0 && r.ok || r.accepted }.forEach { r ->
+            val top = WifiHunterMath.onePer(s.rows).map { it.way.id }.toSet()
+            s.rows.filterIndexed { i, r -> i == 0 && r.ok || r.accepted && (r.way.addr == WifiWay.SERVER || r.way.id in top || r.way.id in on) }.forEach { r ->
                 made[r.way.id]?.let { seen += WaySeen(it, n.wifi, n.wifiLabel, "صيّاد الواي فاي، مجموعة ${wifiGroup(r.way, mine)}", 0, okAt = maxOf(r.at, 1), mbps = r.mbps, wifiId = r.way.id) }
             }
         }

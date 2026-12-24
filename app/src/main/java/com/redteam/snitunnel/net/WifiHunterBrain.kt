@@ -53,13 +53,19 @@ class WifiHunterBrain(pool: List<WifiWay>, seed: Long = 7) {
     /** قياسه ماتحسبش (الخط نفسه كان واقع): يرجع للقايمة */
     fun putBack(w: WifiWay) { left[w.id] = w }
 
-    /** أحسن [n] يتجرّبوا دلوقتي. [have] = اللي اتقبلوا (عشان الجديد يكون مختلف عنهم) */
-    fun next(n: Int, have: List<WifiWay>): List<WifiWay> {
+    /** عناوين جديدة وصلت في نص البحث */
+    fun add(l: List<WifiWay>) = l.forEach { left[it.id] = it }
+
+    /**
+     * أحسن [n] يتجرّبوا دلوقتي. [have] = اللي اتقبلوا (عشان الجديد يكون مختلف عنهم). 2.99.63: [one] = الطريق ده تبع أنهي عنوان — كل عنوان
+     * بيطلع مرة واحدة في الدفعة (null = كل طريق لوحده)، و[skip] = عناوين مش محتاجينها، و[pref] = تفضيل النوع الأسرع (0..1)
+     */
+    fun next(n: Int, have: List<WifiWay>, one: ((WifiWay) -> String)? = null, skip: Set<String> = emptySet(), pref: (WifiWay) -> Double = { 1.0 }): List<WifiWay> {
         val out = ArrayList<WifiWay>()
         val seen = HashMap<String, Int>()
         fun count(w: WifiWay) = causesOf(w).forEach { seen.merge(it, 1, Int::plus) }
         have.forEach(::count)
-        val scored = left.values.map { it to chance(it) * (0.92 + 0.16 * rnd.nextDouble()) }
+        val scored = left.values.filter { one == null || one(it) !in skip }.map { it to chance(it) * pref(it) * (0.92 + 0.16 * rnd.nextDouble()) }
         val rest = scored.toMutableList()
         while (out.size < n && rest.isNotEmpty()) {
             val i = rest.indices.maxByOrNull { k ->
@@ -69,6 +75,7 @@ class WifiHunterBrain(pool: List<WifiWay>, seed: Long = 7) {
             }!!
             val w = rest.removeAt(i).first
             out += w; count(w)
+            if (one != null) one(w).let { u -> rest.removeAll { one(it.first) == u } }
         }
         out.forEach { left.remove(it.id) }
         return out

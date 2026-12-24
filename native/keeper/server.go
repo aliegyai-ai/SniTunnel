@@ -23,6 +23,7 @@ type serverConfig struct {
 	retryEvery   time.Duration // عنوان مش متاح وقت التشغيل ← يتجرّب كل المدة دي (0 = 10 ثواني)
 	lim          sessionLimits
 	logf         func(string, ...any)
+	v1           bool // للاختبار: يرد زي 2.99.62
 }
 
 func defaultServerConfig() serverConfig {

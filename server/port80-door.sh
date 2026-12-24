@@ -285,6 +285,8 @@ say "OK  first ${DOOR_WATCH:-20} seconds: $(val total) connections through the d
 
 # ---- 4) keeper ----
 say "== 4/4 Parallel download service (keeper)"
+say "    If you are connected through the tunnel this window may stop now. That is normal: the update"
+say "    goes on by itself. Reconnect after a minute, then run: port80-door --status"
 if [ $KNEW = yes ]; then
   if cmp -s "$T/keeper-linux-amd64" "$KBIN"; then say "OK  keeper is already the new one"
   else

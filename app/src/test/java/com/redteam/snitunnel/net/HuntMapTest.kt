@@ -67,10 +67,10 @@ class HuntMapTest {
         val g = HuntMap.groups(listOf("mine.eg"), listOf("www.youtube.com"), listOf(53, 0), listOf("104.16.0.1"), udpOnly = false)
         assertEquals(listOf("mine", "pop", "cf", "more", "own", "port"), g.map { it.id })
         val wa = way(WifiHunterPlan.HY, "www.whatsapp.com", 53)
-        val l = HuntMap.wifi(g, listOf(entry(wa, 8.2), entry(way(WifiHunterPlan.HY, "fast.com", 443), 2.0), entry(way(WifiHunterPlan.HY, "www.google.com", 443), 9.0, ago = 80 * h),
+        val l = HuntMap.wifi(g, listOf(entry(wa, 8.2), entry(way(WifiHunterPlan.HY, "fast.com", 443), 0.4), entry(way(WifiHunterPlan.HY, "www.google.com", 443), 9.0, ago = 80 * h),
             entry(way(WifiHunterPlan.CF, "104.16.0.9", 443), 12.0)), wa, now).associateBy { it.id }
-        assertEquals("قيس 1 من ${WifiHunterPlan.MORE.size} · واحد سريع", l.getValue("more").say); assertEquals(St.HERE, l.getValue("more").st)
-        assertEquals("قيس 1 من 12 · لا سريع بعد", l.getValue("pop").say)
+        assertEquals("قيس 1 من ${WifiHunterPlan.MORE.size} · واحد ناجح", l.getValue("more").say); assertEquals(St.HERE, l.getValue("more").st)
+        assertEquals("قيس 1 من 12 · لا ناجح بعد", l.getValue("pop").say)
         assertNull("قياس من أكتر من 3 أيام = يتقاس تاني", l.getValue("pop").hosts.first { it.name == "www.google.com" }.res)
         assertEquals("نفس القياس بيعدّ للمنفذ كمان", Res.OK, l.getValue("port").hosts.first { it.name == ":53" }.res)
         assertEquals(listOf("104.16.0.9", "104.16.0.1"), l.getValue("cf").hosts.map { it.name })
@@ -81,12 +81,12 @@ class HuntMapTest {
     /** البحث الجاي بيسيب البطيء اللي اتقاس قريب — بس لو الخط كان سليم ساعتها */
     @Test fun nextSearchSkipsOnlyWhatWasReallySlow() {
         val a = way("Hysteria2", "a", 443)
-        assertEquals(setOf(a.id), SpeedBook.slow(listOf(entry(a, 2.0)), now).keys)
+        assertEquals(setOf(a.id), SpeedBook.slow(listOf(entry(a, 0.4)), now).keys)
         assertTrue("سريع", SpeedBook.slow(listOf(entry(a, 9.0)), now).isEmpty())
-        assertTrue("عيّنة صغيرة", SpeedBook.slow(listOf(entry(a, 2.0, sure = false)), now).isEmpty())
-        assertTrue("الخط كله كان واقع", SpeedBook.slow(listOf(entry(a, 2.0, fair = false)), now).isEmpty())
-        assertTrue("من 4 أيام", SpeedBook.slow(listOf(entry(a, 2.0, ago = 96 * h)), now).isEmpty())
-        val s = listOf(WifiScore(a, 2, 2.0), WifiScore(way("Hysteria2", "b", 443), 2, 7.0))
+        assertTrue("عيّنة صغيرة", SpeedBook.slow(listOf(entry(a, 0.4, sure = false)), now).isEmpty())
+        assertTrue("الخط كله كان واقع", SpeedBook.slow(listOf(entry(a, 0.4, fair = false)), now).isEmpty())
+        assertTrue("من 4 أيام", SpeedBook.slow(listOf(entry(a, 0.4, ago = 96 * h)), now).isEmpty())
+        val s = listOf(WifiScore(a, 2, 0.4), WifiScore(way("Hysteria2", "b", 443), 2, 7.0))
         assertTrue(SpeedBook.of(s, now).all { it.fair }); assertTrue(SpeedBook.of(s.take(1), now).none { it.fair }); assertTrue(SpeedBook.of(s.take(1), now, line = 30.0).all { it.fair })
     }
 }

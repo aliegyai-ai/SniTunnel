@@ -63,7 +63,7 @@ fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWa
             Text("الصيّاد", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             InfoButton("الصيّاد", "يبحث عن طرق جديدة إلى خادمك، ويحفظ كل طريق يعمل في «طرقي».\n\n" +
                 "«فودافون»: يبحث عن طريق يتجاوز الحجب على بيانات الجوال. العناوين مقسومة إلى مجموعات، يمر عليها واحدة بعد الأخرى، ويكمل كل مرة من حيث وقف. المجموعة المنتهية تُترك يوماً كاملاً.\n\n" +
-                "«الواي فاي»: كل المواقع تعمل لكن سرعتها تختلف، فيقيس الطرق ويحفظ السريع منها. الطريق الذي قيس بطيئاً يُترك 3 أيام، وتُقاس بدلاً منه طرق جديدة.\n\n" +
+                "«الواي فاي»: يبحث عن عناوين كثيرة مختلفة تصل إلى خادمك، ويحفظ كل عنوان سرعته ${ltr("1 Mbps")} أو أكثر. أسرع أربعة تعمل معاً، والباقي احتياطي. كل بحث يضيف إلى المحفوظ، ولا يعيد عنواناً قيس خلال 3 أيام.\n\n" +
                 "اضغط أي مجموعة لترى عناوينها ونتيجة كل عنوان.")
         }
         if (key == null && turn > 0) SectionCard("يحتاج الصيّاد خادماً", Icons.Filled.Dns, subtitle = "اربط خادمك مرة واحدة، ثم ابحث من هنا.") {
@@ -207,7 +207,7 @@ private fun WifiHunt(key: String?, netKey: String, onRings: () -> Unit) {
     var open by rememberKept("Hunt.wopen") { "" }
     Column {
         Text("المجموعات", style = big(26))
-        Text("تُقاس معاً، ويتجه البحث إلى ما يشبه السريع منها.", fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted)
+        Text("تُقاس معاً، ويتجه البحث إلى ما يشبه الناجح منها.", fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted)
     }
     HuntStops(stops, open, { open = it }) { s ->
         if (s.id == "mine") StopButton(if (s.st == HuntMap.St.EMPTY) "أضف عناوين" else "أضف أو احذف عناوين", onRings)

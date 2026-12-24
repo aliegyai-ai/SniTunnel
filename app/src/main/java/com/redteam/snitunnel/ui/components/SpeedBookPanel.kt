@@ -69,7 +69,7 @@ fun SpeedBookPanel(serverKey: String?, netKey: String, here: Boolean, connecting
             Text("يملؤه الصيّاد تلقائياً أثناء البحث، ولكل شبكة ترتيبها. السرعة بوحدة ${ltr("Mbps")}.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((k, name) in listOf(SpeedBook.Kind.FAST to "سريع", SpeedBook.Kind.SLOW to "بطيء", SpeedBook.Kind.NEW to "لم يُقَس")) {
+            for ((k, name) in listOf(SpeedBook.Kind.FAST to "ناجح", SpeedBook.Kind.SLOW to "بطيء", SpeedBook.Kind.NEW to "لم يُقَس")) {
                 val on = k == kind; val shape = RoundedCornerShape(22.dp)
                 Box(Modifier.heightIn(min = 44.dp).clip(shape).background(if (on) SigLime else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, SigLime, shape)
                     .selectable(selected = on, role = Role.Tab) { picked = k; open = null }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
@@ -79,7 +79,7 @@ fun SpeedBookPanel(serverKey: String?, netKey: String, here: Boolean, connecting
         }
         val list = all.filter { it.kind == kind }
         if (list.isEmpty()) Hint(when (kind) {
-            SpeedBook.Kind.FAST -> "لا يوجد موقع وصل إلى ${ltr("5 Mbps")} على هذه الشبكة بعد. ابدأ بحثاً من قسم «الواي فاي»."
+            SpeedBook.Kind.FAST -> "لا يوجد موقع وصل إلى ${ltr("1 Mbps")} على هذه الشبكة بعد. ابدأ بحثاً من قسم «الواي فاي»."
             SpeedBook.Kind.SLOW -> "لا يوجد موقع بطيء مسجّل على هذه الشبكة."
             SpeedBook.Kind.NEW -> "قيست كل المواقع المعروفة على هذه الشبكة."
         })

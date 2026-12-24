@@ -102,7 +102,7 @@ object HuntMap {
             val hosts = (got.map { (n, e) -> Host(n, if (e.fast) HuntLog.Res.OK else if (e.slow) HuntLog.Res.NO else null, e.mbps) }.sortedByDescending { it.mbps }) +
                 g.items.filter { it !in got }.distinct().map { Host(it, null) }
             val ok = hosts.count { it.res == HuntLog.Res.OK }; val n = got.size
-            val fast = when { ok == 0 -> "لا سريع بعد"; ok == 1 -> "واحد سريع"; ok == 2 -> "اثنان سريعان"; ok <= 10 -> "$ok سريعة"; else -> "$ok سريعاً" }
+            val fast = when { ok == 0 -> "لا ناجح بعد"; ok == 1 -> "واحد ناجح"; ok == 2 -> "اثنان ناجحان"; ok <= 10 -> "$ok ناجحة"; else -> "$ok ناجحاً" }
             val st = when { g.off.isNotEmpty() && n == 0 -> St.OFF; hosts.isEmpty() -> St.EMPTY; g.id == here -> St.HERE; n > 0 && n >= hosts.size && g.id != "cf" -> St.DONE; else -> St.LATER }
             Stop(g.id, g.name, st, n, hosts.size, ok, when {
                 st == St.OFF -> g.off
