@@ -18,3 +18,6 @@ __pycache__/
 *.pyc
 native/snscan/target/
 app/src/main/assets/eg_hosts.json.gz
+
+# ناتج معمل التطبيق (lab/app/lab.sh)
+lab/app/out/

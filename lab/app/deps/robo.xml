@@ -1,0 +1,5 @@
+<!-- Robolectric: خدمات أندرويد الحقيقية على JVM. مكتبات androidx.test على مخزن جوجل، فبدالها stubs/atest -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion><groupId>lab</groupId><artifactId>robo</artifactId><version>1</version>
+<dependencies><dependency><groupId>org.robolectric</groupId><artifactId>robolectric</artifactId><version>4.13</version><exclusions>
+<exclusion><groupId>androidx.test</groupId><artifactId>*</artifactId></exclusion><exclusion><groupId>androidx.test.espresso</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+<dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version></dependency></dependencies></project>

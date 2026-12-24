@@ -88,7 +88,10 @@ git fetch origin status && git show origin/status:STATUS.md   # الحالة ا�
 - البرامج المساعدة: `cd native/keeper && go test ./...` (وزيها `door` و`shaper` و`witness`)، و`cargo test --manifest-path native/snscan/Cargo.toml`.
 - لغة الواجهة: `python3 .github/scripts/check_arabic.py`. البناء بيقف لو لقى كلمة عامية في نص ظاهر للمستخدم.
 - معامل الشبكة في `.github/scripts/` (`twin_lab.py`, `voda_lab.py`, `keeper_xray_e2e.py`, …) محتاجة لينكس وroot، وبتشتغل لوحدها في البناء الكامل.
-- **⚠️ معمل التجربة السريع مش في الريبو:** الترجمة من غير Android SDK، وتشغيل خدمة الـ VPN وخدمة البحث على Robolectric، ومحاكي صيّاد الأرقام على Cloudflare وهمي. كانوا على جهاز الجلسة اللي فاتت. نتايجهم مكتوبة في HANDOFF وproblems.
+- **التجربة السريعة من غير موبايل ولا Android SDK:** [`lab/app`](../lab/app/README.md). اختبارات الوحدة، وفحص الشاشات وصورها، وخدمة الـ VPN الحقيقية، وصيّاد الأرقام على Cloudflare وهمي. ابدأ بيه قبل أي بناء:
+  ```bash
+  bash lab/app/lab.sh setup && bash lab/app/lab.sh test && bash lab/app/lab.sh ui
+  ```
 
 ## 5) الخادم
 

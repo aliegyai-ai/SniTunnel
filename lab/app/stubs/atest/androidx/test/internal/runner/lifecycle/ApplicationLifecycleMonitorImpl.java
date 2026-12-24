@@ -1,0 +1,2 @@
+package androidx.test.internal.runner.lifecycle;
+import androidx.test.runner.lifecycle.*; public final class ApplicationLifecycleMonitorImpl implements ApplicationLifecycleMonitor { public void addLifecycleCallback(ApplicationLifecycleCallback c){} public void removeLifecycleCallback(ApplicationLifecycleCallback c){} public void signalLifecycleChange(android.app.Application a, ApplicationStage s){} }

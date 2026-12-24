@@ -1,0 +1,2 @@
+package androidx.test.espresso;
+public class IdlingRegistry { static final IdlingRegistry I=new IdlingRegistry(); public static IdlingRegistry getInstance(){return I;} public java.util.Collection<IdlingResource> getResources(){return new java.util.ArrayList<>();} public java.util.Collection<android.os.Looper> getLoopers(){return new java.util.ArrayList<>();} public boolean register(IdlingResource... r){return true;} public boolean unregister(IdlingResource... r){return true;} }
