@@ -54,6 +54,7 @@ import com.redteam.snitunnel.net.WifiWay
 import com.redteam.snitunnel.ui.screens.SegmentedTabs
 import com.redteam.snitunnel.ui.screens.ago
 import com.redteam.snitunnel.ui.theme.*
+import com.redteam.snitunnel.vpn.HuntService
 
 /** ألوان اللوح الغامق: زيتوني ليل، والدهبي = طريق سريع */
 internal val Night = Color(0xFF2F3A1B)
@@ -99,9 +100,10 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
     val s = if (live.running || live.netKey == netKey && (live.at > 0 || live.error != null)) live else saved ?: WifiHunter.State()
     /** داس «ابدأ من جديد»: السؤال، لحد ما يبدأ بحث أو يرجع للنتيجة */
     var ask by rememberSaveable(netKey) { mutableStateOf(false) }
-    // الشاشة لو اتقفلت النظام ممكن يجمّد التطبيق في نص بحث طويل
+    // 2.99.65 (#128): البحث بيكمّل في الخلفية. النظام رفض الخدمة؟ نرجع نخلّي الشاشة منوّرة، عشان مايجمّدش التطبيق في نص البحث
+    val refused by HuntService.refused.collectAsStateWithLifecycle()
     val view = androidx.compose.ui.platform.LocalView.current
-    DisposableEffect(live.running) { view.keepScreenOn = live.running; onDispose { view.keepScreenOn = false } }
+    DisposableEffect(live.running && refused) { view.keepScreenOn = live.running && refused; onDispose { view.keepScreenOn = false } }
 
     val result = s.at > 0 || team != null
     /** ذاكرة المجموعات (الدواير بتفضل بعد قفل التطبيق) */
@@ -182,6 +184,19 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
         WifiHunter.start(ctx, it, depth = WifiHunter.Depth.entries[pick], udpOnly = udpOnly, again = again, numbers = numbers, center = center); started() } }
 }
 
+/** البحث محمي في الخلفية؟ والإشعارات مقفولة ولا لأ */
+@Composable
+internal fun BackgroundNote() {
+    val ctx = LocalContext.current
+    val refused by HuntService.refused.collectAsStateWithLifecycle()
+    val bell = remember(refused) { runCatching { ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() }.getOrDefault(true) }
+    Text(when {
+        refused -> "أبقِ هذه الصفحة مفتوحة."
+        bell -> "يمكنك قفل الشاشة أو فتح تطبيق آخر. يكمل البحث، ويظهر تقدّمه في الإشعارات."
+        else -> "يمكنك قفل الشاشة أو فتح تطبيق آخر. إشعارات التطبيق مقفلة، فلن يظهر التقدّم إلا هنا."
+    }, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
+}
+
 /** البحث: كام طريق سريع لحد دلوقتي، وكل نقطة طريق اتجرّب */
 @Composable
 private fun Searching(s: WifiHunter.State) {
@@ -198,7 +213,7 @@ private fun Searching(s: WifiHunter.State) {
     if (s.numbers) GroupsCard(s.circles, s.groups, s.center)
     if (s.paced) Text("رفع التطبيقات الأخرى منظَّم الآن، فتُقاس العناوين بسرعتها الحقيقية.", fontSize = 13.sp, lineHeight = 19.sp, color = SigLime)
     if (s.phase != WifiHunterRace.Phase.MORE && s.status.isNotBlank()) Text(s.status, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
-    if (s.depth != null) Text("أبقِ هذه الصفحة مفتوحة.", fontSize = 13.sp, color = SigMuted)
+    BackgroundNote()
     OutlinedButton(onClick = { WifiHunter.stop() }, enabled = !s.quitting, shape = RoundedCornerShape(16.dp), border = BorderStroke(2.dp, if (s.quitting) SigLine else BrandError),
         modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
         Text(if (s.quitting) "جارٍ الحفظ…" else if (s.accepted > 0) "يكفي، احفظ ما وُجد" else "أوقف البحث", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (s.quitting) SigMuted else BrandError)

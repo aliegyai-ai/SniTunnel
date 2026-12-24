@@ -40,6 +40,13 @@ import com.redteam.snitunnel.ui.theme.SniTunnelTheme
 import com.redteam.snitunnel.ui.theme.camoBackground
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** إشعار بيفتح تاب بعينه (route) */
+        const val EXTRA_OPEN = "open"
+        internal val open = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); intent.getStringExtra(EXTRA_OPEN)?.let { open.value = it } }
+
     override fun onResume() {
         super.onResume()
         forceLatinDigits()   // 2.89: أندرويد ممكن يرجّع الافتراضي بعد تغيير إعدادات
@@ -50,6 +57,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         AppLog.i("App", "—— فُتح التطبيق ——")
+        if (savedInstanceState == null) intent?.getStringExtra(EXTRA_OPEN)?.let { open.value = it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         }
@@ -96,6 +104,13 @@ fun AppNav() {
     fun go(r: String) = nav.navigate(r) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true; restoreState = true
+    }
+    val ask by MainActivity.open.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(ask, route != null) {
+        val r = ask ?: return@LaunchedEffect
+        if (route == null) return@LaunchedEffect
+        MainActivity.open.value = null
+        if (TABS.any { it.route == r }) go(r)
     }
 
     androidx.compose.material3.Scaffold(

@@ -93,6 +93,16 @@
             </intent-filter>
         </service>
 
+        <!-- 2.99.65: البحث بيكمّل والشاشة مقفولة. بتبدأ مع بحث المستخدم وبتقفل معاه -->
+        <service
+            android:name=".vpn.HuntService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="user_started_network_search" />
+        </service>
+
         <!-- 2.99.64: ممر مؤقت وقت البحث (منظّم الرفع). من غير intent-filter عن قصد: Always-on يفضل على الخدمة الأساسية بس -->
         <service
             android:name=".vpn.PaceVpnService"

@@ -198,6 +198,7 @@ object WifiHunter {
         val (netKey, net) = NetworkMemory.current(app)
         quitAt = 0; loaded = emptySet()
         _state.value = State(running = true, serverKey = serverKey, netKey = netKey, net = net, status = "جارٍ التجهيز…", udpOnly = udpOnly)
+        com.redteam.snitunnel.vpn.HuntService.follow(app)   // 2.99.65 (#128): يكمّل والشاشة مقفولة
         job = scope.launch {
             val pacer = UploadPacer.Hunt(app, netKey)   // 2.99.64 (#126): رفع التطبيقات مايزحمش القياس
             try { if (!hunt(app, serverKey, netKey, net, Ask(connect, depth, udpOnly, again, numbers, center), pacer)) handOff(app, serverKey, connect) }
@@ -459,7 +460,7 @@ object WifiHunter {
         save(app, s, o.scores.map { it.way.id }.toSet())
         saved(app, s.netKey)?.let { _state.value = s.copy(rows = it.rows) }   // ومعاهم الاحتياطي اللي من قياسات قبل كده
         items[best.way.id]?.let { TriedMethods.recordNew(app, it.profile, s.netKey, s.net, "الواي فاي") }
-        notifyDone(app, s)
+        if (com.redteam.snitunnel.vpn.HuntService.refused.value) com.redteam.snitunnel.vpn.HuntService.announce(app, true)
         // داس «اتصال»، فبيتصل مهما كان الحكم. متصل من بدري بغيره؟ يتنقل لو الفرق يستاهل قطع ثانيتين، ولو فصل بإيده بنسيبه
         val st = VpnStateHolder.status.value
         val now = o.scores.firstOrNull { it.way.id == early }?.takeIf { it.ok }?.mbps ?: 0.0
@@ -749,19 +750,5 @@ object WifiHunter {
             runCatching { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(i) else app.startService(i) }
                 .onFailure { AppLog.w(TAG, "تعذّر بدء الاتصال", it) }
         }
-    }
-
-    private fun notifyDone(app: Context, s: State) = runCatching {
-        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            nm.createNotificationChannel(android.app.NotificationChannel("hunter", "Hunter", android.app.NotificationManager.IMPORTANCE_LOW))
-        val tap = android.app.PendingIntent.getActivity(app, 9, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-        val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
-            else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
-        val text = listOf(headline(s), note(s), if (s.accepted > 0) "الطرق المقبولة: ${s.accepted}." else "").filter { it.isNotBlank() }.joinToString(" ")
-        nm.notify(4713, b.setContentTitle("أسرع طريق: ${s.best?.way?.label.orEmpty()}").setContentText(text)
-            .setStyle(android.app.Notification.BigTextStyle().bigText(text))
-            .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentIntent(tap).setAutoCancel(true).build())
     }
 }

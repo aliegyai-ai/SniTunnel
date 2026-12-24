@@ -170,6 +170,8 @@ object ConnectionHunter {
 
     const val HUNTER_PREFIX = "⚡ Hunter"
     const val BUDGET_BYTES = 50L * 1024 * 1024
+    /** المستخدم وقّفه بإيده */
+    internal const val STOPPED = "توقّف"
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -350,7 +352,7 @@ object ConnectionHunter {
 
     fun stop() {
         job?.cancel(); job = null
-        _state.value = _state.value.copy(running = false, status = "توقّف", verify = null)
+        _state.value = _state.value.copy(running = false, status = STOPPED, verify = null)
     }
 
     /**
@@ -370,6 +372,7 @@ object ConnectionHunter {
         _state.value = State(running = true, serverKey = serverKey, bytes = carried, status = "جارٍ التجهيز…")
         val link = wantLink
         HuntLog.begin()
+        com.redteam.snitunnel.vpn.HuntService.follow(app)   // 2.99.65 (#128): يكمّل والشاشة مقفولة
         job = scope.launch {
             try { hunt(app, serverKey, carried + budgetBytes, link, fresh) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -2133,8 +2136,7 @@ object ConnectionHunter {
             val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
                 nm.createNotificationChannel(android.app.NotificationChannel("hunter", "Hunter", android.app.NotificationManager.IMPORTANCE_LOW))
-            val tap = android.app.PendingIntent.getActivity(app, 8, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
-                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            val tap = com.redteam.snitunnel.vpn.HuntService.tap(app, 8)
             val n = _state.value.found.size
             val text = "$rl على $netLabel" + (if (ringName.isNotBlank()) " (من مجموعة: $ringName)" else "") +
                 ". محفوظة في «طرقي». الصيّاد مستمر في البحث عن طرق مختلفة."
@@ -2157,8 +2159,7 @@ object ConnectionHunter {
             val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
                 nm.createNotificationChannel(android.app.NotificationChannel("hunter", "Hunter", android.app.NotificationManager.IMPORTANCE_LOW))
-            val tap = android.app.PendingIntent.getActivity(app, 7, Intent(app, com.redteam.snitunnel.MainActivity::class.java),
-                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            val tap = com.redteam.snitunnel.vpn.HuntService.tap(app, 7)
             val text = "استهلك الصيّاد $mb ميغابايت على $netLabel وما زال يبحث — اضغط الزر في التطبيق إن أردت إيقافه."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)

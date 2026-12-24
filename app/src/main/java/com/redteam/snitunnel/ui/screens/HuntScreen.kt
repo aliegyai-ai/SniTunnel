@@ -33,6 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
+import com.redteam.snitunnel.ui.components.BackgroundNote
+import com.redteam.snitunnel.vpn.HuntService
 import kotlinx.coroutines.withContext
 
 /** «ابحث لهذا الخادم» من ملف خادم: تاب الصيّاد بيشتغل عليه لحد ما التطبيق يقفل */
@@ -49,7 +51,7 @@ fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWa
     val wifi by WifiHunter.state.collectAsStateWithLifecycle()
     // الخادم والعناوين ممكن يتغيّروا في صفحة تانية
     var turn by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { turn++; onPauseOrDispose { } }
+    LifecycleResumeEffect(Unit) { turn++; HuntService.seen = true; onPauseOrDispose { HuntService.seen = false } }
     val profiles by ProfileStore.get(ctx).profiles.collectAsStateWithLifecycle()
     val key by produceState<String?>(null, turn, HuntTarget.key, profiles.size) {
         value = withContext(Dispatchers.IO) { MyServer.load(ctx); HuntTarget.key ?: MyServer.credId(ctx)?.takeIf { profiles.any { p -> p.name.startsWith(MyServer.PREFIX) } } ?: ConnectionHunter.firstHuntable(ctx) }
@@ -145,6 +147,7 @@ private fun CellHunt(key: String?, wifiNow: Boolean, onRings: () -> Unit, onWays
                 if (began) add("ابدأ من المجموعة الأولى" to { HuntRings.resetAll(ctx, netKey); start(true) })
             }
         })
+    if (busy) BackgroundNote()
     if (wifiNow && !busy) Hint("هذا البحث يعمل على بيانات الجوال. أوقف الواي فاي لتشغيله.")
     if (!busy) hunt.error?.let { Text(it, fontSize = 14.sp, lineHeight = 21.sp, color = BrandError) }
     live.win?.let { FoundNote(MyWays.nameOf(ctx, it), if (netKey.startsWith("wifi")) "الواي فاي" else "فودافون", onWays) }
