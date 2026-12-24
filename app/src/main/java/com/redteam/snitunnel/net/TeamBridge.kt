@@ -160,12 +160,11 @@ class TeamBridge(
         val bin = File(nativeLibDir, "libxray.so")
         require(bin.exists()) { "libxray.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
         dir.mkdirs()
-        val until = now + 3000
-        while (!Race.free(socksPort) && now < until) Thread.sleep(150)
         val f = File(dir, "team-$socksPort.json")
         try {
             f.writeText(configJson())
-            val p = run("run", "-c", f.path); proc = p
+            val p = LocalPort.launch(inner, { over }) { run("run", "-c", f.path) }; proc = p
+            if (over) gone()
             Thread({ runCatching { p.inputStream.bufferedReader().forEachLine(::onLog) } }, "team-log").apply { isDaemon = true; start() }
             val t = now
             while (!Race.answers(cells.lastOrNull()?.port ?: all.last().port)) {
@@ -175,11 +174,13 @@ class TeamBridge(
         } finally { f.delete() }   // الملف فيه أسرار الطرق
         routed = brain.on
         val ok = firstUp(brain.on).ifEmpty { firstUp(all.map { it.id } - brain.on.toSet()) }
+        if (over) gone()
         if (ok.isEmpty()) throw IOException("No fast way answers | لا يردّ أي طريق من الطرق السريعة الآن ($lastError)")
         brain.started(ok, now)
         if (brain.on.isEmpty()) ok.forEach { brain.join(it, true, now) }
         route()
         bond?.let { it.start(); it.tick(brain.on); it.awaitUp(2_500) }
+        if (over) gone()
         val lead = all[0].takeIf { it.lane.lead && it.id in brain.on }
         say((lead?.let { "متصل ${together(brain.on.size)}، ويبدأ من ${it.name}." } ?: "متصل ${together(brain.on.size)}.") + " إذا ضعف أحدها حلّ مكانه طريق احتياطي.", false)
         AppLog.i(TAG, "أسرع الطرق معاً: ${brain.on.joinToString("، ") { one(it).lane.way.label }} · احتياطي ${brain.spares}")
@@ -226,7 +227,7 @@ class TeamBridge(
         }
     } catch (_: Exception) { false }
 
-    private fun bootAwg(a: AwgBridge) { runCatching { a.start() }.onFailure { runCatching { a.stop() } }; if (over) a.stop() }
+    private fun bootAwg(a: AwgBridge) { runCatching { a.start() }.onFailure { runCatching { a.kill() } }; if (over) a.stop() }
 
     /** بايتات كل طريق لحد دلوقتي (رفع، تنزيل) */
     private fun counters(): Map<String, Pair<Long, Long>>? = try {
@@ -368,11 +369,16 @@ class TeamBridge(
     fun stop() {
         if (over) return
         over = true
+        shut()
+        pool.shutdown()
+    }
+    private fun shut() {
         if (running === this) running = null
         view.value = null
         bond?.stop()
-        all.forEach { o -> o.awg?.let { a -> pool.execute { runCatching { a.stop() } } } }
-        proc?.let { p -> runCatching { p.destroy(); if (!p.waitFor(1500, TimeUnit.MILLISECONDS)) p.destroyForcibly() } }
-        pool.shutdown()
+        all.forEach { o -> o.awg?.let { a -> runCatching { pool.execute { runCatching { a.stop() } } }.onFailure { a.stop() } } }
+        proc?.let { LocalPort.kill(it) }
     }
+    /** 2.99.66 (#129): [stop] اتنادى و[start] لسه في النص ← اللي اتشغّل بعده يتقفل */
+    private fun gone(): Nothing { shut(); throw InterruptedException("cancelled") }
 }

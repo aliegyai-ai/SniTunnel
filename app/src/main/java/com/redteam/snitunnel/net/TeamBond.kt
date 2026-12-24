@@ -82,7 +82,7 @@ internal class TeamBond(
         if (ads.isNotEmpty()) { f.writeText(ads.joinToString("\n")); a += listOf("-block", f.path) }
         up.clear(); sent.clear(); joined.clear()
         val ready = CountDownLatch(1)
-        val p = try { ProcessBuilder(a).redirectErrorStream(true).directory(dir).start() } catch (e: IOException) { throw Broken("${e.message}") }
+        val p = LocalPort.launch(listen, { broken }) { try { ProcessBuilder(a).redirectErrorStream(true).directory(dir).start() } catch (e: IOException) { throw Broken("${e.message}") } }
         proc = p
         Thread({ runCatching { p.inputStream.bufferedReader().forEachLine { onLine(it.trim(), ready) } }; ready.countDown() }, "bond-log").apply { isDaemon = true; start() }
         val ok = ready.await(4, TimeUnit.SECONDS)

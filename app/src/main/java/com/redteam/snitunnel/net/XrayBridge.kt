@@ -98,6 +98,8 @@ class XrayBridge(
     private val sni get() = stream.sni
 
     @Volatile private var process: Process? = null
+    /** 2.99.66 (#129): [stop] اتنادى — المحرّك مايبدأش بعدها حتى لو [start] لسه في النص */
+    @Volatile private var over = false
     @Volatile var lastError: String? = null
         private set
     @Volatile var connectedIp: String? = null
@@ -665,8 +667,10 @@ class XrayBridge(
         pb.redirectErrorStream(true)
         pb.environment()["XRAY_LOCATION_ASSET"] = workDir
         pb.environment()["HOME"] = workDir
-        val proc = pb.start()
+        // 2.99.66 (#129): من غير الفحص ده المحرّك القديم كان بيرد مكان الجديد، ونقول «xray جاهز» وهو مش هو
+        val proc = LocalPort.launch(localPort, { over }) { pb.start() }
         process = proc
+        if (over) { stop(); throw InterruptedException("cancelled") }
 
         Thread {
             try {
@@ -717,12 +721,8 @@ class XrayBridge(
     }
 
     fun stop() {
-        process?.let { p ->
-            try {
-                p.destroy()
-                if (!p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly()
-            } catch (_: Exception) {}
-        }
+        over = true
+        process?.let { LocalPort.kill(it) }
         process = null
         if (saverOn) { CfSaver.disengage(saverToken); saverToken = 0 }
         try { relayServer?.close() } catch (_: Exception) {}

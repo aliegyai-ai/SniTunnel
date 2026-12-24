@@ -127,6 +127,8 @@ class AwgBridge(
     }
 
     @Volatile private var process: Process? = null
+    /** 2.99.66 (#129): [stop] اتنادى — المحرّك مايبدأش بعدها حتى لو [start] لسه في النص */
+    @Volatile private var over = false
     @Volatile var lastError: String? = null
         private set
     @Volatile var handshakeMs: Long = 0
@@ -141,18 +143,11 @@ class AwgBridge(
 
     fun diag(): String = "endpoint=$endpoint alive=${isAlive()} handshake=${handshakeMs}ms err=${lastError ?: "-"}"
 
-    private fun portFree(): Boolean = try {
-        java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", socksPort)) }; true
-    } catch (_: Exception) { false }
-
     /** بيشغّل المحرّك ويستنى سطر READY (يعني المصافحة نجحت والـ SOCKS فتح) */
     fun start() {
         val bin = File(nativeLibDir, BIN)
         require(bin.exists()) { "libawg.so missing | مكوّن AmneziaWG غير موجود في هذه النسخة أو هذا المعالج — حدّث التطبيق" }
 
-        val freeBy = System.currentTimeMillis() + 3000
-        while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
-        if (!portFree()) throw IOException("المنفذ $socksPort ما زال مشغولاً بنسخة قديمة")
         synchronized(tail) { tail.clear() }
         lastError = null
         readyOk = false
@@ -168,7 +163,7 @@ class AwgBridge(
         val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
         pb.directory(cfgFile.parentFile)
-        val proc = pb.start()
+        val proc = try { LocalPort.launch(socksPort, { over }) { pb.start() } } catch (e: Exception) { cfgFile.delete(); throw e }
         process = proc
 
         val ready = java.util.concurrent.CountDownLatch(1)
@@ -207,28 +202,27 @@ class AwgBridge(
             } catch (_: InterruptedException) {}
         }.apply { isDaemon = true; start() }
 
-        ready.await(handshakeTimeoutSec + 8L, TimeUnit.SECONDS)
+        if (over) kill()
         // المحرّك قرا الملف خلاص — نمسحه عشان المفتاح السري مايفضلش على الجهاز
-        cfgFile.delete()
+        try { ready.await(handshakeTimeoutSec + 8L, TimeUnit.SECONDS) } finally { cfgFile.delete() }
+        if (over) { kill(); throw InterruptedException("cancelled") }
         if (proc.isAlive && readyOk) {
             AppLog.i(TAG, "AmneziaWG جاهز (مصافحة ${handshakeMs}ms) على 127.0.0.1:$socksPort")
             return
         }
         Thread.sleep(200)
         val why = lastError ?: tailText().ifBlank { "بدون رسالة" }
-        stop()
+        kill()
         throw IOException("AmneziaWG فشل — $why")
     }
 
-    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب المنفذ) */
-    fun stop() {
+    /** إيقاف نهائي: [start] بعدها مابيشغّلش حاجة */
+    fun stop() { over = true; kill() }
+
+    /** إيقاف نضيف: نستنى العملية تقفل فعلاً (وتسيب المنفذ). ينفع يبدأ تاني بعدها ([TeamBridge]) */
+    fun kill() {
         val p = process ?: return
         process = null
-        try {
-            p.destroy()
-            val until = System.currentTimeMillis() + 3000
-            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
-            if (p.isAlive) p.destroyForcibly()
-        } catch (_: Exception) {}
+        LocalPort.kill(p)
     }
 }

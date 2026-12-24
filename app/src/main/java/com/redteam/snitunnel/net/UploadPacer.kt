@@ -371,6 +371,23 @@ object UploadPacer {
         private val app = ctx.applicationContext
         @Volatile private var live = true
         @Volatile private var tries = 0
+        /** أعلى رفع من التطبيقات التانية في البحث (بايت/ث) · اتقاس أصلاً؟ */
+        @Volatile private var peak = 0.0
+        @Volatile private var looked = false
+        @Volatile private var denied = false
+        @Volatile private var worked = false
+        /** 2.99.66 (#130): سطر «منظّم الرفع» في تقرير البحث */
+        fun note(): String = "منظّم الرفع: " + when {
+            Build.VERSION.SDK_INT < 31 -> "غير متاح على هذا الإصدار من أندرويد"
+            worked -> "عمل أثناء البحث (رفعت التطبيقات حتى ${mb(peak)} Mbps)"
+            !enabled(app) -> "متوقف من الإعدادات"
+            !wants(app, net) -> "لا يعمل هنا (حد السرعة مفعّل أو الشبكة ليست واي فاي)"
+            !looked -> "لم يبدأ"
+            denied -> "احتاج إليه البحث ولم يُفتح: لا إذن VPN، أو يعمل تطبيق VPN آخر"
+            tries > 0 -> "احتاج إليه البحث ولم يُفتح"
+            peak > HEAVY -> "لم يعمل (رفعت التطبيقات حتى ${mb(peak)} Mbps للحظات، أو كان الاتصال يعمل أثناء البحث)"
+            else -> "لم يلزم (أعلى رفع من التطبيقات ${mb(peak)} Mbps)"
+        }
         /** الممر اشتغل في البحث ده؟ — اللي اتقاس قبله اتقاس على خط مزحوم */
         @Volatile var openedAt = 0L
             private set
@@ -383,13 +400,14 @@ object UploadPacer {
                 Thread.sleep(1000)
                 val t = txOf(nic); val o = TrafficStats.getUidTxBytes(Process.myUid())
                 val others = (t - tx) - (o - own); tx = t; own = o
+                looked = true; if (openedAt == 0L && others > peak) peak = others.toDouble()
                 if (openedAt > 0) { if (!com.redteam.snitunnel.vpn.PaceVpnService.isOpen && VpnStateHolder.status.value == VpnStatus.DISCONNECTED && tries < 2) openedAt = 0 else continue }
                 hot = if (others > HEAVY) hot + 1 else 0
                 if (hot < 2 || tries >= 2 || !idle() || !wants(app, net)) continue
-                if (android.net.VpnService.prepare(app) != null) return   // الإذن مش معانا أو تطبيق VPN تاني شغّال
+                if (android.net.VpnService.prepare(app) != null) { denied = true; return }   // الإذن مش معانا أو تطبيق VPN تاني شغّال
                 tries++; hot = 0
                 AppLog.i(TAG, "تطبيقات الهاتف ترفع ${mb(others.toDouble())} Mbps أثناء البحث — أنظّم رفعها حتى تُقاس العناوين بسرعتها الحقيقية")
-                if (com.redteam.snitunnel.vpn.PaceVpnService.open(app)) { start(app, net, hunt = true); openedAt = System.currentTimeMillis() }
+                if (com.redteam.snitunnel.vpn.PaceVpnService.open(app)) { start(app, net, hunt = true); openedAt = System.currentTimeMillis(); worked = true }
             }
         }
         /** قبل أول قياس: 3 ثواني نشوف فيه رفع ولا لأ، ولو فيه نستنى المنظّم يمسك الخط. بيرجّع true لو الممر اتفتح */

@@ -55,6 +55,8 @@ class KeeperBridge(
     }
 
     @Volatile private var process: Process? = null
+    /** 2.99.66 (#129): [stop] اتنادى — المحرّك مايبدأش بعدها حتى لو [start] لسه في النص */
+    @Volatile private var over = false
     @Volatile var carrierUp = false
         private set
     @Volatile private var downSince = System.currentTimeMillis()
@@ -76,8 +78,9 @@ class KeeperBridge(
             "-route", routeFile(workDir).absolutePath)
         if (noQuic) args += "-noquic"
         val pb = ProcessBuilder(args).redirectErrorStream(true).directory(File(workDir))
-        val proc = pb.start()
+        val proc = LocalPort.launch(socksPort, { over }) { pb.start() }
         process = proc
+        if (over) { stop(); throw InterruptedException("cancelled") }
         val ready = CountDownLatch(1)
         val latch = firstCarrier
         Thread {
@@ -116,13 +119,9 @@ class KeeperBridge(
 
     fun stop() {
         com.redteam.snitunnel.VpnStateHolder.held.value = false
+        over = true
         val p = process ?: return
         process = null
-        try {
-            p.destroy()
-            val until = System.currentTimeMillis() + 2000
-            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(50)
-            if (p.isAlive) p.destroyForcibly()
-        } catch (_: Exception) {}
+        LocalPort.kill(p)
     }
 }

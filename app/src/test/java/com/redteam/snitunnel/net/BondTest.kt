@@ -51,7 +51,7 @@ class BondTest {
             setExecutable(true)
         }
         File(dir, "r").writeText(reply)
-        return TeamBond(dir.path, dir, 1, 2, mapOf("w0" to (1001 to "127.0.0.1:7443"), "w1" to (1002 to "10.8.0.1:7443")), cell, cells, adBlock = false, clock = { ms })
+        return TeamBond(dir.path, dir, Race.freePorts(1)[0], 2, mapOf("w0" to (1001 to "127.0.0.1:7443"), "w1" to (1002 to "10.8.0.1:7443")), cell, cells, adBlock = false, clock = { ms })
             .also { made += it; it.start() }
     }
     private fun reply(id: String, s: String) = File(dir, "r.$id").writeText(s)

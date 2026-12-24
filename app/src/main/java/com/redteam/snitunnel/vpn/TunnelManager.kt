@@ -40,7 +40,7 @@ class TunnelManager(
     /** 2.99.38: تجربة (الصيّاد والاختبارات) — فشلها متوقع، فبيتسجّل «تحذير» مش «خطأ» عشان عدّاد الأخطاء يبقى للأعطال الحقيقية */
     private val trial: Boolean = false
 ) {
-    private fun failLog(msg: String, e: Throwable?) = if (trial) AppLog.w(TAG, "تجربة: $msg", e) else AppLog.e(TAG, msg, e)
+    private fun failLog(msg: String, e: Throwable?) = if (closed) AppLog.i(TAG, "أُلغيت المحاولة") else if (trial) AppLog.w(TAG, "تجربة: $msg", e) else AppLog.e(TAG, msg, e)
 
     /** تحذير من آخر اتصال — بيتعرض لو الترافيك مامرّش */
     @Volatile var lastWarning: String? = null
@@ -52,6 +52,8 @@ class TunnelManager(
 
     companion object {
         private const val TAG = "Tunnel"
+        /** 2.99.66 (#129): مين ماسك كل منفذ في التطبيق كله — الخدمة ممكن تتعمل من جديد والاتصال القديم لسه بيبدأ */
+        private val holders = HashMap<Int, TunnelManager>()
 
         init {
             com.redteam.snitunnel.net.CryptoInit.ensure()
@@ -64,6 +66,14 @@ class TunnelManager(
 
     /** مهلة وضع WebSocket: أطول لأن مصافحة Cloudflare + WS + SSH أبطأ: 20 ثانية */
     private val wsAttemptTimeoutMs = 20000
+
+    /** 2.99.66 (#129): [disconnect] اتنادى. اللي لسه بيتفتح بيتقفل على طول، واللي يخلص بعدها بيتقفل برضه */
+    @Volatile private var closed = false
+    @Volatile private var opening: (() -> Unit)? = null
+
+    /** الجزء ده لسه بيبدأ: [stop] بيقفله من أي خيط */
+    private fun open(stop: () -> Unit) { opening = stop; ifClosed() }
+    private fun ifClosed() { if (closed) throw InterruptedException("cancelled") }
 
     @Volatile private var ssh: SSHClient? = null
     @Volatile private var socks: com.redteam.snitunnel.net.SocksFrontend? = null
@@ -101,8 +111,27 @@ class TunnelManager(
     var lastConnectMs: Long = 0
         private set
 
+    /** المنفذ ده بقى بتاعنا: أي اتصال تاني كان عليه (شغّال أو لسه بيبدأ) بيتقفل */
+    private fun claim() {
+        val old = synchronized(holders) { ifClosed(); holders.put(socksPort, this) } ?: return
+        if (old === this) return
+        AppLog.i(TAG, "يُغلق الاتصال السابق على المنفذ $socksPort")
+        old.disconnect()
+    }
+    private fun leave() = synchronized(holders) { if (holders[socksPort] === this) holders.remove(socksPort) }
+
     @Throws(Exception::class)
     fun connect(cfg: TunnelConfig) {
+        claim()
+        try { route(cfg); ifClosed() } catch (e: Exception) {
+            opening = null
+            if (closed) { shut(); throw e as? InterruptedException ?: InterruptedException("cancelled") }
+            leave(); throw e
+        }
+        opening = null
+    }
+
+    private fun route(cfg: TunnelConfig) {
         com.redteam.snitunnel.net.NativeReaper.killOrphans(nativeLibDir)
         if (cfg.team.isNotEmpty()) return connectTeam(cfg)
         when (cfg.transport) {
@@ -146,6 +175,7 @@ class TunnelManager(
         udpOverUdpgw = true
         dnsViaUdpgw = false
         try {
+            open { bridge.stop() }
             bridge.start()
             hysteriaX = bridge
             activeSni = "Hysteria2 ($sni)"
@@ -168,9 +198,11 @@ class TunnelManager(
         udpOverUdpgw = true
         dnsViaUdpgw = false
         try {
+            open { b.stop() }
             try { b.start() } catch (e: com.redteam.snitunnel.net.TeamBond.Broken) {   // 2.99.58: البرنامج نفسه مااشتغلش ← زي 2.99.57
+                ifClosed()
                 AppLog.w(TAG, "التنزيل المتوازي لم يبدأ — يعمل الاتصال من دونه", e)
-                com.redteam.snitunnel.net.TeamBond.skip(); b.stop(); b = make(false); b.start()
+                com.redteam.snitunnel.net.TeamBond.skip(); b.stop(); b = make(false); open { b.stop() }; b.start()
             }
             team = b
             activeSni = b.label
@@ -198,6 +230,7 @@ class TunnelManager(
         udpOverUdpgw = true
         dnsViaUdpgw = false
         try {
+            open { bridge.stop() }
             bridge.start()
             awg = bridge
             activeSni = "AmneziaWG (${cfg.awgEndpoint})"
@@ -239,6 +272,7 @@ class TunnelManager(
             val t0 = System.nanoTime()
             AppLog.i(TAG, "محاولة SNI ${idx + 1}/${snis.size}: $sni → ${cfg.serverIp}:${cfg.port}")
             try {
+                open { client.disconnect() }
                 // 1) اتصال TLS/443 بالـ SNI ده ثم مصافحة SSH (خلال 8 ثواني)
                 client.connect(cfg.serverIp, cfg.port)
                 val tConn = (System.nanoTime() - t0) / 1_000_000
@@ -258,6 +292,7 @@ class TunnelManager(
 
                 // 4) SOCKS5 المحلي
                 val server = Socks5Server(client, socksPort, limited = speedLimited)
+                com.redteam.snitunnel.net.LocalPort.clear(socksPort)
                 server.start()
 
                 ssh = client
@@ -271,6 +306,7 @@ class TunnelManager(
                 AppLog.w(TAG, "فشل SNI $sni بعد ${took}ms", e)
                 lastError = e
                 try { client.disconnect() } catch (_: Exception) {}
+                ifClosed()
             }
         }
 
@@ -314,6 +350,7 @@ class TunnelManager(
         client.addHostKeyVerifier(cfg.hostKeyFingerprint)
 
         try {
+            open { runCatching { client.disconnect() }; bridge.stop() }
             client.connect("127.0.0.1", localPort)
             val tConn = (System.nanoTime() - t0) / 1_000_000
             com.redteam.snitunnel.net.SshLogin.auth(client, cfg, useKey)
@@ -323,6 +360,7 @@ class TunnelManager(
             enableKeepAlive(client)
 
             val server = Socks5Server(client, socksPort, limited = speedLimited)
+            com.redteam.snitunnel.net.LocalPort.clear(socksPort)
             server.start()
 
             ssh = client
@@ -387,6 +425,7 @@ class TunnelManager(
         client.addHostKeyVerifier(cfg.hostKeyFingerprint)
 
         try {
+            open { runCatching { client.disconnect() }; bridge.stop() }
             client.connect("127.0.0.1", localPort)
             val tConn = (System.nanoTime() - t0) / 1_000_000
             com.redteam.snitunnel.net.SshLogin.auth(client, cfg, useKey)
@@ -400,6 +439,7 @@ class TunnelManager(
                 dnsViaUdpgw = cfg.udpgwDns
                 com.redteam.snitunnel.net.UdpgwSocks5Server(client, socksPort, cfg.udpgwPort, cfg.udpgwDns && !cfg.lite, cfg.lite || limitOn, limited = speedLimited)
             } else Socks5Server(client, socksPort, limited = speedLimited)
+            com.redteam.snitunnel.net.LocalPort.clear(socksPort)
             server.start()
 
             ssh = client
@@ -445,7 +485,7 @@ class TunnelManager(
      */
     private fun connectXray(cfg: TunnelConfig) {
         if (cfg.xrayOuts.isEmpty()) {
-            cfg.sshFallback?.let { connect(it); return }
+            cfg.sshFallback?.let { route(it); return }
             throw IOException("No credentials | لا توجد بيانات اتصال لأي بروتوكول. اختر Server Profile في إعداد الخادم.")
         }
         val t0 = System.nanoTime()
@@ -456,6 +496,7 @@ class TunnelManager(
             limited = speedLimited
         )
         try {
+            open { bridge.stop() }
             bridge.start()
             val ms = bridge.verify()
             xray = bridge
@@ -469,10 +510,11 @@ class TunnelManager(
         } catch (e: Exception) {
             failLog("فشل Xray — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
+            ifClosed()
             val fb = cfg.sshFallback
             if (fb != null) {
                 AppLog.w(TAG, "Auto: Xray فشل — تجربة SSH الاحتياطي")
-                try { connect(fb); activeSni = "SSH fallback · ${activeSni ?: ""}"; return }
+                try { route(fb); activeSni = "SSH fallback · ${activeSni ?: ""}"; return }
                 catch (e2: Exception) {
                     throw IOException("Xray: ${e.describe()} | SSH fallback: ${e2.describe()}", e2)
                 }
@@ -530,7 +572,16 @@ class TunnelManager(
         return "connected=${c.isConnected} authenticated=${c.isAuthenticated}$ws$pl"
     }
 
+    /** نهائي: [connect] اللي لسه شغّال في خيط تاني بيخلص بـ InterruptedException، ومحرّكه بيتقفل */
     fun disconnect() {
+        closed = true
+        try { opening?.invoke() } catch (_: Exception) {}
+        opening = null
+        shut()
+        leave()
+    }
+
+    private fun shut() {
         try { socks?.stop() } catch (_: Exception) {}
         try { ssh?.disconnect() } catch (_: Exception) {}
         try { wsBridge?.stop() } catch (_: Exception) {}

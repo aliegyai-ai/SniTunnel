@@ -53,6 +53,8 @@ class XrayHyBridge(
     }
 
     @Volatile private var process: Process? = null
+    /** 2.99.66 (#129): [stop] اتنادى — المحرّك مايبدأش بعدها حتى لو [start] لسه في النص */
+    @Volatile private var over = false
     @Volatile var lastError: String? = null
         private set
 
@@ -154,10 +156,6 @@ class XrayHyBridge(
         return root.toString(2)
     }
 
-    private fun portFree(): Boolean = try {
-        java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", socksPort)) }; true
-    } catch (_: Exception) { false }
-
     fun start(readyTimeoutMs: Int = 8000, verifyTimeoutMs: Int = 15000) {
         val bin = File(nativeLibDir, "libxray.so")
         require(bin.exists()) { "libxray.so missing | المكوّن غير موجود في هذا الإصدار أو هذا المعالج. حدّث التطبيق." }
@@ -168,9 +166,6 @@ class XrayHyBridge(
         val cfgFile = File(dir, "xray-hy-$socksPort.json")
         cfgFile.writeText(configJson())
 
-        val freeBy = System.currentTimeMillis() + 3000
-        while (!portFree() && System.currentTimeMillis() < freeBy) Thread.sleep(150)
-        if (!portFree()) throw IOException("المنفذ $socksPort ما زال مشغولاً بنسخة قديمة")
         synchronized(tail) { tail.clear() }
         lastError = null
 
@@ -185,8 +180,9 @@ class XrayHyBridge(
         pb.redirectErrorStream(true)
         pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
         pb.environment()["HOME"] = dir.absolutePath
-        val proc = pb.start()
+        val proc = LocalPort.launch(socksPort, { over }) { pb.start() }
         process = proc
+        if (over) { stop(); throw InterruptedException("cancelled") }
 
         Thread {
             try {
@@ -263,14 +259,10 @@ class XrayHyBridge(
     }
 
     fun stop() {
+        over = true
         val p = process ?: return
         process = null
-        try {
-            p.destroy()
-            val until = System.currentTimeMillis() + 3000
-            while (p.isAlive && System.currentTimeMillis() < until) Thread.sleep(100)
-            if (p.isAlive) p.destroyForcibly()
-        } catch (_: Exception) {}
+        LocalPort.kill(p)
     }
 }
 

@@ -188,7 +188,10 @@ private val TIME_FMT = SimpleDateFormat("HH:mm:ss", Locale.US)
 
 /** 2.98.1: الأحدث بيفضل لو النص طويل (اللصق بيقطع عند 20000 حرف)، والعناوين والأسرار مخفية زي التقرير الشامل */
 private fun logText(ctx: Context, onlyProblems: Boolean, keep: (LogEntry) -> Boolean, maxLines: Int = 600) =
-    FullReport.mask(ctx, AppLog.dump(onlyProblems, maxLines = maxLines, maxChars = FullReport.MAX_CHARS, keep = keep))
+    // 2.99.66 (#130): ومعاه آخر بحث واي فاي — السجل بيتقصّ من أقدمه فسطور البحث كانت بتروح منه
+    FullReport.mask(ctx, runCatching { com.redteam.snitunnel.net.WifiHunter.last(ctx, 1).firstOrNull()?.second }.getOrNull().orEmpty().let { h ->
+        (if (h.isEmpty()) "" else "$h\n\n") + AppLog.dump(onlyProblems, maxLines = maxLines, maxChars = FullReport.MAX_CHARS - h.length, keep = keep)
+    })
 
 private fun copyLog(ctx: Context, onlyProblems: Boolean, keep: (LogEntry) -> Boolean) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

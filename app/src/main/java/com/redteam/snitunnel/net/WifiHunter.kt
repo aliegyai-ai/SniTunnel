@@ -199,6 +199,9 @@ object WifiHunter {
         quitAt = 0; loaded = emptySet()
         _state.value = State(running = true, serverKey = serverKey, netKey = netKey, net = net, status = "جارٍ التجهيز…", udpOnly = udpOnly)
         com.redteam.snitunnel.vpn.HuntService.follow(app)   // 2.99.65 (#128): يكمّل والشاشة مقفولة
+        val me = System.nanoTime(); turn = me; val t0 = System.currentTimeMillis()
+        // بيتكتب من الأول: لو النظام قفل التطبيق في النص، التقرير يقول إنه بدأ وماخلصش
+        note(app, netKey, t0, "بحث ${stamp(t0)} على $net: بدأ ولم يصل إلى نهايته بعد (ما زال يعمل، أو أُغلق التطبيق أثناءه).")
         job = scope.launch {
             val pacer = UploadPacer.Hunt(app, netKey)   // 2.99.64 (#126): رفع التطبيقات مايزحمش القياس
             try { if (!hunt(app, serverKey, netKey, net, Ask(connect, depth, udpOnly, again, numbers, center), pacer)) handOff(app, serverKey, connect) }
@@ -210,9 +213,15 @@ object WifiHunter {
                 fail("تغيّرت الشبكة أثناء القياس." + if (kept) " حُفظت الطرق التي وُجدت." else " أعد البحث على الشبكة الجديدة.")
             }
             catch (e: Exception) { AppLog.e(TAG, "انقطع صيّاد الواي فاي", e); fail(e.message ?: e.toString()) }
-            finally { pacer.close() }
+            finally {
+                // بحث جديد بدأ قبل ما ده يخلص؟ الحالة بقت بتاعته
+                val s = _state.value
+                if (turn == me) runCatching { note(app, netKey, t0, tale(s, depth, t0, System.currentTimeMillis(), pacer.note())) }
+                pacer.close()
+            }
         }
     }
+    @Volatile private var turn = 0L
 
     /** ولا طريق فتح: دي شبكة بتحجب، ودي شغلة صيّاد الحجب. الخط نفسه واقع؟ هو برضه اللي بيشخّص */
     private fun handOff(app: Context, serverKey: String, connect: Boolean) = try {
@@ -532,10 +541,46 @@ object WifiHunter {
         if (!live.running && live.netKey == netKey) _state.value = if (rows.isEmpty()) State() else live.copy(rows = rows, best = rows[0])
     }
 
-    /** سطور «التقرير الكامل» (فاضي = مااتقاسش على الشبكة دي) */
+    // ---------- 2.99.66 (problems.md #130): آخر بحث بيتحفظ دايماً، نجح ولا لأ، والتقرير بيعرضه على أي شبكة ----------
+
+    private fun note(ctx: Context, netKey: String, at: Long, text: String) = sp(ctx).edit().putString("l_$netKey", JSONObject().put("at", at).put("t", text).toString()).apply()
+    private fun stamp(at: Long) = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date(at))
+    /** خط واقع = 0.04 مش «0.0» */
+    private fun f2(x: Double) = if (x <= 0) "فشل القياس" else if (x < 0.01) "أقل من 0.01" else "%.${if (x < 1) 2 else 1}f".format(Locale.US, x)
+
+    /** حكاية البحث كلها في كام سطر: الخط من غير نفق، وكام عنوان وصل واتقاس، والأسرع، والمنظّم */
+    internal fun tale(s: State, depth: Depth, from: Long, to: Long, pacer: String): String {
+        val done = s.phase == WifiHunterRace.Phase.DONE && s.error == null
+        val kind = if (s.numbers) "صيّاد الأرقام" + (if (s.center.isNotEmpty()) " حول ${s.center}" else "") else if (s.udpOnly) "Hysteria2 وAmneziaWG فقط" else if (s.byAddr) "صيّاد العناوين" else "كل الطرق"
+        val fresh = if (s.byAddr) s.all.filter { it.accepted }.map { it.way.addr }.toSet().size else s.all.count { it.accepted }
+        val top = s.all.filter { it.ok }.sortedByDescending { it.mbps }.take(5)
+        return listOfNotNull(
+            "بحث ${stamp(from)} على ${s.net}: $kind · ${when (depth) { Depth.NORMAL -> "عادي"; Depth.DEEP -> "عميق"; Depth.MAX -> "الأعمق" }} · ${(to - from) / 1000} ثانية · ${"%.1f".format(Locale.US, s.bytes / 1e6)} ميغابايت",
+            if (done) "النتيجة: ${headline(s)} ${note(s)}".trim() else "لم يكتمل: ${s.error ?: s.status} (المرحلة ${s.phase})",
+            if (s.line == null && s.sites.isEmpty()) "الخط من دون نفق: لم يُقَس" else "الخط من دون نفق: ${f2(lineOf(s))}" + (if (lineOf(s) > 0) " Mbps" else "") + (if (s.sites.isEmpty()) "" else " (${s.sites.joinToString(" · ") { "${it.first} ${f2(it.second)}" }})") +
+                (s.line?.takeIf { it.respMs > 0 }?.let { " · يردّ خلال ${it.respMs.toInt()} ms" } ?: ""),
+            (if (s.byAddr && s.swept > 0) "فُحص ${s.swept} عنواناً ووصل ${s.reached} إلى الخادم · " else "") + "قيس ${s.all.size} · ردّ ${s.all.count { it.ok }} · تأكّدت سرعته (${WifiHunterMath.GOOD.toInt()} Mbps فأكثر) $fresh",
+            top.takeIf { it.isNotEmpty() }?.joinToString(" | ", "الأسرع: ") { "${it.way.label} ${f2(it.mbps)} Mbps، ${it.respMs.toInt()} ms" },
+            pacer
+        ).joinToString("\n")
+    }
+
+    /** آخر بحث على كل شبكة واي فاي، الأحدث الأول */
+    fun last(ctx: Context, n: Int): List<Pair<String, String>> = sp(ctx).all.entries.filter { it.key.startsWith("l_") }
+        .mapNotNull { e -> runCatching { JSONObject(e.value as String).let { Triple(e.key.removePrefix("l_"), it.getLong("at"), it.getString("t")) } }.getOrNull() }
+        .sortedByDescending { it.second }.take(n).map { it.first to it.third }
+
+    /** سطور «التقرير الكامل» (فاضي = ماحصلش بحث على أي واي فاي) */
     fun report(ctx: Context, netKey: String): String {
-        val s = saved(ctx, netKey) ?: return _state.value.error?.let { "صيّاد الواي فاي: $it" }.orEmpty()
-        return "--- صيّاد الواي فاي ---\n${headline(s)} ${note(s)}\n" + (if (s.udpOnly) "Hysteria2 وAmneziaWG فقط · " else "") + "جُرّب ${s.tried} · " + (if (s.byAddr) "عناوين مختلفة" else "المقبول") + " (${WifiHunterMath.GOOD.toInt()} Mbps فأكثر) ${s.accepted}" + (if (s.swept > 0) " · فُحص ${s.swept} ووصل ${s.reached}" else "") + "\nقبل ${ComboLife.fmt(maxOf(System.currentTimeMillis() - s.at, 60_000L))} · ${s.sec} ثانية · ${s.bytes / 1_000_000} ميغابايت · " +
+        val l = last(ctx, 3).map { it.second }
+        // المحفوظ: الشبكة دي، ولو مفيش عليها حاجة (بيانات الجوال مثلاً) آخر واي فاي اتقاس
+        val s = saved(ctx, netKey) ?: lastNet(ctx)?.let { saved(ctx, it) }
+        if (l.isEmpty() && s == null) return _state.value.error?.let { "صيّاد الواي فاي: $it" }.orEmpty()
+        return (if (l.isEmpty()) "" else l.joinToString("\n\n", "--- آخر بحث واي فاي ---\n", if (s == null) "" else "\n\n")) + (s?.let { kept(it) } ?: "")
+    }
+
+    private fun kept(s: State): String {
+        return "--- المحفوظ من صيّاد الواي فاي (${s.net}، ${stamp(s.at)}) ---\n${headline(s)} ${note(s)}\n" + (if (s.udpOnly) "Hysteria2 وAmneziaWG فقط · " else "") + "جُرّب ${s.tried} · " + (if (s.byAddr) "عناوين مختلفة" else "المقبول") + " (${WifiHunterMath.GOOD.toInt()} Mbps فأكثر) ${s.accepted}" + (if (s.swept > 0) " · فُحص ${s.swept} ووصل ${s.reached}" else "") + "\nقبل ${ComboLife.fmt(maxOf(System.currentTimeMillis() - s.at, 60_000L))} · ${s.sec} ثانية · ${s.bytes / 1_000_000} ميغابايت · " +
             "الخط ${f1(s.line?.mbps ?: 0.0)} Mbps (${s.sites.joinToString(" · ") { "${it.first} ${f1(it.second)}" }})\n" +
             s.list.ifEmpty { s.rows }.take(if (s.byAddr) 25 else 8).joinToString("\n") { "• ${it.way.label}: ${f1(it.mbps)} Mbps · ${it.respMs.toInt()} ms · مرحلة ${it.stage}" }
     }

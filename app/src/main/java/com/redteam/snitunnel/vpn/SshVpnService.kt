@@ -245,9 +245,33 @@ class SshVpnService : VpnService() {
         }
     }
     @Volatile private var tunnelManager: TunnelManager? = null
-    @Volatile private var worker: Thread? = null
+    /**
+     * 2.99.66 (problems.md #129): خيط الاتصال. قطع ووصل بسرعة = عامل قديم لسه بيخلّص وعامل جديد بدأ، والاتنين بيقروا [wanted].
+     * القديم كان بيشوفها رجعت true (بتاعة الجديد) فيكمّل يحاول ويمسك المنفذ. دلوقتي كل عامل بيسأل عن نفسه: [shouldRun].
+     */
+    private class Worker(private val job: () -> Unit) : Thread("tunnel-worker") { override fun run() = job() }
+    @Volatile private var worker: Worker? = null
+    /** المحاولة اللي لسه بتتفتح: القطع لازم يقفلها هي كمان، مش [tunnelManager] بس */
+    @Volatile private var opening: TunnelManager? = null
     @Volatile private var nativeRunning = false
-    @Volatile private var shouldRun = false
+    @Volatile private var wanted = false
+    /** الاتصال مطلوب؟ ولعامل اتلغى: false دايماً، حتى لو فيه اتصال جديد بعده */
+    private val shouldRun: Boolean get() = wanted && Thread.currentThread().let { it !is Worker || it === worker }
+
+    /** محاولة اتصال جديدة، والقطع يعرف يقفلها من أول لحظة */
+    private fun newManager(): TunnelManager {
+        val m = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
+            workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
+        synchronized(this) { if (!shouldRun) throw InterruptedException(); opening = m }
+        return m
+    }
+
+    /** الاتصال نجح ← هو ده الشغّال. false = المستخدم قطع قبلها، واتقفل */
+    private fun adopt(m: TunnelManager): Boolean {
+        synchronized(this) { if (shouldRun) { opening = null; tunnelManager = m; return true } }
+        try { m.disconnect() } catch (_: Exception) {}
+        return false
+    }
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     // 2.99.20 (problems.md #70): أي انقطاع لحد الوقت ده سببه نوم الهاتف — مايتحسبش على التركيبة
     @Volatile private var napUntil = 0L
@@ -422,8 +446,7 @@ class SshVpnService : VpnService() {
                 var last: Exception? = null
                 for (p in tries) {
                     if (!alive) throw InterruptedException()
-                    val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                        workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
+                    val mgr = newManager()
                     try {
                         val cfg = buildCfg(p)
                         mgr.connect(cfg)
@@ -468,8 +491,7 @@ class SshVpnService : VpnService() {
         val lanes = com.redteam.snitunnel.net.WifiHunter.team(this, net).ifEmpty { return null }
         setState(VpnStatus.CONNECTING, "جارٍ الاتصال بأسرع الطرق معاً…")
         val p = lanes[0].profile
-        val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-            workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
+        val mgr = newManager()
         try {
             val cfg = buildCfg(p).copy(team = lanes)
             mgr.connect(cfg)
@@ -546,8 +568,7 @@ class SshVpnService : VpnService() {
                 AppLog.w(TAG, "↪ بديل تلقائي: ${p.name} (${routeName(p)})")
                 setState(VpnStatus.CONNECTING, "Trying ${p.name}… | تجربة خادم بديل")
             }
-            val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
+            val mgr = newManager()
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
@@ -565,9 +586,10 @@ class SshVpnService : VpnService() {
                         "(تحقّق من «المختبر ← لوحة الخادم» وأنت متصل)")
                 return mgr to cfg
             } catch (e: InterruptedException) {
+                try { mgr.disconnect() } catch (_: Exception) {}
                 throw e
             } catch (e: Exception) {
-                if (!shouldRun) throw InterruptedException()
+                if (!shouldRun) { try { mgr.disconnect() } catch (_: Exception) {}; throw InterruptedException() }
                 com.redteam.snitunnel.NetworkMemory.recordFailure(this, net, p.id)
                 if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) com.redteam.snitunnel.net.RealitySni.fail(this, net, p.vSni)
                 AppLog.w(TAG, "فشل ${p.name}${if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) " (SNI ${p.vSni})" else ""}${if (k < attempts.size - 1) " — سأجرّب التالي" else ""}", e)
@@ -596,8 +618,7 @@ class SshVpnService : VpnService() {
         for (p in out.saved) {
             if (!shouldRun) throw InterruptedException()
             val cfg = try { buildCfg(p) } catch (_: Exception) { continue }
-            val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
+            val mgr = newManager()
             try {
                 mgr.connect(cfg)
                 com.redteam.snitunnel.NetworkMemory.recordSuccess(this, net, p.id, mgr.lastConnectMs)
@@ -606,7 +627,7 @@ class SshVpnService : VpnService() {
                 curCombo = p
                 AppLog.i(TAG, "🩹 عولج: ${p.name}")
                 return mgr to cfg
-            } catch (e: InterruptedException) { throw e
+            } catch (e: InterruptedException) { try { mgr.disconnect() } catch (_: Exception) {}; throw e
             } catch (e: Exception) { try { mgr.disconnect() } catch (_: Exception) {} }
         }
         return null
@@ -642,13 +663,14 @@ class SshVpnService : VpnService() {
         }
     }
 
+    @Synchronized
     private fun startTunnel(cfg0: TunnelConfig, profile: ServerProfile) {
         if (worker != null) {
             AppLog.w(TAG, "في اتصال شغال أو جاري — تجاهلت الطلب")
             return
         }
         setState(VpnStatus.CONNECTING, "جاري الاتصال...")
-        shouldRun = true
+        wanted = true
         netChanged = false; netBack = false; switchRequested = false; hyReconfigure = 0; netKey = null; lastNet = null; lineSeen = ""; lastNotifText = ""
         teamReturn.reset(); teamReady = false
         curCombo = null; comboSince = 0; standbyNextAt = 0; standbySkip.clear(); com.redteam.snitunnel.net.ComboLife.resetLive()
@@ -661,11 +683,11 @@ class SshVpnService : VpnService() {
         keeperActive = false; keeperFailAt = 0L
 
         // 2.99.54: العامل بيتسجّل قبل ما يبدأ — [connectPinned] بيعرف منه إن الاتصال ده لسه هو المطلوب
-        worker = thread(start = false, name = "tunnel-worker") {
+        worker = Worker {
             try {
                 // 1) اتصال SSH + SOCKS (مع بديل تلقائي لو الأساسي فشل)
                 val (manager, cfg) = connectFirst(cfg0, profile)
-                tunnelManager = manager
+                if (!adopt(manager)) throw InterruptedException()
                 keeperRoute(manager, cfg)
 
                 // 2) واجهة TUN
@@ -675,8 +697,11 @@ class SshVpnService : VpnService() {
                 val builder = tunBuilder(manager, cfg, st)
                 tunCfg = cfg
 
-                val fd = builder.establish() ?: throw IllegalStateException("فشل إنشاء واجهة TUN")
-                tunFd = fd
+                // 2.99.66 (#129): جوه قفل القطع — لو المستخدم قطع في اللحظة دي مافيش واجهة تفضل مفتوحة من غير صاحب
+                val fd = synchronized(this) {
+                    if (!shouldRun) throw InterruptedException()
+                    (builder.establish() ?: throw IllegalStateException("فشل إنشاء واجهة TUN")).also { tunFd = it }
+                }
                 AppLog.i(TAG, "أُنشئت واجهة TUN (lite=${cfg.lite} MTU=$mtu lan=${st.bypassLan} ipv6Block=${st.blockIpv6} apps=${st.perAppMode}/${st.perAppList.size})")
 
                 // 3) config الخاص بـ hev-socks5-tunnel
@@ -691,23 +716,26 @@ class SshVpnService : VpnService() {
 
                 // 4) تشغيل tun2socks — المكتبة بترفض تشتغل لو فيه نسخة قديمة لسه شغّالة
                 // (ممكن تحصل لو أندرويد عمل الخدمة من جديد والعملية لسه عايشة)، فنقفلها الأول
-                stopStaleTun2socks("قبل التشغيل")
-                if (!TProxyService.TProxyStartService(configPath, fd.fd)) {
-                    AppLog.w(TAG, "رفض tun2socks العمل — أغلق أي نسخة قديمة وأعيد المحاولة")
-                    stopStaleTun2socks("بعد فشل التشغيل", force = true)
-                    Thread.sleep(300)
-                    if (!TProxyService.TProxyStartService(configPath, fd.fd))
-                        throw IllegalStateException("فشل تشغيل tun2socks")
-                }
-                nativeRunning = true
-                AppLog.i(TAG, "tun2socks اشتغل")
+                synchronized(this) {
+                    if (!shouldRun) throw InterruptedException()
+                    stopStaleTun2socks("قبل التشغيل")
+                    if (!TProxyService.TProxyStartService(configPath, fd.fd)) {
+                        AppLog.w(TAG, "رفض tun2socks العمل — أغلق أي نسخة قديمة وأعيد المحاولة")
+                        stopStaleTun2socks("بعد فشل التشغيل", force = true)
+                        Thread.sleep(300)
+                        if (!TProxyService.TProxyStartService(configPath, fd.fd))
+                            throw IllegalStateException("فشل تشغيل tun2socks")
+                    }
+                    nativeRunning = true
+                    AppLog.i(TAG, "tun2socks اشتغل")
 
-                val now = System.currentTimeMillis()
-                VpnStateHolder.updateStats {
-                    it.copy(connectedSinceMs = now, sessions = it.sessions + 1, lastConnectMs = manager.lastConnectMs)
+                    val now = System.currentTimeMillis()
+                    VpnStateHolder.updateStats {
+                        it.copy(connectedSinceMs = now, sessions = it.sessions + 1, lastConnectMs = manager.lastConnectMs)
+                    }
+                    setState(VpnStatus.CONNECTED, "متصل عبر ${connLabel(manager, cfg)}" +
+                        viaNote())
                 }
-                setState(VpnStatus.CONNECTED, "متصل عبر ${connLabel(manager, cfg)}" +
-                    viaNote())
                 AppLog.i(TAG, "✔ متصل عبر ${connLabel(manager, cfg)} (اتصال خد ${manager.lastConnectMs}ms)")
                 comboStarted()
                 com.redteam.snitunnel.net.TunnelShare.ensure(this)   // 2.99.62: لو المستخدم فاتح «شارك النفق»
@@ -717,14 +745,14 @@ class SshVpnService : VpnService() {
             } catch (e: InterruptedException) {
                 // اتقفل بإيد المستخدم
             } catch (e: Exception) {
-                if (shouldRun) {
+                val mine = synchronized(this) { if (!shouldRun) return@synchronized false
                     if (e is HuntHandoff) AppLog.w(TAG, "انقطع الاتصال ولم يعد — أسلّم الأمر إلى الصيّاد")
                     else AppLog.e(TAG, "فشل الاتصال", e)
                     recordFailure(e)
                     setState(VpnStatus.ERROR, if (e is HuntHandoff) "انقطع الاتصال — الصيّاد يبحث عن طريق | Hunting…" else "خطأ: ${e.userMessage()}")
-                    stopTunnel(keepErrorState = true)
-                    handOffToHunter(memProfileId.ifBlank { profile.id })
+                    stopTunnel(keepErrorState = true); true
                 }
+                if (mine) handOffToHunter(memProfileId.ifBlank { profile.id })
             }
         }
         worker?.start()
@@ -767,6 +795,7 @@ class SshVpnService : VpnService() {
         fun back(c: TunnelConfig): TunnelConfig {
             wait = null
             val r = reconnect(c)
+            if (!shouldRun) return r
             lastRxChangeAt = System.currentTimeMillis()
             appsForNet()
             return r
@@ -1008,18 +1037,21 @@ class SshVpnService : VpnService() {
         if (!useKeeper) return mgr.socksPort
         if (mgr.usesTeam) { keeperFailAt = System.currentTimeMillis(); return mgr.socksPort }
         val k = com.redteam.snitunnel.net.KeeperBridge(applicationInfo.nativeLibraryDir, cacheDir.absolutePath, HEV_PORT)
+        synchronized(this) { if (!shouldRun) throw InterruptedException(); keeper = k }   // 2.99.66: القطع يعرف يقفله وهو بيبدأ
         try {
             k.start()
             if (k.awaitCarrier(8_000)) {
-                keeper = k; keeperActive = true
+                keeperActive = true
                 AppLog.i(TAG, "الجلسة الدائمة تعمل ✓ — الاتصالات تبقى مفتوحة إذا انقطع الطريق إلى الخادم")
                 return HEV_PORT
             }
             AppLog.w(TAG, keeperNoAnswer(mgr) + " — يعمل الاتصال دونها، ويُعاد المحاولة كل 5 دقائق")
+        } catch (e: InterruptedException) { k.stop(); throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "الجلسة الدائمة: ${e.message} — يعمل الاتصال دونها")
         }
         k.stop()
+        synchronized(this) { if (keeper === k) keeper = null }
         keeperFailAt = System.currentTimeMillis()
         return mgr.socksPort
     }
@@ -1153,6 +1185,7 @@ class SshVpnService : VpnService() {
 
     /** الإشعار: اسم السيرفر + السرعة اللحظية + أزرار Switch / Disconnect */
     private fun updateNotification(force: Boolean = false) {
+        if (Thread.currentThread() is Worker && !shouldRun) return
         val st = VpnStateHolder.stats.value
         val fixed = pinned() != null
         val name = (if (fixed) "📌 " else "") + (com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.name ?: "SNI Tunnel")
@@ -1254,7 +1287,7 @@ class SshVpnService : VpnService() {
             tunnelManager = null
             val r = connectPinned()
             if (r != null) {
-                tunnelManager = r.first
+                if (!adopt(r.first)) return cfg
                 keeperRoute(r.first, r.second)
                 VpnStateHolder.updateStats { it.copy(connectedSinceMs = System.currentTimeMillis(), lastConnectMs = r.first.lastConnectMs) }
                 setState(VpnStatus.CONNECTED, "متصل عبر ${connLabel(r.first, r.second)}" + viaNote())
@@ -1297,11 +1330,9 @@ class SshVpnService : VpnService() {
                 tunnelManager?.disconnect()
                 tunnelManager = null
                 AppLog.i(TAG, "إعادة اتصال — محاولة $attempt")
-                val mgr = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
-                    workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
+                val mgr = newManager()
                 mgr.connect(cfg)
-                if (!shouldRun) { mgr.disconnect(); return cfg }
-                tunnelManager = mgr
+                if (!adopt(mgr)) return cfg
                 keeperRoute(mgr, cfg)
                 if (memProfileId.isNotBlank())
                     com.redteam.snitunnel.NetworkMemory.recordSuccess(this, memNet, memProfileId, mgr.lastConnectMs)
@@ -1923,7 +1954,7 @@ class SshVpnService : VpnService() {
     @Synchronized
     private fun stopTunnel(keepErrorState: Boolean = false) {
         AppLog.i(TAG, "إيقاف النفق${if (keepErrorState) " (بسبب خطأ)" else ""}")
-        shouldRun = false
+        wanted = false
         val w = worker
         worker = null; revived = false
         stayUp(false)
@@ -1943,6 +1974,8 @@ class SshVpnService : VpnService() {
         try { keeper?.stop() } catch (_: Exception) {}
         keeper = null
         keeperActive = false
+        try { opening?.disconnect() } catch (_: Exception) {}
+        opening = null
         try { tunnelManager?.disconnect() } catch (_: Exception) {}
         tunnelManager = null
         unregisterNetworkLogger()
@@ -1995,6 +2028,7 @@ class SshVpnService : VpnService() {
     }
 
     private fun setState(s: VpnStatus, msg: String) {
+        if (Thread.currentThread() is Worker && !shouldRun) return   // عامل اتلغى: الشاشة بقت بتاعة اللي بعده
         VpnStateHolder.status.value = s
         VpnStateHolder.message.value = msg
         VpnStateHolder.runningId.value = if (s == VpnStatus.CONNECTED && !wifiFast) memProfileId else ""
