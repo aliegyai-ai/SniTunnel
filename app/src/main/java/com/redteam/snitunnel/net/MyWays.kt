@@ -113,7 +113,7 @@ object MyWays {
         val own = setOf(p.vHost, p.plHost, p.hyServer, p.vServer.takeIf { p.vSecurity.equals("reality", true) }.orEmpty(), p.serverIp).map { it.trim().lowercase() }
         return when {
             WayFamily.of(p) == WayFamily.CF && WayNames.isIp(site) -> "Cloudflare"
-            site.isBlank() || WayNames.isIp(site) || site.lowercase() in own -> "خادمي"
+            site.isBlank() || site.equals("auto", true) || WayNames.isIp(site) || site.lowercase() in own -> "خادمي"
             else -> WayNames.of(site).ifBlank { "خادمي" }
         }
     }
@@ -194,7 +194,8 @@ object MyWays {
     /** اسم كتبه المستخدم بنفسه في «تعديل» أو جه في رابط. أسماء التطبيق نفسه (خادمي · …، مجرَّبة · …) مش بتتعرض: مافيهاش هو بتاع إيه */
     private fun ownName(p: ServerProfile): String {
         val n = p.name.trim()
-        val app = listOf(MyServer.PREFIX, TriedMethods.PREFIX, ConnectionHunter.HUNTER_PREFIX).any { n.startsWith(it.trim()) } || n == "خادم جديد"
+        // 2.99.70 (#137): «auto» اسم مش مفيد (وضع تلقائي من إعداد الخادم) ← يتعامل زي ما مفيش اسم، ويطلع «خادمي»
+        val app = listOf(MyServer.PREFIX, TriedMethods.PREFIX, ConnectionHunter.HUNTER_PREFIX).any { n.startsWith(it.trim()) } || n == "خادم جديد" || n.equals("auto", true)
         return if (app) "" else n.removeSuffix("(copy)").trim().take(40)
     }
 

@@ -57,6 +57,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         AppLog.i("App", "—— فُتح التطبيق ——")
+        // 2.99.70 (#136): لو التطبيق كان متصل وأُغلق فجأة (انهيار أو قفله النظام) والخدمة ماقامتش، يعود الاتصال أول ما يُفتح
+        if (com.redteam.snitunnel.AppSettings(this).wasConnected && !com.redteam.snitunnel.quick.VpnControl.isActive
+            && com.redteam.snitunnel.quick.VpnControl.hasPermission(this)) {
+            AppLog.w("App", "كان متصلاً وأُغلق — يعود الاتصال")
+            com.redteam.snitunnel.quick.VpnControl.connect(this)
+        }
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_OPEN)?.let { open.value = it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)

@@ -415,7 +415,9 @@ object WifiHunter {
         }
         _state.value = _state.value.copy(phase = s.phase, status = status, done = s.done, of = s.of, line = s.line.takeIf { it.ok },
             sites = s.sites.map { it.first to it.second.mbps }, rows = rank(s.scores, s.best), best = s.best, bytes = bytes, sec = sec, tried = s.tried, dots = dots(s.scores), now = s.now, all = s.scores,
-            fresh = if (s.phase == WifiHunterRace.Phase.MORE || s.phase == WifiHunterRace.Phase.SWEEP) s.done else _state.value.fresh)
+            // 2.99.70 (#139): عدّاد «عناوين جديدة» يتحرّك في كل مرحلة ويطابق كارت النتيجة (كان بيفضل 0 في مرحلة الفحص)
+            fresh = if (_state.value.byAddr) s.scores.filter { it.accepted && it.way.addr !in _state.value.had }.distinctBy { it.way.addr }.size
+                else if (s.phase == WifiHunterRace.Phase.MORE || s.phase == WifiHunterRace.Phase.SWEEP) s.done else _state.value.fresh)
     }
 
     private fun dots(l: List<WifiScore>) = l.map { if (it.accepted) Dot.FAST else if (it.stage == 1 && it.mbps >= WifiHunterMath.GOOD) Dot.MAYBE else Dot.SLOW }
@@ -462,7 +464,9 @@ object WifiHunter {
         val s = _state.value.copy(running = false, phase = WifiHunterRace.Phase.DONE, status = "انتهى القياس", line = o.line.takeIf { it.ok },
             rows = rank(o.scores, o.best), best = o.best, verdict = o.verdict, bytes = o.bytes, sec = (o.ms / 1000).toInt(), at = System.currentTimeMillis(),
             tried = o.tried, control = o.control, quitting = false, together = o.together, dots = dots(o.scores), now = null, all = o.scores)
-        if (o.best == null && o.line.ok && !s.udpOnly) sp(app).edit().putLong("b_${s.netKey}", s.at).apply()
+        // 2.99.70 (#135): «الشبكة بتحجب» يتسجّل بس لو الخط نفسه سليم وسريع وولا طريق فتح — مش لو الخط نفسه بطيء
+        if (o.best == null && o.line.ok && o.line.mbps >= WifiHunterMath.GOOD && o.verdict != WifiHunterMath.Verdict.LINE_SLOW && !s.udpOnly)
+            sp(app).edit().putLong("b_${s.netKey}", s.at).apply()
         _state.value = s
         AppLog.i(TAG, "انتهى على ${s.net}: ${o.verdict} · الخط ${f1(o.line.mbps)} Mbps · ${s.sec} ثانية · ${o.bytes / 1_000_000} MB · ${o.tried} طريقاً، ${s.accepted} مقبول · " + (o.control?.let { "نوع آخر: ${it.way.label} ${f1(it.mbps)} · " } ?: "") +
             s.rows.take(6).joinToString(" | ") { "${it.way.label} ${f1(it.mbps)}" })

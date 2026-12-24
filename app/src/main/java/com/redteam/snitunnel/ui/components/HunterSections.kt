@@ -118,7 +118,8 @@ fun WifiHunterPanel(serverKey: String?, netKey: String, here: Boolean) {
                 val t = team
                 if (t != null) Connected(t, s) else Found(s)
                 if (s.numbers) GroupsCard(s.circles.ifEmpty { kept.circles() }, s.groups.ifEmpty { kept.rows() })
-                if (t != null || remember(s.rows, s.udpOnly) { WifiHunter.teamOf(s).first.size > 1 }) ParallelCard(t, s)
+                // 2.99.70 (#134): كارت «السرب» يظهر كمان لو فيه عناوين بطيئة كفاية، حتى لو أقل من اتنين وصلوا الحد
+                if (t != null || remember(s.rows, s.udpOnly, s.slow) { WifiHunter.teamOf(s).first.size > 1 || WifiHunter.swarmOf(s) > SwarmBrain.BASE + 1 }) ParallelCard(t, s)
                 TextButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ابدأ من جديد") }
             }
             else -> {

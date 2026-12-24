@@ -102,6 +102,7 @@ private fun CellHunt(key: String?, wifiNow: Boolean, onRings: () -> Unit, onWays
     val stops = rememberStops(netKey, turn, hunt.running, moves = snapshotFlow { live.tick }) { HuntMap.loadCell(ctx, netKey) }.orEmpty()
     val here = stops.firstOrNull { it.st == HuntMap.St.HERE }
     var open by rememberKept("Hunt.open") { "" }
+    var askReset by remember { mutableStateOf(false) }   // 2.99.70 (#140): تأكيد قبل مسح تقدّم البحث
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(hunt.waitUntil) { while (hunt.waitUntil > System.currentTimeMillis()) { now = System.currentTimeMillis(); delay(1000) }; now = System.currentTimeMillis() }
 
@@ -144,9 +145,15 @@ private fun CellHunt(key: String?, wifiNow: Boolean, onRings: () -> Unit, onWays
             if (waiting && hunt.waitWhy != "budget") add("ابحث الآن" to { ConnectionHunter.searchNow() })
             if (!busy && !wifiNow && key != null) {
                 if (ready != null) add("أكمل البحث عن طرق جديدة" to { start(true) })
-                if (began) add("ابدأ من المجموعة الأولى" to { HuntRings.resetAll(ctx, netKey); start(true) })
+                if (began) add("ابدأ من المجموعة الأولى" to { askReset = true })
             }
         })
+    if (askReset) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { askReset = false },
+        title = { Text("ابدأ من المجموعة الأولى؟") },
+        text = { Text("سيُمسح تقدّم البحث الحالي ونتائج المجموعات على هذه الشبكة، ويبدأ من جديد. الطرق المحفوظة في «طرقي» تبقى كما هي.") },
+        confirmButton = { TextButton(onClick = { askReset = false; HuntRings.resetAll(ctx, netKey); start(true) }) { Text("ابدأ من جديد") } },
+        dismissButton = { TextButton(onClick = { askReset = false }) { Text("رجوع") } })
     if (busy) BackgroundNote()
     if (wifiNow && !busy) Hint("هذا البحث يعمل على بيانات الجوال. أوقف الواي فاي لتشغيله.")
     if (!busy) hunt.error?.let { Text(it, fontSize = 14.sp, lineHeight = 21.sp, color = BrandError) }

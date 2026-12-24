@@ -488,7 +488,14 @@ object ConnectionHunter {
                     finish("تعمل الآن على $netLabel: ${works.joinToString(" و")} — توقّف الصيّاد")
                     return
                 }
-                if (racer!!.serverDown) { WifiHunter.notBlocked(app, netKey); finish("الشبكة تعمل لكن خادمك لا يردّ من أي طريق — تحقق من أنه يعمل، ثم أعد البحث"); return }
+                if (racer!!.serverDown) {
+                    WifiHunter.notBlocked(app, netKey)
+                    // 2.99.70 (#133): كل الطرق محجوبة إلا DNS (المنفذ 53) ← نوضّح الملاذ الأخير بدل «لا يردّ» المجرّدة
+                    val msg = if (HunterTools.dnsEscape(app, netKey))
+                        "كل الطرق إلى خادمك محجوبة على $netLabel إلا DNS (المنفذ 53). الملاذ الأخير نفق DNS — يحتاج تشغيل خدمته على خادمك (راجع التقرير)"
+                    else "الشبكة تعمل لكن خادمك لا يردّ من أي طريق — تحقق من أنه يعمل، ثم أعد البحث"
+                    finish(msg); return
+                }
                 // 2.81: اللي طلع شغّال الآن على الشبكة دي ← تلقيح
                 TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.forEach { pollen += it.profile }
                 // 2.99.50 (#100): المحقّق — نوع الحجب هنا إيه بالظبط (لو خدمة الشاهد متركّبة على الخادم)

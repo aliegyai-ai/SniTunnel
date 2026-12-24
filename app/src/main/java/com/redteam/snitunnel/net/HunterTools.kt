@@ -58,6 +58,18 @@ object HunterTools {
     fun netFresh(app: Context, netKey: String) =
         netResult(app, netKey)?.let { System.currentTimeMillis() - it.optLong("at") < NET_TTL } == true
 
+    /**
+     * 2.99.70 (#133): شرط «ملاذ DNS» — كل الطرق إلى الخادم محجوبة إلا DNS (المنفذ 53).
+     * بيتقري من آخر فحص طبيب شبكة محفوظ (لو موجود)، فلو مفيش أو قديم بيرجّع false بأمان.
+     */
+    fun dnsEscape(app: Context, netKey: String): Boolean {
+        val o = netResult(app, netKey) ?: return false
+        if (System.currentTimeMillis() - o.optLong("at") > NET_TTL) return false
+        val cf = o.optString("cf443").let { it == "OK" || it == "WARN" } || o.optString("cf80").let { it == "OK" || it == "WARN" }
+        val dns53 = o.optString("udp").let { it == "OK" || it == "WARN" } || o.optString("dns") != "FAIL"
+        return o.optString("direct") == "FAIL" && !cf && dns53
+    }
+
     /** [cfHost]: عنوان Cloudflare اتأكدنا إنه بيرد (من فحص المنافذ) — لفحص الشهادة بـ Nmap */
     suspend fun netCheck(app: Context, netKey: String, cfHost: String?): JSONObject = withContext(Dispatchers.IO) {
         val m = runCatching { NetworkDoctor.forHunter(app) }.getOrElse {

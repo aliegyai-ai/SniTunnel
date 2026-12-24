@@ -196,13 +196,14 @@ fun SpeedScreen(onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text("مباشر", fontWeight = FontWeight.SemiBold)
                             Text(mbps(r.directMbps), style = MaterialTheme.typography.titleLarge)
-                            Text("Ping ${r.directPing ?: "—"} ms · Jitter ${r.directJitter ?: "—"} ms", fontSize = 11.sp)
-                            if (r.directFails > 0) Text("${r.directFails}/8 requests failed", fontSize = 11.sp, color = BrandWarn)
+                            // 2.99.70 (#138): نصوص فصحى بدل الإنجليزي
+                            Text("زمن الاستجابة ${r.directPing ?: "—"} ms · تذبذب ${r.directJitter ?: "—"} ms", fontSize = 11.sp)
+                            if (r.directFails > 0) Text("فشل ${r.directFails} من 8 طلبات", fontSize = 11.sp, color = BrandWarn)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text("Tunnel${if (r.server.isNotBlank()) " · ${r.server}" else ""}", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("عبر النفق${if (r.server.isNotBlank()) " · ${r.server}" else ""}", fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text(mbps(r.tunnelMbps), style = MaterialTheme.typography.titleLarge, color = BrandPrimary)
-                            Text("Ping ${r.tunnelPing ?: "—"} ms", fontSize = 11.sp)
+                            Text("زمن الاستجابة ${r.tunnelPing ?: "—"} ms", fontSize = 11.sp)
                         }
                     }
                     if (r.directMbps != null && r.tunnelMbps != null && r.directMbps > 0) {
