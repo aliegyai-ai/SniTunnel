@@ -219,6 +219,8 @@ fun ServersScreen(
         scope.launch { snackbar.showSnackbar("سيحاول التطبيق على «${w.title}» وحدها حتى تلغي التثبيت") }
     }
     fun remove(w: MyWay) { MyWays.delete(ctx, w); openWay = ""; turn++ }
+    /** الرابط بيشيل الاسم اللي على السطر، مش اسم التطبيق الداخلي («مجرَّبة · …») */
+    fun share(w: MyWay) { shareTarget = w.profile.copy(name = w.name) }
 
     pendingDelete?.let { d ->
         AlertDialog(
@@ -323,10 +325,10 @@ fun ServersScreen(
                     itemsIndexed(few, key = { _, w -> w.id }) { i, w ->
                         val top = if (i == 0) 20.dp else 0.dp; val bottom = if (i == few.lastIndex) 20.dp else 0.dp
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(SigSurface)) {
-                            WayItem(w, openWay == w.id, { openWay = if (openWay == w.id) "" else w.id }) {
+                            WayItem(w, openWay == w.id, { openWay = if (openWay == w.id) "" else w.id }, share = { share(w) }) {
                                 WayDetails(w, wayFacts(w, pg.nets, name), pinned = pinnedId != null && pinnedId in w.profileIds, busy = status == VpnStatus.CONNECTING,
                                     connect = { connect(w) }, pin = { pin(w) }, rename = { MyWays.rename(ctx, w, it); turn++ }) {
-                                    WayMore(w, results[w.key], w.key in testingIds, onTest = { test(w) }, onShare = { shareTarget = w.profile },
+                                    WayMore(w, results[w.key], w.key in testingIds, onTest = { test(w) }, onShare = { share(w) },
                                         onEdit = w.profileIds.firstOrNull()?.let { id -> { onEdit(id) } }, onDelete = { if (AppSettings(ctx).confirmDelete || w.profileIds.size > 1) pendingDelete = w else remove(w) })
                                 }
                             }
@@ -455,28 +457,27 @@ private fun WayMore(w: MyWay, result: TestResult?, testing: Boolean, onTest: () 
 @Composable
 private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    var full by remember { mutableStateOf(false) }
-    val link = remember(p, full) { if (full) ShareLink.exportFull(p) else ShareLink.export(p) }
-    val standard = !link.startsWith(ShareLink.APP_SCHEME)
+    // القياسي بيفتح في التطبيقات التانية، بس لو الطريق فيه حيلة الكامل هو الافتراضي عشان ماتضيعش (2.99.67، problems.md #131)
+    val plain = remember(p) { ShareLink.plain(p) }
+    var full by remember(p) { mutableStateOf(plain == null || ShareLink.tricky(p)) }
+    val link = remember(p, full) { plain?.takeIf { !full } ?: ShareLink.exportFull(p) }
     val qr = remember(link) { com.redteam.snitunnel.ui.components.QrCode.encode(link) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (qr != null) {
                     Image(qr.asImageBitmap(), "QR", Modifier.size(240.dp).clip(RoundedCornerShape(8.dp)))
                 } else {
-                    Text("Link too long for a QR code — use Copy | الرابط أطول من سعة QR، استخدم النسخ.",
+                    Text("الرابط أطول من سعة رمز QR، استخدم النسخ.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(if (standard) "رابط قياسي" else "SNI Tunnel full config", fontSize = 12.sp,
+                Text(if (full) "رابط كامل، يفتح في SNI Tunnel فقط" else "رابط قياسي، يفتح في التطبيقات الأخرى أيضاً", fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary)
-                Text("This link contains the server credentials. Share it only with people you trust. | يحتوي الرابط على بيانات الدخول للخادم، شاركه مع من تثق به فقط.",
-                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (standard) {
-                    TextButton(onClick = { full = true }) { Text("استخدام إعداد SNI Tunnel الكامل بدلاً من ذلك") }
-                }
+                Text("يحتوي الرابط على بيانات الدخول إلى خادمك، فشاركه مع من تثق به فقط.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (plain != null) TextButton(onClick = { full = !full }) { Text(if (full) "استخدم الرابط القياسي" else "استخدم الرابط الكامل") }
             }
         },
         confirmButton = {
@@ -488,7 +489,7 @@ private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
                 }) { Text("نسخ") }
                 TextButton(onClick = {
                     val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
-                    ctx.startActivity(Intent.createChooser(i, "مشاركة الخادم").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    ctx.startActivity(Intent.createChooser(i, "مشاركة الطريق").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }) { Text("مشاركة") }
             }
         },

@@ -18,6 +18,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -111,26 +113,27 @@ private fun mark(w: MyWay): Triple<String, String, Color> = when {
     else -> Triple("", "لم تُجرَّب", SigMuted)
 }
 
-/** سطر طريق: حرباء بلون عائلته، واسمه ونوعه، وعنوانه، وسرعته أو حالته */
+/** سطر طريق: حرباء بلون عائلته، واسمه ونوعه، وعنوانه، وسرعته أو حالته. [share] = علامة مشاركة على السطر نفسه (2.99.67، problems.md #131) */
 @Composable
-fun WayRow(w: MyWay, modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
+fun WayRow(w: MyWay, modifier: Modifier = Modifier, selected: Boolean = false, share: (() -> Unit)? = null, onClick: () -> Unit) {
     val l = w.family.look(); val on = w.state == WayState.ON; val (big, small, ink) = mark(w); val wide = LocalDensity.current.fontScale > 1.15f
     Row(modifier.fillMaxWidth().background(if (on) l.tint.copy(alpha = 0.42f) else if (selected) SigLimeDim else Color.Transparent).clickable(onClick = onClick)
-        .semantics { stateDescription = if (on) "متصل بها الآن" else small }.padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ChameleonIcon(l.skin, Modifier.size(58.dp, 39.dp).alpha(if (w.state == WayState.OFF) 0.35f else 1f))
+        .semantics { stateDescription = if (on) "متصل بها الآن" else small }.padding(start = 12.dp, end = if (share != null) 2.dp else 12.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ChameleonIcon(l.skin, Modifier.padding(end = 12.dp).size(58.dp, 39.dp).alpha(if (w.state == WayState.OFF) 0.35f else 1f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(w.name, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (!wide) KindChip(w.kind, w.family)
             }
             if (wide) KindChip(w.kind, w.family)   // خط كبير: النوع في سطر لوحده، والاسم مايتقصّش
-            SiteText(w.addr, 13, SigMuted, Modifier.fillMaxWidth())
+            SiteText(w.addr, 13, SigMuted, Modifier.fillMaxWidth(), lines = 2)
         }
-        Column(horizontalAlignment = Alignment.End) {
+        Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
             if (big.isNotEmpty()) Text(big, style = big(24), color = ink, maxLines = 1)
             Text(small, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
         }
+        if (share != null) IconButton(onClick = share, modifier = Modifier.size(42.dp, 48.dp)) { Icon(Icons.Filled.Share, "مشاركة ${w.title}", Modifier.size(22.dp), tint = SigLime) }
     }
 }
 
@@ -166,10 +169,10 @@ fun WayDetails(w: MyWay, facts: List<Pair<String, String>>, pinned: Boolean, bus
 
 /** سطر بيتفتح ويتقفل */
 @Composable
-fun WayItem(w: MyWay, open: Boolean, toggle: () -> Unit, details: @Composable () -> Unit) {
+fun WayItem(w: MyWay, open: Boolean, toggle: () -> Unit, share: (() -> Unit)? = null, details: @Composable () -> Unit) {
     val still = reducedMotion()
     Column(Modifier.fillMaxWidth()) {
-        WayRow(w, onClick = toggle)
+        WayRow(w, share = share, onClick = toggle)
         AnimatedVisibility(open, enter = if (still) fadeIn(snap()) else expandVertically(tween(220)) + fadeIn(tween(220)), exit = if (still) fadeOut(snap()) else shrinkVertically(tween(180)) + fadeOut(tween(120))) { details() }
     }
 }

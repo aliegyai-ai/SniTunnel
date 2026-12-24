@@ -72,10 +72,10 @@ internal fun f1(x: Double) = (if (x >= 100) "%.0f" else "%.1f").format(java.util
 internal fun ltr(s: String) = "\u2066$s\u2069"
 internal fun big(size: Int) = TextStyle(fontFamily = TitleFont, fontSize = size.sp, lineHeight = (size * 1.1f).sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))   // Lalezar بيسيب فراغ كبير تحته من غيرها
-/** اسم موقع: من الشمال لليمين، ولازق في يمين مكانه زي باقي الشاشة */
+/** اسم موقع: من الشمال لليمين، ولازق في يمين مكانه زي باقي الشاشة. [lines] = 2 ← العنوان الطويل ينزل سطر عند المنفذ بدل ما يتقصّ */
 @Composable
-internal fun SiteText(name: String, size: Int, color: Color, modifier: Modifier) =
-    Text(name, style = mono(name).copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right), fontSize = size.sp, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = modifier)
+internal fun SiteText(name: String, size: Int, color: Color, modifier: Modifier, lines: Int = 1) =
+    Text(if (lines > 1) name.replace(":", "\u200B:").replace("-", "-\u2060") else name, style = mono(name).copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right), fontSize = size.sp, color = color, maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
 /** زرار الشاشة الأساسي */
 @Composable

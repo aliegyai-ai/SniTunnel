@@ -128,7 +128,8 @@ object ShareLink {
             name = l.name.ifBlank { "${l.host}:${l.port ?: ""}".trimEnd(':') },
             protocol = if (proto == "vless") ProtocolType.VLESS else ProtocolType.TROJAN,
             vUuid = if (proto == "vless") l.userInfo else "",
-            vPassword = if (proto == "trojan") l.userInfo else ""
+            vPassword = if (proto == "trojan") l.userInfo else "",
+            vMux = g("mux") != "0"
         )
         val (p, err) = applyStream(
             base, l.host, l.port,
@@ -248,7 +249,13 @@ object ShareLink {
     // ───────────────────────── التصدير ─────────────────────────
 
     /** لينك قياسي (vless/trojan/ss) لو الإعداد يتحوّل له بدون فقد، وإلا snitunnel:// الكامل */
-    fun export(p: ServerProfile): String = standard(p) ?: exportFull(p)
+    fun export(p: ServerProfile): String = plain(p)?.takeIf { !tricky(p) } ?: exportFull(p)
+
+    /** اللينك القياسي اللي التطبيقات التانية بتفهمه، أو null لو النوع ده مالوش لينك قياسي */
+    fun plain(p: ServerProfile): String? = standard(p)
+
+    /** 2.99.67 (problems.md #131): حيل مالهاش مكان في اللينك القياسي. من غيرها الطريق ممكن مايفتحش عند اللي استلمه */
+    fun tricky(p: ServerProfile) = p.vFragment || p.vSniMixed || p.vEch || p.vPayload.isNotBlank()
 
     fun exportFull(p: ServerProfile): String {
         val o = p.toJson().apply { remove("id"); remove("credId") }
@@ -276,7 +283,9 @@ object ShareLink {
                 "path" to (if (withPath) p.vPath.ifBlank { "/" } else ""),
                 "serviceName" to (if (net == "grpc") p.vServiceName else ""),
                 "authority" to (if (net == "grpc") p.vHost else ""),
-                "mode" to (if (net == "xhttp") p.vXhttpMode else "")
+                "mode" to (if (net == "xhttp") p.vXhttpMode else ""),
+                // 2.99.67: مش من الصيغة القياسية. التطبيقات التانية بتتجاهل الخانة اللي ماتعرفهاش
+                "mux" to (if (p.vMux || net == "grpc" || net == "xhttp" || p.vFlow.isNotBlank()) "" else "0")
             )
         }
         return when (p.protocol) {
