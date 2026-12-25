@@ -433,6 +433,7 @@ object ConnectionHunter {
         // 2.81: اللي نجح أو شغّال — بيتلقّح في الطرق التانية أول الجولة الجاية
         val pollen = ArrayList<ServerProfile>()
         var racer: Racer? = null
+        var resumed = false
         while (currentCoroutineContext().isActive) {
             if (connectedSinceStart()) { finish("تم الاتصال — توقّف الصيّاد"); return }
             if (!online(app)) {
@@ -466,35 +467,44 @@ object ConnectionHunter {
             // 2.99.52: أول جولة = سباق الافتتاح: اللي اشتغل قبل كده + كل أشكال الطريق المباشر + Cloudflare، كله مع بعض
             if (round == 1) {
                 racer = Racer(app, group, netKey, netLabel, serverIp, bases, triedThisNet, link, ::connectedSinceStart)
-                station = HuntLog.OPEN; HuntLog.enter(app, netKey, HuntLog.OPEN, "ما نجح من قبل والطرق المباشرة")
-                val end = racer!!.opening()
-                account(app, netKey)
-                if (end == RaceRun.End.NO_INTERNET) {
-                    if (!waitInternet(app, netKey, netLabel)) { finish("لا يوجد اتصال بالإنترنت على $netLabel — توقّف الصيّاد"); return }
-                    round = 0; continue
-                }
-                // الشبكة غابت لحظة والسباق وقف في نصه: لما ترجع نبدأه من الأول، مش نعدّي للدواير من غيره
-                if (end == RaceRun.End.STOPPED && racer!!.lostNet) round = 0
-                if (end == RaceRun.End.STOPPED) continue   // اتصل، أو الشبكة اتغيّرت، أو كفاية — أول الدايرة بتقرّر
-                val total = _state.value.found.size
-                if (total > 0) {
-                    finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «طرقي»)")
-                    return
-                }
-                // 2.99.53 (#107): طريقة محفوظة ردّت رد حقيقي = المستخدم عنده طريق شغّال. قبلها كان بيلف على كل الدواير (في المعمل 5–6 دقايق)
-                // ويقول «دون طرق جديدة» من غير ما يذكرها
-                val works = racer!!.oldWorking()
-                if (works.isNotEmpty() && !fresh) {
-                    finish("تعمل الآن على $netLabel: ${works.joinToString(" و")} — توقّف الصيّاد")
-                    return
-                }
-                if (racer!!.serverDown) {
-                    WifiHunter.notBlocked(app, netKey)
-                    // 2.99.70 (#133): كل الطرق محجوبة إلا DNS (المنفذ 53) ← نوضّح السبب بدل «لا يردّ» المجرّدة (مفيش عميل نفق DNS في التطبيق من 2.99.47)
-                    val msg = if (HunterTools.dnsEscape(app, netKey))
-                        "كل الطرق إلى خادمك محجوبة على $netLabel إلا DNS (المنفذ 53). لا يوجد في التطبيق حالياً طريق يعمل عبر DNS — جرّب شبكة أخرى"
-                    else "الشبكة تعمل لكن خادمك لا يردّ من أي طريق — تحقق من أنه يعمل، ثم أعد البحث"
-                    finish(msg); return
+                // 2.99.72 (#141): «أكمل البحث» بعد سباق افتتاحي كامل من قريب ← على المجموعات على طول، من غير ما يعيده كله
+                resumed = !wantLink && HuntRings.openedRecently(app, netKey) &&
+                    (fresh || HuntMap.loadCell(app, netKey).any { it.done > 0 || it.st == HuntMap.St.DONE })
+                if (resumed) {
+                    update { it.copy(net = netLabel, round = 1) }
+                    AppLog.i("Hunter", "يكمل من المجموعات: السباق الافتتاحي خلص على $netLabel من قريب")
+                } else {
+                    station = HuntLog.OPEN; HuntLog.enter(app, netKey, HuntLog.OPEN, "ما نجح من قبل والطرق المباشرة")
+                    val end = racer!!.opening()
+                    account(app, netKey)
+                    if (end == RaceRun.End.DONE) HuntRings.markOpened(app, netKey)
+                    if (end == RaceRun.End.NO_INTERNET) {
+                        if (!waitInternet(app, netKey, netLabel)) { finish("لا يوجد اتصال بالإنترنت على $netLabel — توقّف الصيّاد"); return }
+                        round = 0; continue
+                    }
+                    // الشبكة غابت لحظة والسباق وقف في نصه: لما ترجع نبدأه من الأول، مش نعدّي للدواير من غيره
+                    if (end == RaceRun.End.STOPPED && racer!!.lostNet) round = 0
+                    if (end == RaceRun.End.STOPPED) continue   // اتصل، أو الشبكة اتغيّرت، أو كفاية — أول الدايرة بتقرّر
+                    val total = _state.value.found.size
+                    if (total > 0) {
+                        finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «طرقي»)")
+                        return
+                    }
+                    // 2.99.53 (#107): طريقة محفوظة ردّت رد حقيقي = المستخدم عنده طريق شغّال. قبلها كان بيلف على كل الدواير (في المعمل 5–6 دقايق)
+                    // ويقول «دون طرق جديدة» من غير ما يذكرها
+                    val works = racer!!.oldWorking()
+                    if (works.isNotEmpty() && !fresh) {
+                        finish("تعمل الآن على $netLabel: ${works.joinToString(" و")} — توقّف الصيّاد")
+                        return
+                    }
+                    if (racer!!.serverDown) {
+                        WifiHunter.notBlocked(app, netKey)
+                        // 2.99.70 (#133): كل الطرق محجوبة إلا DNS (المنفذ 53) ← نوضّح السبب بدل «لا يردّ» المجرّدة (مفيش عميل نفق DNS في التطبيق من 2.99.47)
+                        val msg = if (HunterTools.dnsEscape(app, netKey))
+                            "كل الطرق إلى خادمك محجوبة على $netLabel إلا DNS (المنفذ 53). لا يوجد في التطبيق حالياً طريق يعمل عبر DNS — جرّب شبكة أخرى"
+                        else "الشبكة تعمل لكن خادمك لا يردّ من أي طريق — تحقق من أنه يعمل، ثم أعد البحث"
+                        finish(msg); return
+                    }
                 }
                 // 2.81: اللي طلع شغّال الآن على الشبكة دي ← تلقيح
                 TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.forEach { pollen += it.profile }
@@ -709,7 +719,9 @@ object ConnectionHunter {
                 return
             }
             if (wide) {
-                val works = racer?.oldWorking().orEmpty()   // 2.99.53: بحث عن الجديد بالذات ومالقاش — اللي شغّال أصلاً يتقال برضه
+                // 2.99.53: بحث عن الجديد بالذات ومالقاش — اللي شغّال أصلاً يتقال برضه (2.99.72: ولو السباق ماتعادش، من «الطرق المجرَّبة»)
+                val works = racer?.oldWorking().orEmpty().ifEmpty { if (!resumed) emptyList() else
+                    TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.map { ComboLife.routeLabel(it.profile) }.distinct() }
                 finish("انتهت كل المجموعات على $netLabel دون طرق جديدة — توقّف الصيّاد. " +
                     if (works.isEmpty()) "شغّله ثانيةً لتبدأ من جديد" else "ما زالت تعمل: ${works.joinToString(" و")}")
                 return

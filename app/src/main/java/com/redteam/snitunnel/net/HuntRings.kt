@@ -333,9 +333,14 @@ object HuntRings {
         val o = st(ctx, netKey)
         o.put("ex", org.json.JSONObject())
         save(ctx, netKey, o)
-        sp(ctx).edit().remove("dbcool_$netKey").remove("minepos_$netKey").apply()
+        sp(ctx).edit().remove("dbcool_$netKey").remove("minepos_$netKey").remove("open_$netKey").apply()
         HuntLog.clear(ctx, netKey)
     }
+
+    /** 2.99.72 (#141): السباق الافتتاحي خلص كامل على الشبكة دي — «أكمل البحث» خلال نص ساعة مايعيدوش */
+    fun markOpened(ctx: Context, netKey: String) = sp(ctx).edit().putLong("open_$netKey", System.currentTimeMillis()).apply()
+    fun openedRecently(ctx: Context, netKey: String) =
+        System.currentTimeMillis() - sp(ctx).getLong("open_$netKey", 0L) in 0L until 30 * 60_000L
 
     /** 2.99.61: المجموعات اللي خلصت على الشبكة دي وامتى (اللي عدّى عليها يوم بترجع متاحة) */
     fun finished(ctx: Context, netKey: String): Map<String, Long> = (st(ctx, netKey).optJSONObject("ex") ?: JSONObject()).let { ex ->
