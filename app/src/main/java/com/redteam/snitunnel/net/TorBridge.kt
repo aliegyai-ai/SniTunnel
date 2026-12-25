@@ -33,10 +33,13 @@ class TorBridge(private val socksPort: Int) {
             check(owner == null || owner === this) { "Tor يعمل في اتصال آخر — أوقفه أولاً" }
             owner = this
         }
-        val pt = IPtProxy.IPtProxy.newController(File(ctx.cacheDir, "pt").apply { mkdirs() }.absolutePath,
+        // 2.99.77 (#145): المسح قبل newController لأنها هي التي تفتح ملف السجل
+        val stateDir = File(ctx.cacheDir, "pt").apply { mkdirs() }
+        File(stateDir, IPtProxy.IPtProxy.LogFileName).delete()
+        val pt = IPtProxy.IPtProxy.newController(stateDir.absolutePath,
             true, false, "INFO", null)   // 2.99.76: السجل مفعّل (العناوين محجوبة فيه) لمعرفة سبب الفشل
         controller = pt
-        ptLog = File(pt.stateDir(), IPtProxy.IPtProxy.LogFileName).apply { delete() }
+        ptLog = File(pt.stateDir(), IPtProxy.IPtProxy.LogFileName)
         pt.start(IPtProxy.IPtProxy.Snowflake, "")
         val ptPort = pt.port(IPtProxy.IPtProxy.Snowflake)
 

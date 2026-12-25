@@ -105,7 +105,7 @@ object ServerTester {
             catch (e: Exception) { return fail(steps, e) }
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
-            protector = noProtect, nativeLibDir = nativeLibDir,
+            protector = noProtect, nativeLibDir = nativeLibDir, networkDns = { DnsttBridge.networkDns(ctx) },
             workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true
         )
         val t0 = System.nanoTime()
@@ -154,7 +154,7 @@ object ServerTester {
         val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }) }
             catch (e: Exception) { return LightResult(false, 0, null, 0, e.describe()) }
         val port = java.net.ServerSocket(0).use { it.localPort }
-        val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = nativeLibDir,
+        val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = nativeLibDir, networkDns = { DnsttBridge.networkDns(ctx) },
             workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
         try {
             try { mgr.connect(cfg) } catch (e: Exception) { return LightResult(false, 0, null, 0, "لم يتصل: ${e.describe()}") }
@@ -216,7 +216,7 @@ object ServerTester {
             catch (e: Exception) { return VerifyResult(false, "الإعداد نفسه فيه مشكلة: ${e.describe()}", 0, 0, 0, 0, null) }
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
-            protector = noProtect, nativeLibDir = nativeLibDir,
+            protector = noProtect, nativeLibDir = nativeLibDir, networkDns = { DnsttBridge.networkDns(ctx) },
             workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
         tunnel.set(mgr)
         var bytes = 0L; var sitesOk = 0; var tried = 0; var badPoints = 0

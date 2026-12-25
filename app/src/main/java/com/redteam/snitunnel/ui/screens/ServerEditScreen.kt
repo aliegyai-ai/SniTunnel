@@ -231,6 +231,7 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
     SectionCard("الاتصال", Icons.Filled.Lan) {
         val resolverOpts = listOf(
             Opt("UDP|auto", "تلقائي", "DNS الشبكة، ثم البدائل تلقائياً"),
+            Opt("UDP|network", "DNS الشبكة (فودافون)", "على بيانات فودافون يستخدم DNS فودافون نفسها أولاً"),
             Opt("DoH|https://dns.google/dns-query", "Google DoH"),
             Opt("DoH|https://cloudflare-dns.com/dns-query", "Cloudflare DoH"),
             Opt("DoH|https://dns.quad9.net/dns-query", "Quad9 DoH"),
@@ -249,7 +250,7 @@ private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onCh
             .filter { it.isNotBlank() && it != "t." }.distinct()
         ComboField("خادم الأسماء", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
         Hint("DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى. " +
-            "«تلقائي» يجرّب Google وCloudflare ثم DNS الشبكة ثم DoH.")
+            "«تلقائي» يجرّب DNS الشبكة ثم Google وCloudflare ثم DoH.")
     }
     SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         UdpgwFields(p, onChange)

@@ -34,6 +34,16 @@ class DnsttBridge(
         private const val TAG = "DNSTT"
         /** قيمة خاصة في خانة Resolver = استخدم DNS الشبكة الحالية */
         const val AUTO = "auto"
+        /** 2.99.77 (#146): DNS الشبكة الحالية أولاً — على بيانات فودافون هو DNS فودافون نفسها */
+        const val NETWORK = "network"
+
+        /** عناوين DNS للشبكة الفعلية (من غير الـ VPN) بصيغة ip:53 */
+        fun networkDns(ctx: android.content.Context): List<String> = runCatching {
+            val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+            val net = com.redteam.snitunnel.NetworkMemory.physical(ctx) ?: cm.activeNetwork
+            net?.let { cm.getLinkProperties(it) }?.dnsServers.orEmpty()
+                .filter { it.address.size == 4 }.mapNotNull { it.hostAddress }.map { "$it:53" }
+        }.getOrDefault(emptyList())
 
         val DOH_FALLBACKS = listOf(
             "https://dns.google/dns-query",
@@ -43,16 +53,18 @@ class DnsttBridge(
 
         /**
          * قايمة المحاولات بالترتيب (mode, resolver): اختيار المستخدم الأول، وبعده
-         * أحسن resolvers لقاها الباحث على الشبكة دي، وبعده Google وDNS الشبكة، وبعده DoH — من غير تكرار.
+         * أحسن resolvers لقاها الباحث على الشبكة دي، وبعده DNS الشبكة ثم Google وCloudflare، وبعده DoH — من غير تكرار.
          */
         fun candidates(mode: String, resolver: String, networkDns: List<String>, scanned: List<String> = emptyList()): List<Pair<String, String>> {
             val out = mutableListOf<Pair<String, String>>()
             val r = resolver.trim()
-            val auto = r.isEmpty() || r.equals(AUTO, true)
+            val network = r.equals(NETWORK, true)
+            val auto = network || r.isEmpty() || r.equals(AUTO, true)
             if (!auto) out += mode to r
+            if (network) networkDns.forEach { out += "UDP" to it }
             scanned.forEach { out += "UDP" to it }
-            if (auto) { out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53" }
             networkDns.forEach { out += "UDP" to it }
+            if (auto) { out += "UDP" to "8.8.8.8:53"; out += "UDP" to "1.1.1.1:53" }
             DOH_FALLBACKS.forEach { out += "DoH" to it }
             return out.distinct()
         }
