@@ -78,6 +78,15 @@ object CardGen {
             vMux = false, username = cred.sshUser, password = cred.sshPass)
     }?.takeIf { card.ip.isNotBlank() }
 
+    /** 2.99.74: DNSTT من البطاقة (الملاذ الأخير) — محتاج حساب النفق والدومين المفوّض ومفتاحه العام */
+    fun dnsttTemplate(cred: ServerCredentials, card: ServerCard): ServerProfile? = card.dns
+        ?.takeIf { it.engine == "dnstt" && it.domain.isNotBlank() && it.pubkey.isNotBlank() && cred.sshUser.isNotBlank() }
+        ?.let { d ->
+            ServerProfile(name = "gen", protocol = ProtocolType.SSH_DNSTT, credId = cred.id, serverIp = card.ip,
+                username = cred.sshUser, password = cred.sshPass, hostKeyFingerprint = cred.hostKey,
+                plUdpgwPort = card.ssh?.udpgw ?: 7300, dnsttNameserver = d.domain, dnsttPubkey = d.pubkey)
+        }
+
     // ───────────────────────── البايلود المتطوّر ─────────────────────────
 
     /** الجيل الأول: قوالب Payload Lab (من غير CONNECT) */

@@ -31,6 +31,8 @@ import java.security.Security
 class TunnelManager(
     private val protector: Protector,
     private val nativeLibDir: String = "",
+    /** سيرفرات DNS بتاعة الشبكة الحالية (لـ DNSTT) — بتتجاب وقت الاتصال */
+    private val networkDns: () -> List<String> = { emptyList() },
     /** مجلد قابل للكتابة (config بتاع xray) */
     private val workDir: String = "",
     /** منفذ SOCKS المحلي — 1080 للاتصال، ومنفذ حر لكل اختبار */
@@ -90,6 +92,9 @@ class TunnelManager(
     /** Hysteria2 — من 2.99 بمحرّك Xray بس (libhysteria.so اتشال) */
     @Volatile private var hysteriaX: com.redteam.snitunnel.net.XrayHyBridge? = null
     @Volatile private var awg: com.redteam.snitunnel.net.AwgBridge? = null
+    /** DNSTT: dnstt-client بيفتح منفذ محلي والـ SSH بيعدّي جواه — بطيء، فحص الصحة محتاج مهلة أطول */
+    @Volatile private var dnsttBridge: com.redteam.snitunnel.net.DnsttBridge? = null
+    val usesDnstt: Boolean get() = dnsttBridge != null
     /** 2.99.3: «حد السرعة» شغّال على الاتصال ده؟ ← QUIC (UDP 443) من التطبيقات بيتمنع (Xray وSSH؛ Hysteria2 وAmneziaWG جوه الجسر) */
     private val limitOn: Boolean get() = speedLimited && com.redteam.snitunnel.net.SpeedLimit.isActive()
     /** AmneziaWG: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه */
@@ -135,7 +140,7 @@ class TunnelManager(
         com.redteam.snitunnel.net.NativeReaper.killOrphans(nativeLibDir)
         if (cfg.team.isNotEmpty()) return connectTeam(cfg)
         when (cfg.transport) {
-            TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD ->
+            TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD, TransportMode.DNSTT ->
                 require(cfg.hostKeyFingerprint.startsWith("SHA256:")) {
                     "بصمة الخادم (host key) مطلوبة"
                 }
@@ -148,6 +153,7 @@ class TunnelManager(
             TransportMode.DIRECT_SNI -> com.redteam.snitunnel.net.SshLogin.withFallback { connectDirectSni(cfg, it) }
             TransportMode.WEBSOCKET_CDN -> com.redteam.snitunnel.net.SshLogin.withFallback { connectWebSocketCdn(cfg, it) }
             TransportMode.HTTP_PAYLOAD -> com.redteam.snitunnel.net.SshLogin.withFallback { connectPayload(cfg, it) }
+            TransportMode.DNSTT -> com.redteam.snitunnel.net.SshLogin.withFallback { connectDnstt(cfg, it) }
             TransportMode.VLESS, TransportMode.TROJAN -> connectVless(cfg)
             TransportMode.SMART -> connectSmart(cfg)
             TransportMode.XRAY -> connectXray(cfg)
@@ -474,8 +480,65 @@ class TunnelManager(
 
     /**
      * SSH-DNSTT: dnstt-client بيفتح منفذ محلي، والـ SSH بيعدّي جوه استعلامات DNS.
-     * بطيء (عشرات الكيلوبايت/ث) لكنه بيعدّي من شبكات كتير مقفولة.
+     * بطيء (عشرات الكيلوبايت/ث) لكنه بيعدّي من شبكات كتير مقفولة — الملاذ الأخير لما كل المنافذ تتقفل إلا 53.
+     * 2.99.74: رجع بعد ما اتشال في 2.96.0. بيجرّب resolvers بالترتيب (المستخدم ← Google/Cloudflare ← DNS الشبكة ← DoH)،
+     * والدخول بمفتاح التطبيق الأول وكلمة المرور احتياطي (زي باقي طرق SSH، #111).
      */
+    private fun connectDnstt(cfg: TunnelConfig, useKey: Boolean) {
+        val t0 = System.nanoTime()
+        val tries = com.redteam.snitunnel.net.DnsttBridge.candidates(cfg.dnsttMode, cfg.dnsttResolver, networkDns(), cfg.dnsttScanned)
+        require(tries.isNotEmpty()) { "No resolver available | لا يوجد Resolver متاح. أدخل واحداً في الحقل." }
+        AppLog.i(TAG, "وضع DNSTT ns=${cfg.dnsttNameserver} — سأجرّب ${tries.size} resolver: " +
+            tries.joinToString { "${it.first} ${it.second}" })
+
+        var lastErr: Exception? = null
+        for ((i, t) in tries.withIndex()) {
+            val (mode, resolver) = t
+            AppLog.i(TAG, "محاولة ${i + 1}/${tries.size}: $mode $resolver")
+            val bridge = com.redteam.snitunnel.net.DnsttBridge(
+                nativeLibDir, mode, resolver, cfg.dnsttNameserver, cfg.dnsttPubkey
+            )
+            val client = newSshClient()
+            try {
+                open { runCatching { client.disconnect() }; bridge.stop() }
+                val localPort = bridge.start()
+                // لو الـ resolver ده محجوب، مافيش رد خالص — 12 ثانية كفاية نعرف وننتقل للي بعده
+                client.connectTimeout = 12000
+                client.timeout = 12000
+                client.addHostKeyVerifier(cfg.hostKeyFingerprint)
+                client.connect("127.0.0.1", localPort)
+                client.timeout = 30000
+                com.redteam.snitunnel.net.SshLogin.auth(client, cfg, useKey)
+                val tAuth = (System.nanoTime() - t0) / 1_000_000
+                client.timeout = 0
+                enableKeepAlive(client, intervalSec = 20, maxMissed = 3)
+
+                val server = makeFrontend(client, cfg)
+                com.redteam.snitunnel.net.LocalPort.clear(socksPort)
+                server.start()
+                ssh = client
+                socks = server
+                dnsttBridge = bridge
+                activeSni = "DNSTT $mode $resolver"
+                lastAddresses = emptyList()
+                lastConnectMs = tAuth
+                AppLog.i(TAG, "نجح DNSTT عبر $mode $resolver — مصادقة حتى ${tAuth}ms")
+                return
+            } catch (e: Exception) {
+                AppLog.w(TAG, "DNSTT عبر $mode $resolver فشل — ${bridge.diag()}", e)
+                lastErr = e
+                try { client.disconnect() } catch (_: Exception) {}
+                try { bridge.stop() } catch (_: Exception) {}
+                // المفتاح اترفض وحساب النفق مختلف ← withFallback بيعيد الدالة كلها بكلمة المرور (useKey=false)
+                if (generateSequence<Throwable>(e) { it.cause }.take(5).any { it is com.redteam.snitunnel.net.SshLogin.KeyRefused }) throw e
+                // بيانات غلط (مفتاح/هوست) أو فشل مصادقة — مالهاش لازمة نكمّل باقي الـ resolvers
+                if (e is net.schmizz.sshj.userauth.UserAuthException ||
+                    e is IllegalArgumentException) break
+            }
+        }
+        throw IOException("DNSTT فشل مع كل الـ resolvers (${tries.size}) — آخر سبب: ${lastErr?.describe() ?: "?"}", lastErr)
+    }
+
     /**
      * VLESS + WebSocket عبر Xray: xray نفسه بيفتح SOCKS5 (TCP+UDP) على socksPort،
      * فمفيش SSH ولا udpgw — hev بيكلّمه بـ UDP ASSOCIATE عادي.
@@ -553,6 +616,7 @@ class TunnelManager(
         hysteriaX?.let { return it.isAlive() }
         awg?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
+        dnsttBridge?.let { if (!it.isAlive()) return false }   // لو الـ dnstt-client مات، النفق ميت حتى لو SSH لسه فاكر نفسه متصل
         val c = ssh ?: return false
         return c.isConnected && c.isAuthenticated
     }
@@ -574,7 +638,8 @@ class TunnelManager(
         val c = ssh ?: return "ssh=null"
         val ws = wsBridge?.let { " ws[${it.diag()}]" } ?: ""
         val pl = plBridge?.let { " payload[${it.diag()}]" } ?: ""
-        return "connected=${c.isConnected} authenticated=${c.isAuthenticated}$ws$pl"
+        val dn = dnsttBridge?.let { " dnstt[${it.diag()}]" } ?: ""
+        return "connected=${c.isConnected} authenticated=${c.isAuthenticated}$ws$pl$dn"
     }
 
     /** نهائي: [connect] اللي لسه شغّال في خيط تاني بيخلص بـ InterruptedException، ومحرّكه بيتقفل */
@@ -598,6 +663,8 @@ class TunnelManager(
         hysteriaX = null
         try { awg?.stop() } catch (_: Exception) {}
         awg = null
+        try { dnsttBridge?.stop() } catch (_: Exception) {}
+        dnsttBridge = null
         try { team?.stop() } catch (_: Exception) {}
         team = null
         socks = null

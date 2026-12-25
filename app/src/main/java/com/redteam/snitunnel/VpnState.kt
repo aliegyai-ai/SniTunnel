@@ -8,7 +8,8 @@ enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 /** طريقة النقل: SNI مباشر، أو WebSocket ورا CDN (Cloudflare) */
 // 2.96: DNSTT وSHADOWSOCKS (sslocal + v2ray-plugin) اتشالوا — برامجهم اتشالت من البناء في 2.67 و2.59 وماكانوش بيتوصلوا
 // 2.97: وGOOSE (GooseRelay) اتشال — علي: «شيله»
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, VLESS, TROJAN, SMART, XRAY, HYSTERIA, AMNEZIAWG }
+// 2.99.74: DNSTT رجع (الملاذ الأخير — نفق SSH جوه استعلامات DNS على منفذ 53) — برنامجه اترجّع للبناء بأحدث Go
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, VLESS, TROJAN, SMART, XRAY, HYSTERIA, AMNEZIAWG }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(
@@ -68,6 +69,13 @@ data class TunnelConfig(
     val vPayload: String = "",          // بيتبعت قبل اتصال Xray (اختياري)
     val smartVlessPath: String = "/vless",
     val smartTrojanPath: String = "/trojan",
+    // SSH-DNSTT (الملاذ الأخير — نفق SSH جوه استعلامات DNS على منفذ 53)
+    val dnsttMode: String = "UDP",
+    val dnsttResolver: String = "",
+    val dnsttNameserver: String = "",
+    val dnsttPubkey: String = "",
+    /** أحسن resolvers لقاها الباحث على الشبكة الحالية (بيتملا في buildCfg) */
+    val dnsttScanned: List<String> = emptyList(),
     // Hysteria2 (QUIC على UDP — زي يوتيوب)
     val hyServer: String = "",
     val hyPort: Int = 443,

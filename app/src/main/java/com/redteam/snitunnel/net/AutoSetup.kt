@@ -140,6 +140,8 @@ object AutoSetup {
                     pool += Candidate(t.copy(vServer = a, vPort = port), "")
             }
             if (directOk) CardGen.realityTemplate(cred, card)?.let { pool += Candidate(it, "") }
+            // 2.99.74: DNSTT دايماً ضمن المرشّحين — يتحفظ كملاذ أخير (مالوش فحص سريع، بيتأكد بالاختبار الحقيقي)
+            CardGen.dnsttTemplate(cred, card)?.let { pool += Candidate(it, "") }
             val sshOk = cred.sshUser.isNotBlank() && cred.sshPass.isNotBlank()
             if (card.ssh != null && !sshOk) notes += "تخطّى SSH: لا يوجد اسم مستخدم وكلمة مرور للنفق في ملف الخادم."
             if (card.ssh != null && sshOk) {
@@ -217,7 +219,9 @@ object AutoSetup {
         val oldAuto = store.profiles.value.filter { it.name.startsWith("$PREFIX$label") }
         val oldCands = oldAuto.map { Candidate(it, describe(it), quickMs = SKIP_PROBE) }
         val manualCands = manualProfiles.take(if (quick) 3 else 6).map { Candidate(it, "★ ${it.name} · " + describe(it), quickMs = SKIP_PROBE, manual = true) }
-        val finalists = (manualCands + oldCands + diverse.take(if (quick) 6 else 10)).distinctBy { CardGen.signature(it.profile) }
+        // DNSTT مالوش فحص سريع فبيترتّب آخر — لازم يدخل الاختبار الحقيقي وإلا عمره ما يتحفظ
+        val refuge = diverse.filter { it.profile.protocol.isDnstt }.take(1)
+        val finalists = (manualCands + oldCands + diverse.take(if (quick) 6 else 10) + refuge).distinctBy { CardGen.signature(it.profile) }
 
         // ٥) اختبار حقيقي (نفق فعلي) لأحسن 10
         val tested = mutableListOf<Candidate>()
@@ -256,8 +260,10 @@ object AutoSetup {
         // ٧) الحفظ: أحسن 3 من عائلات مختلفة كسيرفرات "Auto · الشبكة #n"
         onProgress(Progress(Stage.SAVE, "Saving best configs…", 0.97f))
         val autoRanked = okRanked.filter { !it.manual }
-        val pick = (autoRanked.groupBy { CardGen.family(it.profile) }.values.map { it.first() }
+        val pickBase = (autoRanked.groupBy { CardGen.family(it.profile) }.values.map { it.first() }
             .sortedByDescending { score(it) } + autoRanked).distinctBy { CardGen.signature(it.profile) }.take(3)
+        val pick = pickBase +
+            autoRanked.filter { c -> c.profile.protocol.isDnstt && pickBase.none { it.profile.protocol.isDnstt } }.take(1)   // 2.99.74: الملاذ الأخير يتحفظ دايماً لو نجح، حتى لو أبطأ
         val pickSigs = pick.map { CardGen.signature(it.profile) }.toSet()
         val failedIds = tested.filter { it.result?.ok != true }.map { it.profile.id }.toSet()
         var kept = 0

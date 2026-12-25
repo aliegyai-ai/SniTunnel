@@ -190,8 +190,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             when (family) {
                 Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads },
                     onOpenLab = { showLab = true })
-                // 2.96: DNSTT اتشال (برنامجه اتشال من 2.67) — طريقة قديمة محفوظة بتظهر كده بس
-                Family.DNSTT -> Hint("DNSTT غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
+                // 2.99.74: DNSTT رجع — الملاذ الأخير (نفق SSH جوه استعلامات DNS)
+                Family.DNSTT -> DnsttSections(p, creds) { p = it }
                 // 2.97 (علي: «شيله»): GooseRelay اتشال — طريقة قديمة محفوظة بتظهر كده بس
                 Family.GOOSE -> Hint("GooseRelay غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
                 Family.HYSTERIA -> HysteriaSections(p) { p = it }
@@ -216,6 +216,41 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+// ───────────────────────── DNSTT ─────────────────────────
+// 2.99.74: رجعت بعد ما اتشالت في 2.96.0 (DNSTT رجع للبناء) — خانات الـ resolver والدومين المفوّض والمفتاح العام
+@Composable
+private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onChange: (ServerProfile) -> Unit) {
+    SectionCard("الاتصال", Icons.Filled.Lan) {
+        val resolverOpts = listOf(
+            Opt("UDP|auto", "تلقائي", "DNS الشبكة، ثم البدائل تلقائياً"),
+            Opt("DoH|https://dns.google/dns-query", "Google DoH"),
+            Opt("DoH|https://cloudflare-dns.com/dns-query", "Cloudflare DoH"),
+            Opt("DoH|https://dns.quad9.net/dns-query", "Quad9 DoH"),
+            Opt("DoT|dns.google:853", "Google DoT"),
+            Opt("UDP|8.8.8.8:53", "Google UDP")
+        )
+        ComboField("Resolver", "${p.dnsttMode}|${p.dnsttResolver}", resolverOpts, { v ->
+            val (mode, r) = if ('|' in v) v.substringBefore('|') to v.substringAfter('|') else when {
+                v.startsWith("https://") -> "DoH" to v
+                v.endsWith(":853") -> "DoT" to v
+                else -> "UDP" to v
+            }
+            onChange(p.copy(dnsttMode = mode, dnsttResolver = r.trim()))
+        }, hint = "إذا فشل الخادم المختار، يجرّب التطبيق البدائل تلقائياً.")
+        val ns = (creds.map { it.dnsttNameserver } + creds.map { "t.${it.domain}" } + p.dnsttNameserver)
+            .filter { it.isNotBlank() && it != "t." }.distinct()
+        ComboField("خادم الأسماء", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
+        Hint("DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى. " +
+            "«تلقائي» يجرّب Google وCloudflare ثم DNS الشبكة ثم DoH.")
+    }
+    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+        UdpgwFields(p, onChange)
+        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) }, label = { Text("المفتاح العام") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        SshCredentialFields(p, onChange)
     }
 }
 

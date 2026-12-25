@@ -258,9 +258,17 @@ class SshVpnService : VpnService() {
     /** الاتصال مطلوب؟ ولعامل اتلغى: false دايماً، حتى لو فيه اتصال جديد بعده */
     private val shouldRun: Boolean get() = wanted && Thread.currentThread().let { it !is Worker || it === worker }
 
+    /** سيرفرات DNS بتاعة الشبكة الحالية (IPv4، بصيغة ip:53) — لـ DNSTT «تلقائي» */
+    private fun currentNetworkDns(): List<String> = try {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val lp = cm?.activeNetwork?.let { cm.getLinkProperties(it) }
+        lp?.dnsServers.orEmpty().filter { it.address.size == 4 }.mapNotNull { it.hostAddress }.map { "$it:53" }
+    } catch (_: Exception) { emptyList() }
+
     /** محاولة اتصال جديدة، والقطع يعرف يقفلها من أول لحظة */
     private fun newManager(): TunnelManager {
         val m = TunnelManager(protector = serviceProtector, nativeLibDir = applicationInfo.nativeLibraryDir,
+            networkDns = { currentNetworkDns() },
             workDir = cacheDir.absolutePath, socksPort = enginePort(), speedLimited = true)
         synchronized(this) { if (!shouldRun) throw InterruptedException(); opening = m }
         return m
@@ -340,8 +348,7 @@ class SshVpnService : VpnService() {
                 }
                 if (!profile.protocol.implemented) {
                     AppLog.w(TAG, "بروتوكول ${profile.protocol.label} غير مفعّل بعد")
-                    setState(VpnStatus.ERROR, if (profile.protocol.isDnstt) "أُزيل DNSTT من التطبيق — استخدم طريقة أخرى أو احذف هذه الطريقة"
-                        else "${profile.protocol.label} is not available yet | هذا البروتوكول غير متاح حالياً")
+                    setState(VpnStatus.ERROR, "${profile.protocol.label} is not available yet | هذا البروتوكول غير متاح حالياً")
                     return START_NOT_STICKY
                 }
                 val cfg = buildCfg(profile)
@@ -370,7 +377,7 @@ class SshVpnService : VpnService() {
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
         val cfg0 = ConfigBuilder.build(profile) { id -> store.get(id) }
         val lm = com.redteam.snitunnel.AppSettings(this).liteMode
-        val cfg = cfg0.copy(lite = lm == "always",
+        val cfg = cfg0.copy(lite = lm == "always" || (lm == "dnstt" && cfg0.transport == TransportMode.DNSTT),
             multiAddr = com.redteam.snitunnel.AppSettings(this).multiAddress)
         // "تلقائي": أحسن عناوين الدفتر للشبكة الحالية
         return com.redteam.snitunnel.net.AddressBook.applyAuto(this, cfg)
@@ -388,6 +395,7 @@ class SshVpnService : VpnService() {
                 (if (cfg.sshFallback != null) " +ssh-fallback" else "")
             TransportMode.SMART -> "SMART ${cfg.vServer}:${cfg.vPort} (vless+trojan${if (cfg.hostKeyFingerprint.isNotBlank()) "+ssh80" else ""}) mux=${cfg.vMux}"
             TransportMode.DIRECT_SNI -> "${cfg.serverIp}:${cfg.port} SNIs=${cfg.sniList.joinToString(",")}"
+            TransportMode.DNSTT -> "DNSTT ${cfg.dnsttMode} ${cfg.dnsttResolver.ifBlank { "auto" }} → ${cfg.dnsttNameserver} udpgw=${cfg.udpgwPort}"
             TransportMode.HYSTERIA -> "HYSTERIA2 ${cfg.hyServer}:${cfg.hyPort} SNI=${cfg.hySni} pin=${if (cfg.hyPin.isBlank()) "-" else "yes"}"
             TransportMode.AMNEZIAWG -> "AMNEZIAWG ${cfg.awgEndpoint}"
         }
@@ -942,7 +950,8 @@ class SshVpnService : VpnService() {
                 AppLog.w(TAG, "الوسيط يفشل في كل اتصال منذ ${stuck / 1000} ثانية — فحص صحة الآن")
             }
             if (((tick % every == 0 && idleMs > (every - 5) * 1000L) || stuckProbe) && tm?.isConnected() == true) {
-                if (healthProbe(tm.socksPort)) lastRxChangeAt = System.currentTimeMillis()
+                // DNSTT بطيء (عشرات الكيلوبايت/ث) — مهلة فحص أطول عشان مايعملش إعادة اتصال على الفاضي
+                if (healthProbe(tm.socksPort, if (tm.usesDnstt) 25_000 else 10_000)) lastRxChangeAt = System.currentTimeMillis()
                 else {
                     AppLog.w(TAG, "فحص الصحة فشل — الاتصال قد يكون ميتاً")
                     tm.wake()

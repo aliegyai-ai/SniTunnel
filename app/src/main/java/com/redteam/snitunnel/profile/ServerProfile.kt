@@ -18,8 +18,8 @@ enum class ProtocolType(
     SSH_TLS_PROXY("SSH-TLS-Proxy", true, Triple(true, false, true)),
     SSH_TLS_PAYLOAD("SSH-TLS-Payload", true, Triple(false, true, true)),
     SSH_TLS_PROXY_PAYLOAD("SSH-TLS-Proxy-Payload", true, Triple(true, true, true)),
-    // DNSTT اتشال من البناء في 2.67.0 (واقف على السيرفر، ومكتباته كان فيها 24 ثغرة) — الكود موجود لو رجع
-    SSH_DNSTT("SSH-DNSTT", false),
+    // 2.99.74: DNSTT رجع — الملاذ الأخير (نفق SSH جوه استعلامات DNS على منفذ 53). برنامجه اترجّع للبناء بأحدث Go (الـ 24 ثغرة القديمة اتصفّت).
+    SSH_DNSTT("SSH-DNSTT", true),
     SSH_SNI("SSH-SNI (Legacy)", true),
     SSH_WS("SSH over WebSocket (Legacy)", true),
     SHADOWSOCKS("Shadowsocks 2022", true),
