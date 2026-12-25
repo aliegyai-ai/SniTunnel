@@ -33,11 +33,7 @@ class TorBridge(private val socksPort: Int) {
             check(owner == null || owner === this) { "Tor يعمل في اتصال آخر — أوقفه أولاً" }
             owner = this
         }
-        // 2.99.77 (#145): المسح قبل newController لأنها هي التي تفتح ملف السجل
-        val stateDir = File(ctx.cacheDir, "pt").apply { mkdirs() }
-        File(stateDir, IPtProxy.IPtProxy.LogFileName).delete()
-        val pt = IPtProxy.IPtProxy.newController(stateDir.absolutePath,
-            true, false, "INFO", null)   // 2.99.76: السجل مفعّل (العناوين محجوبة فيه) لمعرفة سبب الفشل
+        val pt = sharedController(ctx)
         controller = pt
         ptLog = File(pt.stateDir(), IPtProxy.IPtProxy.LogFileName)
         pt.start(IPtProxy.IPtProxy.Snowflake, "")
@@ -118,6 +114,21 @@ class TorBridge(private val socksPort: Int) {
         private val lock = Any()
         private var owner: TorBridge? = null
         @Volatile private var app: Context? = null
+
+        private var shared: IPtProxy.Controller? = null
+        /**
+         * 2.99.78 (#145): متحكّم واحد طول عمر العملية — newController الثانية ترجع null (المكتبة لا تسجّل وسائلها مرتين).
+         * المسح قبل الإنشاء لأنه هو الذي يفتح ملف السجل، ولا يُمسح بين الاتصالات.
+         */
+        @Synchronized
+        private fun sharedController(ctx: Context): IPtProxy.Controller {
+            shared?.let { return it }
+            val stateDir = File(ctx.cacheDir, "pt").apply { mkdirs() }
+            File(stateDir, IPtProxy.IPtProxy.LogFileName).delete()
+            val pt: IPtProxy.Controller? = IPtProxy.IPtProxy.newController(stateDir.absolutePath,
+                true, false, "INFO", null)   // 2.99.76: السجل مفعّل (العناوين محجوبة فيه) لمعرفة سبب الفشل
+            return (pt ?: throw IllegalStateException("تعذّر تشغيل Snowflake — أغلق التطبيق وافتحه")).also { shared = it }
+        }
         fun init(ctx: Context) { app = ctx.applicationContext }
 
         /** جسور Snowflake العامة المدمجة في Orbot (builtin-bridges.json) */
