@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -53,42 +56,42 @@ fun NetRecoCard(net: NetState) {
     }
     val isNew = addrs.isEmpty() && best == null
 
-    Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.AutoAwesome, null, tint = BrandSuccess); Spacer(Modifier.width(8.dp))
                 Column {
                     Text("الأنسب لشبكتك الآن", style = MaterialTheme.typography.titleMedium)
-                    Text(net.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(net.label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (isNew) {
                 Text("شبكة جديدة — لا يوجد تاريخ عليها بعد. اضغط «ابدأ» لكي أفحص الدفتر كله وأشغّل الصيّاد السريع، " +
-                    "وبعدها تظهر الترشيحات هنا.", fontSize = 12.sp)
+                    "وبعدها تظهر الترشيحات هنا.", fontSize = 13.sp)
             } else {
                 if (addrs.isNotEmpty()) {
-                    Text("العناوين:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("العناوين:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     addrs.forEach { e ->
                         Text("• ${e.host}  ${e.on(key)?.ms?.takeIf { it > 0 }?.let { "${it}ms" } ?: ""}",
                             fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                     }
-                } else Text("لا يوجد عنوان مأكّد على هذه الشبكة — جرّب \"افحص الكل\" في الدفتر.", fontSize = 12.sp)
+                } else Text("لا يوجد عنوان مأكّد على هذه الشبكة — جرّب \"افحص الكل\" في الدفتر.", fontSize = 13.sp)
                 best?.let { p ->
                     Text("الخادم: ${p.name} (${p.protocol.style().short})", fontSize = 13.sp)
                 }
                 payload?.let {
-                    Text("الحمولة: ${it.replace("[crlf]", " ").take(70)}", fontSize = 12.sp,
+                    Text("الحمولة: ${it.replace("[crlf]", " ").take(70)}", fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (busy != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp))
-                Text(busy!!, fontSize = 12.sp)
+                Text(busy!!, fontSize = 13.sp)
             } else Button(onClick = {
                 scope.launch {
                     try {
                         val all = AddressBook.ranked(ctx, key, includeHidden = true).map { it.host }
-                        if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "بفحص الدفتر $d/$t" }
+                        if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "يفحص الدفتر $d/$t" }
                         val r = CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { p -> busy = "الهنتر: ${p.stage} ${p.done}/${p.total}" }
                         val ok = r.hits.count { it.verdict == com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER }
                         Toast.makeText(ctx, if (ok > 0) "وجدتُ $ok عنواناً يعمل على ${net.label}" else "لم يصل أي عنوان إلى خادمك على هذه الشبكة",
@@ -109,7 +112,7 @@ fun NetRecoCard(net: NetState) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NetCard(
-    net: NetState, dotColor: androidx.compose.ui.graphics.Color, statLine: String?,
+    net: NetState, dotColor: androidx.compose.ui.graphics.Color, ok: Int, fail: Int,
     bestHere: com.redteam.snitunnel.profile.ServerProfile?, suggest: Boolean, onUse: (String) -> Unit,
     modifier: Modifier = Modifier, onOpenBook: (() -> Unit)? = null
 ) {
@@ -131,31 +134,12 @@ fun NetCard(
     val muted = com.redteam.snitunnel.ui.theme.SigMuted
     val lime = com.redteam.snitunnel.ui.theme.SigLime
 
-    com.redteam.snitunnel.ui.components.SigCard(modifier.fillMaxWidth(), onClick = { open = true }) {
-        Row(Modifier.heightIn(min = 52.dp).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dotColor))
-            Spacer(Modifier.width(10.dp))
-            Text(net.label, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
-            statLine?.let {
-                Spacer(Modifier.width(6.dp))
-                Text("· $it", fontSize = 12.sp, color = muted, maxLines = 1)
-            }
-            Spacer(Modifier.weight(1f))
-            if (suggest) Icon(Icons.Filled.AutoAwesome, "يوجد خادم أنسب هنا", Modifier.size(16.dp), tint = lime)
-            firstMs?.let {
-                Spacer(Modifier.width(6.dp))
-                Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 13.sp, color = lime)
-            }
-            Icon(Icons.Filled.ExpandMore, null, tint = muted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
-        }
-    }
+    val grade = com.redteam.snitunnel.ui.components.NetGrade.of(ok, fail)
+    com.redteam.snitunnel.ui.components.NetLine(net.label, grade, dotColor, suggest, modifier) { open = true }
 
     if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = com.redteam.snitunnel.ui.theme.SigSurface2) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(net.label, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
-                firstMs?.let { Text("${it}ms", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 15.sp, color = lime) }
-            }
+            Text(net.label, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
             com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth()) {
                 Column {
                     @Composable
@@ -164,9 +148,12 @@ fun NetCard(
                             Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             value()
                         }
-                        if (!last) HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLine)
+                        if (!last) HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLimeDim)
                     }
                     val wifiRow = net.unnamedWifi
+                    Line("حال الاتصال هنا") { Text(grade.word, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = lime) }
+                    if (ok + fail > 0) Line("محاولات ناجحة") { Text("$ok من ${ok + fail}", fontSize = 15.sp, color = lime) }
+                    firstMs?.let { Line("زمن أسرع عنوان") { Text(com.redteam.snitunnel.ui.components.ltr("$it ms"), style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 15.sp, color = lime) } }
                     Line("عناوين تعمل هنا", last = first == null && bestHere == null && payload == null && !wifiRow) {
                         Text("${usable.size}", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 15.sp, color = if (usable.isEmpty()) muted else lime)
                     }
@@ -179,7 +166,7 @@ fun NetCard(
                         TextButton(onClick = { onUse(bestHere.id); open = false }) { Text("استخدمه") }
                     }
                     if (payload != null) Line("الحمولة", last = !wifiRow) {
-                        Text(payload.replace("[crlf]", " ").take(40), fontSize = 12.sp, color = muted, maxLines = 1,
+                        Text(payload.replace("[crlf]", " ").take(40), fontSize = 13.sp, color = muted, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
                     }
                     if (wifiRow) com.redteam.snitunnel.ui.components.WifiNameRow(net)
@@ -190,7 +177,7 @@ fun NetCard(
                     scope.launch {
                         try {
                             val all = AddressBook.ranked(ctx, key, includeHidden = true).map { it.host }
-                            if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "بفحص الدفتر $d/$t" }
+                            if (all.isNotEmpty()) AddressBook.testAll(ctx, all) { d, t -> busy = "يفحص الدفتر $d/$t" }
                             val r = CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { p -> busy = "${p.stage} ${p.done}/${p.total}" }
                             val ok = r.hits.count { it.verdict == com.redteam.snitunnel.net.AddressProbe.Verdict.SERVER }
                             Toast.makeText(ctx, if (ok > 0) "وجدتُ $ok عنواناً يعمل على ${net.label}" else "لم يصل أي عنوان إلى خادمك على هذه الشبكة",
@@ -200,7 +187,7 @@ fun NetCard(
                 }) {
                     if (busy != null) {
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = lime)
-                        Spacer(Modifier.width(8.dp)); Text(busy!!, fontSize = 12.sp, maxLines = 1)
+                        Spacer(Modifier.width(8.dp)); Text(busy!!, fontSize = 13.sp, maxLines = 1)
                     } else Text("حدّث الترشيحات")
                 }
                 if (onOpenBook != null) OutlinedButton(onClick = { open = false; onOpenBook() },

@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -73,11 +74,11 @@ fun TriedMethodsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}, onOpenWays: 
             }
             progress?.let { p ->
                 LinearProgressIndicator(progress = { p.step.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
-                Text("${p.step}/${p.total} · ${p.text}", fontSize = 12.sp, color = SigMuted)
+                Text("${p.step}/${p.total} · ${p.text}", fontSize = 13.sp, color = SigMuted)
             }
             if (busy && progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             message?.let { Text(it, fontSize = 13.sp, color = if (failed) BrandError else SigLime) }
-            warnings.forEach { Text("• $it", fontSize = 12.sp, color = BrandWarn) }
+            warnings.forEach { Text("• $it", fontSize = 13.sp, color = BrandWarn) }
             if (authRefused && !busy) KeyCommandBox()
         }
 
@@ -158,7 +159,7 @@ private fun KeyCommandBox() {
 private fun Step(n: Int, text: String) {
     Row(verticalAlignment = Alignment.Top) {
         Text("$n.", fontSize = 13.sp, color = SigLime, modifier = Modifier.width(22.dp))
-        Text(text, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(text, fontSize = 13.sp, lineHeight = 19.sp)
     }
 }
 

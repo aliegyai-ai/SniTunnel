@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
+import androidx.compose.material.icons.outlined.*
 import com.redteam.snitunnel.net.*
 import com.redteam.snitunnel.net.CellNumber.Num
 import com.redteam.snitunnel.ui.components.*
@@ -13,10 +14,10 @@ import com.redteam.snitunnel.ui.theme.*
 
 @Composable private fun Tools() = Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
     Text("الأدوات", style = MaterialTheme.typography.headlineLarge)
-    ToolGroup("لا يعمل؟", listOf(ToolRow("", "طبيب الشبكة", "آخر محاولة على \u2068بيانات الجوال · Vodafone\u2069 فشلت، قبل 5 د. افحصها.", BrandError), ToolRow("", "السجلات", "هادئ في آخر ساعة"), ToolRow("", "صحة التطبيق", "إعداد واحد في الهاتف يوقف الاتصال", BrandError, true), ToolRow("", "تقرير شامل", "ترسله لمن يساعدك"))) {}
-    ToolGroup("بطيء؟", listOf(ToolRow("", "اختبار السرعة", "\u206615.2 Mbps\u2069 عبر النفق · قبل 3 س"), ToolRow("", "مفكرة الشبكة", "أفضل ساعات اليوم") { HourStrip(List(24) { if (it < 6) -1.0 else if (it in 18..21) 0.2 else 0.9 }) }, ToolRow("", "رقمك في فودافون", "أي رقم ينجح أكثر", null, true))) {}
-    ToolGroup("الباقة والتطبيقات", listOf(ToolRow("", "مراقب البيانات", "اليوم \u20661.4 GB\u2069 · استهلكت 62% من الباقة") { Bar(0.62f, SigLime) }, ToolRow("", "خارج التمويه", "على هذه الشبكة، التطبيقات خارج النفق: 3"), ToolRow("", "شارك النفق", "يعمل الآن، الأجهزة: 2", SigLime, true))) {}
-    ToolGroup("", listOf(ToolRow("", "التقليم", "يجمع استخدامك على هاتفك فقط. اليوم 6 من 14"))) {}
+    ToolGroup("لا يعمل؟", listOf(ToolRow("", "طبيب الشبكة", "آخر محاولة على \u2068بيانات الجوال · Vodafone\u2069 فشلت، قبل 5 د. افحصها.", BrandError, icon = androidx.compose.material.icons.Icons.Outlined.HealthAndSafety, tint = Tone.Green), ToolRow("", "السجلات", "هادئ في آخر ساعة", icon = androidx.compose.material.icons.Icons.Outlined.ReceiptLong, tint = Tone.Slate), ToolRow("", "صحة التطبيق", "إعداد واحد في الهاتف يوقف الاتصال", BrandError, true, icon = androidx.compose.material.icons.Icons.Outlined.Favorite, tint = Tone.Rose), ToolRow("", "تقرير شامل", "ترسله لمن يساعدك", icon = androidx.compose.material.icons.Icons.Outlined.Summarize, tint = Tone.Slate))) {}
+    ToolGroup("بطيء؟", listOf(ToolRow("", "اختبار السرعة", "\u206615.2 Mbps\u2069 عبر النفق · قبل 3 س", icon = androidx.compose.material.icons.Icons.Outlined.Speed, tint = Tone.Sea), ToolRow("", "مفكرة الشبكة", "أفضل ساعات اليوم", icon = androidx.compose.material.icons.Icons.Outlined.CalendarMonth, tint = Tone.Green) { HourStrip(List(24) { if (it < 6) -1.0 else if (it in 18..21) 0.2 else 0.9 }) }, ToolRow("", "رقمك في فودافون", "أي رقم ينجح أكثر", null, true, icon = androidx.compose.material.icons.Icons.Outlined.SimCard, tint = Tone.Teal))) {}
+    ToolGroup("الباقة والتطبيقات", listOf(ToolRow("", "مراقب البيانات", "اليوم \u20661.4 GB\u2069 · استهلكت 62% من الباقة", icon = androidx.compose.material.icons.Icons.Outlined.DataUsage, tint = Tone.Rose) { Bar(0.62f, SigLime) }, ToolRow("", "خارج التمويه", "على هذه الشبكة، التطبيقات خارج النفق: 3", icon = androidx.compose.material.icons.Icons.Outlined.Visibility, tint = Tone.Olive), ToolRow("", "شارك النفق", "يعمل الآن، الأجهزة: 2", SigLime, true, icon = androidx.compose.material.icons.Icons.Outlined.WifiTethering, tint = Tone.Sea))) {}
+    ToolGroup("", listOf(ToolRow("", "التقليم", "يجمع استخدامك على هاتفك فقط. اليوم 6 من 14", icon = androidx.compose.material.icons.Icons.Outlined.ContentCut, tint = Tone.Slate))) {}
 }
 object Tools { @JvmStatic fun main(a: Array<String>) {
     val ctx = Ctx()

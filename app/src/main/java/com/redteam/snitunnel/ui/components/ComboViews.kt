@@ -27,14 +27,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun VerifyBox(v: ConnectionHunter.Verify, modifier: Modifier = Modifier) {
     val frac by animateFloatAsState((v.sec.toFloat() / v.of.coerceAtLeast(1)).coerceIn(0f, 1f), tween(500), label = "verify")
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(SigLimeDim.copy(alpha = 0.35f)).padding(12.dp),
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SigLimeDim.copy(alpha = 0.35f)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("المرحلة 4 · التأكيد", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SigLime, modifier = Modifier.weight(1f))
+            Text("المرحلة 4 · التأكيد", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SigLime, modifier = Modifier.weight(1f))
             Text("${v.sec}/${v.of}s", style = MonoStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                fontSize = 12.sp, color = SigLime)
+                fontSize = 13.sp, color = SigLime)
         }
-        Text(v.label, style = mono(v.label), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(v.label, style = mono(v.label), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(SigLime))
         }
@@ -49,9 +49,9 @@ fun VerifyBox(v: ConnectionHunter.Verify, modifier: Modifier = Modifier) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(c))
             }
             Spacer(Modifier.width(4.dp))
-            Text("مواقع ${v.sitesOk}/5 · ${"%.1f".format(v.bytes / 1048576.0)} ميغابايت", fontSize = 11.sp, color = SigMuted)
+            Text("مواقع ${v.sitesOk}/5 · ${"%.1f".format(v.bytes / 1048576.0)} ميغابايت", fontSize = 13.sp, color = SigMuted)
         }
-        Text(v.line, fontSize = 11.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(v.line, fontSize = 13.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -67,14 +67,14 @@ fun ComboCard(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
     SigCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("التركيبة العاملة", fontSize = 11.sp, color = SigMuted)
+            Text("التركيبة العاملة", fontSize = 13.sp, color = SigMuted)
             Text(live.current, style = mono(live.current), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val up = if (live.since > 0) now - live.since else 0
             val bits = buildList {
                 if (up > 0) add("تعمل منذ ${ComboLife.fmt(up)}")
                 add(if (live.lifeMs > 0) "عمرها المعتاد هنا ~${ComboLife.fmt(live.lifeMs)}" else "أول مرة نعرف عمرها")
             }
-            Text(bits.joinToString(" · "), fontSize = 11.sp, color = SigMuted)
+            Text(bits.joinToString(" · "), fontSize = 13.sp, color = SigMuted)
             // عمرها لحد دلوقتي مقارنةً بالمعتاد
             if (live.lifeMs > 0 && up > 0) {
                 val f by animateFloatAsState((up.toFloat() / live.lifeMs).coerceIn(0f, 1f), tween(600), label = "life")
@@ -94,9 +94,9 @@ fun ComboCard(modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
                 Spacer(Modifier.width(8.dp))
-                Text(line, fontSize = 12.sp, color = if (dot == SigLime) SigText else SigMuted, maxLines = 2)
+                Text(line, fontSize = 13.sp, color = if (dot == SigLime) SigText else SigMuted, maxLines = 2)
             }
-            if (live.lastSwitch.isNotBlank()) Text("↪ " + live.lastSwitch, fontSize = 11.sp, color = BrandWarn, maxLines = 2)
+            if (live.lastSwitch.isNotBlank()) Text("↪ " + live.lastSwitch, fontSize = 13.sp, color = BrandWarn, maxLines = 2)
         }
     }
 }

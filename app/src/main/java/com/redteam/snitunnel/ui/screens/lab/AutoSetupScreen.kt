@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -77,7 +79,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(full, { full = it }); Spacer(Modifier.width(8.dp))
-                Text("فحص كامل (يجرّب حتى ما فشل من قبل على هذه الشبكة)", fontSize = 12.sp)
+                Text("فحص كامل (يجرّب حتى ما فشل من قبل على هذه الشبكة)", fontSize = 13.sp)
             }
         }
         Button(enabled = !running, modifier = Modifier.fillMaxWidth().height(54.dp), onClick = {
@@ -96,7 +98,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
         progress?.let { pr ->
             if (outcome == null) {
                 LinearProgressIndicator(progress = { pr.fraction }, Modifier.fillMaxWidth())
-                Text(pr.text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                Text(pr.text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
             SectionCard("الخطوات", Icons.Filled.Checklist) {
                 val cur = STAGES.indexOfFirst { it.first == pr.stage }.let { if (pr.stage == Stage.DONE) STAGES.size else it }
@@ -116,11 +118,11 @@ fun AutoSetupScreen(onBack: () -> Unit) {
 
         outcome?.let { o ->
             if (o.verdicts.isNotEmpty()) SectionCard("الشبكة", Icons.Filled.MedicalServices) {
-                o.verdicts.forEach { Text("• $it", fontSize = 12.sp) }
+                o.verdicts.forEach { Text("• $it", fontSize = 13.sp) }
             }
             if (o.generated > 0 || o.notes.isNotEmpty()) SectionCard("المولّد", Icons.Filled.AutoAwesome,
                 subtitle = "جرّب ${o.generated} تركيبة · نجح ${o.ranked.count { it.result?.ok == true }}") {
-                o.notes.forEach { Text("• $it", fontSize = 12.sp) }
+                o.notes.forEach { Text("• $it", fontSize = 13.sp) }
             }
             if (o.saved.isEmpty()) {
                 Hint("لم ينجح أي إعداد على هذه الشبكة. افتح Network Doctor لمعرفة السبب، أو جرّب لاحقاً.", error = true)
@@ -136,7 +138,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
                                 Text(AutoSetup.describe(p), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 c?.result?.let { r ->
                                     Text((r.mbps?.let { String.format(Locale.US, "%.1f Mbps · ", it) } ?: "") + "${r.latencyMs} ms",
-                                        fontSize = 11.sp, color = BrandSuccess)
+                                        fontSize = 13.sp, color = BrandSuccess)
                                 }
                             }
                             TextButton(onClick = { store.setActive(p.id); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx); Toast.makeText(ctx, "Active: ${p.name}", Toast.LENGTH_SHORT).show() }) {
@@ -150,8 +152,8 @@ fun AutoSetupScreen(onBack: () -> Unit) {
             val failed = o.ranked.filter { it.result?.ok != true }
             if (failed.isNotEmpty()) SectionCard("لم تنجح هنا", Icons.Filled.Block, collapsible = true, initiallyExpanded = false) {
                 failed.forEach { c ->
-                    Text(c.desc, fontSize = 12.sp)
-                    Text(c.result?.steps?.lastOrNull { !it.ok }?.text ?: "فشل", fontSize = 11.sp, color = BrandError, maxLines = 2)
+                    Text(c.desc, fontSize = 13.sp)
+                    Text(c.result?.steps?.lastOrNull { !it.ok }?.text ?: "فشل", fontSize = 13.sp, color = BrandError, maxLines = 2)
                     Spacer(Modifier.height(4.dp))
                 }
             }

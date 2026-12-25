@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.ui.draw.clip
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -38,15 +41,19 @@ fun DoctorScreen(onBack: () -> Unit) {
     var running by com.redteam.snitunnel.ui.components.rememberKept("Doctor.running") { false }
     val netLabel = remember(running) { NetworkMemory.current(ctx).second }
 
+    // 2.99.73 (#143): الصفحة بتفتح على آخر نتيجة لنفس الشبكة، بوقتها
+    var lastAt by com.redteam.snitunnel.ui.components.rememberKept("Doctor.lastAt") { 0L }
+    LaunchedEffect(netLabel) { if (!running && report == null) ToolPulse.lastDoctor(ctx, NetworkMemory.current(ctx).first)?.let { (r, at) -> report = r; checks = r.checks; lastAt = at } }
+
     fun start() {
-        running = true; report = null; checks = emptyList()
+        lastAt = 0L; running = true; report = null; checks = emptyList()
         scope.launch {
             val r = NetworkDoctor.run(ctx) { c ->
                 main.post { checks = (checks.filter { it.id != c.id } + c) }
             }
             report = r; checks = r.checks; running = false
             com.redteam.snitunnel.FullReport.saveDoctor(ctx, NetworkDoctor.reportText(r, netLabel))
-            ToolPulse.saveDoctor(ctx, NetworkMemory.current(ctx).first, r)   // 2.99.33: رقم الطبيب في صفحة الأدوات
+            lastAt = System.currentTimeMillis(); ToolPulse.saveDoctor(ctx, NetworkMemory.current(ctx).first, r)   // 2.99.33: رقم الطبيب في صفحة الأدوات
         }
     }
 
@@ -69,12 +76,11 @@ fun DoctorScreen(onBack: () -> Unit) {
                 androidx.compose.ui.Modifier.fillMaxWidth().height(170.dp)
                     .clip(RoundedCornerShape(22.dp)), description = "الحرباية تجرّب ألواناً — جارٍ الفحص", focus = 0.5f)
         }
-        if (checks.isEmpty() && !running) {
-            Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        if (!running) Text(if (checks.isEmpty()) "الشبكة الحالية: $netLabel" else "آخر فحص على هذه الشبكة: ${ToolPulse.ago(lastAt)}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (checks.isEmpty() && !running) com.redteam.snitunnel.ui.components.IdleNote("لم تُفحص هذه الشبكة بعد", "يفحص الوصول إلى Cloudflare والخادم، والحجب بالاسم، وUDP وQUIC، ثم يقول السبب والحل.")
 
         report?.let { r ->
-            if (r.verdicts.isNotEmpty()) Card(shape = RoundedCornerShape(6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {
+            if (r.verdicts.isNotEmpty()) Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Lightbulb, null, tint = BrandWarn); Spacer(Modifier.width(8.dp))
@@ -85,7 +91,7 @@ fun DoctorScreen(onBack: () -> Unit) {
                         val rec = ((m - 100) / 10 * 10).coerceIn(1280, 1400)
                         val st = remember { AppSettings(ctx) }
                         if (st.mtu != rec) OutlinedButton(onClick = { st.mtu = rec; Toast.makeText(ctx, "MTU = $rec", Toast.LENGTH_SHORT).show() }) {
-                            Text("Apply tunnel MTU $rec")
+                            Text("اضبط MTU على $rec")
                         }
                     }
                 }
@@ -94,7 +100,7 @@ fun DoctorScreen(onBack: () -> Unit) {
 
         val order = listOf("dns", "cf443", "cf80", "sni", "direct", "udp", "quic", "ipv6", "mtu")
         checks.sortedBy { order.indexOf(it.id) }.forEach { c ->
-            Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                     when (c.state) {
                         State.RUNNING -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -107,9 +113,9 @@ fun DoctorScreen(onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Row {
                             Text(c.title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            if (c.state != State.RUNNING && c.ms > 0) Text("\u2066${c.ms} ms\u2069", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (c.state != State.RUNNING && c.ms > 0) Text("\u2066${c.ms} ms\u2069", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(c.detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(c.detail, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -246,21 +249,21 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = selected.title, onValueChange = {}, readOnly = true, label = { Text("البروتوكول") },
-            supportingText = { Text(selected.note, fontSize = 11.sp) },
+            supportingText = { Text(selected.note, fontSize = 13.sp) },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
             modifier = Modifier.fillMaxWidth()
         )
         Box(Modifier.matchParentSize().padding(bottom = 20.dp).clickable { expanded = true })
         DropdownMenu(expanded, { expanded = false }, Modifier.fillMaxWidth(0.9f)) {
             Family.values().filter { (it != Family.DNSTT || ProtocolType.SSH_DNSTT.implemented) && (it != Family.GOOSE || ProtocolType.GOOSE.implemented) }.groupBy { it.group }.forEach { (group, items) ->
-                Text(group.uppercase(), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
+                Text(group.uppercase(), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 items.forEach { f ->
                     DropdownMenuItem(
                         text = {
                             Column {
                                 Text(f.title)
-                                Text(f.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(f.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
                         trailingIcon = if (f == selected) ({ Icon(Icons.Filled.Check, null) }) else null,
@@ -389,7 +392,7 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
     SecretField("SSH Password", p.password, { onChange(p.copy(password = it)) })
     OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it.trim())) },
         label = { Text("بصمة الخادم (SHA256)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        supportingText = { Text("يمكن جلبه تلقائياً من شاشة Server Profiles", fontSize = 11.sp) })
+        supportingText = { Text("يمكن جلبه تلقائياً من شاشة Server Profiles", fontSize = 13.sp) })
 }
 
 // ───────────────────────── Hysteria2 ─────────────────────────
@@ -606,7 +609,7 @@ private fun FallbackField(p: ServerProfile, working: List<String>, onChange: (Se
         OutlinedButton(enabled = list.isNotEmpty(), onClick = { onChange(p.copy(backupAddresses = "")) }) { Text("مسح") }
     }
     if (list.isNotEmpty()) {
-        Text(list.joinToString("  ·  "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(list.joinToString("  ·  "), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -642,7 +645,7 @@ internal fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
                     tint = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.width(10.dp))
                 Text("$port", Modifier.weight(1f), color = if (r.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-                Text(if (r.ok) "\u2066${r.totalMs} ms\u2069" else "✗", fontSize = 12.sp,
+                Text(if (r.ok) "\u2066${r.totalMs} ms\u2069" else "✗", fontSize = 13.sp,
                     color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
             }
         }
@@ -677,7 +680,7 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
             }
         }
         msg?.let { Hint(it) }
-        Text("نوع الاتصال", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("نوع الاتصال", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val presets = listOf(
             Triple("Cloudflare · VLESS", "الأسرع عبر Cloudflare (WebSocket + TLS على 443)") {
                 p.copy(protocol = ProtocolType.VLESS, vNetwork = "ws", vSecurity = "tls", vPort = 443,
@@ -696,13 +699,13 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
             }
         )
         presets.forEach { (title, desc, make) ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onSet(make()); msg = "اخترت $title — راجع الحقول بالأسفل." }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onSet(make()); msg = "اخترت $title — راجع الحقول بالأسفل." }
                 .padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, fontWeight = FontWeight.Medium)
-                    Text(desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(desc, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -756,7 +759,7 @@ internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWo
                     tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(host, Modifier.weight(1f))
-                Text("\u2066${r.totalMs} ms\u2069", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+                Text("\u2066${r.totalMs} ms\u2069", fontSize = 13.sp, color = MaterialTheme.colorScheme.tertiary)
             }
         }
     }
@@ -794,7 +797,7 @@ private fun TestButton(p: ServerProfile) {
                         Icon(if (st.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, Modifier.size(16.dp),
                             tint = if (st.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp))
-                        Text(st.text, fontSize = 12.sp)
+                        Text(st.text, fontSize = 13.sp)
                     }
                 }
             }

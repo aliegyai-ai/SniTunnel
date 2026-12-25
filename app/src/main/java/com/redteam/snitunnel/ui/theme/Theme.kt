@@ -122,7 +122,7 @@ private val SniTunnelColors = lightColorScheme(
     error = BrandError,
     onError = SigOnLime,
     outline = SigLine,
-    outlineVariant = SigLine,
+    outlineVariant = SigLimeDim,
     scrim = Color(0x992B2A1F)
 )
 
@@ -134,12 +134,12 @@ private val SniTunnelTypography = Typography().let { b ->
         displayLarge = b.displayLarge.t(), displayMedium = b.displayMedium.t(), displaySmall = b.displaySmall.t(),
         headlineLarge = b.headlineLarge.t(), headlineMedium = b.headlineMedium.t(),
         headlineSmall = TextStyle(fontFamily = TitleFont, fontWeight = FontWeight.Normal, fontSize = 26.sp),
-        titleLarge = b.titleLarge.r().copy(fontWeight = FontWeight.Bold),
+        titleLarge = TextStyle(fontFamily = TitleFont, fontWeight = FontWeight.Normal, fontSize = 26.sp),   // 2.99.73: عنوان كل صفحة
         titleMedium = TextStyle(fontFamily = CairoFont, fontWeight = FontWeight.Bold, fontSize = 15.sp),
         titleSmall = b.titleSmall.r().copy(fontWeight = FontWeight.Bold),
-        bodyLarge = b.bodyLarge.r(), bodyMedium = b.bodyMedium.r().copy(fontSize = 14.sp), bodySmall = b.bodySmall.r(),
-        labelLarge = b.labelLarge.r().copy(fontWeight = FontWeight.Bold), labelMedium = b.labelMedium.r(),
-        labelSmall = TextStyle(fontFamily = MonoFont, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.6.sp)
+        bodyLarge = b.bodyLarge.r(), bodyMedium = b.bodyMedium.r().copy(fontSize = 14.sp), bodySmall = b.bodySmall.r().copy(fontSize = 13.sp, lineHeight = 19.sp),
+        labelLarge = b.labelLarge.r().copy(fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp), labelMedium = b.labelMedium.r().copy(fontSize = 13.sp, lineHeight = 19.sp),
+        labelSmall = TextStyle(fontFamily = MonoFont, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.sp)
     )
 }
 
@@ -156,11 +156,11 @@ fun mono(text: CharSequence): TextStyle =
     if (hasArabic(text)) TextStyle(fontFamily = CairoFont, fontWeight = FontWeight.Medium) else MonoStyle
 
 private val SniTunnelShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(6.dp),
-    large = RoundedCornerShape(8.dp),
-    extraLarge = RoundedCornerShape(6.dp)
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(26.dp)
 )
 
 @Composable

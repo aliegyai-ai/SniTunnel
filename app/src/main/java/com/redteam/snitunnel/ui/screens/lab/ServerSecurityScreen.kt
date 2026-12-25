@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -49,11 +51,11 @@ internal fun ServerSecurityEntry(sh: ServerShell) {
         last?.let { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 e.score?.let { Text("$it / 100", fontWeight = FontWeight.Bold, color = scoreColor(it)); Spacer(Modifier.width(10.dp)) }
-                Text("آخر فحص ${e.date} · خطير ${e.high} · متوسط ${e.medium}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("آخر فحص ${e.date} · خطير ${e.high} · متوسط ${e.medium}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } ?: Hint("لم يُجرَ فحص بعد.")
         lastPorts?.let { r ->
-            Text("المنافذ (${r.date}): خطير ${r.count(Severity.HIGH)} · متوسط ${r.count(Severity.MEDIUM)}", fontSize = 12.sp,
+            Text("المنافذ (${r.date}): خطير ${r.count(Severity.HIGH)} · متوسط ${r.count(Severity.MEDIUM)}", fontSize = 13.sp,
                 color = if (r.count(Severity.HIGH) > 0) BrandError else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
@@ -187,7 +189,7 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                         }
                         LinearProgressIndicator(progress = { score / 100f }, color = c, modifier = Modifier.fillMaxWidth())
                         Text(listOfNotNull("آخر فحص: ${r.date}", r.os.takeIf { it.isNotBlank() }, r.tests.takeIf { it > 0 }?.let { "$it اختبار" })
-                            .joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            .joinToString(" · "), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Severity.values().sortedByDescending { it.rank }.forEach { s -> SevChip(s, r.count(s)) }
                         }
@@ -217,7 +219,7 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                             val elapsed = if (startedAt > 0) ((tick - startedAt) / 1000).toInt() else -1
                             Text(if (elapsed >= 0) "جارٍ الفحص… ${elapsed}ث" else "فيه فحص يعمل على الخادم…", fontWeight = FontWeight.Medium, color = BrandWarn)
                             LinearProgressIndicator(Modifier.fillMaxWidth())
-                            if (stage.isNotBlank()) Text("الآن: $stage", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (stage.isNotBlank()) Text("الآن: $stage", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -241,10 +243,10 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                 SectionCard("المنافذ", Icons.Filled.Router, subtitle = "فحص من الجوال — أي المنافذ مفتوحة على الخادم من الخارج") {
                     val r = ports
                     if (r != null) {
-                        Text("آخر فحص: ${r.date} · ${r.scanned} منفذ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("مفتوحة: ${r.open.joinToString(" · ").ifBlank { "-" }}", fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Text("آخر فحص: ${r.date} · ${r.scanned} منفذ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("مفتوحة: ${r.open.joinToString(" · ").ifBlank { "-" }}", fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                         if (r.expectedClosed.isNotEmpty())
-                            Text("تعمل على الخادم ولا تردّ من الخارج: ${r.expectedClosed.joinToString(" · ")}", fontSize = 12.sp, color = BrandWarn)
+                            Text("تعمل على الخادم ولا تردّ من الخارج: ${r.expectedClosed.joinToString(" · ")}", fontSize = 13.sp, color = BrandWarn)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Severity.values().sortedByDescending { it.rank }.forEach { s -> SevChip(s, r.count(s)) }
                         }
@@ -276,14 +278,14 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                         // الفرق في الدرجة بيتحسب من فحص Lynis اللي قبله (فحص المنافذ مالوش درجة)
                         val prev = rev.drop(i + 1).firstOrNull { it.kind == e.kind }?.score
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(e.date, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            Text(if (e.kind == SecurityHistory.PORTS) "منافذ · " else "Lynis · ", fontSize = 11.sp,
+                            Text(e.date, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(if (e.kind == SecurityHistory.PORTS) "منافذ · " else "Lynis · ", fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("خطير ${e.high} · متوسط ${e.medium}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("خطير ${e.high} · متوسط ${e.medium}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(10.dp))
                             e.score?.let { s ->
                                 Text("$s", fontWeight = FontWeight.Bold, color = scoreColor(s))
-                                if (prev != null && prev != s) Text(if (s > prev) " ▲${s - prev}" else " ▼${prev - s}", fontSize = 11.sp,
+                                if (prev != null && prev != s) Text(if (s > prev) " ▲${s - prev}" else " ▼${prev - s}", fontSize = 13.sp,
                                     color = if (s > prev) BrandSuccess else BrandError)
                             }
                         }
@@ -322,8 +324,8 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item.fix?.let { Text(it, fontSize = 13.sp) }
-                    Text("سيُنفَّذ على الخادم:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(cmd, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                    Text("سيُنفَّذ على الخادم:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(cmd, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                 }
             },
             confirmButton = { TextButton(onClick = {
@@ -358,7 +360,7 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
 @Composable
 private fun SevChip(s: Severity, n: Int) {
     Box(Modifier.background(sevColor(s).copy(alpha = 0.18f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-        Text("${s.label} $n", fontSize = 12.sp, color = sevColor(s), fontWeight = FontWeight.Medium)
+        Text("${s.label} $n", fontSize = 13.sp, color = sevColor(s), fontWeight = FontWeight.Medium)
     }
 }
 
@@ -370,19 +372,19 @@ private fun FindingRow(item: LynisAudit.Item, fixing: String?, fixResult: Pair<S
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.severity.label, fontSize = 11.sp, color = c, fontWeight = FontWeight.SemiBold)
+                Text(item.severity.label, fontSize = 13.sp, color = c, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(6.dp))
                 Text(item.arabic ?: item.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
             }
             val extra = listOfNotNull(item.id.takeIf { it.isNotBlank() }, item.details.takeIf { it.isNotBlank() }).joinToString(" · ")
-            if (extra.isNotBlank()) Text(extra, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            item.fix?.let { Text("الحل: $it", fontSize = 12.sp) }
-            if (item.tunnelRisk) Text("⚠️ لا تغيّر هذا الإعداد — يستخدمه النفق", fontSize = 11.sp, color = BrandError)
-            if (fixResult != null && fixResult.first == item.id) Text(fixResult.second, fontSize = 12.sp,
+            if (extra.isNotBlank()) Text(extra, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item.fix?.let { Text("الحل: $it", fontSize = 13.sp) }
+            if (item.tunnelRisk) Text("⚠️ لا تغيّر هذا الإعداد — يستخدمه النفق", fontSize = 13.sp, color = BrandError)
+            if (fixResult != null && fixResult.first == item.id) Text(fixResult.second, fontSize = 13.sp,
                 color = if (fixResult.second.startsWith("✓")) BrandSuccess else BrandError)
             if (item.safeFixCmd != null) {
                 if (fixing == item.id) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)); Text("جارٍ الإصلاح…", fontSize = 12.sp)
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)); Text("جارٍ الإصلاح…", fontSize = 13.sp)
                 } else OutlinedButton(onClick = onFix, enabled = fixing == null, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
                     Icon(Icons.Filled.Build, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("صلّح", fontSize = 13.sp)
                 }
@@ -400,14 +402,14 @@ private fun PortFindingRow(f: PortAudit.Finding) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(f.sev.label, fontSize = 11.sp, color = c, fontWeight = FontWeight.SemiBold)
+                Text(f.sev.label, fontSize = 13.sp, color = c, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(6.dp))
                 Text(f.title, fontSize = 13.sp, modifier = Modifier.weight(1f))
             }
             Text(listOfNotNull("${if (f.udp) "UDP" else "TCP"} ${f.port}", f.proc.takeIf { it.isNotBlank() }?.let { "البرنامج: $it" })
-                .joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(f.why, fontSize = 12.sp)
-            Text("الحل: ${f.fix}", fontSize = 12.sp)
+                .joinToString(" · "), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(f.why, fontSize = 13.sp)
+            Text("الحل: ${f.fix}", fontSize = 13.sp)
         }
     }
     HorizontalDivider()

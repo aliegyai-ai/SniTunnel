@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,12 +80,12 @@ fun HuntRingsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}) {
                 }
             }
             if (mine.isNotEmpty()) {
-                HorizontalDivider(color = SigLine)
+                HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLimeDim)
                 mine.take(shown).forEach { h ->
                     Row(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { askDelete = h }).padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(h, style = MonoStyle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (h in liveHosts) Text("تعمل", fontSize = 12.sp, color = SigLime)
+                        if (h in liveHosts) Text("تعمل", fontSize = 13.sp, color = SigLime)
                     }
                 }
                 if (mine.size > shown) TextButton(onClick = { shown += 200 }) { Text("عرض المزيد (${mine.size - shown})") }

@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -39,7 +41,7 @@ fun HealthPanel(checks: List<AppHealth.Check>, exits: List<AppHealth.Exit>, open
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(c.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(when (c.st) { AppHealth.St.BAD -> "يحتاج إصلاحاً"; AppHealth.St.NOTE -> "يُستحسن"; else -> "✓ سليم" }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = tone,
+                    Text(when (c.st) { AppHealth.St.BAD -> "يحتاج إصلاحاً"; AppHealth.St.NOTE -> "يُستحسن"; else -> "✓ سليم" }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tone,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(tone.copy(alpha = 0.13f)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }
                 Text(c.line, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
@@ -59,7 +61,7 @@ fun HealthPanel(checks: List<AppHealth.Check>, exits: List<AppHealth.Exit>, open
             exits.forEach { e ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(e.why, fontSize = 13.sp, color = if (e.forced) BrandError else SigText, modifier = Modifier.weight(1f))
-                    Text("\u2066${f.format(Date(e.at))}\u2069", style = MonoStyle, fontSize = 12.sp, color = SigMuted)
+                    Text("\u2066${f.format(Date(e.at))}\u2069", style = MonoStyle, fontSize = 13.sp, color = SigMuted)
                 }
             }
         }

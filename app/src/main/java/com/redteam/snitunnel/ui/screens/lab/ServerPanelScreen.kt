@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -168,7 +171,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             val sh = shell!!
             Text("متصل كـ ${sh.whoami}${if (sh.isRoot) " ✓" else ""} · ${if (sh.viaKey) "بالمفتاح" else "بكلمة المرور"}" +
                 (if (sh.viaTunnel) " · من داخل النفق" else ""),
-                fontSize = 12.sp, color = if (sh.isRoot) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
+                fontSize = 13.sp, color = if (sh.isRoot) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
             if (sh.restricted) Hint("هذا الحساب (${sh.whoami}) مقبول للنفق فقط ولا يملك صلاحية تنفيذ الأوامر. اقطع الاتصال (Disconnect) وادخل بـ root بالمفتاح.", error = true)
             else if (!sh.isRoot) Hint("أنت متصل بمستخدم غير root — إعادة تشغيل الخدمات تحتاج sudo بدون كلمة مرور.", error = true)
             error?.let { Hint(it, error = true) }
@@ -182,7 +185,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(s.name, fontWeight = FontWeight.Medium)
                             Text(if (s.active) "active · ${s.since.substringAfter(' ').substringBeforeLast(' ')}" else s.state,
-                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (busyUnit == s.name) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else {
@@ -200,7 +203,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = { shell?.close(); shell = null; metrics = null; prevMetrics = null }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("قطع الاتصال")
             }
-            Text("بصمة الخادم: ${sh.fingerprint ?: "-"}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("بصمة الخادم: ${sh.fingerprint ?: "-"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -265,9 +268,9 @@ private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
             Stat("↓ In", rxRate?.let { com.redteam.snitunnel.formatRate(it) } ?: "…")
             Stat("↑ Out", txRate?.let { com.redteam.snitunnel.formatRate(it) } ?: "…")
         }
-        Text("Load ${m.load} · ${m.cpus} CPU · RAM ${m.memUsed}/${m.memTotal} MB · Disk ${m.disk}", fontSize = 11.sp,
+        Text("Load ${m.load} · ${m.cpus} CPU · RAM ${m.memUsed}/${m.memTotal} MB · Disk ${m.disk}", fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Uptime ${m.uptime}" + (if (m.month.isNotBlank()) " · This month ${m.month}" else ""), fontSize = 11.sp,
+        Text("Uptime ${m.uptime}" + (if (m.month.isNotBlank()) " · This month ${m.month}" else ""), fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -276,7 +279,7 @@ private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
 private fun Stat(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -302,7 +305,7 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
                 })
         }) { pad ->
             Box(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(10.dp)) {
-                Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
             }
         }
     }
@@ -339,7 +342,7 @@ private fun ServerCardFetchCard(sh: ServerShell) {
         }
         result?.let { r ->
             Spacer(Modifier.height(8.dp))
-            if (r.ok) Text(r.message, fontSize = 12.sp, color = BrandSuccess) else Hint(r.message, error = true)
+            if (r.ok) Text(r.message, fontSize = 13.sp, color = BrandSuccess) else Hint(r.message, error = true)
         }
     }
 }

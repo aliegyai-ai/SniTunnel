@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -72,7 +74,7 @@ fun CredentialsScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.name, style = MaterialTheme.typography.titleMedium)
-                            Text(c.domain.ifBlank { c.serverIp }, fontSize = 12.sp,
+                            Text(c.domain.ifBlank { c.serverIp }, fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(listOfNotNull(
                                 "SSH".takeIf { c.sshUser.isNotBlank() && c.sshPass.isNotBlank() },
@@ -82,7 +84,7 @@ fun CredentialsScreen(onBack: () -> Unit) {
                                 "Shadowsocks".takeIf { c.ssKey.isNotBlank() },
                                 "DNSTT".takeIf { c.dnsttPubkey.isNotBlank() },
                                 "Hysteria2".takeIf { c.hyPassword.isNotBlank() }
-                            ).joinToString(" · ").ifBlank { "فارغ" }, fontSize = 11.sp,
+                            ).joinToString(" · ").ifBlank { "فارغ" }, fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.tertiary)
                         }
                         IconButton(onClick = { pendingDelete = c }) { Icon(Icons.Filled.Delete, null) }
@@ -159,5 +161,5 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
 @Composable
 private fun Field(label: String, value: String, hint: String? = null, onChange: (String) -> Unit) {
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true,
-        supportingText = hint?.let { { Text(it, fontSize = 11.sp) } }, modifier = Modifier.fillMaxWidth())
+        supportingText = hint?.let { { Text(it, fontSize = 13.sp) } }, modifier = Modifier.fillMaxWidth())
 }

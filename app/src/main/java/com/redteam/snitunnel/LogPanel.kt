@@ -1,5 +1,7 @@
 package com.redteam.snitunnel
 
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,10 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,8 +76,9 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
     val warnCount = entries.count { it.level == LogLevel.WARN }
 
     // 2.99.39 (#89): في شاشة السجل الكاملة القائمة تاخد الباقي بدل 480dp ثابتة — كانت بتزق أزرار نسخ/مشاركة/مسح برّه الشاشة
-    Card(if (showTitle) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
-        Column(Modifier.padding(12.dp).let { if (showTitle) it else it.fillMaxSize() }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 2.99.73: القطع نفسها كروت، فمن غير كارت كبير حواليها
+    androidx.compose.foundation.layout.Box(if (showTitle) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
+        Column(if (showTitle) Modifier else Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showTitle) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -102,7 +102,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (stats.lastError.isNotEmpty()) {
                         val at = synchronized(TIME_FMT) { TIME_FMT.format(Date(stats.lastErrorAt)) }
-                        Text("آخر خطأ ($at): ${stats.lastError}", color = com.redteam.snitunnel.ui.theme.Tone.Red, fontSize = 12.sp)
+                        Text("آخر خطأ ($at): ${stats.lastError}", color = com.redteam.snitunnel.ui.theme.Tone.Red, fontSize = 13.sp)
                     }
                 }
 
@@ -129,11 +129,10 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                 val tf = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
                 LazyColumn(
                     Modifier.fillMaxWidth().let { if (showTitle) it.height(320.dp) else it.weight(1f) }
-                        .background(com.redteam.snitunnel.ui.theme.SigBg, RoundedCornerShape(6.dp))
-                        .border(1.dp, com.redteam.snitunnel.ui.theme.SigLine, RoundedCornerShape(6.dp)).padding(10.dp)
+                        .background(com.redteam.snitunnel.ui.theme.SigSurface, RoundedCornerShape(20.dp)).padding(14.dp)
                 ) {
                     if (shown.isEmpty()) {
-                        item { Text("لا توجد سجلات بعد", color = com.redteam.snitunnel.ui.theme.SigMuted, fontSize = 12.sp) }
+                        item { Text("لا توجد سجلات بعد", color = com.redteam.snitunnel.ui.theme.SigMuted, fontSize = 13.sp) }
                     }
                     items(shown) { e ->
                         val c = when (e.level) {
@@ -142,7 +141,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                             LogLevel.INFO -> com.redteam.snitunnel.ui.theme.SigLime
                         }
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-                            Text(tf.format(Date(e.time)), style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 10.sp,
+                            Text(tf.format(Date(e.time)), style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 13.sp,
                                 color = com.redteam.snitunnel.ui.theme.SigMuted)
                             androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
                             androidx.compose.foundation.layout.Box(Modifier.padding(top = 5.dp).size(6.dp)
@@ -150,7 +149,7 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
                             androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
                             val line = buildString { if (e.tag.isNotBlank()) append("[").append(e.tag).append("] "); append(e.msg) }
                             Text(line,
-                                style = com.redteam.snitunnel.ui.theme.mono(line), fontSize = 11.sp, lineHeight = 15.sp,
+                                style = com.redteam.snitunnel.ui.theme.mono(line), fontSize = 13.sp, lineHeight = 19.sp,
                                 color = if (e.level == LogLevel.INFO) com.redteam.snitunnel.ui.theme.SigText else c)
                         }
                     }
@@ -179,8 +178,8 @@ fun LogPanel(startExpanded: Boolean = true, showTitle: Boolean = true) {
 @Composable
 private fun StatLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 12.sp, color = Color.Gray)
-        Text(value, fontSize = 12.sp)
+        Text(label, fontSize = 13.sp, color = Color.Gray)
+        Text(value, fontSize = 13.sp)
     }
 }
 

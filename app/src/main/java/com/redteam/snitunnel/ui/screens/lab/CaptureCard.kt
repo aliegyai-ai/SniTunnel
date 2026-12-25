@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,13 +127,13 @@ internal fun CaptureCard(sh: ServerShell) {
                         Icon(Icons.Filled.SaveAlt, null); Spacer(Modifier.width(6.dp)); Text("ملف pcap")
                     }
                 }
-                if (state == CapState.READY) Text("الالتقاط المحفوظ: ${size / 1024}KB", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (state == CapState.READY) Text("الالتقاط المحفوظ: ${size / 1024}KB", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             CapState.RUNNING -> {
                 val elapsed = if (startedAt > 0) ((tick - startedAt) / 1000).toInt() else 0
                 Text(if (startedAt > 0) "جارٍ الالتقاط… ${elapsed}ث من $seconds" else "فيه التقاط يعمل على الخادم", fontWeight = FontWeight.Medium, color = BrandWarn)
                 if (startedAt > 0) LinearProgressIndicator(progress = { (elapsed.toFloat() / seconds).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Text("الحجم حتى الآن: ${size / 1024}KB", fontSize = 12.sp)
+                Text("الحجم حتى الآن: ${size / 1024}KB", fontSize = 13.sp)
                 Hint("الآن روح جرّب من الجوال: اتصل بالخادم، أو شغّل Auto Setup أو Doctor، وارجع هنا.")
                 OutlinedButton(onClick = { scope.launch { run(ServerCapture.stopCmd()); val (_, sz) = poll(); size = sz; state = if (sz > 24) CapState.READY else CapState.IDLE } }) {
                     Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف الآن")
@@ -175,21 +178,21 @@ private fun SummaryView(s: ServerCapture.Summary) {
     Stat2("طلبات DNS (DNSTT)", "${s.dnsIn}")
     if (s.synByPort.isNotEmpty()) Stat2("حسب المنفذ", s.synByPort.joinToString(" · ") { "${it.first}: ${it.second}" })
     if (s.topSources.isNotEmpty()) {
-        Text("أكثر العناوين اتصالاً", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text("أكثر العناوين اتصالاً", fontSize = 13.sp, fontWeight = FontWeight.Medium)
         s.topSources.forEach { (ip, n, cf) ->
-            Text("$ip · $n${if (cf) " · Cloudflare" else ""}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            Text("$ip · $n${if (cf) " · Cloudflare" else ""}", fontFamily = FontFamily.Monospace, fontSize = 13.sp)
         }
     }
     if (s.topResolvers.isNotEmpty()) {
-        Text("Resolvers التي أوصلت DNS", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        s.topResolvers.forEach { (ip, n) -> Text("$ip · $n", fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
+        Text("Resolvers التي أوصلت DNS", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        s.topResolvers.forEach { (ip, n) -> Text("$ip · $n", fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
     }
 }
 
 @Composable
 private fun Stat2(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
-        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }

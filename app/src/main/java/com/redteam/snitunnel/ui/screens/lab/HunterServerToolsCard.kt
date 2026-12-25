@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -60,14 +62,14 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
             fun mark(b: Boolean) = if (b) "✓" else "✗"
             Text("Nmap ${mark(s.nmap)} · Nuclei ${mark(s.nuclei)} · tcpdump ${mark(s.tcpdump)} · iperf3 ${mark(s.iperf)} · " +
                 "RealiTLScanner ${if (s.arch.isNotBlank() && s.arch != "x86_64") "— (الخادم ${s.arch})" else mark(s.rts)} · قوالب ${s.templates}" +
-                (if (s.sizeMb > 0) " · ${s.sizeMb} ميغابايت" else ""), fontSize = 12.sp)
+                (if (s.sizeMb > 0) " · ${s.sizeMb} ميغابايت" else ""), fontSize = 13.sp)
         }
         Hint("يستخدمها الصيّاد بعد أن يجد طريقة تعمل: tcpdump لكي «يشاهد الخادم» (أي منفذ يصله من شبكتك)، " +
             "وNmap وNuclei يعملان في الخلفية كل 6 ساعات (بقوالب فحص الشهادات فقط) وتؤخّر نتيجتهما الطرق التي خدمتها متوقفة، " +
             "وiperf3 يقيس سرعة الطريق الناجح (3 ميغابايت). أما RealiTLScanner فيبحث عن أسماء تصلح لـ Reality بجوار الخادم — بالزر فقط.")
-        msg?.let { Text(it, fontSize = 12.sp, color = if (it.contains("✓")) BrandSuccess else BrandWarn) }
+        msg?.let { Text(it, fontSize = 13.sp, color = if (it.contains("✓")) BrandSuccess else BrandWarn) }
         busy?.let {
-            Text(it, fontSize = 12.sp, color = BrandWarn)
+            Text(it, fontSize = 13.sp, color = BrandWarn)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         if (busy == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -85,8 +87,8 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
         reality?.let { r ->
             if (r.isEmpty()) Hint("لم يجد RealiTLScanner أسماءً تصلح بجوار الخادم.")
             else {
-                Text("أسماء تصلح لـ Reality (✓ = الاسم يمرّ على شبكتك الآن):", fontSize = 12.sp)
-                r.take(12).forEach { (n, m) -> Text("$m $n", fontSize = 12.sp, color = if (m == "✓") BrandSuccess else BrandWarn) }
+                Text("أسماء تصلح لـ Reality (✓ = الاسم يمرّ على شبكتك الآن):", fontSize = 13.sp)
+                r.take(12).forEach { (n, m) -> Text("$m $n", fontSize = 13.sp, color = if (m == "✓") BrandSuccess else BrandWarn) }
                 Hint("هذه اقتراحات فقط — تغيير اسم Reality على الخادم خطوة مستقلة.")
             }
         }
@@ -169,7 +171,7 @@ internal fun HunterServerToolsCard(sh: ServerShell) {
 
     if (confirmRemove) AlertDialog(
         onDismissRequest = { confirmRemove = false },
-        title = { Text("شيل أدوات الصيّاد من الخادم؟") },
+        title = { Text("إزالة أدوات الصيّاد من الخادم؟") },
         text = { Text("سيُحذف /opt/snt-tools و/root/.snt-hunter (Nuclei وRealiTLScanner والقوالب والنتائج) وستُزال Nmap وiperf3. أما tcpdump وunzip فيبقيان. " +
             "سيواصل الصيّاد عمله طبيعياً بدونها.") },
         confirmButton = { TextButton(onClick = {

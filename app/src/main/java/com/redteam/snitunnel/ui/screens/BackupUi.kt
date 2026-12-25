@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -45,7 +47,7 @@ private sealed class BackupDialog {
 
 /** قسم النسخ الاحتياطي في الإعدادات: تصدير/نسخ/استيراد كل حاجة */
 @Composable
-fun BackupSection() {
+fun BackupBlock() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<BackupDialog?>(null) }
@@ -83,8 +85,8 @@ fun BackupSection() {
     }
 
     // 2.87 (طلب علي): زرارين بس — «تصدير» و«استيراد»، وكل واحد بيسأل ملف ولا حافظة
-    SectionCard("النسخ الاحتياطي", Icons.Filled.Backup, subtitle = age,
-        info = "ملف واحد فيه كل الخوادم وطرق الاتصال والإعدادات وذاكرة الشبكات. احتفظ به خارج الهاتف.\n\nالاستيراد يدمج ولا يحذف: الموجود يتحدّث والجديد يُضاف.") {
+    com.redteam.snitunnel.ui.components.SetBlock("النسخ الاحتياطي") {
+        Text(age, fontSize = 14.sp, lineHeight = 21.sp, color = com.redteam.snitunnel.ui.theme.SigMuted)
         var exportMenu by remember { mutableStateOf(false) }
         var importMenu by remember { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -107,7 +109,7 @@ fun BackupSection() {
                 }
             }
         }
-        result?.let { Text(it, fontSize = 12.sp) }
+        result?.let { Text(it, fontSize = 13.sp) }
     }
 
     when (val d = dialog) {
@@ -121,8 +123,8 @@ fun BackupSection() {
                         OutlinedTextField(pw, { pw = it }, label = { Text("كلمة المرور (اختياري)") }, singleLine = true,
                             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                         if (pw.isEmpty()) Text("بدون كلمة مرور ستكون بيانات الدخول للخوادم مقروءة لأي شخص يحصل على الملف.",
-                            fontSize = 12.sp, color = BrandWarn)
-                        else Text("احفظ كلمة المرور — بدونها لا يمكن فتح النسخة.", fontSize = 12.sp)
+                            fontSize = 13.sp, color = BrandWarn)
+                        else Text("احفظ كلمة المرور — بدونها لا يمكن فتح النسخة.", fontSize = 13.sp)
                     }
                 },
                 confirmButton = {

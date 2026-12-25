@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -197,20 +199,20 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 Box(Modifier.size(8.dp).clip(CircleShape).background(SigLime))
                 Spacer(Modifier.width(8.dp))
                 Text(netName, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("${items.size} عنوان", style = mono("ع"), fontSize = 11.sp, color = SigMuted)
+                Text("${items.size} عنوان", style = mono("ع"), fontSize = 13.sp, color = SigMuted)
                 if (pick == null) Box {
                     IconButton(onClick = { bookMenu = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, "خيارات الدفتر", tint = SigMuted) }
                     DropdownMenu(bookMenu, { bookMenu = false }) {
                         DropdownMenuItem(text = { Text("تحديد عناوين") }, leadingIcon = { Icon(Icons.Filled.Checklist, null) },
                             onClick = { bookMenu = false; selecting = true; selected = emptySet() })
-                        DropdownMenuItem(text = { Text("احذف كل ما في «${listOf("تعمل هنا", "محتاجة فحص", "مقطوعة")[tab]}» (${list.size})") },
+                        DropdownMenuItem(text = { Text("احذف كل ما في «${listOf("تعمل هنا", "تحتاج فحصاً", "مقطوعة")[tab]}» (${list.size})") },
                             leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) }, enabled = list.isNotEmpty(),
                             onClick = { bookMenu = false; withPinned = false
-                                askDelete = list.map { it.host } to "تمسح كل عناوين «${listOf("تعمل هنا", "محتاجة فحص", "مقطوعة")[tab]}»؟" })
+                                askDelete = list.map { it.host } to "هل تريد مسح كل عناوين «${listOf("تعمل هنا", "تحتاج فحصاً", "مقطوعة")[tab]}»؟" })
                         DropdownMenuItem(text = { Text("امسح الدفتر كله (${items.size})", color = BrandError) },
                             leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = BrandError) }, enabled = items.isNotEmpty(),
                             onClick = { bookMenu = false; withPinned = false
-                                askDelete = items.map { it.host } to "تمسح دفتر العناوين كله؟" })
+                                askDelete = items.map { it.host } to "هل تريد مسح دفتر العناوين كله؟" })
                     }
                 }
             }
@@ -222,7 +224,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     border = androidx.compose.foundation.BorderStroke(1.dp, BrandError),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = BrandError); Spacer(Modifier.width(6.dp))
-                    Text("${bulk!!} · إيقاف", style = mono("ع"), fontSize = 12.sp)
+                    Text("${bulk!!} · إيقاف", style = mono("ع"), fontSize = 13.sp)
                 } else OutlinedButton(enabled = items.isNotEmpty(), onClick = {
                     // التبويب الحالي (والمثبّت) بس — أسرع وأوفر في الباقة
                     testAllNow((pinned + list).map { it.host })
@@ -234,8 +236,8 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                 Text("ابحث عن عناوين جديدة")
             }
-            similar?.let { Text("بدوّر على شبيه $it…", style = mono("ع"), fontSize = 11.sp, color = SigLime) }
-            if (ipDownNote) Text("لم يكن خادمك واصلاً وقت الفحص، فلم تُجرَّب الأسماء كأسماء SNI.", fontSize = 12.sp, color = BrandWarn)
+            similar?.let { Text("بدوّر على شبيه $it…", style = mono("ع"), fontSize = 13.sp, color = SigLime) }
+            if (ipDownNote) Text("لم يكن خادمك واصلاً وقت الفحص، فلم تُجرَّب الأسماء كأسماء SNI.", fontSize = 13.sp, color = BrandWarn)
         }
     }
 
@@ -247,26 +249,26 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, null) } }) else null,
             textStyle = MonoStyle.copy(fontSize = 13.sp))
         val label = when (filter) { "ip" -> "IP"; "domain" -> "نطاق"; else -> "الكل" }
-        Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(6.dp))
-            .border(1.dp, if (filter == "all") SigLine else SigLime, RoundedCornerShape(6.dp))
+        Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
+            .border(1.dp, if (filter == "all") SigLine else SigLime, RoundedCornerShape(12.dp))
             .clickable { filter = when (filter) { "all" -> "ip"; "ip" -> "domain"; else -> "all" } }
             .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            Text(label, style = mono(label), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            Text(label, style = mono(label), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 color = if (filter == "all") SigMuted else SigLime)
         }
     }
 
     // ── التبويبات ──
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).border(1.dp, SigLine, RoundedCornerShape(6.dp)).padding(3.dp),
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, SigLine, RoundedCornerShape(14.dp)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        listOf("تعمل هنا", "محتاجة فحص", "مقطوعة").forEachIndexed { i, t ->
+        listOf("تعمل هنا", "تحتاج فحصاً", "مقطوعة").forEachIndexed { i, t ->
             val sel = tab == i
             val bg by androidx.compose.animation.animateColorAsState(if (sel) SigLime else Color.Transparent, label = "tb")
             val fg by androidx.compose.animation.animateColorAsState(if (sel) SigOnLime else SigMuted, label = "tf")
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(bg).clickable { tab = i }
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(bg).clickable { tab = i }
                 .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${tabCounts[i]}", style = MonoStyle, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = fg)
-                Text(t, fontSize = 11.sp, color = fg, maxLines = 1)
+                Text(t, fontSize = 13.sp, color = fg, maxLines = 1)
             }
         }
     }
@@ -281,11 +283,11 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 Text("${selected.size} محدد", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 val all = visibleHosts.isNotEmpty() && selected.containsAll(visibleHosts)
                 TextButton(onClick = { selected = if (all) selected - visibleHosts.toSet() else selected + visibleHosts }) {
-                    Text(if (all) "إلغاء الكل" else "تحديد الكل (${visibleHosts.size})", fontSize = 12.sp)
+                    Text(if (all) "إلغاء الكل" else "تحديد الكل (${visibleHosts.size})", fontSize = 13.sp)
                 }
                 IconButton(enabled = selected.isNotEmpty(), onClick = {
                     withPinned = true   // الذي اتحدد بالإيد بيتمسح حتى لو مثبّت
-                    askDelete = selected.toList() to "تمسح ${selected.size} عنوان؟"
+                    askDelete = selected.toList() to "هل تريد مسح ${com.redteam.snitunnel.net.HuntMap.addresses(selected.size)}؟"
                 }) { Icon(Icons.Filled.Delete, "حذف", tint = if (selected.isNotEmpty()) BrandError else SigMuted) }
                 IconButton(onClick = { selecting = false; selected = emptySet() }) { Icon(Icons.Filled.Close, "إلغاء", tint = SigMuted) }
             }
@@ -307,7 +309,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
         SectionLabel("المثبّتة ⭐ ${pinned.size}")
         SigCard(Modifier.fillMaxWidth()) {
             pinned.forEachIndexed { i, e ->
-                if (i > 0) HorizontalDivider(color = SigLine)
+                if (i > 0) HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLimeDim)
                 AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host },
                     selecting = selecting, selected = e.host in selected, onLongClick = { startSelect(e) })
             }
@@ -318,13 +320,13 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
     val units = remember(list) { groupUnits(list) }
     if (units.isEmpty()) Hint(when {
         query.isNotBlank() -> "لا يوجد عنوان فيه \"$query\" في هذا التبويب."
-        tab == 0 -> "لا توجد عناوين تأكدنا من عملها على هذه الشبكة بعد — افتح «محتاجة فحص» واضغط «افحص هذه»."
+        tab == 0 -> "لا توجد عناوين تأكدنا من عملها على هذه الشبكة بعد — افتح «تحتاج فحصاً» واضغط «افحص هذه»."
         tab == 1 -> "فُحصت جميع العناوين على هذه الشبكة ✓"
         else -> "لا يوجد عناوين مقطوعة 👌"
     })
     else SigCard(Modifier.fillMaxWidth()) {
         units.take(limit).forEachIndexed { i, u ->
-            if (i > 0) HorizontalDivider(color = SigLine)
+            if (i > 0) HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLimeDim)
             key(u.key) {
                 if (u.members.size == 1) {
                     val e = u.members[0]
@@ -341,7 +343,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     androidx.compose.animation.AnimatedVisibility(open) {
                         Column(Modifier.background(SigBg.copy(alpha = 0.5f)).padding(start = 18.dp)) {
                             u.members.forEach { e ->
-                                HorizontalDivider(color = SigLine)
+                                HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLimeDim)
                                 AddressRow(e, netKey, tick, e.host in testing, onClick = { openRow(e) }, onMore = { sheetFor = e.host },
                     selecting = selecting, selected = e.host in selected, onLongClick = { startSelect(e) })
                             }
@@ -368,7 +370,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 val (rm, kept) = AddressBook.removeExcluded(ctx, netKey)
                 Toast.makeText(ctx, "حُذف $rm" + (if (kept > 0) " · أبقيتُ $kept لأنها تعمل على شبكة أخرى" else ""),
                     Toast.LENGTH_LONG).show()
-            }, modifier = Modifier.weight(1f)) { Text("امسح مستبعدين هذه الشبكة ($excluded)", fontSize = 12.sp, color = SigMuted) }
+            }, modifier = Modifier.weight(1f)) { Text("امسح مستبعدين هذه الشبكة ($excluded)", fontSize = 13.sp, color = SigMuted) }
         }
     }
     Spacer(Modifier.height(24.dp))
@@ -481,7 +483,7 @@ private fun groupUnits(list: List<AddressBook.Entry>): List<RowUnit> {
 /** وسم صغير بخط تقني */
 @Composable
 private fun Tag(text: String, color: Color) {
-    Text(text, style = mono(text), fontSize = 10.sp, color = color, maxLines = 1,
+    Text(text, style = mono(text), fontSize = 13.sp, color = color, maxLines = 1,
         modifier = Modifier.border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
 }
 
@@ -546,7 +548,7 @@ private fun AddressRow(
         }
         when {
             testing -> CircularProgressIndicator(Modifier.padding(horizontal = 6.dp).size(14.dp), strokeWidth = 1.5.dp, color = SigLime)
-            ms != null -> Text("${ms}ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            ms != null -> Text("${ms}ms", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 color = if (h == AddressBook.Health.GREEN) SigLime else SigMuted, modifier = Modifier.padding(start = 6.dp))
         }
         if (selecting) Spacer(Modifier.width(12.dp))
@@ -574,9 +576,9 @@ private fun GroupRow(u: RowUnit, netKey: String, open: Boolean,
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(u.label, style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text("${u.members.size} عناوين" + (if (ok > 0) " · $ok تعمل" else "") +
-                (if (selecting && selCount > 0) " · $selCount محدد" else ""), fontSize = 11.sp, color = SigMuted)
+                (if (selecting && selCount > 0) " · $selCount محدد" else ""), fontSize = 13.sp, color = SigMuted)
         }
-        best?.let { Text("${it}ms", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        best?.let { Text("${it}ms", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             color = if (ok > 0) SigLime else SigMuted) }
         Icon(Icons.Filled.ExpandMore, null, tint = SigMuted,
             modifier = Modifier.padding(horizontal = 12.dp).graphicsLayer { rotationZ = rot })
@@ -628,7 +630,7 @@ private fun AddressSheet(
                             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(ic, null, tint = SigLime, modifier = Modifier.size(20.dp))
-                                Text(t, fontSize = 11.sp, maxLines = 1)
+                                Text(t, fontSize = 13.sp, maxLines = 1)
                             }
                         }
                     }
@@ -647,8 +649,8 @@ private fun AddressSheet(
 @Composable
 private fun DetailLine(label: String, value: String, color: Color) {
     Row {
-        Text(label, fontSize = 11.sp, color = SigMuted, modifier = Modifier.width(72.dp))
-        Text(value, fontSize = 12.sp, color = color, lineHeight = 17.sp)
+        Text(label, fontSize = 13.sp, color = SigMuted, modifier = Modifier.width(72.dp))
+        Text(value, fontSize = 13.sp, color = color, lineHeight = 19.sp)
     }
 }
 

@@ -1,6 +1,7 @@
 package com.redteam.snitunnel.ui.components
 
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,7 +64,7 @@ fun ComboField(
                     ?: options.firstOrNull { it.value.isEmpty() }?.let { { Text(it.title) } },
                 supportingText = (match?.takeIf { it.title != it.value && value.isNotEmpty() }?.title?.let { t ->
                     if (hint != null) "$t — $hint" else t
-                } ?: hint)?.let { { Text(it, fontSize = 11.sp) } },
+                } ?: hint)?.let { { Text(it, fontSize = 13.sp) } },
                 singleLine = !multiline,
                 minLines = if (multiline) 3 else 1,
                 maxLines = if (multiline) 8 else 1,
@@ -86,7 +89,7 @@ fun ComboField(
                 onValueChange = {},
                 readOnly = true,
                 label = { Text(label) },
-                supportingText = hint?.let { { Text(it, fontSize = 11.sp) } },
+                supportingText = hint?.let { { Text(it, fontSize = 13.sp) } },
                 singleLine = true,
                 trailingIcon = { Icon(Icons.Filled.ArrowDropDown, "الخيارات") },
                 modifier = Modifier.fillMaxWidth()
@@ -102,7 +105,7 @@ fun ComboField(
                         Column {
                             Text(o.title)
                             val sub = o.subtitle ?: o.value.takeIf { allowCustom && it.isNotEmpty() && it != o.title }
-                            sub?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            sub?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     },
                     trailingIcon = if (o === match) ({ Icon(Icons.Filled.Check, null) }) else null,
@@ -113,11 +116,11 @@ fun ComboField(
     }
 }
 
-/** قسم بعنوان داخل بطاقة، قابل للطي اختيارياً */
+/** قسم: عنوانه فوق الكارت (2.99.73)، ولو [collapsible] بيبقى سطر بيتفتح. [icon] ماعادش بيترسم: العنوان كفاية */
 @Composable
 fun SectionCard(
     title: String,
-    icon: ImageVector? = null,
+    @Suppress("UNUSED_PARAMETER") icon: ImageVector? = null,
     subtitle: String? = null,
     collapsible: Boolean = false,
     initiallyExpanded: Boolean = true,
@@ -126,28 +129,11 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var open by rememberSaveable(title) { mutableStateOf(initiallyExpanded || !collapsible) }
-    Card(
-        shape = RoundedCornerShape(6.dp),
-        colors = CardDefaults.cardColors(containerColor = com.redteam.snitunnel.ui.theme.SigSurface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, com.redteam.snitunnel.ui.theme.SigLine),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable { open = !open } else Modifier),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                icon?.let { Icon(it, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)) }
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    subtitle?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                info?.let { InfoButton(title, it, Modifier.size(36.dp)) }
-                if (collapsible) Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
-            }
-            AnimatedVisibility(open) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
-            }
+    Column(Modifier.fillMaxWidth()) {
+        if (collapsible) FoldRow(title, subtitle, open) { open = !open } else GroupTitle(title, info, subtitle)
+        AnimatedVisibility(open) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(CardShape).background(com.redteam.snitunnel.ui.theme.SigSurface).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
         }
     }
 }
@@ -158,7 +144,7 @@ fun SecretField(label: String, value: String, onChange: (String) -> Unit, hint: 
     var show by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
-        supportingText = hint?.let { { Text(it, fontSize = 11.sp) } },
+        supportingText = hint?.let { { Text(it, fontSize = 13.sp) } },
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { show = !show }) {
@@ -171,10 +157,10 @@ fun SecretField(label: String, value: String, onChange: (String) -> Unit, hint: 
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title)
-            hint?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 16.sp, lineHeight = 23.sp)
+            hint?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Switch(checked, onChange)
     }
@@ -183,7 +169,7 @@ fun SwitchRow(title: String, checked: Boolean, hint: String? = null, onChange: (
 /** سطر توضيح صغير بالعربية الفصحى */
 @Composable
 fun Hint(text: String, error: Boolean = false) {
-    Text(text, fontSize = 12.sp,
+    Text(text, fontSize = 13.sp,
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -195,13 +181,13 @@ fun Hint(text: String, error: Boolean = false) {
 fun ActionTile(label: String, icon: ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 64.dp),
-        shape = RoundedCornerShape(8.dp), color = c.surface,
+        shape = ButtonShape, color = c.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, c.outline.copy(alpha = if (enabled) 1f else 0.4f))) {
         Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
             Icon(icon, null, Modifier.size(22.dp), tint = if (enabled) c.primary else c.outline)
             Spacer(Modifier.height(4.dp))
-            Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false,
+            Text(label, fontSize = 13.sp, maxLines = 1, softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = if (enabled) c.onSurface else c.outline)
         }

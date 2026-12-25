@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import com.redteam.snitunnel.ui.theme.*
 import androidx.compose.foundation.lazy.itemsIndexed
 
@@ -237,8 +239,6 @@ fun ServersScreen(
     shareTarget?.let { t -> ShareDialog(t) { shareTarget = null } }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // زرار «إضافة» بيصغر لـ «+» بس وانت بتنزل في القايمة، عشان مايغطيش ⋮ بتاع الكروت
-    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40 } }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -246,21 +246,12 @@ fun ServersScreen(
                 title = { Text("طرقي", style = MaterialTheme.typography.headlineLarge) },
                 navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
                 actions = {
+                    // 2.99.73 (#143): «إضافة» هنا بدل الزرار العايم، كان بيغطّي السرعة وأزرار السطر المفتوح
+                    IconButton(onClick = { addSheet = true }) { Icon(Icons.Filled.Add, "إضافة طريق") }
                     IconButton(onClick = onSettings) { com.redteam.snitunnel.ui.components.SettingsGlyph("الإعدادات") }
                 }
             )
         },
-        floatingActionButton = {
-            // 2.99.30: الزرار بيستخبى وإنت بتمرّر (كان بيغطّي الكروت)، وبيرجع لما تقف
-            androidx.compose.animation.AnimatedVisibility(!listState.isScrollInProgress || fabExpanded,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()) {
-                ExtendedFloatingActionButton(onClick = { addSheet = true }, icon = { Icon(Icons.Filled.Add, "إضافة") },
-                    text = { Text("إضافة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
-                    expanded = fabExpanded,
-                    shape = RoundedCornerShape(14.dp), containerColor = SigLime, contentColor = SigOnLime)
-            }
-        }
     ) { pad ->
         if (profiles.isEmpty() && creds.isEmpty()) {
             // 2.99.30 (التمويه): «بلا لون بعد» — حرباية شفافة وزرارين
@@ -283,11 +274,11 @@ fun ServersScreen(
         val showBackupHint = remember(profiles) { com.redteam.snitunnel.ui.screens.backupDue(ctx) }
         LazyColumn(
             Modifier.padding(pad), state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (showBackupHint) item(key = "backup_hint") {
-                Card(onClick = onSettings, shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth().riseIn(0),
+                Card(onClick = onSettings, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().riseIn(0),
                     colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     border = BorderStroke(1.dp, BrandWarn.copy(alpha = 0.7f))) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -295,7 +286,7 @@ fun ServersScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(com.redteam.snitunnel.ui.screens.backupAgeText(ctx), fontSize = 13.sp)
-                            Text("أنشئ نسخة احتياطية من الإعدادات ← النسخ الاحتياطي لكي لا تضيع خوادمك.", fontSize = 11.sp,
+                            Text("أنشئ نسخة احتياطية من الإعدادات ← النسخ الاحتياطي لكي لا تضيع خوادمك.", fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -308,18 +299,20 @@ fun ServersScreen(
                 item(key = "families") {
                     FamilyFilter(WayFamily.entries.associateWith { f -> pg.ways.filter { it.family == f }.distinctBy { it.key }.size }, fam) { family = it?.name }
                 }
-                WayShelf.entries.forEach { sh ->
+                // 2.99.73 (#143): رف الشبكة اللي انت عليها الأول
+                val shelves = if (pg.nets.now.startsWith("cell")) listOf(WayShelf.CELL, WayShelf.WIFI, WayShelf.OFF) else WayShelf.entries
+                shelves.forEach { sh ->
                     val all = pg[sh].filter { fam == null || it.family == fam }
                     val (name, sub) = when (sh) {
-                        WayShelf.WIFI -> (if (WifiHunter.handles(pg.nets.now)) "الواي فاي الآن" else "الواي فاي") to pg.nets.wifiLabel
-                        WayShelf.CELL -> pg.nets.cellLabel to if (pg.nets.now.startsWith("cell")) "الشبكة الحالية" else ""
+                        WayShelf.WIFI -> ("الواي فاي") to pg.nets.wifiLabel + if (WifiHunter.handles(pg.nets.now)) " · الآن" else ""
+                        WayShelf.CELL -> pg.nets.cellLabel to if (pg.nets.now.startsWith("cell")) "الآن" else ""
                         WayShelf.OFF -> "متوقفة" to ""
                     }
                     val open = shut[sh] != true
                     if (sh != WayShelf.OFF || all.isNotEmpty()) item(key = "s_$sh") { ShelfHeader(name, sub, all.size, open) { shut[sh] = open } }
                     if (!open) return@forEach
                     if (all.isEmpty()) { if (sh != WayShelf.OFF) item(key = "none_$sh") {
-                        Hint(if (fam != null) "لا طرق من ${fam.label} هنا بعد." else if (sh == WayShelf.WIFI) "لا طرق للواي فاي بعد. شغّل صيّاد الواي فاي من «الأدوات»." else "لا طرق لبيانات الجوال بعد. شغّل صيّاد فودافون من «الأدوات» والواي فاي مغلق.")
+                        Hint(if (fam != null) "لا طرق من ${fam.label} هنا بعد." else if (sh == WayShelf.WIFI) "لا طرق للواي فاي بعد. شغّل البحث من «الصيّاد»." else "لا طرق لبيانات الجوال بعد. شغّل البحث من «الصيّاد» والواي فاي مغلق.")
                     }; return@forEach }
                     val few = if (full[sh] == true || all.size <= FEW + 2) all else all.take(FEW)
                     itemsIndexed(few, key = { _, w -> w.id }) { i, w ->
@@ -350,12 +343,12 @@ fun ServersScreen(
             // كل طرق الخادم وخدماته في ملفه. الطرق نفسها فوق
             item(key = "servers") { Text("خوادمي", fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 10.dp)) }
             items(groups, key = { "h_${it.key}" }) { g ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SigSurface).clickable { onOpenServer(g.key) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SigSurface).clickable { onOpenServer(g.key) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Dns, null, tint = SigLime, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (g.key == com.redteam.snitunnel.profile.ServerGroups.OTHER) "خوادم أخرى" else g.name, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (g.key == com.redteam.snitunnel.profile.ServerGroups.OTHER) "خوادم أخرى" else g.name, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (g.profiles.isEmpty()) "بلا طرق محفوظة بعد" else "${waysCount(g.profiles.size)} في الحفظ", fontSize = 13.sp, color = SigMuted)
                     }
                     Text("ملف الخادم ›", fontSize = 13.sp, color = SigLime)
@@ -366,9 +359,9 @@ fun ServersScreen(
 
     if (addSheet) {
         ModalBottomSheet(onDismissRequest = { addSheet = false }, containerColor = SigSurface2,
-            shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)) {
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("إضافة خادم", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("إضافة طريق", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AddTile("من خادمي", Icons.Filled.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("tried") }
                     AddTile("الحافظة", Icons.Filled.ContentPaste, Modifier.weight(1f).riseIn(1)) {
@@ -406,14 +399,14 @@ object AddSheetRequest {
 @Composable
 private fun AddTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier,
                     highlight: Boolean = false, onClick: () -> Unit) {
-    Card(onClick = onClick, shape = RoundedCornerShape(6.dp), modifier = modifier.heightIn(min = 92.dp),
+    Card(onClick = onClick, shape = RoundedCornerShape(16.dp), modifier = modifier.heightIn(min = 92.dp),
         colors = CardDefaults.cardColors(containerColor = if (highlight) SigLime else SigSurface,
             contentColor = if (highlight) SigOnLime else SigText),
         border = if (highlight) null else BorderStroke(1.dp, SigLine)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, tint = if (highlight) SigOnLime else SigLime)
             Spacer(Modifier.height(8.dp))
-            Text(label, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(label, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 }
@@ -471,7 +464,7 @@ private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
                     Image(qr.asImageBitmap(), "QR", Modifier.size(240.dp).clip(RoundedCornerShape(8.dp)))
                 } else {
                     Text("الرابط أطول من سعة رمز QR، استخدم النسخ.",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(if (full) "رابط كامل، يفتح في SNI Tunnel فقط" else "رابط قياسي، يفتح في التطبيقات الأخرى أيضاً", fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary)

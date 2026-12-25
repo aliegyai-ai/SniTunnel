@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,7 +39,7 @@ fun CfLanesScreen(onBack: () -> Unit) {
         val x = v
         if (x == null) { Text("لا بيانات بعد.", fontSize = 13.sp); return@LabScaffold }
 
-        Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(when {
                     !x.enabled -> "وضع التوفير متوقف من الإعدادات"
@@ -54,16 +57,16 @@ fun CfLanesScreen(onBack: () -> Unit) {
                 }
                 // 2.99.17: النموذج مش واضح ← مفيش تقييد على الحصة
                 if (!x.clear) Text("نمط الإغلاق غير واضح بعد، فلا تقييد ولا انتقال على أساس الحصة: السرعة حتى 1 ميغابت/ث، " +
-                    "والانتقال فوري عند إغلاق موقع فعلاً.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "والانتقال فوري عند إغلاق موقع فعلاً.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
             }
         }
 
         // 2.99.17: أحداث الإغلاق بسياقها والفرضيات
-        if (x.events.isNotEmpty()) Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+        if (x.events.isNotEmpty()) Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("أحداث الإغلاق", fontWeight = FontWeight.SemiBold)
-                x.events.forEach { Text(it, fontSize = 12.sp) }
+                x.events.forEach { Text(it, fontSize = 13.sp) }
             }
         }
 
@@ -75,23 +78,23 @@ fun CfLanesScreen(onBack: () -> Unit) {
             Button(onClick = { confirm = true }, enabled = x.engaged && !x.exhausted, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("تجربة قياس الحد")
             }
-            if (!x.engaged) Text("تعمل التجربة وأنت متصل بطريقة Cloudflare على بيانات الجوال.", fontSize = 12.sp,
+            if (!x.engaged) Text("تعمل التجربة وأنت متصل بطريقة Cloudflare على بيانات الجوال.", fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        msg?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
-        if (x.lastExp.isNotBlank()) Text("آخر تجربة: ${x.lastExp}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        msg?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
+        if (x.lastExp.isNotBlank()) Text("آخر تجربة: ${x.lastExp}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         if (x.lanes.isEmpty()) Text("لا مسارات معروفة على هذه الشبكة بعد.", fontSize = 13.sp)
         x.lanes.forEach { l ->
-            Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(l.name, fontWeight = FontWeight.Medium, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(l.state.ar, fontSize = 12.sp, color = stateColor(l.state))
+                        Text(l.state.ar, fontSize = 13.sp, color = stateColor(l.state))
                     }
                     LinearProgressIndicator(progress = { l.frac.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(),
                         color = stateColor(l.state))
-                    Text("${l.usedMb} ميغابايت · ${l.detail}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${l.usedMb} ميغابايت · ${l.detail}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -228,23 +228,14 @@ fun CamoAppsScreen(onBack: () -> Unit) {
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // نوع الشبكة
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, SigLine, RoundedCornerShape(8.dp)).padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                listOf("cell" to "على بيانات الجوال", "wifi" to "على الواي فاي").forEach { (k, l) ->
-                    val on = k == type
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (on) SigLime else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable { type = k; moved = emptySet() }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                        Text(l + if (k == CamoApps.type(ctx)) " · الآن" else "", fontSize = 13.sp, maxLines = 1,
-                            color = if (on) SigOnLime else SigMuted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-                    }
-                }
-            }
+            val kinds = listOf("cell" to "بيانات الجوال", "wifi" to "الواي فاي")
+            SegmentedTabs(kinds.map { (k, l) -> l + if (k == CamoApps.type(ctx)) " · الآن" else "" }, kinds.indexOfFirst { it.first == type }.coerceAtLeast(0)) { type = kinds[it].first; moved = emptySet() }
             if (st.perAppMode == "include") SigCard(Modifier.fillMaxWidth(), border = BrandWarn) {
                 Text("وضع «التطبيقات المحددة فقط» مفعّل في الإعدادات (وكيل لكل تطبيق)، وهذه القوائم لا تعمل معه.",
-                    fontSize = 12.sp, color = BrandWarn, modifier = Modifier.padding(12.dp))
+                    fontSize = 13.sp, color = BrandWarn, modifier = Modifier.padding(12.dp))
             }
             if (vpnOn && out != initial && type != CamoApps.type(ctx))
-                Text("تُطبَّق قائمة ${if (type == "wifi") "الواي فاي" else "بيانات الجوال"} عند الانتقال إليها.", fontSize = 12.sp, color = SigMuted)
+                Text("تُطبَّق قائمة ${if (type == "wifi") "الواي فاي" else "بيانات الجوال"} عند الانتقال إليها.", fontSize = 13.sp, color = SigMuted)
 
             val list = apps
             if (list == null) {
@@ -257,16 +248,16 @@ fun CamoAppsScreen(onBack: () -> Unit) {
                 SigCard(Modifier.fillMaxWidth()) {
                     hints.take(4).forEachIndexed { i, h ->
                         val a = list.firstOrNull { it.pkg == h.pkg } ?: return@forEachIndexed
-                        if (i > 0) HorizontalDivider(color = SigLine.copy(alpha = 0.5f))
+                        if (i > 0) HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLimeDim)
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             AppIcon(a, camo = 1f, size = 36)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(a.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text(h.why, fontSize = 12.sp, color = SigMuted, lineHeight = 16.sp)
+                                Text(h.why, fontSize = 13.sp, color = SigMuted, lineHeight = 19.sp)
                             }
                             Spacer(Modifier.width(8.dp))
-                            Text("اكشفه", fontSize = 12.sp, color = SigOnLime, modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                            Text("اكشفه", fontSize = 13.sp, color = SigOnLime, modifier = Modifier.clip(RoundedCornerShape(16.dp))
                                 .background(SigLime).clickable { move(a.pkg, true) }.padding(horizontal = 12.dp, vertical = 5.dp))
                         }
                     }
@@ -278,7 +269,7 @@ fun CamoAppsScreen(onBack: () -> Unit) {
             Zone("مكشوفة — خارج النفق", "بعنوانك الحقيقي · ${shown.size}", bg = SigSurface,
                 Modifier.onGloballyPositioned { outZone = it.boundsInRoot() }) {
                 if (shown.isEmpty()) Text("اسحب تطبيقاً إلى هنا ليخرج من النفق ويظهر بلونه الحقيقي.",
-                    fontSize = 12.sp, color = SigMuted, modifier = Modifier.padding(vertical = 18.dp).fillMaxWidth(), textAlign = TextAlign.Center)
+                    fontSize = 13.sp, color = SigMuted, modifier = Modifier.padding(vertical = 18.dp).fillMaxWidth(), textAlign = TextAlign.Center)
                 else AppGrid(shown, camo = false, moved, other = { inZone }, onMove = { move(it, false) })
             }
 
@@ -296,11 +287,11 @@ fun CamoAppsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun Zone(title: String, sub: String, bg: androidx.compose.ui.graphics.Color, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg).border(1.dp, SigLine, RoundedCornerShape(10.dp))
-        .padding(12.dp)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(bg)
+        .padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(sub, fontSize = 12.sp, color = SigMuted)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(sub, fontSize = 13.sp, color = SigMuted)
         }
         Spacer(Modifier.height(8.dp))
         content()
@@ -345,7 +336,7 @@ private fun AppCell(a: CamoApps.App, camo: Boolean, justMoved: Boolean, other: (
         horizontalAlignment = Alignment.CenterHorizontally) {
         AppIcon(a, t.value, 48)
         Spacer(Modifier.height(4.dp))
-        Text(a.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        Text(a.label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             color = if (camo) SigMuted else SigText, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }

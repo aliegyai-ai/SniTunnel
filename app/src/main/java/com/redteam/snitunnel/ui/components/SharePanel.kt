@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

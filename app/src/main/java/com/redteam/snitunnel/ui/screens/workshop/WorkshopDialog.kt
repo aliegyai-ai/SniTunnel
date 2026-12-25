@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens.workshop
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -207,7 +210,7 @@ private fun RepeaterTab(
                 subtitle = if (cur == null || cur === pin.second) "عدّل وأعد الإرسال لكي تقارن بالمثبّتة" else null) {
                 if (cur != null && cur !== pin.second) CompareView(pin, resultPayload to cur)
                 else { Hint2("المثبّتة: ${pin.second.verdict} · ${pin.second.totalMs}ms") }
-                TextButton(onClick = onUnpin) { Text("شيل التثبيت") }
+                TextButton(onClick = onUnpin) { Text("ألغِ التثبيت") }
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -244,10 +247,10 @@ private fun HistoryTab(history: List<WorkshopHistory.Entry>, onUse: (WorkshopHis
                         Spacer(Modifier.width(6.dp))
                         Text(e.verdict, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = e.outcome.color(),
                             modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${e.ms}ms", fontSize = 11.sp)
+                        Text("${e.ms}ms", fontSize = 13.sp)
                     }
-                    Text("${e.target} · ${ago(e.at)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(e.payload, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${e.target} · ${ago(e.at)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(e.payload, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

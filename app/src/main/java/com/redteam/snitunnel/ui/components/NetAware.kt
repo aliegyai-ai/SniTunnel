@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Close
 import android.Manifest
@@ -111,11 +112,11 @@ fun WifiNamePrompt(state: NetState) {
             Icon(Icons.Filled.Wifi, null, tint = com.redteam.snitunnel.ui.theme.BrandWarn, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(if (!asked) "اسم الواي فاي غير معروف" else "فعّل الموقع (GPS) من الأعلى",
-                fontSize = 12.sp, modifier = Modifier.weight(1f).clickable { info = true }, maxLines = 1)
+                fontSize = 13.sp, modifier = Modifier.weight(1f).clickable { info = true }, maxLines = 1)
             TextButton(onClick = {
                 if (!asked) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 else try { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-            }) { Text(if (!asked) "اسمح ›" else "الإعدادات ›", fontSize = 12.sp) }
+            }) { Text(if (!asked) "اسمح ›" else "الإعدادات ›", fontSize = 13.sp) }
             IconButton(onClick = {
                 val until = System.currentTimeMillis() + 7L * 24 * 3600 * 1000
                 prefs.edit().putLong("wifiPromptHiddenUntil", until).apply(); hiddenUntil = until
@@ -124,7 +125,7 @@ fun WifiNamePrompt(state: NetState) {
     }
     if (info) AlertDialog(onDismissRequest = { info = false },
         title = { Text("لماذا اسم الواي فاي؟") },
-        text = { Text("لكي كل شبكة واي فاي يبقى ليها عناوينها وترشيحاتها لوحدها، التطبيق محتاج يعرف اسمها. " +
+        text = { Text("لكي تكون لكل شبكة واي فاي عناوينها وترشيحاتها، يحتاج التطبيق إلى معرفة اسمها. " +
             "لا يعطي أندرويد اسم الواي فاي إلا بصلاحية الموقع، ويجب أن يكون الموقع (GPS) مفعّلاً. " +
             "لا يستخدم التطبيق موقعك في أي أمر آخر.") },
         confirmButton = { TextButton(onClick = { info = false }) { Text("حسناً") } })

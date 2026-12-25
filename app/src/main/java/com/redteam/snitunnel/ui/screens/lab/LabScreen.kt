@@ -101,22 +101,15 @@ fun LabScreen(onOpen: (String) -> Unit) {
         val lab = LAB_ROUTES.mapNotNull { all[it] }
         var open by com.redteam.snitunnel.ui.components.rememberKept("Lab.experiments") { false }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (lab.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.5.dp, SigLine, RoundedCornerShape(16.dp)).clickable { open = !open }
-                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("المختبر", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("${lab.size} تجارب لا تحتاجها يومياً", fontSize = 14.sp, color = SigMuted)
-                }
-                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "أغلق" else "افتح", tint = SigMuted)
-            }
-            if (open) com.redteam.snitunnel.ui.components.ToolGroup("", lab.map { com.redteam.snitunnel.ui.components.ToolRow(it.route, it.title, it.desc) }, onOpen)
+            if (lab.isNotEmpty()) com.redteam.snitunnel.ui.components.FoldRow("المختبر", "${lab.size} تجارب لا تحتاجها يومياً", open) { open = !open }
+            if (open) com.redteam.snitunnel.ui.components.ToolGroup("", lab.map { com.redteam.snitunnel.ui.components.ToolRow(it.route, it.title, it.desc, icon = it.icon, tint = it.color) }, onOpen)
         }
         // 2.99.48: «التقليم» — بعد 14 يوم بيقول عدد اللي ماستخدمتوش
         all[PRUNE_ROUTE]?.let { t ->
             val ready = remember { com.redteam.snitunnel.UsageMeter.ready(ctx) }
             val unused = remember { all.keys.count { it != PRUNE_ROUTE && com.redteam.snitunnel.UsageMeter.toolOpens(ctx, it) == 0 } }
             com.redteam.snitunnel.ui.components.ToolGroup("", listOf(com.redteam.snitunnel.ui.components.ToolRow(t.route, t.title,
-                if (ready) "أدوات لم تفتحها منذ ${com.redteam.snitunnel.UsageMeter.DAYS} يوماً: $unused" else "يجمع استخدامك على هاتفك فقط. اليوم ${com.redteam.snitunnel.UsageMeter.days(ctx)} من ${com.redteam.snitunnel.UsageMeter.DAYS}",
+                if (ready) "أدوات لم تفتحها منذ ${com.redteam.snitunnel.UsageMeter.DAYS} يوماً: $unused" else "يجمع استخدامك على هاتفك فقط. اليوم ${com.redteam.snitunnel.UsageMeter.days(ctx)} من ${com.redteam.snitunnel.UsageMeter.DAYS}", icon = t.icon, tint = t.color,
                 mood = if (ready && unused > 0) BrandWarn else null)), onOpen)
         }
         Spacer(Modifier.height(16.dp))
@@ -153,7 +146,7 @@ private fun row(t: LabTool, p: ToolPulse.Pulse?, loud: Pair<Int, Int>, share: co
         "lab/auto" -> "يضيف طرق خادمك وحده"
         else -> t.desc
     }
-    return com.redteam.snitunnel.ui.components.ToolRow(t.route, t.title, line, mood, new, extra)
+    return com.redteam.snitunnel.ui.components.ToolRow(t.route, t.title, line, mood, new, t.icon, t.color, extra)
 }
 
 /** 2.99.35: اسم الشبكة الإنجليزي جوه جملة عربية — يتعزل عشان مايتلخبطش («Mobile data · Vodafone») */
@@ -176,21 +169,7 @@ fun TabbedTool(title: String, titles: List<String>, vararg screens: @Composable 
 fun ToolTabsRowPublic(t: ToolTabs) = ToolTabsRow(t)
 
 @Composable
-private fun ToolTabsRow(t: ToolTabs) {
-    val shape = RoundedCornerShape(6.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).border(1.dp, com.redteam.snitunnel.ui.theme.SigLine, shape).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        t.titles.forEachIndexed { i, title ->
-            val on = i == t.selected
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(4.dp))
-                .background(if (on) com.redteam.snitunnel.ui.theme.SigLime else Color.Transparent)
-                .clickable { t.onSelect(i) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                Text(title, fontSize = 13.sp, maxLines = 1,
-                    color = if (on) com.redteam.snitunnel.ui.theme.SigOnLime else com.redteam.snitunnel.ui.theme.SigMuted)
-            }
-        }
-    }
-}
+private fun ToolTabsRow(t: ToolTabs) = com.redteam.snitunnel.ui.screens.SegmentedTabs(t.titles, t.selected, t.onSelect)
 
 /** شريط علوي موحّد لشاشات المختبر */
 @OptIn(ExperimentalMaterial3Api::class)

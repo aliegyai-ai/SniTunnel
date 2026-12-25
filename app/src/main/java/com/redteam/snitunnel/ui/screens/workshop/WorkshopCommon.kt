@@ -144,7 +144,7 @@ internal fun TextFieldValue.insert(t: String): TextFieldValue {
 internal fun TokenBar(onToken: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PayloadScript.KNOWN.forEach { (t, desc) ->
-            SuggestionChip(onClick = { onToken(t) }, label = { Text(t, fontFamily = FontFamily.Monospace, fontSize = 12.sp) })
+            SuggestionChip(onClick = { onToken(t) }, label = { Text(t, fontFamily = FontFamily.Monospace, fontSize = 13.sp) })
         }
     }
 }
@@ -154,7 +154,7 @@ internal fun IssueList(issues: List<PayloadLab.Issue>) {
     if (issues.isEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.CheckCircle, null, tint = GOOD, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp)); Text("لا يوجد أخطاء ظاهرة.", fontSize = 12.sp)
+            Spacer(Modifier.width(6.dp)); Text("لا يوجد أخطاء ظاهرة.", fontSize = 13.sp)
         }
     } else issues.forEach { i ->
         Row(verticalAlignment = Alignment.Top) {
@@ -163,15 +163,15 @@ internal fun IssueList(issues: List<PayloadLab.Issue>) {
             }, null, tint = when (i.level) {
                 PayloadLab.Level.ERROR -> BAD; PayloadLab.Level.WARN -> WARN; else -> MaterialTheme.colorScheme.onSurfaceVariant
             }, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-            Spacer(Modifier.width(6.dp)); Text(i.text, fontSize = 12.sp)
+            Spacer(Modifier.width(6.dp)); Text(i.text, fontSize = 13.sp)
         }
     }
 }
 
 @Composable
 internal fun MonoBox(text: String, maxLines: Int = 40) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)) {
-        Text(text.ifBlank { "(فارغ)" }, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = maxLines, lineHeight = 15.sp)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)) {
+        Text(text.ifBlank { "(فارغ)" }, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = maxLines, lineHeight = 19.sp)
     }
 }
 
@@ -180,16 +180,16 @@ internal fun MonoBox(text: String, maxLines: Int = 40) {
 @Composable
 internal fun VerdictBanner(r: EngineResult) {
     val c = r.outcome.color()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.copy(alpha = 0.12f)).padding(12.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.12f)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(r.outcome.icon(), null, tint = c, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
             Text(r.verdict, fontWeight = FontWeight.Bold, color = c, modifier = Modifier.weight(1f))
-            Text("${r.totalMs}ms", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${r.totalMs}ms", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(explain(r), fontSize = 13.sp)
-        r.connectedAddr?.let { Text("العنوان الفعلي: $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        r.connectedAddr?.let { Text("العنوان الفعلي: $it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -211,9 +211,9 @@ internal fun Timeline(r: EngineResult) {
                         .background(if (ph.ok) GOOD.copy(alpha = 0.7f) else BAD.copy(alpha = 0.7f)))
                 }
                 Spacer(Modifier.width(6.dp))
-                Text("+${dur}ms", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(62.dp))
+                Text("+${dur}ms", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(62.dp))
             }
-            if (ph.detail.isNotBlank()) Text(ph.detail, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+            if (ph.detail.isNotBlank()) Text(ph.detail, fontSize = 13.sp, fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp), maxLines = 2)
         }
     }
@@ -234,9 +234,9 @@ internal fun ResultView(r: EngineResult, onPin: (() -> Unit)? = null) {
             }
         }
         if (showRaw) {
-            r.headers?.let { Text("الترويسات", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(it) }
-            r.sshBanner?.let { Text("بانر SSH", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(it, 2) }
-            r.body?.takeIf { it.isNotBlank() }?.let { Text("أول جزء من الجسم", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(it, 15) }
+            r.headers?.let { Text("الترويسات", fontSize = 13.sp, fontWeight = FontWeight.Medium); MonoBox(it) }
+            r.sshBanner?.let { Text("بانر SSH", fontSize = 13.sp, fontWeight = FontWeight.Medium); MonoBox(it, 2) }
+            r.body?.takeIf { it.isNotBlank() }?.let { Text("أول جزء من الجسم", fontSize = 13.sp, fontWeight = FontWeight.Medium); MonoBox(it, 15) }
             if (r.headers == null && r.sshBanner == null && r.body.isNullOrBlank())
                 Hint2("لا يوجد رد HTTP — الاتصال وقف قبل ما الخادم يرد.")
         }
@@ -244,7 +244,7 @@ internal fun ResultView(r: EngineResult, onPin: (() -> Unit)? = null) {
 }
 
 @Composable
-internal fun Hint2(t: String) = Text(t, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Hint2(t: String) = Text(t, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** مقارنة نتيجتين جنب بعض: التصنيف، الوقت، كل مرحلة، والهيدرز المختلفة */
 @Composable
@@ -258,33 +258,33 @@ internal fun CompareView(a: Pair<String, EngineResult>, b: Pair<String, EngineRe
         names.forEach { n ->
             val x = ra.phases.firstOrNull { it.name == n }; val y = rb.phases.firstOrNull { it.name == n }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(n, fontSize = 12.sp, modifier = Modifier.width(92.dp))
+                Text(n, fontSize = 13.sp, modifier = Modifier.width(92.dp))
                 PhaseCell(x, Modifier.weight(1f)); PhaseCell(y, Modifier.weight(1f))
             }
         }
         val ha = headerSet(ra.headers); val hb = headerSet(rb.headers)
         val onlyA = ha - hb; val onlyB = hb - ha
         if (onlyA.isNotEmpty() || onlyB.isNotEmpty()) {
-            Text("ترويسات الردّ المختلفة", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text("ترويسات الردّ المختلفة", fontSize = 13.sp, fontWeight = FontWeight.Medium)
             MonoBox((onlyA.map { "- $it" } + onlyB.map { "+ $it" }).joinToString("\n"), 20)
         }
         val diff = payloadDiff(pa, pb)
-        if (diff.isNotBlank()) { Text("الفرق في الحمولة", fontSize = 12.sp, fontWeight = FontWeight.Medium); MonoBox(diff, 20) }
+        if (diff.isNotBlank()) { Text("الفرق في الحمولة", fontSize = 13.sp, fontWeight = FontWeight.Medium); MonoBox(diff, 20) }
     }
 }
 
 @Composable
 private fun Cell(title: String, r: EngineResult, m: Modifier) {
-    Column(m.clip(RoundedCornerShape(6.dp)).background(r.outcome.color().copy(alpha = 0.12f)).padding(8.dp)) {
-        Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(r.verdict, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = r.outcome.color(), maxLines = 2)
-        Text("${r.totalMs}ms", fontSize = 11.sp)
+    Column(m.clip(RoundedCornerShape(12.dp)).background(r.outcome.color().copy(alpha = 0.12f)).padding(8.dp)) {
+        Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(r.verdict, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = r.outcome.color(), maxLines = 2)
+        Text("${r.totalMs}ms", fontSize = 13.sp)
     }
 }
 
 @Composable
 private fun PhaseCell(p: com.redteam.snitunnel.net.payload.Phase?, m: Modifier) {
-    Text(if (p == null) "—" else (if (p.ok) "✓ " else "✗ ") + "${p.atMs}ms", fontSize = 12.sp,
+    Text(if (p == null) "—" else (if (p.ok) "✓ " else "✗ ") + "${p.atMs}ms", fontSize = 13.sp,
         color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else if (p.ok) GOOD else BAD, modifier = m)
 }
 

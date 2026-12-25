@@ -189,7 +189,33 @@ object MyWays {
     }
 
     /** الاسم اللي يظهر لطريقة محفوظة في أي شاشة */
-    fun nameOf(ctx: Context, p: ServerProfile): String = names(ctx)[key(p)]?.takeIf { it.isNotBlank() } ?: ownName(p).ifBlank { autoName(p) }
+    fun nameOf(ctx: Context, p: ServerProfile): String = names(ctx)[key(p)]?.takeIf { it.isNotBlank() } ?: ownName(p).ifBlank { autoName(p).let { n -> if (n == CF_NAME) "$n ${numbers(ctx, listOf(key(p)))[key(p)]}" else n } }
+
+    // 2.99.73 (#143): سطور كتير كان اسمها «Cloudflare» ومفيش فرق غير العنوان ← كل طريق ياخد رقم ثابت، مايتغيّرش مع السرعة أو الترتيب
+    private const val CF_NAME = "Cloudflare"
+    const val PREF_NUM = "way_numbers"
+
+    /** [have] = الأرقام المحفوظة. كل مفتاح جديد ياخد أول رقم فاضي؛ و[only] = المفاتيح دي بس هي الموجودة (اللي اتمسح رقمه بيفضى) */
+    internal fun number(keys: List<String>, have: Map<String, Int>, only: Boolean): Map<String, Int> {
+        val out = LinkedHashMap(if (only) have.filterKeys { it in keys.toSet() } else have)
+        val used = out.values.toHashSet(); var next = 1
+        for (k in keys) if (k !in out) { while (next in used) next++; out[k] = next; used += next }
+        return out
+    }
+
+    @Synchronized private fun numbers(ctx: Context, keys: List<String>, only: Boolean = false): Map<String, Int> {
+        val p = ctx.applicationContext.getSharedPreferences(PREF_NUM, Context.MODE_PRIVATE)
+        val have = p.all.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
+        val now = number(keys, have, only)
+        if (now != have) p.edit().apply { (have.keys - now.keys).forEach { remove(it) }; now.forEach { (k, n) -> if (have[k] != n) putInt(k, n) } }.apply()
+        return now
+    }
+
+    private fun numbered(ctx: Context, ways: List<MyWay>): List<MyWay> {
+        val auto = ways.filter { it.autoName == CF_NAME }
+        val n = numbers(ctx, auto.map { it.key }.distinct(), only = true)
+        return ways.map { w -> if (w.autoName != CF_NAME) w else "$CF_NAME ${n[w.key]}".let { a -> w.copy(autoName = a, name = if (w.name == CF_NAME) a else w.name) } }
+    }
 
     /** اسم كتبه المستخدم بنفسه في «تعديل» أو جه في رابط. أسماء التطبيق نفسه (خادمي · …، مجرَّبة · …) مش بتتعرض: مافيهاش هو بتاع إيه */
     private fun ownName(p: ServerProfile): String {
@@ -249,7 +275,7 @@ object MyWays {
             }
             seen += where.ifEmpty { listOf(base) }
         }
-        return Page(merge(seen, n.now, n.wifi, n.cell, names(app), liveKeys(app), at), n)
+        return Page(numbered(app, merge(seen, n.now, n.wifi, n.cell, names(app), liveKeys(app), at)), n)
     }
 
     /** مفاتيح الطرق المتصلة دلوقتي ← السرعة اللحظية (0 = مش معروفة) */

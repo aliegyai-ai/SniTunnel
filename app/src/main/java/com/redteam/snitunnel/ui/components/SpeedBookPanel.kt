@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,7 +92,7 @@ fun SpeedBookPanel(serverKey: String?, netKey: String, here: Boolean, connecting
                     Button(onClick = { if (serverKey != null && WifiHunter.connectSite(ctx, serverKey, netKey, s)) connecting() else toast(ctx, ASK_VPN) }, enabled = serverKey != null && !live.running,
                         shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 46.dp)) { Text("اتصل به", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                     OutlinedButton(onClick = { measure(s) }, enabled = serverKey != null && testing == null && !live.running, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 46.dp)) { Text(if (testing == s.name) "يقيس…" else "قِس الآن (2 ميغابايت)", fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center) }
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp)) { Text(if (testing == s.name) "يقيس…" else "قِس الآن (2 ميغابايت)", fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center) }
                 }
             }
         }

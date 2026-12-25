@@ -20,6 +20,15 @@ object HuntMap {
         val share get() = if (st == St.DONE) 1f else if (of <= 0) 0f else (done.toFloat() / of).coerceIn(0f, 1f)
     }
 
+    /** 2.99.73 (#143): المحطات اللي تظهر الأول: اللي البحث فيها واللي بعدها، والمفتوحة. القايمة القصيرة بتظهر كلها */
+    const val FEW = 3
+    fun first(stops: List<Stop>, open: String): List<Int> {
+        if (stops.size <= FEW + 2) return stops.indices.toList()
+        val at = stops.indexOfFirst { it.st == St.HERE }.takeIf { it >= 0 } ?: stops.indexOfFirst { it.st == St.LATER }.takeIf { it >= 0 } ?: 0
+        val from = minOf(at, stops.size - FEW)
+        return stops.indices.filter { it in from until from + FEW || stops[it].st == St.HERE || stops[it].id == open }
+    }
+
     /** القاعدة المصرية بتمشي على أيام: [today] اسم من [limit] النهارده، ووصلت [pos] من [total] */
     class Db(val today: Int, val limit: Int, val pos: Int, val total: Int)
 

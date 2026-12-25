@@ -37,6 +37,17 @@ object NetworkDoctor {
 
     data class Report(val checks: List<Check>, val verdicts: List<String>, val mtu: Int?)
 
+    // 2.99.73 (#143): النتيجة كاملة كنص، عشان صفحة الطبيب تفتح على آخر فحص بدل ما تبقى فاضية
+    fun pack(r: Report): String = org.json.JSONObject().put("mtu", r.mtu ?: 0).put("say", org.json.JSONArray(r.verdicts))
+        .put("checks", org.json.JSONArray().apply { r.checks.filter { it.state != State.RUNNING }.forEach { c ->
+            put(org.json.JSONObject().put("id", c.id).put("t", c.title).put("s", c.state.name).put("d", c.detail).put("ms", c.ms)) } }).toString()
+
+    fun unpack(t: String): Report? = runCatching {
+        val o = org.json.JSONObject(t); val l = o.getJSONArray("checks"); val v = o.getJSONArray("say")
+        Report((0 until l.length()).map { i -> l.getJSONObject(i).let { Check(it.getString("id"), it.getString("t"), State.valueOf(it.getString("s")), it.getString("d"), it.getLong("ms")) } },
+            (0 until v.length()).map { v.getString(it) }, o.getInt("mtu").takeIf { it > 0 })
+    }.getOrNull()
+
     private class Env(
         val net: Network?, val domain: String, val serverIp: String?,
         val vpnOn: Boolean,

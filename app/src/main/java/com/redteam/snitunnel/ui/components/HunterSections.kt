@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -153,7 +155,7 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                 Text("${d.goal}", style = big(46), color = ink)
                 Text("${d.min} ${if (d.min > 10) "دقيقة" else "دقائق"}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = ink)
-                Text("${d.bytes / 1_000_000} ميغابايت", fontSize = 12.sp, textAlign = TextAlign.Center, color = ink)
+                Text("${d.bytes / 1_000_000} ميغابايت", fontSize = 13.sp, textAlign = TextAlign.Center, color = ink)
             }
         }
     }
@@ -171,7 +173,7 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
     // 2.99.61 (علي: «هل كل مرة بيعيد من نفس المكان؟»): البطيء اللي اتقاس قريب بيتساب، ومكانه جديد
     var again by rememberSaveable(netKey) { mutableStateOf(false) }
     val skip = remember(netKey, live.at) { WifiHunter.willSkip(ctx, netKey) }
-    if (skip > 0 && !numbers) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(SigSurface).border(1.dp, SigLine, shape)
+    if (skip > 0 && !numbers) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(SigSurface)
         .toggleable(!again, role = Role.Switch) { again = !it }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("تخطَّ البطيء المعروف", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -263,10 +265,10 @@ private fun AddressList(s: WifiHunter.State, few: Int = 8) {
 private fun AddressCard(title: String, l: List<com.redteam.snitunnel.net.WifiScore>, few: Int, s: WifiHunter.State, times: Boolean) {
     var all by rememberSaveable(s.netKey, times) { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("Mbps", fontSize = 12.sp, color = SigMuted)
+            Text("Mbps", fontSize = 13.sp, color = SigMuted)
         }
         (if (all) l else l.take(few)).forEach { r ->
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = if (times) 5.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -274,7 +276,7 @@ private fun AddressCard(title: String, l: List<com.redteam.snitunnel.net.WifiSco
                 Column(Modifier.weight(1f)) {
                     if (r.way.addr == WifiWay.SERVER) Text("عنوان خادمك المباشر", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     else SiteText(r.way.site, 13, SigText, Modifier.fillMaxWidth())
-                    if (times) Text(if (r.at == 0L || r.at == s.at) "قيس في هذا البحث" else "قيس ${ago(r.at)}", fontSize = 12.sp, lineHeight = 17.sp, color = SigMuted)
+                    if (times) Text(if (r.at == 0L || r.at == s.at) "قيس في هذا البحث" else "قيس ${ago(r.at)}", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
                 }
                 Text(f1(r.mbps), style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
@@ -370,7 +372,7 @@ private fun ParallelCard(t: TeamView?, s: WifiHunter.State) {
     var swarm by remember { mutableStateOf(st.swarmOn) }
     var cap by remember { mutableIntStateOf(st.cellHelpMb) }
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CardSwitch("التنزيل المتوازي", "يقسم كل تنزيل على الطرق كلها معاً، بدلاً من طريق واحد لكل تنزيل.", on) {
             on = it; st.parallelOn = it
             com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = true)

@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -75,8 +76,8 @@ fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWa
         if (tab == 0) CellHunt(key, wifiNow, onRings, onWays, onHome) else WifiHunt(key, net.key, onRings)
         // 2.99.62: كل العناوين مكانها هنا (كانت متفرقة في الأدوات)
         com.redteam.snitunnel.ui.components.ToolGroup("العناوين", listOf(
-            com.redteam.snitunnel.ui.components.ToolRow("rings", "عناويني", "عناوين تضيفها أنت، ويبدأ البحث بها"),
-            com.redteam.snitunnel.ui.components.ToolRow("book", "دفتر العناوين", "ما نجح وما فشل على كل شبكة، وسرعته"))) { if (it == "rings") onRings() else onBook() }
+            com.redteam.snitunnel.ui.components.ToolRow("rings", "عناويني", "عناوين تضيفها أنت، ويبدأ البحث بها", icon = Icons.Filled.BookmarkBorder, tint = Tone.Amber),
+            com.redteam.snitunnel.ui.components.ToolRow("book", "دفتر العناوين", "ما نجح وما فشل على كل شبكة، وسرعته", icon = Icons.Filled.MenuBook, tint = Tone.Teal))) { if (it == "rings") onRings() else onBook() }
         Spacer(Modifier.height(16.dp))
     }
 }

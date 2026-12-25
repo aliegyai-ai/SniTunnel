@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -54,7 +56,7 @@ fun ReportScreen(onBack: () -> Unit) {
     LabScaffold("تقرير شامل", onBack, info = "الشبكة والحالة ونتائج كل طريقة هنا والصيّاد وآخر فحص والسجل — في نص واحد تلصقه في Claude أو أي نموذج حين يتعطّل شيء.\n\nيُزال من التقرير تلقائياً: عنوان IP الخادم والنطاق وكلمات المرور والمفاتيح.", actions = {
         IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "تحديث") }
     }) {
-        Text("🔒 بلا عنوان الخادم ولا كلمات المرور ولا المفاتيح", fontSize = 12.sp, color = SigLime)
+        Text("🔒 بلا عنوان الخادم ولا كلمات المرور ولا المفاتيح", fontSize = 13.sp, color = SigLime)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(withLogs, { withLogs = it })
             Text("ضمّ السجل (أحدث السطور)", fontSize = 13.sp)
@@ -71,7 +73,7 @@ fun ReportScreen(onBack: () -> Unit) {
         if (t == null) LinearProgressIndicator(Modifier.fillMaxWidth(), color = SigLime)
         else SigCard(Modifier.fillMaxWidth()) {
             SelectionContainer {
-                Text(t, style = mono(t).copy(textDirection = TextDirection.Content), fontSize = 11.sp, lineHeight = 16.sp,
+                Text(t, style = mono(t).copy(textDirection = TextDirection.Content), fontSize = 13.sp, lineHeight = 19.sp,
                     modifier = Modifier.padding(12.dp))
             }
         }

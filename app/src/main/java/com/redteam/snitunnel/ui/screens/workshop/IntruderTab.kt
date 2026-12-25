@@ -1,5 +1,8 @@
 package com.redteam.snitunnel.ui.screens.workshop
 
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -85,10 +88,10 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                     val n = Intruder.wrap(tpl.text, s.min, s.max)
                     tpl = TextFieldValue(n, TextRange(s.max + 2))
                 }, enabled = !running) { Icon(Icons.Filled.Bookmark, null); Spacer(Modifier.width(4.dp)); Text("علّم §") }
-                OutlinedButton(onClick = { tpl = TextFieldValue(Intruder.strip(tpl.text)) }, enabled = !running) { Text("شيل العلامات") }
+                OutlinedButton(onClick = { tpl = TextFieldValue(Intruder.strip(tpl.text)) }, enabled = !running) { Text("أزل العلامات") }
                 TextButton(onClick = { tpl = TextFieldValue(basePayload) }, enabled = !running) { Text("من Repeater") }
             }
-            parseErr?.let { Text(it, fontSize = 12.sp, color = if (tpl.text.contains('§')) BAD else MaterialTheme.colorScheme.onSurfaceVariant) }
+            parseErr?.let { Text(it, fontSize = 13.sp, color = if (tpl.text.contains('§')) BAD else MaterialTheme.colorScheme.onSurfaceVariant) }
         }
 
         if (parsed != null) {
@@ -99,7 +102,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                         ListPicker(choice.getOrNull(i) ?: CUSTOM) { if (i < choice.size) choice[i] = it }
                         if (choice.getOrNull(i) == CUSTOM) OutlinedTextField(custom.getOrNull(i).orEmpty(), { if (i < custom.size) custom[i] = it },
                             label = { Text("قيمة في كل سطر") }, minLines = 2, maxLines = 6,
-                            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp), modifier = Modifier.fillMaxWidth())
+                            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp), modifier = Modifier.fillMaxWidth())
                         else Hint2(Intruder.LISTS.first { it.id == choice[i] }.values.joinToString(" · ") { it.ifEmpty { "(فارغ)" } })
                     }
                     if (i < parsed.positions.lastIndex) HorizontalDivider()
@@ -143,11 +146,11 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(r.outcome.icon(), null, tint = r.outcome.color(), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(row.attempt.changed, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                            Text(row.attempt.changed, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text((r.code?.toString() ?: r.outcome.name.lowercase()) + " · ${r.totalMs}ms", fontSize = 11.sp)
+                            Text((r.code?.toString() ?: r.outcome.name.lowercase()) + " · ${r.totalMs}ms", fontSize = 13.sp)
                         }
-                        Text(r.verdict, fontSize = 11.sp, color = r.outcome.color(), modifier = Modifier.padding(start = 22.dp))
+                        Text(r.verdict, fontSize = 13.sp, color = r.outcome.color(), modifier = Modifier.padding(start = 22.dp))
                     }
                     HorizontalDivider()
                 }
@@ -168,7 +171,7 @@ private fun ListPicker(selected: String, onSelect: (String) -> Unit) {
             modifier = Modifier.menuAnchor().fillMaxWidth())
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Intruder.LISTS.forEach { l ->
-                DropdownMenuItem(text = { Column { Text(l.name); Text(l.desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                DropdownMenuItem(text = { Column { Text(l.name); Text(l.desc, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
                     onClick = { onSelect(l.id); open = false })
             }
             DropdownMenuItem(text = { Text("قيم بإيدك") }, onClick = { onSelect(CUSTOM); open = false })

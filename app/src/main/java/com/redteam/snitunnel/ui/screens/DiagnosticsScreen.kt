@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -101,7 +103,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(8.dp)); Text("جارٍ الاختبار ${current + 1} / ${items.size}…")
                 } else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("تشغيل التشخيص") }
             }
-            if (header.isNotBlank()) Text(header, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (header.isNotBlank()) Text(header, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (items.isEmpty() && !running) com.redteam.snitunnel.ui.components.IdleNote("لم تُختبر الطرق بعد", "يجرّب كل بروتوكول على هذه الشبكة بنفس طريقة الاتصال الفعلي، ويقيس زمنه وسرعته. يستغرق دقيقة إلى ثلاث دقائق.")
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(items) { it -> DiagRow(it, items.indexOf(it) == current) }
             }
@@ -125,7 +128,7 @@ private fun DiagRow(d: DiagItem, active: Boolean) {
                     r.ok -> "Online · ${r.latencyMs} ms" + (r.mbps?.let { " · ${String.format(java.util.Locale.US, "%.1f", it)} Mbps" } ?: "")
                     else -> r.steps.lastOrNull()?.text ?: "فشل"
                 }
-                Text(line, fontSize = 12.sp, maxLines = 3,
+                Text(line, fontSize = 13.sp, maxLines = 3,
                     color = when { r == null -> MaterialTheme.colorScheme.onSurfaceVariant; r.ok -> BrandSuccess; else -> BrandError })
             }
             when {

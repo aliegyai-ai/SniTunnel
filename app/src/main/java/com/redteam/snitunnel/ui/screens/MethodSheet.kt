@@ -46,16 +46,16 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PinSheet(onDismiss: () -> Unit, onConnect: () -> Unit) {
+fun PinSheet(onAll: () -> Unit, onDismiss: () -> Unit, onConnect: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberBgScope()
     val store = remember { ProfileStore.get(ctx) }
     val pinnedId by store.pinnedId.collectAsStateWithLifecycle()
     var page by rememberKept<MyWays.Page?>("Ways.page") { null }
     LaunchedEffect(Unit) { page = withContext(Dispatchers.IO) { runCatching { MyWays.load(ctx) }.getOrNull() } ?: page }
+    val mine = if (page?.nets?.now?.startsWith("cell") == true) WayShelf.CELL else WayShelf.WIFI
     val rows = remember(page) {
         val pg = page ?: return@remember emptyList()
-        val mine = if (pg.nets.now.startsWith("cell")) WayShelf.CELL else WayShelf.WIFI
         pg.ways.sortedBy { if (it.shelf == mine) 0 else if (it.shelf == WayShelf.OFF) 2 else 1 }.distinctBy { it.key }
     }
 
@@ -78,47 +78,25 @@ fun PinSheet(onDismiss: () -> Unit, onConnect: () -> Unit) {
             Text("بماذا يتصل التطبيق؟", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "auto") {
-                    PickRow(title = "تلقائي", sub = "يبدأ بطريقتك، وينتقل إلى غيرها إذا لم تعمل", selected = pinnedId == null, icon = Icons.Filled.AutoAwesome) { pick(null) }
+                    com.redteam.snitunnel.ui.components.PickLine("تلقائي", "يبدأ بطريقك، وينتقل إلى غيره إذا لم يعمل", pinnedId == null) { pick(null) }
                 }
                 item(key = "hint") {
-                    Text("أو ثبّته على طريق واحد: يحاول عليه وحده حتى يتصل أو توقفه، ولا ينتقل إلى غيره.",
-                        fontSize = 13.sp, color = SigMuted, modifier = Modifier.padding(top = 4.dp))
+                    Text("أو ثبّته على طريق واحد: يحاول عليه وحده حتى يتصل أو توقفه.", fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted, modifier = Modifier.padding(top = 4.dp))
                 }
-                items(rows, key = { it.key }) { w ->
-                    val me = pinnedId != null && pinnedId in w.profileIds; val shape = RoundedCornerShape(16.dp)
-                    WayRow(w, Modifier.clip(shape).background(SigSurface).border(if (me) 2.dp else 1.dp, if (me) SigLime else SigLine, shape), selected = me) { pick(w) }
+                // طرق الشبكة اللي انت عليها الأول، وكل مجموعة بعنوانها
+                rows.groupBy { it.shelf }.forEach { (shelf, list) ->
+                    item(key = "h_$shelf") {
+                        Text(when { shelf == WayShelf.OFF -> "متوقفة"; shelf == mine -> "على شبكتك الآن"; shelf == WayShelf.WIFI -> "طرق الواي فاي"; else -> "طرق بيانات الجوال" },
+                            fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    items(list, key = { it.key }) { w ->
+                        val me = pinnedId != null && pinnedId in w.profileIds; val shape = RoundedCornerShape(16.dp)
+                        WayRow(w, Modifier.clip(shape).background(SigSurface).border(if (me) 2.dp else 1.dp, if (me) SigLime else SigLine, shape), selected = me) { pick(w) }
+                    }
                 }
+                item(key = "all") { com.redteam.snitunnel.ui.components.SigOutlinedButton(onAll, Modifier.fillMaxWidth()) { Text("كل الطرق في «طرقي»") } }
             }
         }
-    }
-}
-
-/** السطر اللي تحت زر الاتصال: «تلقائي ▾» أو «ثابت على … ▾» */
-@Composable
-fun PinChip(pinnedName: String?, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    val on = pinnedName != null
-    Row(Modifier.clip(shape).background(if (on) SigLimeDim else SigSurface).border(1.dp, if (on) SigLime else SigLine, shape)
-        .clickable(onClickLabel = "تغيير وضع الاتصال", onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (on) Icons.Filled.PushPin else Icons.Filled.AutoAwesome, null, tint = if (on) SigLime else SigMuted, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (on) "ثابت على $pinnedName" else "تلقائي", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, color = if (on) SigLime else SigText, modifier = Modifier.weight(1f, fill = false))
-        Icon(Icons.Filled.ExpandMore, null, tint = SigMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
-    }
-}
-
-@Composable
-private fun PickRow(title: String, sub: String, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(if (selected) 2.dp else 1.dp, if (selected) SigLime else SigLine, shape)
-        .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(sub, fontSize = 13.sp, color = SigMuted)
-        }
-        if (selected) Icon(icon, "مختارة", tint = SigLime, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -127,16 +105,16 @@ private fun PickRow(title: String, sub: String, selected: Boolean, icon: android
  */
 @Composable
 fun SegmentedTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(SigBg).border(1.dp, SigLine, shape).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         titles.forEachIndexed { i, t ->
             val on = i == selected
-            Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(9.dp))
+            Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (on) SigLime else Color.Transparent).clickable { onSelect(i) }.padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center) {
-                Text(t, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) SigOnLime else SigMuted)
+                Text(t, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) SigOnLime else SigMuted)
             }
         }
     }

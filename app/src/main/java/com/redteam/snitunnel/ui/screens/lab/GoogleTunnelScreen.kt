@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -89,7 +90,7 @@ fun GoogleTunnelScreen(onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(v.label, fontSize = 14.sp)
                         Text(if (r.ok) "زمن الاستجابة \u2066${r.latencyMs}\u2069ms · السرعة \u2066${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)}\u2069 Mbps"
-                             else r.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                             else r.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (r.ok && base != null) {
                         val done = v.key in added

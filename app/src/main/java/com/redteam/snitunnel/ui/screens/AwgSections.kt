@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -244,7 +246,7 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(lbl + (r.handshakeMs?.let { " — مصافحة ${it}ms" } ?: "") + (r.dnsMs?.let { " · DNS ${it}ms" } ?: ""))
-                    Text(r.message, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(r.message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (r.ok && onUse != null && (results.size > 1 || v.awgCut != p.awgCut || v.awgMtu != p.awgMtu || v.awgI1Mode != p.awgI1Mode))
                     TextButton(onClick = { onUse(p.copy(awgI1Mode = v.awgI1Mode, awgI1Sni = v.awgI1Sni, awgExtra = v.awgExtra,

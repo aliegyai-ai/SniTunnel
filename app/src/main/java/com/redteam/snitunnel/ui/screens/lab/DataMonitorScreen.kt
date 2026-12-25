@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.app.AppOpsManager
 import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
@@ -155,7 +157,7 @@ fun DataMonitorScreen(onBack: () -> Unit) {
                         LinearProgressIndicator(progress = { if (total > 0) (a.bytes.toFloat() / total) else 0f }, Modifier.fillMaxWidth().padding(top = 4.dp))
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text(formatBytes(a.bytes), fontSize = 12.sp)
+                    Text(formatBytes(a.bytes), fontSize = 13.sp)
                 }
             }
         }

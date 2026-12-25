@@ -73,7 +73,7 @@ fun WelcomeCard(onPair: () -> Unit, onAddLink: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(pw, { pw = it }, label = { Text("كلمة مرور النسخة") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                    err?.let { Text(it, fontSize = 12.sp, color = BrandError) }
+                    err?.let { Text(it, fontSize = 13.sp, color = BrandError) }
                 }
             },
             confirmButton = { TextButton(onClick = { doImport(text, pw) }, enabled = pw.isNotEmpty()) { Text("استعادة") } },
@@ -89,7 +89,7 @@ private fun Choice(i: Int, icon: ImageVector, title: String, desc: String, prima
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(desc, fontSize = 12.sp, color = SigMuted, lineHeight = 16.sp)
+                Text(desc, fontSize = 13.sp, color = SigMuted, lineHeight = 19.sp)
             }
             Text("›", color = SigLime, fontSize = 18.sp)
         }

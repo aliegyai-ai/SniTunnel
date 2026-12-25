@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -79,10 +80,13 @@ fun FoundNote(name: String, shelf: String, open: () -> Unit) =
         Text("حُفظ في «طرقي»، على رف $shelf. اضغط لرؤيته.", fontSize = 14.sp, lineHeight = 22.sp, color = SigText)
     }
 
-/** المحطات على خط واحد. [extra] = أزرار المحطة المفتوحة */
+/** المحطات على خط واحد. [extra] = أزرار المحطة المفتوحة. 2.99.73 (#143): الحالية واللي بعدها بس، والباقي بزرار */
 @Composable
 fun HuntStops(stops: List<HuntMap.Stop>, open: String, onOpen: (String) -> Unit, extra: @Composable ColumnScope.(HuntMap.Stop) -> Unit) = Column {
-    stops.forEachIndexed { i, s -> key(s.id) { StopRow(s, i + 1, i == 0, i == stops.lastIndex, open == s.id, { onOpen(if (open == s.id) "" else s.id) }) { extra(s) } } }
+    var all by rememberKept("Hunt.all") { false }
+    val show = if (all) stops.indices.toList() else HuntMap.first(stops, open)
+    show.forEach { i -> val s = stops[i]; key(s.id) { StopRow(s, i + 1, i == show.first(), i == show.last(), open == s.id, { onOpen(if (open == s.id) "" else s.id) }) { extra(s) } } }
+    if (all || show.size < stops.size) { if (stops.size > HuntMap.FEW + 2) { Spacer(Modifier.height(8.dp)); StopButton(if (all) "اعرض الحالية فقط" else "كل المجموعات (${stops.size})") { all = !all } } }
 }
 
 @Composable

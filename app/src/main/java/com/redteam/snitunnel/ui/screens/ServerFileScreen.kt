@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.font.FontWeight
 import com.redteam.snitunnel.ui.theme.*
@@ -122,7 +124,7 @@ fun ServerFileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 feats.forEach { ProtoTag(it, active = true) }
                             }
-                        } else Text("لا يوجد بطاقة خادم — اجلبها من لوحة الخادم", fontSize = 12.sp, color = SigMuted,
+                        } else Text("لا يوجد بطاقة خادم — اجلبها من لوحة الخادم", fontSize = 13.sp, color = SigMuted,
                             modifier = Modifier.padding(vertical = 12.dp))
                         TextButton(onClick = { onOpen("credentials") }) {
                             Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("تعديل بيانات الخادم")
@@ -166,7 +168,7 @@ private fun FileTile(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, null, tint = SigLime)
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(sub, fontSize = 11.sp, color = SigMuted)
+            Text(sub, fontSize = 13.sp, color = SigMuted)
         }
     }
 }
@@ -174,10 +176,10 @@ private fun FileTile(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 @Composable
 private fun InfoLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 12.sp, color = SigMuted, modifier = Modifier.weight(1f))
-        Text(value, style = MonoStyle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 13.sp, color = SigMuted, modifier = Modifier.weight(1f))
+        Text(value, style = MonoStyle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    HorizontalDivider(color = SigLine)
+    HorizontalDivider(color = com.redteam.snitunnel.ui.theme.SigLimeDim)
 }
 
 @Composable
@@ -193,11 +195,11 @@ private fun MethodRow(
                     Text(com.redteam.snitunnel.net.MyWays.nameOf(androidx.compose.ui.platform.LocalContext.current, p), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))   // 2.99.35: كان بيعدّي فوق الـ ms
                 }
-                Text(com.redteam.snitunnel.net.MyWays.addr(p), style = MonoStyle, fontSize = 11.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(com.redteam.snitunnel.net.MyWays.addr(p), style = MonoStyle, fontSize = 13.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             when {
                 testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
-                result?.ok == true -> Text("\u2066${result.totalMs} ms\u2069", style = MonoStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SigLime)
+                result?.ok == true -> Text("\u2066${result.totalMs} ms\u2069", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SigLime)
                 result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandError)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "تعديل", tint = SigMuted) }

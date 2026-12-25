@@ -54,17 +54,18 @@ fun Modifier.riseIn(index: Int = 0): Modifier = composed {
     graphicsLayer { alpha = p.value; translationY = (1f - p.value) * dy }
 }
 
-/** كارت Signal: سطح غامق + حدود رفيعة + زوايا 6 */
+/** الكارت الموحّد (2.99.73): ورقي بزوايا 20 من غير برواز. [border] غير الافتراضي = حالة تستاهل برواز (خطأ/تحذير) */
 @Composable
 fun SigCard(
     modifier: Modifier = Modifier,
-    border: Color = SigLine,
+    border: Color = Color.Transparent,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = CardShape
+    val line = if (border == SigLine) Color.Transparent else border
     val m = modifier.then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
-    Surface(shape = shape, color = SigSurface, border = BorderStroke(1.dp, border), modifier = m) {
+    Surface(shape = shape, color = SigSurface, border = if (line == Color.Transparent) null else BorderStroke(2.dp, line), modifier = m) {
         Column(content = content)
     }
 }
@@ -73,16 +74,16 @@ fun SigCard(
 @Composable
 fun ProtoTag(text: String, active: Boolean = false, color: Color = if (active) SigLime else SigMuted) {
     Text(
-        text.uppercase(), style = mono(text), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+        text.uppercase(), style = mono(text), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
         color = color,
-        modifier = Modifier.border(1.dp, color, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+        modifier = Modifier.border(1.dp, color, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
     )
 }
 
 /** عنوان قسم صغير بخط تقني */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = mono(text), fontSize = 11.sp, letterSpacing = if (text.any { it.code in 0x600..0x6FF }) 0.sp else 1.2.sp,
+    Text(text, style = mono(text), fontSize = 13.sp, letterSpacing = if (text.any { it.code in 0x600..0x6FF }) 0.sp else 1.2.sp,
         color = SigMuted, modifier = modifier)
 }
 
@@ -95,7 +96,7 @@ fun StatBox(value: String, label: String, modifier: Modifier = Modifier, small: 
             // الرقم والوحدة دايماً من الشمال لليمين («24.4 KB» مش «KB 24.4»)
             Text(value, style = MonoStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                 fontWeight = FontWeight.Bold, fontSize = if (small) 15.sp else 18.sp, color = SigText, maxLines = 1)
-            Text(label, fontSize = 11.sp, color = SigMuted, maxLines = 1)
+            Text(label, fontSize = 13.sp, color = SigMuted, maxLines = 1)
         }
     }
 }

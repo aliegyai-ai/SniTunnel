@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,7 +70,7 @@ fun DiaryScreen(onBack: () -> Unit) {
         val best = rows.firstOrNull { it.second[hour].total > 0 && it.second[hour].rate >= 0.5 }
         SigCard(Modifier.fillMaxWidth(), border = if (best != null) SigLime else SigLine) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("هذه الساعة · " + "%02d:00".format(java.util.Locale.US, hour), fontSize = 12.sp, color = SigMuted)
+                Text("هذه الساعة · " + "%02d:00".format(java.util.Locale.US, hour), fontSize = 13.sp, color = SigMuted)
                 if (best != null) {
                     val c = best.second[hour]
                     Text(best.first.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -90,9 +91,9 @@ fun DiaryScreen(onBack: () -> Unit) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     ProtoTag(p.protocol.style().short)
                                     Spacer(Modifier.width(6.dp))
-                                    Text(p.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(p.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     val ok = cells.sumOf { it.ok }; val all = cells.sumOf { it.total }
-                                    Text("$ok/$all", style = MonoStyle, fontSize = 11.sp, color = SigMuted)
+                                    Text("$ok/$all", style = MonoStyle, fontSize = 13.sp, color = SigMuted)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     cells.forEachIndexed { h, c ->
@@ -114,13 +115,13 @@ fun DiaryScreen(onBack: () -> Unit) {
                         // أرقام الساعات تحت
                         Row(Modifier.fillMaxWidth()) {
                             listOf(0, 6, 12, 18).forEach { h ->
-                                Text("%02d".format(java.util.Locale.US, h), style = MonoStyle, fontSize = 10.sp, color = SigMuted, modifier = Modifier.weight(1f))
+                                Text("%02d".format(java.util.Locale.US, h), style = MonoStyle, fontSize = 13.sp, color = SigMuted, modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
             }
-            picked?.let { Text(it, fontSize = 12.sp, color = SigLime) }
+            picked?.let { Text(it, fontSize = 13.sp, color = SigLime) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Legend(SigLime, "نجح"); Legend(BrandWarn, "متذبذب"); Legend(BrandError, "فشل"); Legend(SigSurface2, "لا بيانات")
             }
@@ -142,6 +143,6 @@ private fun Legend(c: androidx.compose.ui.graphics.Color, t: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(c))
         Spacer(Modifier.width(4.dp))
-        Text(t, fontSize = 11.sp, color = SigMuted)
+        Text(t, fontSize = 13.sp, color = SigMuted)
     }
 }

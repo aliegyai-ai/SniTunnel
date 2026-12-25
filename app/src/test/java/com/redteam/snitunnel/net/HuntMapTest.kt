@@ -89,4 +89,15 @@ class HuntMapTest {
         val s = listOf(WifiScore(a, 2, 0.4), WifiScore(way("Hysteria2", "b", 443), 2, 7.0))
         assertTrue(SpeedBook.of(s, now).all { it.fair }); assertTrue(SpeedBook.of(s.take(1), now).none { it.fair }); assertTrue(SpeedBook.of(s.take(1), now, line = 30.0).all { it.fair })
     }
+
+    /** 2.99.73 (#143): الحالية واللي بعدها بس، والمفتوحة دايماً ظاهرة */
+    @Test fun firstStopsShowWhereTheSearchIs() {
+        fun l(here: Int, n: Int = 11) = List(n) { HuntMap.Stop("s$it", "م$it", if (it < here) HuntMap.St.DONE else if (it == here) HuntMap.St.HERE else HuntMap.St.LATER, 0, 1, 0, "") }
+        assertEquals(listOf(0, 1, 2), HuntMap.first(l(0), ""))
+        assertEquals(listOf(4, 5, 6), HuntMap.first(l(4), ""))
+        assertEquals(listOf(8, 9, 10), HuntMap.first(l(10), ""))
+        assertEquals(listOf(1, 4, 5, 6), HuntMap.first(l(4), "s1"))
+        assertEquals((0..4).toList(), HuntMap.first(l(3, 5), ""))
+        assertEquals(listOf(0, 1, 2), HuntMap.first(l(11), ""))   // خلصت كلها
+    }
 }

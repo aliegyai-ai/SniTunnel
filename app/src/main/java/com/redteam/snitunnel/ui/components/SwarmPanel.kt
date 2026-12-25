@@ -131,7 +131,7 @@ fun SwarmBoard(t: TeamView, s: SwarmView, moving: Boolean, usual: Double) {
             Text("${t.lanes.count { it.ok }} من ${SwarmBrain.word(maxOf(s.have, t.lanes.size))}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Gold, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp))
         }
         Flock(birds, s.trying, label = "السرب: ${SwarmBrain.word(t.lanes.size)} تعمل معاً" + if (s.trying > 0) "، ويجرّب ${SwarmBrain.more(s.trying - s.size)}" else "")
-        Text("كل طائر عنوان: الأكبر أسرع، والأنشط ينزّل أكثر.", fontSize = 13.sp, lineHeight = 18.sp, color = SigLimeDim)
+        Text("كل طائر عنوان: الأكبر أسرع، والأنشط ينزّل أكثر.", fontSize = 13.sp, lineHeight = 19.sp, color = SigLimeDim)
     }
 }
 
@@ -149,10 +149,10 @@ fun SwarmSteps(steps: List<SwarmBrain.Step>) {
     if (steps.isEmpty()) return
     val shape = RoundedCornerShape(18.dp); val still = reducedMotion()
     val top = steps.maxOf { it.mbps }.coerceAtLeast(0.1) * 1.05
-    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("كيف كبر السرب", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("Mbps", fontSize = 12.sp, color = SigMuted)
+            Text("Mbps", fontSize = 13.sp, color = SigMuted)
         }
         steps.forEach { x -> key(x.n) {
             var shown by remember { mutableStateOf(still) }; LaunchedEffect(Unit) { shown = true }
@@ -165,7 +165,7 @@ fun SwarmSteps(steps: List<SwarmBrain.Step>) {
                     }
                     Text(f1(x.mbps), style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Left, modifier = Modifier.widthIn(min = 38.dp))
                 }
-                if (!x.ok) Text("لم تفد، فخرجت من السرب", fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = CamoRust, modifier = Modifier.padding(start = 88.dp))
+                if (!x.ok) Text("لم تفد، فخرجت من السرب", fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = CamoRust, modifier = Modifier.padding(start = 88.dp))
             }
         } }
     }
@@ -177,7 +177,7 @@ fun SwarmLanes(t: TeamView, moving: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     if (open) {
         val shape = RoundedCornerShape(18.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 10.dp)) {
             t.lanes.sortedByDescending { if (moving) it.mbps else it.rated }.forEach { r -> key(r.way.id) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     KindChip(r.way.family, WayFamily.of(r.way))

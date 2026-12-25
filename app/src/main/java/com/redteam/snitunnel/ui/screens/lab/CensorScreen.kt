@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.Canvas
@@ -59,11 +61,11 @@ fun CensorScreen(onBack: () -> Unit) {
         if (running && step.isNotBlank()) Text(step, fontSize = 13.sp, color = SigMuted)
         result?.let { r ->
             if (r.serverHop != null || r.censorHop != null) HopPath(r.censorHop, r.serverHop)
-            Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("النتيجة", fontWeight = FontWeight.SemiBold)
                     Text(CensorLocator.text(r), fontSize = 13.sp, lineHeight = 20.sp)
-                    Text("آخر فحص: " + com.redteam.snitunnel.ui.screens.lab.ToolPulse.ago(r.at), fontSize = 11.sp, color = SigMuted)
+                    Text("آخر فحص: " + com.redteam.snitunnel.ui.screens.lab.ToolPulse.ago(r.at), fontSize = 13.sp, color = SigMuted)
                 }
             }
         }
@@ -108,11 +110,11 @@ private fun HopPath(censor: Int?, server: Int?) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                Text("أنت", fontSize = 11.sp, color = SigMuted)
+                Text("أنت", fontSize = 13.sp, color = SigMuted)
                 Spacer(Modifier.weight(1f))
-                censor?.let { Text("الرقيب: القفزة \u2066$it\u2069", fontSize = 11.sp, color = BrandError, fontWeight = FontWeight.SemiBold) }
+                censor?.let { Text("الرقيب: القفزة \u2066$it\u2069", fontSize = 13.sp, color = BrandError, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.weight(1f))
-                Text(if (server != null) "الخادم" else "…", fontSize = 11.sp, color = SigMuted)
+                Text(if (server != null) "الخادم" else "…", fontSize = 13.sp, color = SigMuted)
             }
         }
     }

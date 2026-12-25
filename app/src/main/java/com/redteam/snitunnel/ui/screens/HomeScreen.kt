@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -172,31 +174,38 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     var hintAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(hintAt) { if (hintAt > 0) { delay(3500); hintAt = 0L } }
     val dotColor = when { connected -> SigLime; connecting -> SigConnect; hunting || wifiHunt.running -> BrandWarn; status == VpnStatus.ERROR -> BrandError; else -> SigMuted }
+    // 2.99.73 (#143): الحالة في جملة واحدة على شريط الحرباية (كانت مكررة فيه وتحته)
     val headline = when {
         connected && held -> "الطريق يعود…"
         connected && team?.swarm != null && team!!.lanes.size > com.redteam.snitunnel.net.SwarmBrain.BASE -> "متصل بسرب من ${com.redteam.snitunnel.net.SwarmBrain.word(team!!.lanes.size)}"
-        connected && (team?.lanes?.size ?: 0) > 1 -> "متصل بـ " + when (team!!.lanes.size) { 2 -> "طريقين"; 3 -> "ثلاثة طرق"; 4 -> "أربعة طرق"; else -> com.redteam.snitunnel.ui.components.waysCount(team!!.lanes.size) }
+        connected && (team?.lanes?.size ?: 0) > 1 -> "متصل ب" + when (team!!.lanes.size) { 2 -> "طريقين"; 3 -> "ثلاثة طرق"; 4 -> "أربعة طرق"; else -> com.redteam.snitunnel.ui.components.waysCount(team!!.lanes.size) }
         connected -> "متصل"
         holding -> "جارٍ الإلغاء…"
         connecting -> "جارٍ الاتصال…"
         hunting -> "الصيّاد يبحث…"
-        wifiHunt.running -> "يبحث عن أسرع طريق…"
-        status == VpnStatus.ERROR -> "الاتصال فشل"
+        wifiHunt.running -> "يبحث عن الأسرع…"
+        status == VpnStatus.ERROR -> "لم يتصل"
+        active == null && profiles.isEmpty() -> "أضف خادماً للبدء"
         else -> "اضغط للاتصال"
+    }
+    val under = when {
+        connected && held -> "الاتصالات محفوظة"
+        connected && stats.connectedSinceMs > 0 -> formatDuration(now - stats.connectedSinceMs)
+        holding -> "استمر في الضغط"
+        connecting -> "اضغط مطوّلاً للإلغاء"
+        status == VpnStatus.ERROR && !hunting && !wifiHunt.running -> "اضغط لتحاول مرة أخرى"
+        else -> ""
     }
     val headlineColor = when { connected && held -> SigConnect; connected -> SigLime; holding -> BrandError; connecting -> SigConnect; else -> SigText }
     // وهو بيتصل: الطريقة (سطر مونو) + خطوة الخدمة
     val liveNow by com.redteam.snitunnel.net.ComboLife.live.collectAsStateWithLifecycle()
     val connectingWhat = if (!connecting) "" else liveNow.current.takeIf { it.isNotBlank() }
         ?: active?.let { "${it.protocol.label} · ${it.displayAddress()}" }.orEmpty()
-    // 2.87 (طلب علي): مفيش جملة تحت «اضغط للاتصال»؛ وهو متصل بيظهر العدّاد
+    // تفاصيل اللي بيحصل دلوقتي، تحت المشهد: بتظهر وهو بيتصل أو بيبحث بس
     val detail = when {
-        connected && stats.connectedSinceMs > 0 -> formatDuration(now - stats.connectedSinceMs)
-        holding -> "استمر في الضغط لإلغاء الاتصال، أو ارفع إصبعك للمتابعة"
         connecting -> if (busy) message else ""
         hunting && !connected -> hunt.status
         wifiHunt.running && !connected -> wifiHunt.status
-        status == VpnStatus.ERROR -> message
         else -> ""
     }
 
@@ -249,13 +258,13 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // ---- الرأس (2.87: رقم النسخة راح للإعدادات، وتنبيه النسخة الاحتياطية بقى نقطة على الترس) ----
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SNI Tunnel", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "إضافة خادم") }
+            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "إضافة طريق") }
             Box {
                 IconButton(onClick = onOpenSettings) {
                     com.redteam.snitunnel.ui.components.SettingsGlyph(if (backupDue) "الإعدادات — لم تُحفظ نسخة احتياطية حديثة" else "الإعدادات")
@@ -264,21 +273,6 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     .clip(CircleShape).background(BrandWarn))
             }
         }
-
-        // ---- الشبكة الحالية (2.87: «اسم الواي فاي» جوه ورقتها) ----
-        Spacer(Modifier.height(8.dp))
-        val netState = com.redteam.snitunnel.ui.components.rememberNetState()
-        com.redteam.snitunnel.ui.screens.lab.NetCard(
-            net = netState, dotColor = dotColor,
-            statLine = netStat?.takeIf { it.tried }?.let { "${it.ok}/${it.ok + it.fail} نجاح" },
-            bestHere = bestHere,
-            suggest = bestHere != null && !connected && !busy && !hunting &&
-                (netStat == null || netStat.ok == 0 || com.redteam.snitunnel.NetworkMemory.stat(ctx, bestHere.id).score > netStat.score + 10),
-            onUse = { store.setActive(it); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx) },
-            modifier = Modifier.riseIn(0),
-            onOpenBook = { onOpen("lab/book") })
-
-        Spacer(Modifier.height(20.dp))
 
         // 2.99.60: وهي متصلة بتلبس لون عائلة أسرع طريق شغّال، ومن غير اتصال لونها رملي
         val lead = if (!connected) null else team?.lanes?.filter { it.ok }?.maxByOrNull { maxOf(it.mbps, it.rated / 100) }?.let { com.redteam.snitunnel.net.WayFamily.of(it.way) }
@@ -296,24 +290,13 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             active == null && profiles.isEmpty() -> ChameleonMood.CLEAR
             else -> ChameleonMood.IDLE
         }
-        val caption = when {
-            holding -> "استمر في الضغط للإلغاء"
-            mood == ChameleonMood.HOLD -> "الاتصالات محفوظة — الطريق يعود خلال لحظات"
-            mood == ChameleonMood.HIDDEN -> if (lead != null) "مختبئة بلون \u2068${lead.label}\u2069" else "هل تجد الحرباية؟ الشبكة لم تجدها"
-            connecting && pinned != null -> "تعيد اللون نفسه حتى تختبئ…"
-            connecting -> "تجرّب ألواناً حتى تختبئ…"
-            mood == ChameleonMood.TRYING -> "يبحث الصيّاد عن لون يناسب هذه الشبكة"
-            mood == ChameleonMood.EXPOSED -> "انكشفت! اضغط لتجرّب مرة أخرى"
-            mood == ChameleonMood.CLEAR -> "بلا لون بعد — أضف خادماً"
-            else -> "اضغط لتختبئ"
-        }
         val orbLabel = when { connected -> "قطع الاتصال"; connecting -> "جارٍ الاتصال — اضغط مطوّلاً للإلغاء"; else -> "اتصال" }
         Box(
             Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(28.dp))
                 .border(2.dp, SigText, RoundedCornerShape(28.dp))
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
-                    contentDescription = "$orbLabel — $caption"
+                    contentDescription = "$orbLabel — $headline"
                     onClick { orbTap(); true }
                 }
                 // 2.95: دوسة قصيرة = orbTap؛ ضغط مطوّل وهو بيتصل = شريط أحمر ثانية ← إلغاء (لو رفع قبلها يكمّل)
@@ -346,43 +329,19 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         ) {
             // focus 0.40: الحرباية فوق الشريط اللي تحت (2.99.30 — كان مغطّي الديل)
             ChameleonScene(mood, Modifier.fillMaxSize(), skin = skin, focus = 0.40f)
-            // الكلام اللي تحت المشهد + زرار التشغيل الصغير
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp)).background(SigBg).border(2.dp, SigText, RoundedCornerShape(14.dp))
-                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(caption, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = if (holding) BrandError else SigText, maxLines = 2, modifier = Modifier.weight(1f))
-                Box(Modifier.size(40.dp).clip(CircleShape).background(if (connected) SigLime else SigText),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, tint = SigBg, modifier = Modifier.size(22.dp))
-                }
-            }
+            com.redteam.snitunnel.ui.components.ConnectStrip(headline, under, headlineColor, connected, Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                clock = connected && !held)
             // الإلغاء بالضغط المطوّل: شريط أحمر بيتملي فوق
             if (holding) Box(Modifier.align(Alignment.TopStart).fillMaxWidth(holdProgress).height(6.dp).background(BrandError))
         }
 
-        // ---- 2.99.54 «ثبّت»: تلقائي، أو طريقة واحدة بس ----
-        if (profiles.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            PinChip(pinned?.let { "${named(it)} · ${com.redteam.snitunnel.net.MyWays.kind(it)}" }) { showPin = true }
-        }
-
-        Spacer(Modifier.height(if (profiles.isNotEmpty()) 16.dp else 24.dp))
-        androidx.compose.animation.AnimatedContent(headline, label = "headline") { h ->
-            Text(h, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = headlineColor)
-        }
         if (connectingWhat.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(10.dp))
             Text(connectingWhat, style = mono(connectingWhat), fontSize = 13.sp, color = SigMuted, maxLines = 1)
         }
         if (detail.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(detail, fontSize = 13.sp, color = SigMuted, maxLines = 2,
-                style = if (connected) MonoStyle else androidx.compose.ui.text.TextStyle.Default,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Spacer(Modifier.height(if (connectingWhat.isBlank()) 10.dp else 4.dp))
+            Text(detail, fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         // 2.99.54: المثبّتة مابتتصلش ← السبب، والرجوع للتلقائي بإيد المستخدم بس (التطبيق مابينقلش لوحده)
         if (pinned != null && connecting && pinTry.fails > 0) {
@@ -396,7 +355,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                         stuck -> "لم تتصل «${named(pinned)}» بعد ${pinTry.fails} محاولات على هذه الشبكة، وقد تكون محجوبة هنا الآن. يستمر التطبيق في المحاولة حتى توقفه."
                         else -> "لم تتصل «${named(pinned)}» بعد، ويعيد التطبيق المحاولة عليها وحدها."
                     }, fontSize = 14.sp, lineHeight = 20.sp)
-                    if (!noNet && pinTry.why.isNotBlank()) Text("السبب: ${pinTry.why}", fontSize = 12.sp, lineHeight = 17.sp, color = SigMuted, maxLines = 4)
+                    if (!noNet && pinTry.why.isNotBlank()) Text("السبب: ${pinTry.why}", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted, maxLines = 4)
                     OutlinedButton(onClick = { store.pin(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                         Text("العودة إلى التلقائي")
@@ -416,23 +375,33 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             }
         }
 
-        Spacer(Modifier.height(24.dp))
-
-        if (status == VpnStatus.ERROR) {
-            WhyFailed(udpMethod = active?.protocol?.let { it.isHysteria || it.isAwg } == true)
-            Spacer(Modifier.height(10.dp))
-            if (active != null && pinned == null && !hunting && !wifiHunt.running) {
-                val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
-                if (key != null) {
-                    Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.startAndConnect(ctx, key) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                        Text("ابحث عن طريق يشتغل")
+        Spacer(Modifier.height(14.dp))
+        if (status == VpnStatus.ERROR && !hunting && !wifiHunt.running) {
+            SigCard(Modifier.fillMaxWidth(), border = BrandError) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("الاتصال فشل", fontSize = 16.sp, lineHeight = 23.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = BrandError)
+                    if (message.isNotBlank()) Text(message, fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted, maxLines = 4)
+                    if (active != null && pinned == null) {
+                        val key = remember(active.id) { com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(ctx, active.id) }
+                        if (key != null) Button(onClick = { com.redteam.snitunnel.net.ConnectionHunter.startAndConnect(ctx, key) }, modifier = Modifier.fillMaxWidth()) { Text("ابحث عن طريق يعمل") }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    WhyFailed(udpMethod = active?.protocol?.let { it.isHysteria || it.isAwg } == true)
                 }
             }
+            Spacer(Modifier.height(12.dp))
         }
+
+        // ---- الشبكة الحالية: حالها في كلمة، والأرقام جوه ورقتها ----
+        com.redteam.snitunnel.ui.screens.lab.NetCard(
+            net = com.redteam.snitunnel.ui.components.rememberNetState(), dotColor = dotColor,
+            ok = netStat?.ok ?: 0, fail = netStat?.fail ?: 0,
+            bestHere = bestHere,
+            suggest = bestHere != null && !connected && !busy && !hunting &&
+                (netStat == null || netStat.ok == 0 || com.redteam.snitunnel.NetworkMemory.stat(ctx, bestHere.id).score > netStat.score + 10),
+            onUse = { store.setActive(it); com.redteam.snitunnel.net.WifiHunter.userPicked(ctx) },
+            modifier = Modifier.riseIn(0),
+            onOpenBook = { onOpen("lab/book") })
+        Spacer(Modifier.height(12.dp))
 
         if (profiles.isEmpty()) {
             // 2.74: شاشة البداية لما التطبيق فاضي
@@ -451,21 +420,18 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     w?.addr ?: com.redteam.snitunnel.ui.components.wayName(r.way), if (moving) r.mbps else r.rated, r.ok)
             } else (ways?.ways?.firstOrNull { connected && it.key == runKey }?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(it.name, it.kind, it.family, it.addr, 0.0)) }
                 ?: active?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(named(it), com.redteam.snitunnel.net.MyWays.kind(it), com.redteam.snitunnel.net.WayFamily.of(it), com.redteam.snitunnel.net.MyWays.addr(it), 0.0)) }).orEmpty()
-            Column(Modifier.fillMaxWidth().riseIn(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            com.redteam.snitunnel.ui.components.NowCard(pinned != null, Modifier.riseIn(1), change = { showPin = true }) {
                 val flock = t?.swarm
                 if (t != null && flock != null) {   // 2.99.68: 24 سطر مالهمش مكان هنا
                     com.redteam.snitunnel.ui.components.SwarmBoard(t, flock, moving, flock.held.takeIf { it > 0 } ?: t.lanes.maxOfOrNull { it.rated } ?: 0.0)
-                } else {
-                    if (t != null) Text(if (moving) "السرعة الآن" else "سرعتها وقت القياس", fontSize = 13.sp, color = SigMuted)
-                    com.redteam.snitunnel.ui.components.LaneList(lanes, bars = t != null)
-                }
+                } else if (t != null) {
+                    Text(if (moving) "السرعة الآن" else "سرعتها وقت القياس", fontSize = 14.sp, color = SigMuted)
+                    com.redteam.snitunnel.ui.components.LaneList(lanes, bars = true)
+                } else lanes.firstOrNull()?.let { com.redteam.snitunnel.ui.components.NowWay(it) }
                 // عمر التركيبة لحد دلوقتي مقارنةً بالمعتاد (سطر رفيع)
                 if (connected && live.lifeMs > 0 && live.since > 0) {
                     val f = ((now - live.since).toFloat() / live.lifeMs).coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(SigLine)) { Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (f >= 0.9f) BrandWarn else SigLime)) }
-                }
-                OutlinedButton(onClick = onOpenServers, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(2.dp, SigLime), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-                    Text("اختر طريقاً آخر", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(SigLimeDim)) { Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (f >= 0.9f) BrandWarn else SigLime)) }
                 }
             }
             // 2.99.34 «خارج التمويه»: كام تطبيق بره النفق على نوع الشبكة ده
@@ -473,10 +439,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 val t = com.redteam.snitunnel.ui.screens.CamoApps.type(ctx)
                 t to com.redteam.snitunnel.AppSettings(ctx).bypassApps(t).size
             }
-            if (camoOut.second > 0) Text("${camoOut.second} من التطبيقات مكشوفة خارج النفق على " +
-                (if (camoOut.first == "wifi") "الواي فاي" else "بيانات الجوال") + " ›",
-                fontSize = 12.sp, color = SigMuted,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpen("lab/camo") }.padding(horizontal = 4.dp, vertical = 2.dp))
+            if (camoOut.second > 0) {
+                Spacer(Modifier.height(12.dp))
+                com.redteam.snitunnel.ui.components.SetGroup("") {
+                    com.redteam.snitunnel.ui.components.SetLink("خارج النفق", com.redteam.snitunnel.ui.components.appsCount(camoOut.second) + " على " + if (camoOut.first == "wifi") "الواي فاي" else "بيانات الجوال") { onOpen("lab/camo") }
+                }
+            }
         }
 
         // ---- أرقام الجلسة: وهو متصل بس ----
@@ -490,24 +458,24 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             // 2.94: «حد السرعة» شغّال؟ (بيتحدّث مع الأرقام كل ثانية)
             com.redteam.snitunnel.net.SpeedLimit.homeLine().takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(6.dp))
-                Text(it, fontSize = 12.sp, color = SigMuted, modifier = Modifier.fillMaxWidth(),
+                Text(it, fontSize = 13.sp, color = SigMuted, modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             // 2.99.64: «منظّم الرفع» ماسك رفع التطبيقات دلوقتي (#126)
             com.redteam.snitunnel.net.UploadPacer.homeLine().takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(4.dp))
-                Text(it, fontSize = 12.sp, color = SigMuted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(it, fontSize = 13.sp, color = SigMuted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             // 2.99.18: حاجب الإعلانات — عدد الطلبات المحجوبة اليوم
             com.redteam.snitunnel.net.AdBlock.homeLine().takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(4.dp))
-                Text(it, fontSize = 12.sp, color = SigMuted, maxLines = 1, modifier = Modifier.fillMaxWidth(),
+                Text(it, fontSize = 13.sp, color = SigMuted, maxLines = 1, modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             // 2.99.11: وضع التوفير على طرق Cloudflare — المسار الحالي واستهلاكه والمسارات الباقية
             com.redteam.snitunnel.net.CfSaver.homeLine().takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(4.dp))
-                Text(it, fontSize = 12.sp, color = SigMuted, maxLines = 2, modifier = Modifier.fillMaxWidth(),
+                Text(it, fontSize = 13.sp, color = SigMuted, maxLines = 2, modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -517,7 +485,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Spacer(Modifier.height(10.dp))
             // 2.99.59 (problems.md #120): طريق شغّال من غير قياس كان بيتكتب «0.0 Mbps»
             val top = wifiHunt.best?.let { " · \u2066${it.way.label}" + (if (it.mbps > 0.05) " · ${"%.1f".format(java.util.Locale.US, it.mbps)} Mbps" else "") + "\u2069" }.orEmpty()
-            Text((if (wifiHunt.running) "يقيس أسرع طريق على الواي فاي" else if ((wifiHunt.best?.mbps ?: 0.0) > 0.05) "✓ أسرع طريق على الواي فاي" else "✓ طريق يعمل على الواي فاي") + top, fontSize = 12.sp,
+            Text((if (wifiHunt.running) "يقيس أسرع طريق على الواي فاي" else if ((wifiHunt.best?.mbps ?: 0.0) > 0.05) "✓ أسرع طريق على الواي فاي" else "✓ طريق يعمل على الواي فاي") + top, fontSize = 13.sp,
                 color = SigLime, maxLines = 2, modifier = Modifier.fillMaxWidth().clickable { onOpenHunt() })
         }
         // ---- الصيّاد: سطر واحد ----
@@ -526,7 +494,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             HuntLine()
         } else if (hunt.winner != null && hunt.serverKey.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Text("✓ وجد الصيّاد: ${hunt.winner}", fontSize = 12.sp, color = SigLime, maxLines = 1,
+            Text("✓ وجد الصيّاد: ${hunt.winner}", fontSize = 13.sp, color = SigLime, maxLines = 1,
                 modifier = Modifier.fillMaxWidth().clickable { onOpenHunt() })
         }
         // 2.99.39 (قرار علي): أدوات ما بعد النجاح (عناوين احتياطية/صحة الخادم/الشاهد/iperf) بزرار بس
@@ -540,17 +508,17 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
         // ---- الباقة: شريط بيتملى (لو متحددة في الإعدادات) ----
         com.redteam.snitunnel.DataPlan.status(ctx)?.let { dp ->
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.US)
             val barColor = if (dp.warn) BrandWarn else SigLime
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SigCard(Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("الباقة", fontSize = 12.sp, color = SigMuted)
+                    Text("الباقة", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text("${formatBytes(dp.usedBytes)} / ${formatBytes(dp.quotaBytes)}",
-                        style = MonoStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), fontSize = 12.sp)
+                        style = MonoStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), fontSize = 13.sp)
                     Spacer(Modifier.width(8.dp))
-                    Text("${dp.percent}%", style = MonoStyle, fontSize = 12.sp, color = barColor)
+                    Text("${dp.percent}%", style = MonoStyle, fontSize = 13.sp, color = barColor)
                 }
                 val frac by androidx.compose.animation.core.animateFloatAsState((dp.percent / 100f).coerceIn(0f, 1f), tween(700), label = "plan")
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
@@ -558,22 +526,22 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                 }
                 dp.runOutAt?.let {
                     Text(if (it < dp.periodEnd) "تنفد حوالي ${fmt.format(java.util.Date(it))}" else "تكفي حتى التجديد",
-                        fontSize = 11.sp, color = if (dp.warn) BrandWarn else SigMuted)
+                        fontSize = 13.sp, color = if (dp.warn) BrandWarn else SigMuted)
                 }
-                if (dp.warn) Text("فعّل «الوضع الخفيف» من الإعدادات لتقليل الاستهلاك.", fontSize = 11.sp, color = BrandWarn)
-            }
+                if (dp.warn) Text("فعّل «الوضع الخفيف» من الإعدادات لتقليل الاستهلاك.", fontSize = 13.sp, color = BrandWarn)
+            } }
         }
         Spacer(Modifier.height(24.dp))
     }
 
-    if (showPin) PinSheet(onDismiss = { showPin = false }, onConnect = { pendingAt = System.currentTimeMillis(); onConnect() })
+    if (showPin) PinSheet(onAll = { showPin = false; onOpenServers() }, onDismiss = { showPin = false }, onConnect = { pendingAt = System.currentTimeMillis(); onConnect() })
 }
 
 @Composable
 private fun MiniStat(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium)
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -595,8 +563,8 @@ private fun WhyFailed(udpMethod: Boolean) {
         }, enabled = !running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             if (running) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp, color = SigLime)
-                Spacer(Modifier.width(8.dp)); Text("بفحص… (حوالي 10 ثواني)")
-            } else Text("اعرف السبب: الخادم محجوب ولا الطريقة؟")
+                Spacer(Modifier.width(8.dp)); Text("جارٍ الفحص… (حوالي 10 ثوانٍ)")
+            } else Text("اعرف السبب")
         }
     } else {
         val col = when (verdict.cause) {
@@ -607,10 +575,10 @@ private fun WhyFailed(udpMethod: Boolean) {
         SigCard(Modifier.fillMaxWidth(), border = col) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(verdict.title, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = col)
-                Text(verdict.advice, fontSize = 12.sp, lineHeight = 18.sp)
+                Text(verdict.advice, fontSize = 13.sp, lineHeight = 19.sp)
                 Spacer(Modifier.height(2.dp))
-                verdict.lines.forEach { Text(it, fontSize = 11.sp, color = SigMuted) }
-                TextButton(onClick = { v = null }, contentPadding = PaddingValues(0.dp)) { Text("أعد الفحص", fontSize = 12.sp) }
+                verdict.lines.forEach { Text(it, fontSize = 13.sp, color = SigMuted) }
+                TextButton(onClick = { v = null }, contentPadding = PaddingValues(0.dp)) { Text("أعد الفحص", fontSize = 13.sp) }
             }
         }
     }

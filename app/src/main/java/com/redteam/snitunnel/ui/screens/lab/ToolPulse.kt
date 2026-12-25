@@ -54,7 +54,14 @@ object ToolPulse {
                 c.count { it.state == NetworkDoctor.State.WARN },
                 c.count { it.state == NetworkDoctor.State.FAIL },
                 System.currentTimeMillis()).joinToString(","))
+            .putString("docfull_$net", NetworkDoctor.pack(r))
             .apply()
+    }
+
+    /** آخر فحص على الشبكة دي ووقته */
+    fun lastDoctor(ctx: Context, net: String): Pair<NetworkDoctor.Report, Long>? {
+        val at = doctor(ctx, net)?.at ?: return null
+        return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("docfull_$net", null)?.let(NetworkDoctor::unpack)?.let { it to at }
     }
 
     private fun doctor(ctx: Context, net: String): Doctor? = runCatching {

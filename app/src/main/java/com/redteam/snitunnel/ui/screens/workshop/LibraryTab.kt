@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.workshop
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,7 +53,7 @@ internal fun LibraryTab(
             lib[name] = it.payload; added++
         }
         settings.savedPayloads = lib; onLibraryChanged()
-        toast(if (added == 0) "كلهم موجودين أصلاً" else "أُضيف $added إلى المكتبة")
+        toast(if (added == 0) "كلها موجودة من قبل" else "أُضيف $added إلى المكتبة")
     }
 
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -80,7 +82,7 @@ internal fun LibraryTab(
                         IconButton(onClick = { clip.setText(AnnotatedString(body)); toast("نُسخ") }) { Icon(Icons.Filled.ContentCopy, "نسخ") }
                         IconButton(onClick = { confirmDelete = name }) { Icon(Icons.Filled.Delete, "حذف") }
                     }
-                    Text(body, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(body, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 HorizontalDivider()
             }
@@ -90,20 +92,20 @@ internal fun LibraryTab(
             Hint2("الصق حمولة (أو عدّة حمولات، كل واحدة في سطر)، أو ملف JSON من هذا التطبيق. رموز التطبيقات الأخرى مثل " +
                 "[netData] و[real_raw] و[delay_split] تعمل مباشرة. وإن لصقت طلب HTTP بسطور عادية فيتحوّل إلى [crlf] تلقائياً.")
             OutlinedTextField(importText, { importText = it; preview = null }, label = { Text("النص") }, minLines = 3, maxLines = 8,
-                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp), modifier = Modifier.fillMaxWidth())
+                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionTile("لصق", Icons.Filled.ContentPaste, Modifier.weight(1f)) { clip.getText()?.text?.let { importText = it; preview = PayloadIO.import(it) } }
                 ActionTile("من ملف", Icons.Filled.FileOpen, Modifier.weight(1f)) { openFile.launch(arrayOf("application/json", "text/*")) }
                 ActionTile("قراءة", Icons.Filled.Visibility, Modifier.weight(1f), enabled = importText.isNotBlank()) { preview = PayloadIO.import(importText) }
             }
             preview?.let { pr ->
-                if (pr.items.isEmpty()) Text("لم أجد حمولة في النص.", color = BAD, fontSize = 12.sp)
+                if (pr.items.isEmpty()) Text("لم أجد حمولة في النص.", color = BAD, fontSize = 13.sp)
                 else {
                     Text("وجدتُ ${pr.items.size}:", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                     pr.items.take(10).forEach { MonoBox("${it.name}\n${it.payload}", 4) }
-                    pr.notes.forEach { Text("• $it", fontSize = 12.sp, color = WARN) }
+                    pr.notes.forEach { Text("• $it", fontSize = 13.sp, color = WARN) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { addAll(pr.items); preview = null; importText = "" }) { Text("ضيف للمكتبة") }
+                        Button(onClick = { addAll(pr.items); preview = null; importText = "" }) { Text("أضف إلى المكتبة") }
                         if (pr.items.size == 1) OutlinedButton(onClick = { onUse(pr.items[0].payload) }) { Text("جرّبه في Repeater") }
                     }
                 }
@@ -135,7 +137,7 @@ internal fun LibraryTab(
                     }, "مشاركة الحمولة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, enabled = current.isNotBlank()) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(4.dp)); Text("مشاركة") }
             }
-            exportNotes.forEach { Text("• $it", fontSize = 12.sp, color = WARN) }
+            exportNotes.forEach { Text("• $it", fontSize = 13.sp, color = WARN) }
         }
         Spacer(Modifier.height(24.dp))
     }

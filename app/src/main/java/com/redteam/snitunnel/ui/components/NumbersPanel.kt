@@ -1,5 +1,6 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -52,7 +53,7 @@ internal fun GroupsCard(circles: List<NumberHunt.Circle>, rows: List<NumberHunt.
     if (rows.isEmpty()) return
     var all by rememberSaveable { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp); val few = 6
-    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("أين يبحث؟", fontSize = 17.sp, fontWeight = FontWeight.Bold)
         if (center.isNotBlank()) Text("حول ${ltr(center)}", fontSize = 13.sp, color = SigMuted)
         circles.forEach { c ->
@@ -66,8 +67,8 @@ internal fun GroupsCard(circles: List<NumberHunt.Circle>, rows: List<NumberHunt.
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(SigLine))
         Row(Modifier.fillMaxWidth()) {
-            Text("المجموعة", fontSize = 12.sp, color = SigMuted, modifier = Modifier.weight(1f))
-            Head("جُرّب"); Head("نجح"); Text("أسرعها", fontSize = 12.sp, color = SigMuted, textAlign = TextAlign.Left, modifier = Modifier.width(72.dp))
+            Text("المجموعة", fontSize = 13.sp, color = SigMuted, modifier = Modifier.weight(1f))
+            Head("جُرّب"); Head("نجح"); Text("أسرعها", fontSize = 13.sp, color = SigMuted, textAlign = TextAlign.Left, modifier = Modifier.width(72.dp))
         }
         (if (all) rows.take(60) else rows.take(few)).forEach { r ->
             Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).semantics(mergeDescendants = true) { contentDescription = "المجموعة ${r.net}: جُرّب ${r.tried}، نجح ${r.fast}، أسرعها ${f1(r.best)}" }, verticalAlignment = Alignment.CenterVertically) {
@@ -78,7 +79,7 @@ internal fun GroupsCard(circles: List<NumberHunt.Circle>, rows: List<NumberHunt.
         if (rows.size > few) TextButton(onClick = { all = !all }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (all) "أظهر أول $few فقط" else "اعرض باقي المجموعات (${minOf(rows.size, 60) - few})") }
     }
 }
-@Composable private fun Head(t: String) = Text(t, fontSize = 12.sp, color = SigMuted, textAlign = TextAlign.Center, modifier = Modifier.width(48.dp))
+@Composable private fun Head(t: String) = Text(t, fontSize = 13.sp, color = SigMuted, textAlign = TextAlign.Center, modifier = Modifier.width(48.dp))
 @Composable private fun Num(n: Int, on: Boolean) = Text("$n", style = MonoStyle, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) SigLime else SigMuted, textAlign = TextAlign.Center, modifier = Modifier.width(48.dp))
 @Composable private fun Speed(m: Double) = Text(if (m > 0) f1(m) else "—", style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (m >= com.redteam.snitunnel.net.WifiHunterMath.GOOD) SigText else SigMuted, textAlign = TextAlign.Left, modifier = Modifier.width(72.dp))
 
@@ -89,7 +90,7 @@ fun PacerCard() {
     val u by UploadPacer.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { UploadPacer.load(ctx) }
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(u.on, role = Role.Switch) { UploadPacer.setEnabled(ctx, it) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("منظّم الرفع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -125,7 +126,7 @@ fun PacerCard() {
 private fun Side(name: String, mbps: Double, ms: Int, win: Boolean, m: Modifier) = Column(m) {
     Text(name, fontSize = 13.sp, color = SigLimeDim)
     Text(ltr("${f1(mbps)} Mbps"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (win) Gold else NightText)
-    Text("زمن الرد ${ltr("$ms ms")}", fontSize = 12.sp, color = SigLimeDim)
+    Text("زمن الرد ${ltr("$ms ms")}", fontSize = 13.sp, color = SigLimeDim)
 }
 
 private fun openUsageAccess(ctx: android.content.Context) {

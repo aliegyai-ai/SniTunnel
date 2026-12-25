@@ -1,5 +1,9 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigPlainCard as Card
+import com.redteam.snitunnel.ui.components.SigChip as FilterChip
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -71,7 +75,7 @@ fun HunterScreen(onBack: () -> Unit) {
             }
         }
         Text(mode.desc + if (mode == CloudflareHunter.Mode.QUICK && !hasHistory) " — هذه الشبكة جديدة، لذا سيبدأ بعيّنة متوازنة" else "",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
             if (running) { job?.cancel(); return@Button }
             job = scope.launch {
@@ -96,7 +100,7 @@ fun HunterScreen(onBack: () -> Unit) {
             SectionCard("ملخّص الشبكة", Icons.Filled.Insights,
                 subtitle = "جُرِّب ${r.tried} عنوان على ${r.net}" + if (r.newNetwork) " · شبكة جديدة" else "") {
                 r.ranges.take(8).forEach { st ->
-                    Text(st.line, fontSize = 12.sp, color = when {
+                    Text(st.line, fontSize = 13.sp, color = when {
                         st.server > 0 -> BrandSuccess
                         st.tried >= 4 && st.answered == 0 -> BrandError
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -124,11 +128,11 @@ fun HunterScreen(onBack: () -> Unit) {
                                     null -> "مصافحة فقط"
                                 },
                                 h.colo.takeIf { it.isNotBlank() }, h.why.takeIf { it.isNotBlank() }
-                            ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ).joinToString(" · "), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            if (h.mbps != null) Text(mbps(h.mbps), fontSize = 12.sp, color = BrandSuccess)
-                            Text("\u2066${h.ms} ms\u2069", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (h.mbps != null) Text(mbps(h.mbps), fontSize = 13.sp, color = BrandSuccess)
+                            Text("\u2066${h.ms} ms\u2069", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     HorizontalDivider()
@@ -189,21 +193,21 @@ fun SpeedScreen(onBack: () -> Unit) {
             else { Icon(Icons.Filled.Speed, null); Spacer(Modifier.width(6.dp)); Text("تشغيل اختبار السرعة") }
         }
         history.firstOrNull()?.let { r ->
-            Card(shape = RoundedCornerShape(6.dp)) {
+            Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${r.net} · ${fmt.format(Date(r.at))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${r.net} · ${fmt.format(Date(r.at))}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
                             Text("مباشر", fontWeight = FontWeight.SemiBold)
                             Text(mbps(r.directMbps), style = MaterialTheme.typography.titleLarge)
                             // 2.99.70 (#138): نصوص فصحى بدل الإنجليزي
-                            Text("زمن الاستجابة ${r.directPing ?: "—"} ms · تذبذب ${r.directJitter ?: "—"} ms", fontSize = 11.sp)
-                            if (r.directFails > 0) Text("فشل ${r.directFails} من 8 طلبات", fontSize = 11.sp, color = BrandWarn)
+                            Text("زمن الاستجابة ${r.directPing ?: "—"} ms · تذبذب ${r.directJitter ?: "—"} ms", fontSize = 13.sp)
+                            if (r.directFails > 0) Text("فشل ${r.directFails} من 8 طلبات", fontSize = 13.sp, color = BrandWarn)
                         }
                         Column(Modifier.weight(1f)) {
                             Text("عبر النفق${if (r.server.isNotBlank()) " · ${r.server}" else ""}", fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text(mbps(r.tunnelMbps), style = MaterialTheme.typography.titleLarge, color = BrandPrimary)
-                            Text("زمن الاستجابة ${r.tunnelPing ?: "—"} ms", fontSize = 11.sp)
+                            Text("زمن الاستجابة ${r.tunnelPing ?: "—"} ms", fontSize = 13.sp)
                         }
                     }
                     if (r.directMbps != null && r.tunnelMbps != null && r.directMbps > 0) {
@@ -230,9 +234,9 @@ fun SpeedScreen(onBack: () -> Unit) {
                             drawRoundRect(BrandPrimary, Offset(x + bw + 3f, size.height - h), Size(bw, h), CornerRadius(4f)) }
                     }
                 }
-                Text("أعلى قيمة: ${mbps(maxV)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("أعلى قيمة: ${mbps(maxV)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 history.take(12).forEach { r ->
-                    Text("${fmt.format(Date(r.at))} · ${r.net} — ${mbps(r.directMbps)} / ${mbps(r.tunnelMbps)}", fontSize = 11.sp)
+                    Text("${fmt.format(Date(r.at))} · ${r.net} — ${mbps(r.directMbps)} / ${mbps(r.tunnelMbps)}", fontSize = 13.sp)
                 }
             }
         }
@@ -282,22 +286,22 @@ fun TournamentScreen(onBack: () -> Unit) {
         val rows: List<Pair<ServerProfile, TestResult?>> = ranking?.map { it.profile to it.result }
             ?: all.filter { it.id in results.keys }.map { it to results[it.id] }
         rows.forEachIndexed { i, (p, r) ->
-            Card(shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (ranking != null && r?.ok == true) "#${i + 1}" else "", modifier = Modifier.width(34.dp), fontWeight = FontWeight.Bold,
                         color = if (i == 0 && ranking != null) BrandWarn else MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Text(p.protocol.label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(p.protocol.label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     when {
                         current == p.id -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        r == null -> Text("في الانتظار", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        r == null -> Text("في الانتظار", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         r.ok -> Column(horizontalAlignment = Alignment.End) {
                             Text(mbps(r.mbps), color = BrandSuccess, fontSize = 13.sp)
-                            Text("\u2066${r.latencyMs} ms\u2069", fontSize = 11.sp)
+                            Text("\u2066${r.latencyMs} ms\u2069", fontSize = 13.sp)
                         }
-                        else -> Text("فشل", color = BrandError, fontSize = 12.sp)
+                        else -> Text("فشل", color = BrandError, fontSize = 13.sp)
                     }
                 }
             }
@@ -337,9 +341,9 @@ fun EngineBenchScreen(onBack: () -> Unit) {
     val hunting = hunt.running
 
     LabScaffold("قياس المحرّكات", onBack, info = SPEED_INFO) {
-        if (hunting) Text("الصيّاد يعمل الآن — أوقفه أولاً حتى لا تختلط تجاربه بالقياس.", fontSize = 12.sp, color = BrandWarn)
+        if (hunting) Text("الصيّاد يعمل الآن — أوقفه أولاً حتى لا تختلط تجاربه بالقياس.", fontSize = 13.sp, color = BrandWarn)
         else if (vpn == com.redteam.snitunnel.VpnStatus.CONNECTED)
-            Text("للدقة: افصل الـ VPN أثناء القياس (حركة التطبيقات الأخرى تشارك الخط).", fontSize = 12.sp, color = BrandWarn)
+            Text("للدقة: افصل الـ VPN أثناء القياس (حركة التطبيقات الأخرى تشارك الخط).", fontSize = 13.sp, color = BrandWarn)
         SectionCard("الطرق", Icons.Filled.Dns, subtitle = "${selected.size} مختارة") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 all.forEach { p ->
@@ -350,16 +354,16 @@ fun EngineBenchScreen(onBack: () -> Unit) {
             }
         }
         SectionCard("الإعدادات", Icons.Filled.Tune) {
-            Text("عدد الجولات", fontSize = 12.sp)
+            Text("عدد الجولات", fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1, 2, 3).forEach { n -> FilterChip(selected = rounds == n, enabled = !running, onClick = { rounds = n }, label = { Text("$n") }) }
             }
-            Text("التحميل لكل تجربة", fontSize = 12.sp)
+            Text("التحميل لكل تجربة", fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(5, 10, 25).forEach { n -> FilterChip(selected = size == n, enabled = !running, onClick = { size = n }, label = { Text("$n ميغابايت") }) }
             }
             Text("الاستهلاك حتى ${com.redteam.snitunnel.net.EngineBench.estimateMb(selected.size, rounds, size)} ميغابايت تقريباً " +
-                "(كل تحميل يتوقف بعد 10 ثوانٍ).", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                "(كل تحميل يتوقف بعد 10 ثوانٍ).", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(enabled = !running && !hunting && selected.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
             running = true; stepLine = "جارٍ البدء…"
@@ -376,19 +380,19 @@ fun EngineBenchScreen(onBack: () -> Unit) {
             if (running) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text(stepLine, maxLines = 1) }
             else { Icon(Icons.Filled.Speed, null); Spacer(Modifier.width(6.dp)); Text("ابدأ القياس") }
         }
-        if (!running && stepLine.isNotBlank()) Text(stepLine, fontSize = 12.sp, color = BrandError)
+        if (!running && stepLine.isNotBlank()) Text(stepLine, fontSize = 13.sp, color = BrandError)
 
         history.forEachIndexed { i, rep ->
             SectionCard(if (i == 0) "آخر قياس" else "قياس سابق", Icons.Filled.Assessment,
                 subtitle = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(rep.at)) + " · " + rep.net,
                 collapsible = true, initiallyExpanded = i == 0) {
                 Text("المباشر من غير نفق: ${mbps(rep.directMbps)}" + (if (rep.charging) " · الشاحن متصل (لا قياس للبطارية)" else ""),
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 rep.rows.forEach { w ->
-                    Text(com.redteam.snitunnel.net.EngineBench.rowLine(w), fontSize = 12.sp,
+                    Text(com.redteam.snitunnel.net.EngineBench.rowLine(w), fontSize = 13.sp,
                         color = if (w.ok > 0) MaterialTheme.colorScheme.onSurface else BrandError)
                 }
-                Text(rep.verdict, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = BrandSuccess)
+                Text(rep.verdict, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = BrandSuccess)
                 OutlinedButton(onClick = {
                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(com.redteam.snitunnel.net.EngineBench.text(rep)))
                     Toast.makeText(ctx, "نُسخت النتيجة", Toast.LENGTH_SHORT).show()

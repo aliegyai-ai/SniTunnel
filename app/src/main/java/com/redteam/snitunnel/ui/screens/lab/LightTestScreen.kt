@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
@@ -86,7 +88,7 @@ fun LightTestScreen(onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(label, fontSize = 14.sp)
                         Text(if (r.ok) "زمن الاستجابة ${r.latencyMs}ms · السرعة ${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)} Mbps · استُهلك ${mb(r.bytes)} ميغابايت"
-                             else r.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                             else r.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

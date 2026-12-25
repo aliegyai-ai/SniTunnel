@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
@@ -81,7 +83,7 @@ fun RealityLabScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(n + if (r.ok) " — ${r.totalMs}ms" else "", fontSize = 14.sp)
-                            if (!r.ok) Text(r.summary, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!r.ok) Text(r.summary, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (r.ok && n != prof.vSni)
                             TextButton(onClick = { store.upsert(prof.copy(vSni = n)) }) { Text("استخدام") }

@@ -103,4 +103,14 @@ class MyWaysTest {
         assertEquals(TeamGain.Say.SAME, g(10.0, 11.0).say); assertEquals(TeamGain.Say.SLOWER, g(10.0, 5.0).say); assertEquals(TeamGain.Say.FAIL, g(0.0, 5.0).say)
         assertEquals(6.0, TeamGain.mean(listOf(6.0, 0.0)), 0.0); assertEquals(0.0, TeamGain.mean(listOf(0.0, 0.0)), 0.0); assertEquals(7.0, TeamGain.mean(listOf(6.0, 8.0)), 0.0)
     }
+
+    /** 2.99.73 (#143): «Cloudflare 1، 2، 3…» — الرقم ثابت للطريق، واللي اتمسح رقمه بيترجع لغيره */
+    @Test fun cloudflareNumbersStayWithTheirWay() {
+        val a = MyWays.number(listOf("x", "y", "z"), emptyMap(), true)
+        assertEquals(mapOf("x" to 1, "y" to 2, "z" to 3), a)
+        assertEquals(a, MyWays.number(listOf("z", "x", "y"), a, true))
+        val b = MyWays.number(listOf("z", "w", "x"), a, true)
+        assertEquals(mapOf("x" to 1, "z" to 3, "w" to 2), b)
+        assertEquals(mapOf("x" to 1, "z" to 3, "w" to 2, "q" to 4), MyWays.number(listOf("q"), b, false))
+    }
 }

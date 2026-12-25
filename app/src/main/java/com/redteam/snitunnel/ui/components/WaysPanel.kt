@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.components
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -66,7 +68,7 @@ fun waysCount(n: Int): String = when { n == 0 -> "لا طرق"; n == 1 -> "طر�
 @Composable
 fun KindChip(kind: String, family: WayFamily, modifier: Modifier = Modifier) {
     val l = family.look()
-    Text(ltr(kind), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = l.ink, maxLines = 1,
+    Text(ltr(kind), fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = l.ink, maxLines = 1,
         modifier = modifier.clip(RoundedCornerShape(8.dp)).background(l.tint).padding(horizontal = 8.dp, vertical = 1.dp))
 }
 
@@ -131,7 +133,7 @@ fun WayRow(w: MyWay, modifier: Modifier = Modifier, selected: Boolean = false, s
         }
         Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
             if (big.isNotEmpty()) Text(big, style = big(24), color = ink, maxLines = 1)
-            Text(small, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+            Text(small, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
         }
         if (share != null) IconButton(onClick = share, modifier = Modifier.size(42.dp, 48.dp)) { Icon(Icons.Filled.Share, "مشاركة ${w.title}", Modifier.size(22.dp), tint = SigLime) }
     }
@@ -196,7 +198,7 @@ private fun SpeedBar(label: String, mbps: Double, top: Double, color: Color) {
 @Composable
 fun GainCard(gain: TeamGain?, progress: Float?, team: Boolean, busy: Boolean, ago: String, run: () -> Unit, connect: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).border(1.dp, SigLine, shape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("هل الأربعة أسرع من طريق واحد؟", fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
             Text("يقيس الاثنين بالتناوب في نحو \u206615\u2069 ثانية، ويستهلك حتى ${ltr("100\u00A0MB")}.", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)

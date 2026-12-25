@@ -69,7 +69,7 @@ fun AppPickerScreen(onBack: () -> Unit) {
                             })
                             Column(Modifier.weight(1f)) {
                                 Text(app.label)
-                                Text(app.pkg, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(app.pkg, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

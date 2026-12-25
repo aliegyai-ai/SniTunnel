@@ -59,7 +59,7 @@ fun PruneScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(t.title, fontSize = 14.sp)
-                        Text(t.desc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        Text(t.desc, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
                     TextButton(onClick = { UsageMeter.setHidden(ctx, t.route, true); tick++ }) { Text("أخفِها") }
                 }
@@ -72,7 +72,7 @@ fun PruneScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontSize = 14.sp)
-                        Text("جُرِّبت \u2066${stats[p.id]?.first ?: 0}\u2069 مرة · نجحت \u20660\u2069", fontSize = 12.sp,
+                        Text("جُرِّبت \u2066${stats[p.id]?.first ?: 0}\u2069 مرة · نجحت \u20660\u2069", fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { confirm = p }) { Text("احذفها") }

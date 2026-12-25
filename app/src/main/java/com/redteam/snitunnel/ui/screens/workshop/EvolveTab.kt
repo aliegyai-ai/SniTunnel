@@ -1,5 +1,7 @@
 package com.redteam.snitunnel.ui.screens.workshop
 
+import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
+import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -63,7 +65,7 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
             Hint2("يجرّب مجموعة حمولات على خادمك، ويمزج أنجحها ويجري عليها تعديلات صغيرة " +
                 "(ترويسة إضافية، ترتيب، مسار، تقسيم وانتظار…) جيلاً بعد جيل. يُعاد اختبار الأفضل في كل جيل، " +
                 "فالدرجة تقيس الثبات لا الحظ. وفي النهاية تُحفظ أفضل النتائج لهذه الشبكة.")
-            Text("الشبكة: $netLabel · ${if (tls) "TLS" else "HTTP"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("الشبكة: $netLabel · ${if (tls) "TLS" else "HTTP"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         SectionCard("نقطة البداية", Icons.Filled.Grass, subtitle = "${seeds().size} حمولة") {
@@ -106,8 +108,8 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
                 val b = g.best.firstOrNull()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (g.index == 0) "البداية" else "جيل ${g.index}", fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.width(72.dp))
-                    if (b == null) Text("—", fontSize = 12.sp)
-                    else Text("أفضل: نجاح ${(b.okRate * 100).toInt()}% · ${b.avgMs}ms · ${b.trials.size} تجربة", fontSize = 12.sp,
+                    if (b == null) Text("—", fontSize = 13.sp)
+                    else Text("أفضل: نجاح ${(b.okRate * 100).toInt()}% · ${b.avgMs}ms · ${b.trials.size} تجربة", fontSize = 13.sp,
                         color = if (b.okRate > 0) GOOD else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -122,9 +124,9 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
                     Column(Modifier.fillMaxWidth().clickable { onUse(sc.payload) }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("#${i + 1}", fontWeight = FontWeight.Bold, color = if (sc.okRate > 0) GOOD else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(32.dp))
-                            Text("نجاح ${(sc.okRate * 100).toInt()}% من ${sc.trials.size}" + if (sc.okRate > 0) " · ${sc.avgMs}ms" else "", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text("نجاح ${(sc.okRate * 100).toInt()}% من ${sc.trials.size}" + if (sc.okRate > 0) " · ${sc.avgMs}ms" else "", fontSize = 13.sp, modifier = Modifier.weight(1f))
                         }
-                        Text(sc.payload, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(sc.payload, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     HorizontalDivider()
                 }

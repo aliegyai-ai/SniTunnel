@@ -55,7 +55,7 @@ ui() {   # الشاشات والخدمة كمان: فحص أنواع على Comp
   if kc "$OUT/core:$(jars "$D/compose-check")$(LIBS)" "$OUT/ui" -Xfriend-paths="$OUT/core" -Xplugin="$D/kotlin/kotlin-compose-compiler-plugin-embeddable-2.0.21.jar" "$H"/stubs/ui/*.kt "${s[@]}" > "$OUT/ui.log" 2>&1; then echo "✔ الشاشات والخدمة: مفيش أخطاء"
   else grep "error:" "$OUT/ui.log" | sed 's#.*/snitunnel/##' | sort -u | head -40; exit 1; fi; }
 
-shots() {   # صور القطع الحقيقية من الشاشات ← out/shots/<الاسم>/png. الأسماء: Ways Hunt Num Addr Tools Share Speed
+shots() {   # صور القطع الحقيقية من الشاشات ← out/shots/<الاسم>/png. الأسماء: Home Ways Hunt Num Addr Tools Share Speed
   # الرسم بـ Compose 1.5.12: نسخة 1.6 محتاجة مكتبة على مخزن جوجل بس. فالثيم من غير ألوانه السبعة الجديدة، وSegmentedTabs وago بيتقصّوا من مكانهم
   fresh; local cp o=$OUT/shots U=$A/ui f x; cp=$OUT/core:$(jars "$D/compose-draw")$(LIBS); mkdir -p "$o/gen"; rm -rf "$o/cls"
   sed -E '/^ *(surfaceBright|surfaceDim|surfaceContainer[A-Za-z]*) = /d' "$U/theme/Theme.kt" > "$o/gen/Theme.kt"
@@ -89,5 +89,5 @@ c=${1:-help}; [ $# = 0 ] || shift
 case $c in
   setup) setup;; engines) engines;; core) quiet; core;; test) quiet; unit "$@";; ui) quiet; ui;; shots) quiet; shots "$@";; hunt|vpn|port|numbers|pacer) quiet; "$c" "$@";;
   all) quiet; unit; ui; hunt; [ ! -x "$B/xray" ] || { vpn; port; };;
-  *) sed -n '2,4p' "$0"; echo "الأوامر: setup · engines · test [كلاس…] · ui · shots [Ways Hunt Num Addr Tools Share Speed] · hunt · vpn · port · numbers … · pacer … · all";;
+  *) sed -n '2,4p' "$0"; echo "الأوامر: setup · engines · test [كلاس…] · ui · shots [Home Ways Hunt Num Addr Tools Share Speed] · hunt · vpn · port · numbers … · pacer … · all";;
 esac

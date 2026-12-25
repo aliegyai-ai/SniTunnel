@@ -47,6 +47,15 @@ class MainActivity : ComponentActivity() {
     }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); intent.getStringExtra(EXTRA_OPEN)?.let { open.value = it } }
 
+    /**
+     * 2.99.73 (problems.md #142): التطبيق كان بينهار مع حركة الماوس (عرض الشاشة من الماك): «ACTION_HOVER_EXIT event was not cleared» من Compose نفسها.
+     * مرور الماوس مالوش فايدة هنا فبيتشال. اللمس والدوس والعجلة زي ما هم، وقارئ الشاشة كمان (مروره جاي من الشاشة مش من الماوس).
+     */
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        val hover = ev.actionMasked == android.view.MotionEvent.ACTION_HOVER_ENTER || ev.actionMasked == android.view.MotionEvent.ACTION_HOVER_MOVE || ev.actionMasked == android.view.MotionEvent.ACTION_HOVER_EXIT
+        return if (hover && ev.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) true else super.dispatchGenericMotionEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
         forceLatinDigits()   // 2.89: أندرويد ممكن يرجّع الافتراضي بعد تغيير إعدادات
