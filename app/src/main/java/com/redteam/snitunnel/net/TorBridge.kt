@@ -24,6 +24,7 @@ class TorBridge(private val socksPort: Int) {
     @Volatile private var service: TorService? = null
     @Volatile private var stopped = false
     @Volatile private var progress = 0
+    @Volatile private var ptLog: File? = null
 
     /** يعود بعد اكتمال الإقلاع (100%) أو يرمي خطأً */
     fun start(cancelled: () -> Boolean) {
@@ -33,8 +34,9 @@ class TorBridge(private val socksPort: Int) {
             owner = this
         }
         val pt = IPtProxy.IPtProxy.newController(File(ctx.cacheDir, "pt").apply { mkdirs() }.absolutePath,
-            false, false, "WARN", null)
+            true, false, "INFO", null)   // 2.99.76: السجل مفعّل (العناوين محجوبة فيه) لمعرفة سبب الفشل
         controller = pt
+        ptLog = File(pt.stateDir(), IPtProxy.IPtProxy.LogFileName).apply { delete() }
         pt.start(IPtProxy.IPtProxy.Snowflake, "")
         val ptPort = pt.port(IPtProxy.IPtProxy.Snowflake)
 
@@ -44,7 +46,7 @@ class TorBridge(private val socksPort: Int) {
             appendLine("SocksPort 127.0.0.1:$socksPort")
             appendLine("UseBridges 1")
             appendLine("ClientTransportPlugin snowflake socks5 127.0.0.1:$ptPort")
-            BRIDGES.forEach { appendLine("Bridge $it") }
+            VIA_CDN.forEach { appendLine("Bridge $it") }
         })
 
         val bound = CountDownLatch(1)
@@ -60,6 +62,8 @@ class TorBridge(private val socksPort: Int) {
         check(bound.await(15, TimeUnit.SECONDS)) { "خدمة Tor لم تستجب" }
 
         val deadline = System.currentTimeMillis() + BOOT_MS
+        val switchAt = System.currentTimeMillis() + SWITCH_MS
+        var switched = false
         var last = -1
         while (System.currentTimeMillis() < deadline) {
             if (stopped || cancelled()) throw InterruptedException("cancelled")
@@ -69,10 +73,24 @@ class TorBridge(private val socksPort: Int) {
             progress = phase?.substringAfter("PROGRESS=", "")?.substringBefore(' ')?.toIntOrNull() ?: progress
             if (progress != last) { last = progress; AppLog.i(TAG, "Tor: $progress%") }
             if (progress >= 100) return
+            // 2.99.76 (#145): عالق عند المصافحة ← الوساطة عبر ذاكرة AMP من Google، من دون إعادة تشغيل Tor
+            val control = svc.torControlConnection
+            if (!switched && progress <= 10 && control != null && System.currentTimeMillis() > switchAt) {
+                switched = true
+                AppLog.w(TAG, "Tor: لم يتقدّم — التحويل إلى الوساطة عبر Google. آخر سجل Snowflake: ${ptTail(8)}")
+                runCatching {
+                    control.setConf("DisableNetwork", "1")
+                    control.setConf(VIA_AMP.map { "Bridge $it" })
+                    control.setConf("DisableNetwork", "0")
+                }.onFailure { AppLog.w(TAG, "Tor: تعذّر تبديل الجسور: ${it.message}") }
+            }
             Thread.sleep(1000)
         }
-        throw IllegalStateException("لم يكتمل اتصال Tor (توقف عند $progress%) — قد يكون Snowflake محجوباً على هذه الشبكة")
+        AppLog.w(TAG, "Tor: فشل. آخر سجل Snowflake: ${ptTail(15)}")
+        throw IllegalStateException("لم يكتمل اتصال Tor (توقف عند $progress%) — قد يكون Snowflake محجوباً على هذه الشبكة · ${ptTail(1)}")
     }
+
+    private fun ptTail(n: Int): String = runCatching { ptLog?.readLines()?.takeLast(n)?.joinToString(" | ") { it.take(200) } }.getOrNull().orEmpty()
 
     fun isAlive() = !stopped && service != null
 
@@ -92,7 +110,8 @@ class TorBridge(private val socksPort: Int) {
     companion object {
         private const val TAG = "TOR"
         /** الإقلاع عبر Snowflake بطيء في أول مرة */
-        const val BOOT_MS = 180_000L
+        const val BOOT_MS = 240_000L
+        private const val SWITCH_MS = 90_000L
         private val lock = Any()
         private var owner: TorBridge? = null
         @Volatile private var app: Context? = null
@@ -102,9 +121,18 @@ class TorBridge(private val socksPort: Int) {
         private const val COMMON = "url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com " +
             "ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.mixvoip.com:3478," +
             "stun:stun.telnyx.com:3478,stun:stun.hot-chilli.net:3478,stun:stun.m-online.net:3478 utls-imitate=hellorandomizedalpn"
-        private val BRIDGES = listOf(
+        private val VIA_CDN = listOf(
             "snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 $COMMON",
             "snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA $COMMON"
+        )
+
+        private const val AMP = "url=https://snowflake-broker.torproject.net/ ampcache=https://cdn.ampproject.org/ front=www.google.com " +
+            "ice=stun:stun.l.google.com:19302,stun:stun.antisip.com:3478,stun:stun.epygi.com:3478,stun:stun.voipgate.com:3478 " +
+            "utls-imitate=hellorandomizedalpn"
+        /** عناوين وهمية مختلفة كي يعاملها Tor كجسور جديدة */
+        private val VIA_AMP = listOf(
+            "snowflake 192.0.2.5:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 $AMP",
+            "snowflake 192.0.2.6:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA $AMP"
         )
     }
 }
