@@ -33,7 +33,9 @@ enum class ProtocolType(
     /** Hysteria2: QUIC على UDP 443 بنفس شكل يوتيوب — سريع وبيعدّي لما TCP للسيرفر يتحجب */
     HYSTERIA2("Hysteria2 (QUIC)", true),
     /** AmneziaWG: WireGuard مموّه (حزم عشوائية + حزمة QUIC مزيفة في الأول) على UDP */
-    AMNEZIAWG("AmneziaWG", true);
+    AMNEZIAWG("AmneziaWG", true),
+    /** 2.99.75 (#145): Tor عبر Snowflake — من دون خادم ولا بيانات */
+    TOR("Tor Snowflake", true);
 
     /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
     val isSshFamily get() = sshMode != null || this == SSH_DNSTT
@@ -41,6 +43,7 @@ enum class ProtocolType(
     val isGoose get() = this == GOOSE
     val isHysteria get() = this == HYSTERIA2
     val isAwg get() = this == AMNEZIAWG
+    val isTor get() = this == TOR
     /** البروتوكولات اللي بتشتغل بمحرّك Xray (VLESS/VMess/Trojan/Shadowsocks) */
     val isXray get() = this == VLESS || this == TROJAN || this == SMART || this == SHADOWSOCKS || this == VMESS
     val usesProxy get() = sshMode?.first == true

@@ -92,7 +92,7 @@ object ServerTester {
      * وبعدين طلب حقيقي عبر النفق لقياس زمن الاستجابة، واختيارياً السرعة، وبعدها بيقفل.
      */
     suspend fun test(p: ServerProfile, measureSpeed: Boolean = false): TestResult = withContext(Dispatchers.IO) {
-        withTimeoutOrNull(TEST_TIMEOUT_MS + (if (measureSpeed) 15_000 else 0) + (if (p.protocol.isGoose) 25_000 else 0)) { realTest(p, measureSpeed) }
+        withTimeoutOrNull(TEST_TIMEOUT_MS + (if (measureSpeed) 15_000 else 0) + (if (p.protocol.isGoose) 25_000 else 0) + (if (p.protocol.isTor) TorBridge.BOOT_MS else 0)) { realTest(p, measureSpeed) }
             ?: TestResult(false, TEST_TIMEOUT_MS, listOf(TestStep(false,
                 "Timeout | انتهت المهلة (${TEST_TIMEOUT_MS / 1000} ثانية) دون اتصال")), "Timeout")
     }

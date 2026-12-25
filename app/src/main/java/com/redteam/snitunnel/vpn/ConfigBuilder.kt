@@ -19,6 +19,8 @@ object ConfigBuilder {
         p.protocol.isXray -> xray(p, lookup)
         p.protocol.isHysteria -> hysteria(p)
         p.protocol.isAwg -> awg(p)
+        p.protocol.isTor -> TunnelConfig(serverIp = "", port = 0, username = "", password = "",
+            sniList = emptyList(), hostKeyFingerprint = "", transport = TransportMode.TOR)
         else -> ssh(p)
     }
 

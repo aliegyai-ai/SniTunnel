@@ -24,6 +24,7 @@ fun ProtocolType.style(): ProtoStyle = when {
     this == ProtocolType.SSH_DNSTT -> ProtoStyle("DNS", "DNSTT", Icons.Filled.Public, com.redteam.snitunnel.ui.theme.Tone.Amber)
     this == ProtocolType.HYSTERIA2 -> ProtoStyle("Other", "Hysteria2", Icons.Filled.Speed, com.redteam.snitunnel.ui.theme.Tone.Rust)
     this == ProtocolType.AMNEZIAWG -> ProtoStyle("Other", "AmneziaWG", Icons.Filled.VpnLock, com.redteam.snitunnel.ui.theme.Tone.Magenta)
+    this == ProtocolType.TOR -> ProtoStyle("Other", "Tor", Icons.Filled.Public, com.redteam.snitunnel.ui.theme.Tone.Plum)
     this == ProtocolType.GOOSE -> ProtoStyle("Other", "GooseRelay", Icons.Filled.Cloud, com.redteam.snitunnel.ui.theme.Tone.Sky)
     this == ProtocolType.SHADOWSOCKS -> ProtoStyle("Xray", "Shadowsocks", Icons.Filled.Lock, com.redteam.snitunnel.ui.theme.Tone.Sea)
     else -> ProtoStyle("Legacy", label.substringBefore(' '), Icons.Filled.History, com.redteam.snitunnel.ui.theme.Tone.Slate)
@@ -33,6 +34,7 @@ fun ProtocolType.style(): ProtoStyle = when {
 fun ServerProfile.displayAddress(): String = when {
     protocol.isXray -> "${vServer}:${vPort}"
     protocol.isDnstt -> dnsttNameserver
+    protocol.isTor -> "Snowflake"
     protocol.isHysteria -> "$hyServer:$hyPort · ${hySni}"
     protocol.isAwg -> awgEndpoint + when (awgI1Mode) {
         com.redteam.snitunnel.profile.AwgPresets.YOUTUBE -> " · YouTube"

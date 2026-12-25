@@ -398,6 +398,7 @@ class SshVpnService : VpnService() {
             TransportMode.DNSTT -> "DNSTT ${cfg.dnsttMode} ${cfg.dnsttResolver.ifBlank { "auto" }} → ${cfg.dnsttNameserver} udpgw=${cfg.udpgwPort}"
             TransportMode.HYSTERIA -> "HYSTERIA2 ${cfg.hyServer}:${cfg.hyPort} SNI=${cfg.hySni} pin=${if (cfg.hyPin.isBlank()) "-" else "yes"}"
             TransportMode.AMNEZIAWG -> "AMNEZIAWG ${cfg.awgEndpoint}"
+            TransportMode.TOR -> "Tor Snowflake"
         }
         AppLog.i(TAG, "—— طلب اتصال: ${profile.name} (${cfg.transport}) → $target (user=${cfg.username})")
     }
@@ -951,7 +952,7 @@ class SshVpnService : VpnService() {
             }
             if (((tick % every == 0 && idleMs > (every - 5) * 1000L) || stuckProbe) && tm?.isConnected() == true) {
                 // DNSTT بطيء (عشرات الكيلوبايت/ث) — مهلة فحص أطول عشان مايعملش إعادة اتصال على الفاضي
-                if (healthProbe(tm.socksPort, if (tm.usesDnstt) 25_000 else 10_000)) lastRxChangeAt = System.currentTimeMillis()
+                if (healthProbe(tm.socksPort, if (tm.usesDnstt || tm.usesTor) 25_000 else 10_000)) lastRxChangeAt = System.currentTimeMillis()
                 else {
                     AppLog.w(TAG, "فحص الصحة فشل — الاتصال قد يكون ميتاً")
                     tm.wake()
@@ -1032,7 +1033,7 @@ class SshVpnService : VpnService() {
 
     /** المحرّك الجديد جاهز ← keeper يعرف يوصل للخادم منين (بيتقرا قبل كل حامل) */
     private fun keeperRoute(mgr: TunnelManager, cfg: TunnelConfig) {
-        if (!useKeeper) return
+        if (!useKeeper || mgr.usesTor) return
         // 2.99.57: keeper بيعدّي كل حاجة في اتصال واحد = طريق واحد من الأربعة. والفريق أصلاً مابيقعش كله مع بعض
         if (mgr.usesTeam) { if (keeperActive) keeperFallback("أسرع الطرق معاً تعمل مباشرة"); return }
         try {
@@ -1043,7 +1044,7 @@ class SshVpnService : VpnService() {
 
     /** يشغّل keeper ويستنى أول حامل. لو keeper الخادم مش بيرد ← المحرّك مباشرة (زي من غير الجلسة الدائمة) */
     private fun startKeeperOrDirect(mgr: TunnelManager): Int {
-        if (!useKeeper) return mgr.socksPort
+        if (!useKeeper || mgr.usesTor) return mgr.socksPort
         if (mgr.usesTeam) { keeperFailAt = System.currentTimeMillis(); return mgr.socksPort }
         val k = com.redteam.snitunnel.net.KeeperBridge(applicationInfo.nativeLibraryDir, cacheDir.absolutePath, HEV_PORT)
         synchronized(this) { if (!shouldRun) throw InterruptedException(); keeper = k }   // 2.99.66: القطع يعرف يقفله وهو بيبدأ

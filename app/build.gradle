@@ -11,8 +11,8 @@ android {
         applicationId "com.redteam.snitunnel"
         minSdk 24
         targetSdk 34
-        versionCode 207
-        versionName "2.99.74"
+        versionCode 208
+        versionName "2.99.75"
         // arm64 بس: كل الموبايلات من 2017 وطالع. نسخة 32-bit كانت بتزوّد ~40 ميجا ومحدش بيستخدمها
         ndk {
             abiFilters 'arm64-v8a'
@@ -119,6 +119,12 @@ dependencies {
 
     // لنقل WebSocket ورا CDN (Cloudflare)
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    // 2.99.75 (#145): Tor عبر Snowflake — الملاذ الأخير من دون خادمك. 0.4.8.x لأن 0.4.9 يطلب compileSdk 36+
+    implementation 'info.guardianproject:tor-android:0.4.8.22'
+    implementation 'info.guardianproject:jtorctl:0.4.5.7'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+    implementation 'com.netzarchitekten:IPtProxy:5.10.0'
 
     // QR: توليد (zxing core) + مسح بالكاميرا
     implementation 'com.google.zxing:core:3.5.3'

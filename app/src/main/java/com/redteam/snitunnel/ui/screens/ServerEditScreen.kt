@@ -41,7 +41,8 @@ private enum class Family(val title: String, val group: String, val note: String
     SHADOWSOCKS("Shadowsocks 2022", "Xray", "Shadowsocks حديث عبر WebSocket خلف Cloudflare"),
     GOOSE("GooseRelay", "Google", "عبر Google Apps Script — يعمل حتى لو كان Cloudflare وعنوان IP الخادم محجوبَين"),
     HYSTERIA("Hysteria2", "QUIC", "مثل يوتيوب: QUIC على UDP 443 — سريع، ويمرّ حين يُحجب TCP إلى الخادم"),
-    AMNEZIAWG("AmneziaWG", "WireGuard", "WireGuard مموّه على UDP — حزم عشوائية وحزمة QUIC مزيفة قبل الاتصال");
+    AMNEZIAWG("AmneziaWG", "WireGuard", "WireGuard مموّه على UDP — حزم عشوائية وحزمة QUIC مزيفة قبل الاتصال"),
+    TOR("Tor Snowflake", "Tor", "من دون خادم — ملاذ أخير عند حجب خادمك. بطيء، ولا يدعم UDP");
 }
 
 private fun familyOf(t: ProtocolType): Family = when {
@@ -54,6 +55,7 @@ private fun familyOf(t: ProtocolType): Family = when {
     t == ProtocolType.GOOSE -> Family.GOOSE
     t == ProtocolType.HYSTERIA2 -> Family.HYSTERIA
     t == ProtocolType.AMNEZIAWG -> Family.AMNEZIAWG
+    t == ProtocolType.TOR -> Family.TOR
     else -> Family.SHADOWSOCKS
 }
 
@@ -71,6 +73,7 @@ private fun Family.toType(current: ProtocolType): ProtocolType = when (this) {
     Family.GOOSE -> ProtocolType.GOOSE
     Family.HYSTERIA -> ProtocolType.HYSTERIA2
     Family.AMNEZIAWG -> ProtocolType.AMNEZIAWG
+    Family.TOR -> ProtocolType.TOR
 }
 
 private const val MANAGE = "__manage__"
@@ -196,6 +199,8 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                 Family.GOOSE -> Hint("GooseRelay غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
                 Family.HYSTERIA -> HysteriaSections(p) { p = it }
                 Family.AMNEZIAWG -> AwgSections(p) { p = it }
+                Family.TOR -> Hint("لا يحتاج إلى أي إعداد: احفظ ثم اتصل. قد يستغرق أول اتصال دقيقتين أو ثلاثاً. " +
+                    "يعمل عبر متطوعين حول العالم، فسرعته متغيرة، ولا تعمل معه المكالمات.")
                 Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
                     val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
                     XraySections(p, domains, working, sshServers) { p = it }
@@ -260,6 +265,7 @@ private fun autoName(p: ServerProfile): String {
         p.protocol.isXray -> p.vServer
         p.protocol.isDnstt -> p.dnsttNameserver
         p.protocol.isGoose -> "Google"
+        p.protocol.isTor -> "Snowflake"
         p.protocol.isAwg -> p.awgEndpoint.substringBeforeLast(':')
         p.protocol.isHysteria -> p.hyServer
         p.protocol.usesProxy -> p.plProxy.substringBefore(':')
@@ -267,7 +273,7 @@ private fun autoName(p: ServerProfile): String {
         else -> p.serverIp
     }.ifBlank { "server" }
     val proto = when (p.protocol) { ProtocolType.SMART -> "Auto"; else -> p.protocol.label.substringBefore(' ') }
-    return "$proto · $addr"
+    return if (p.protocol.isTor) "Tor Snowflake" else "$proto · $addr"
 }
 
 /** يضبط المسار حسب البروتوكول عند التبديل بين VLESS وTrojan */

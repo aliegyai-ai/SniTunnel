@@ -95,6 +95,9 @@ class TunnelManager(
     /** DNSTT: dnstt-client بيفتح منفذ محلي والـ SSH بيعدّي جواه — بطيء، فحص الصحة محتاج مهلة أطول */
     @Volatile private var dnsttBridge: com.redteam.snitunnel.net.DnsttBridge? = null
     val usesDnstt: Boolean get() = dnsttBridge != null
+    /** 2.99.75 (#145): Tor عبر Snowflake — SOCKS5 بتاعه TCP بس */
+    @Volatile private var tor: com.redteam.snitunnel.net.TorBridge? = null
+    val usesTor: Boolean get() = tor != null
     /** 2.99.3: «حد السرعة» شغّال على الاتصال ده؟ ← QUIC (UDP 443) من التطبيقات بيتمنع (Xray وSSH؛ Hysteria2 وAmneziaWG جوه الجسر) */
     private val limitOn: Boolean get() = speedLimited && com.redteam.snitunnel.net.SpeedLimit.isActive()
     /** AmneziaWG: SOCKS5 بتاعه بيدعم UDP، فالـ DNS المخصص بيعدّي جواه */
@@ -145,7 +148,7 @@ class TunnelManager(
                     "بصمة الخادم (host key) مطلوبة"
                 }
             TransportMode.VLESS, TransportMode.TROJAN, TransportMode.SMART,
-            TransportMode.XRAY, TransportMode.HYSTERIA, TransportMode.AMNEZIAWG -> {}
+            TransportMode.XRAY, TransportMode.HYSTERIA, TransportMode.AMNEZIAWG, TransportMode.TOR -> {}
         }
 
         when (cfg.transport) {
@@ -159,6 +162,29 @@ class TunnelManager(
             TransportMode.XRAY -> connectXray(cfg)
             TransportMode.HYSTERIA -> connectHysteria(cfg)
             TransportMode.AMNEZIAWG -> connectAwg(cfg)
+            TransportMode.TOR -> connectTor()
+        }
+    }
+
+    /** Tor عبر Snowflake: UDP مش مدعوم ← الأسماء بـ mapdns وQUIC بيقع على TCP لوحده */
+    private fun connectTor() {
+        val t0 = System.nanoTime()
+        val bridge = com.redteam.snitunnel.net.TorBridge(socksPort)
+        udpOverUdpgw = false
+        dnsViaUdpgw = false
+        try {
+            open { bridge.stop() }
+            com.redteam.snitunnel.net.LocalPort.clear(socksPort)
+            bridge.start { closed }
+            tor = bridge
+            activeSni = "Tor Snowflake"
+            lastAddresses = emptyList()
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            AppLog.i(TAG, "نجح Tor Snowflake في ${lastConnectMs}ms")
+        } catch (e: Exception) {
+            bridge.stop()
+            failLog("فشل Tor Snowflake", e)
+            throw e
         }
     }
 
@@ -616,6 +642,7 @@ class TunnelManager(
         hysteriaX?.let { return it.isAlive() }
         awg?.let { return it.isAlive() }
         xray?.let { return it.isAlive() }
+        tor?.let { return it.isAlive() }
         dnsttBridge?.let { if (!it.isAlive()) return false }   // لو الـ dnstt-client مات، النفق ميت حتى لو SSH لسه فاكر نفسه متصل
         val c = ssh ?: return false
         return c.isConnected && c.isAuthenticated
@@ -665,6 +692,8 @@ class TunnelManager(
         awg = null
         try { dnsttBridge?.stop() } catch (_: Exception) {}
         dnsttBridge = null
+        try { tor?.stop() } catch (_: Exception) {}
+        tor = null
         try { team?.stop() } catch (_: Exception) {}
         team = null
         socks = null

@@ -10,6 +10,7 @@ class SniApp : Application() {
         latinDigits()
         super.onCreate()
         AppLog.init(this)
+        com.redteam.snitunnel.net.TorBridge.init(this)
         com.redteam.snitunnel.net.TlsTricks.load(this)
         com.redteam.snitunnel.net.SshLogin.init(this)   // 2.99.55: طرق SSH بمفتاح التطبيق
         com.redteam.snitunnel.net.HyQuic.load(this)

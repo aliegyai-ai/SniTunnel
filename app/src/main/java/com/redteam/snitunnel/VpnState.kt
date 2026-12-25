@@ -9,7 +9,7 @@ enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 // 2.96: DNSTT وSHADOWSOCKS (sslocal + v2ray-plugin) اتشالوا — برامجهم اتشالت من البناء في 2.67 و2.59 وماكانوش بيتوصلوا
 // 2.97: وGOOSE (GooseRelay) اتشال — علي: «شيله»
 // 2.99.74: DNSTT رجع (الملاذ الأخير — نفق SSH جوه استعلامات DNS على منفذ 53) — برنامجه اترجّع للبناء بأحدث Go
-enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, VLESS, TROJAN, SMART, XRAY, HYSTERIA, AMNEZIAWG }
+enum class TransportMode { DIRECT_SNI, WEBSOCKET_CDN, HTTP_PAYLOAD, DNSTT, VLESS, TROJAN, SMART, XRAY, HYSTERIA, AMNEZIAWG, TOR }
 
 /** config بيتبعت للـ Service عن طريق Intent extras */
 data class TunnelConfig(

@@ -1,0 +1,110 @@
+package com.redteam.snitunnel.net
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import com.redteam.snitunnel.AppLog
+import org.torproject.jni.TorService
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * 2.99.75 (#145): Tor عبر Snowflake — ملاذ أخير لا يعتمد على خادم المستخدم.
+ * Snowflake (مكتبة IPtProxy) يفتح منفذاً محلياً، وTor (tor-android) يتصل عبره ويفتح SOCKS5 على [socksPort].
+ * لا UDP في Tor: الأسماء تُحل عبر mapdns في hev، وتنتقل التطبيقات من QUIC إلى TCP وحدها.
+ * التطبيق مستثنى من الـ VPN، فاتصالات المكتبتين لا ترجع إلى النفق.
+ */
+class TorBridge(private val socksPort: Int) {
+
+    @Volatile private var controller: IPtProxy.Controller? = null
+    @Volatile private var connection: ServiceConnection? = null
+    @Volatile private var service: TorService? = null
+    @Volatile private var stopped = false
+    @Volatile private var progress = 0
+
+    /** يعود بعد اكتمال الإقلاع (100%) أو يرمي خطأً */
+    fun start(cancelled: () -> Boolean) {
+        val ctx = app ?: throw IllegalStateException("التطبيق غير جاهز")
+        synchronized(lock) {
+            check(owner == null || owner === this) { "Tor يعمل في اتصال آخر — أوقفه أولاً" }
+            owner = this
+        }
+        val pt = IPtProxy.IPtProxy.newController(File(ctx.cacheDir, "pt").apply { mkdirs() }.absolutePath,
+            false, false, "WARN", null)
+        controller = pt
+        pt.start(IPtProxy.IPtProxy.Snowflake, "")
+        val ptPort = pt.port(IPtProxy.IPtProxy.Snowflake)
+
+        val torrc = TorService.getTorrc(ctx)
+        torrc.parentFile?.mkdirs()
+        torrc.writeText(buildString {
+            appendLine("SocksPort 127.0.0.1:$socksPort")
+            appendLine("UseBridges 1")
+            appendLine("ClientTransportPlugin snowflake socks5 127.0.0.1:$ptPort")
+            BRIDGES.forEach { appendLine("Bridge $it") }
+        })
+
+        val bound = CountDownLatch(1)
+        val c = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                service = (binder as? TorService.LocalBinder)?.service
+                bound.countDown()
+            }
+            override fun onServiceDisconnected(name: ComponentName?) { service = null }
+        }
+        connection = c
+        check(ctx.bindService(Intent(ctx, TorService::class.java), c, Context.BIND_AUTO_CREATE)) { "تعذّر تشغيل خدمة Tor" }
+        check(bound.await(15, TimeUnit.SECONDS)) { "خدمة Tor لم تستجب" }
+
+        val deadline = System.currentTimeMillis() + BOOT_MS
+        var last = -1
+        while (System.currentTimeMillis() < deadline) {
+            if (stopped || cancelled()) throw InterruptedException("cancelled")
+            val svc = service ?: throw IllegalStateException("توقفت خدمة Tor")
+            // قبل جاهزية منفذ التحكم لا توجد إجابة
+            val phase = if (svc.torControlConnection != null) svc.getInfo("status/bootstrap-phase") else null
+            progress = phase?.substringAfter("PROGRESS=", "")?.substringBefore(' ')?.toIntOrNull() ?: progress
+            if (progress != last) { last = progress; AppLog.i(TAG, "Tor: $progress%") }
+            if (progress >= 100) return
+            Thread.sleep(1000)
+        }
+        throw IllegalStateException("لم يكتمل اتصال Tor (توقف عند $progress%) — قد يكون Snowflake محجوباً على هذه الشبكة")
+    }
+
+    fun isAlive() = !stopped && service != null
+
+    fun diag() = "tor=$progress%"
+
+    fun stop() {
+        stopped = true
+        val ctx = app
+        connection?.let { c -> runCatching { ctx?.unbindService(c) } }
+        connection = null
+        service = null
+        runCatching { controller?.stop(IPtProxy.IPtProxy.Snowflake) }
+        controller = null
+        synchronized(lock) { if (owner === this) owner = null }
+    }
+
+    companion object {
+        private const val TAG = "TOR"
+        /** الإقلاع عبر Snowflake بطيء في أول مرة */
+        const val BOOT_MS = 180_000L
+        private val lock = Any()
+        private var owner: TorBridge? = null
+        @Volatile private var app: Context? = null
+        fun init(ctx: Context) { app = ctx.applicationContext }
+
+        /** جسور Snowflake العامة المدمجة في Orbot (builtin-bridges.json) */
+        private const val COMMON = "url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com " +
+            "ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.mixvoip.com:3478," +
+            "stun:stun.telnyx.com:3478,stun:stun.hot-chilli.net:3478,stun:stun.m-online.net:3478 utls-imitate=hellorandomizedalpn"
+        private val BRIDGES = listOf(
+            "snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 $COMMON",
+            "snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA $COMMON"
+        )
+    }
+}
