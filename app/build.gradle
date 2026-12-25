@@ -120,8 +120,8 @@ dependencies {
     // لنقل WebSocket ورا CDN (Cloudflare)
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 
-    // 2.99.75 (#145): Tor عبر Snowflake — الملاذ الأخير من دون خادمك. 0.4.8.x لأن 0.4.9 يطلب compileSdk 36+
-    implementation 'info.guardianproject:tor-android:0.4.8.22'
+    // 2.99.75 (#145): Tor عبر Snowflake — الملاذ الأخير من دون خادمك. 0.4.8.x لأن 0.4.8.22 يجلب kotlin 2.3 و0.4.9 يطلب compileSdk 36+
+    implementation 'info.guardianproject:tor-android:0.4.8.19'
     implementation 'info.guardianproject:jtorctl:0.4.5.7'
     implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
     implementation 'com.netzarchitekten:IPtProxy:5.10.0'
