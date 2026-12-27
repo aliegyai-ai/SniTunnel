@@ -2,33 +2,30 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-27 18:35** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-27 22:48** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.82** (versionCode 215)، آخر تعديل 2026-12-27 18:17.
-  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
+- **أحدث شغل:** فرع `ui/chameleon-harmony` — نسخة **2.99.82** (versionCode 215)، آخر تعديل 2026-12-27 22:47.
+  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/ui/chameleon-harmony/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.81-quick** — 2026-12-27 14:34.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
-  - `route-diagnostics-engine` قدّام main بـ 361 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+  - `ui/chameleon-harmony` قدّام main بـ 362 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **157** (أعلى رقم مستخدم في كل الفروع: 156).
-
-## ⚠️ تنبيهات
-
-- `route-diagnostics-engine`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.82 (215) | 2026-12-27 18:17 | RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci] | +361 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:47 | ui: توحيد ألوان الحرباية والخطوط والبطاقات وشريط التنقل | +362 / −2 | — | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
-## فروع قديمة (مدموجة في main، أو جوه `route-diagnostics-engine`، أو مالمسهاش حد من 5 أيام)
+## فروع قديمة (مدموجة في main، أو جوه `ui/chameleon-harmony`، أو مالمسهاش حد من 5 أيام)
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
+| `route-diagnostics-engine` | 2.99.82 (215) | 2026-12-27 18:17 | RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci] | +361 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `phase-5-ui` | 2.99.81 (214) | 2026-12-27 14:27 | Stage 0.3: Meter v2 observation tool — 3 methodologies + history + ov… | +352 / −2 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52108457630) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −2 | — | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −9 | — | ✅ آخر تعديل فيه توثيق |
@@ -53,22 +50,11 @@
 | [v2.99.75-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.75-quick) | تجريبي (Pre-release) | 2026-12-25 19:58 |
 | [v2.99.74-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.74-quick) | تجريبي (Pre-release) | 2026-12-25 18:56 |
 
-## آخر التعديلات على `route-diagnostics-engine`
+## آخر التعديلات على `ui/chameleon-harmony`
 
-- 2026-12-27 18:17 · `415ad59` · RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci]
-- 2026-12-27 18:16 · `990b845` · RDE Phase 4.5 tooling: generate-key + build-envelope + publish-gist + publish-doh (#156) [skip ci]
-- 2026-12-27 18:13 · `3aa655d` · 2.99.82: RDE Status Screen + Arabic fixes (#155)
-- 2026-12-27 17:57 · `3c8a65b` · RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (#154) [skip ci]
-- 2026-12-27 17:43 · `c6ed4df` · RDE Phase 4+4.5+5 contracts: إضافات Claude الأربعة (#153) [skip ci]
-- 2026-12-27 17:41 · `b30b046` · RDE Phase 2/3/4 contracts: HuntBrain + AddressStore + HuntPlan + HuntRunner + NetDoctor + ServerProbe (#152) [skip ci]
-- 2026-12-27 17:39 · `9bbfa07` · RDE Phase 1b.1: ProbeEngine contract + CI gate (#151) [skip ci]
-- 2026-12-27 17:35 · `1d6ac14` · RDE Phase 0.2: golden classification tests (#150) [skip ci]
-- 2026-12-27 17:23 · `8735a86` · RDE Phase 0.1: fixtures لـ #30 و #69 (#149) [skip ci]
-- 2026-12-27 14:27 · `0438fd7` · Stage 0.3: Meter v2 observation tool — 3 methodologies + history + override + simulate + UI (#148) [quick]
-- 2026-12-27 14:15 · `db33dd3` · docs: Meter v2 — observation tool (no verdict oracle) + Stage 0.0 INCONCLUSIVE (#148) [skip ci]
-- 2026-12-27 12:51 · `08eeaea` · metergate: text field قابل للتعديل لـfree ref URLs + verbose download errors (#147) [quick]
+- 2026-12-27 22:47 · `565bd48` · ui: توحيد ألوان الحرباية والخطوط والبطاقات وشريط التنقل
 
-## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
+## مستنية تجربة على موبايل علي (من `problems.md` في `ui/chameleon-harmony`)
 
 - #10 DNSTT اتقفل وبورته (UDP 53) راح لـ Hysteria2
 - #12 خانات الأرقام مش بتتمسح لآخرها
