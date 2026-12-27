@@ -1,0 +1,85 @@
+# problem: 69
+# source: docs/problems.md § 69 (القفل من غير استهلاك، ومدة القفل بتتقاس بغلط لحد ساعة)
+# captured_at: pending_reproduction
+# device: pending_reproduction
+# network: 602-02 (Vodafone EG mobile data)
+# app_version: 2.99.18 (pre-fix)
+
+# ================================================================
+# scenario A: موقع بيتقفل والاستهلاك عليه = صفر بايت
+# ================================================================
+
+[scenario_a.input]
+site=example.com
+bytes_consumed=0
+block_detected_at=2026-12-19T10:15:00+02:00
+previous_session_had_block=true
+
+[scenario_a.expected_wrong_output]
+# v1 كان بيسجّل ده كـ "block event" بحجم تقريباً صفر ← يلخبط عامل الحجم الكلي (#66)
+record_type=block_event
+recorded_size_bytes=0
+affects_hypothesis_weights=true
+block_start_time_known=true
+
+[scenario_a.expected_correct_output]
+# v2 (2.99.19): استهلاك صفر = "مغلقة قبل استعمالها" (عدّاد فقط، ليس event)
+record_type=pre_use_blocked_counter
+affects_hypothesis_weights=false
+block_duration_measured=false
+block_start_time_known=false
+
+# ================================================================
+# scenario B: موقع بيتقفل والاستهلاك عليه أقل من 1 ميجا
+# ================================================================
+
+[scenario_b.input]
+site=example.com
+bytes_consumed=512000
+block_detected_at=2026-12-19T10:30:00+02:00
+other_blocks_within_3min=false
+
+[scenario_b.expected_wrong_output]
+record_type=block_event
+treated_as_size_driven_block=true
+
+[scenario_b.expected_correct_output]
+# v2: "قفل بلا استهلاك" — قايمة منفصلة بسياقها، دليل إن السبب مش الحجم
+record_type=low_consumption_block
+context_tunnel_duration_s=required
+context_connections_last_10min=required
+groups_with_other_block_within_3min=true
+
+# ================================================================
+# scenario C: قياس مدة القفل بغلط لحد ساعة
+# ================================================================
+
+[scenario_c.input]
+block_recovered_at=2026-12-19T12:47:00+02:00
+# فحوصات الرجوع في v1 كانت: 15 دقيقة، 45 دقيقة، ثم كل ساعة
+block_started_at=2026-12-19T10:30:00+02:00
+actual_recovery_duration_minutes=137
+
+[scenario_c.expected_wrong_output]
+# فحص الرجوع بعد 15 → مقفول. بعد 45 → مقفول. بعد 105 (الساعة التالية) → فتح.
+# فالمدة المسجّلة = 105 بدل 137 (دقة ±60 دقيقة)
+measured_duration_minutes=105
+accuracy_window_minutes=60
+
+[scenario_c.expected_correct_output]
+# v2: بدون قياس = نفس المواعيد لحد 90 دقيقة ثم كل 20؛ بعد قياس = كل 10 دقايق
+# حوالين المدد المتعلّمة (± نص ساعة). كل فحص محاولة TCP واحدة.
+retry_schedule_unmeasured_min=[15,30,45,60,75,90,110,130]
+retry_schedule_measured_min=learned_duration ± 10
+accuracy_window_minutes=10
+
+# ================================================================
+# notes
+# ================================================================
+# - block_start_time في scenario_a غير معروف — لذا block_duration لا يُقاس.
+# - scenario_b: "context" حقول لازم تكون required في السجل الجديد عشان يبقى مفيد
+#   كدليل تشخيصي.
+# - scenario_c: لازم اختبار الرجوع يحاكي مرور الوقت ويتأكد إن الفحص بيحصل في
+#   الأوقات المحددة.
+# - عند إعادة الإنتاج: التقط سجلات BlockDetector و RecoveryProber من التطبيق
+#   في الحالات التلاتة وبدّل pending_reproduction بالراو الفعلي.

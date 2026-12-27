@@ -1,0 +1,72 @@
+# problem: 30
+# source: docs/problems.md § 30 (الصيّاد على داتا فودافون: 232 تجربة، «UDP مقفول» غلط، 13.6 ميجا)
+# captured_at: pending_reproduction
+# device: pending_reproduction
+# network: 602-02 (Vodafone EG mobile data)
+# app_version: 2.75.1 (pre-fix)
+
+# ================================================================
+# scenario: الصيّاد على داتا فودافون، كل منافذ Cloudflare الـ13 مقفولة،
+# طبيب الشبكة قال "UDP مقفول"، لكن Hysteria2 و AmneziaWG بيشتغلوا فعلاً.
+# ================================================================
+
+[input.net_doctor]
+udp53_responds=false
+icmp_responds=false
+cf_edges_tried=13
+cf_edges_responded=0
+direct_ip_443=refused
+tls_ping_snitunnel_site=reset
+measured_window_ms=3000
+
+[input.working_transports]
+# فيه طرق UDP شغّالة حالياً — طبيب الشبكة ما شافهاش
+hysteria2_active=true
+hysteria2_rtt_ms=180
+amnezia_wg_active=true
+amnezia_wg_rtt_ms=240
+
+[input.hunter_state]
+rings_attempted=full
+unique_candidates=48
+total_attempts=232
+candidates_marked_blocked=false
+data_spent_bytes=14260531
+
+# ================================================================
+# wrong classification (المخرج الغلط اللي v1 بيعمله):
+# ================================================================
+
+[expected_wrong_output]
+net_doctor_verdict=UDP_BLOCKED
+hunter_decision=retry_all_rings
+cf_retry_on_next_round=true
+cfspeedtest_cache_remembered=false
+reality_eligible=false
+ssh_tls_eligible=false
+
+# ================================================================
+# correct classification (المخرج المنتظر بعد إصلاح 1c):
+# ================================================================
+
+[expected_correct_output]
+net_doctor_verdict=UDP_OPEN_WITH_ACTIVE_TRANSPORT
+# لأن فيه طريقة UDP شغّالة «الآن» على نفس الشبكة
+hunter_decision=skip_cloudflare_for_window
+# Cloudflare كله مقفول ← تأكيد داخلي ← cfBlocked حقيقي لمدة 30 دقيقة
+cf_blocked_window_minutes=30
+cfspeedtest_cache_remembered=true
+# "مالقاش" يتفكر ساعة
+cfspeedtest_not_found_remember_hours=1
+reality_eligible=true
+ssh_tls_eligible=true
+counter_display=2/2 طرق تعمل (7 نسخ)
+
+# ================================================================
+# notes
+# ================================================================
+# - UDP_OPEN_WITH_ACTIVE_TRANSPORT شرط: فيه transport UDP "running" على net_kind
+#   الحالي + ليس مجرّد تأخير في Hysteria2.
+# - "النت واقع" verdict يجب أن يحتاج: (a) ولا transport شغّال (b) 8.8.8.8:443 لا يرد.
+# - عند إعادة الإنتاج: التقط pcap للـNetDoctor UDP probe + حالة transports في نفس
+#   اللحظة، وبدّل السطور pending_reproduction بالراو الفعلي.

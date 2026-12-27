@@ -51,6 +51,22 @@
 
 ---
 
+### 149. RDE Phase 0.1 — fixtures لـ #30 و #69 (2026-12-27) ⚠️ معتمدة، pending_reproduction
+- **الفرع:** `route-diagnostics-engine` (من `phase-5-ui`). كل مراحل RDE هتدخل هنا قبل ما تتدمج.
+- **اللي اتعمل:** `fixtures/README.md` + `fixtures/problem_30.raw` + `fixtures/problem_69.raw`.
+- **صيغة fixtures:** هيدر (`# problem:`, `# source:`, `# captured_at:`, `# device:`, `# network:`, `# app_version:`) + أقسام `[input.*]` و `[expected_wrong_output]` و `[expected_correct_output]`. اختبارات 0.2 هتقرأها عبر parser بسيط.
+- **problem_30.raw (سيناريو واحد):** net_doctor قال UDP_BLOCKED رغم إن Hysteria2 و AmneziaWG كانوا running. 232 تجربة فاشلة، 13.6 ميجا استهلاك. المخرج الصح: UDP_OPEN_WITH_ACTIVE_TRANSPORT، cf_blocked_window=30min، reality/ssh eligible.
+- **problem_69.raw (3 سيناريوهات):** (أ) استهلاك صفر → pre_use_blocked_counter (مش block event). (ب) أقل من 1 ميجا → low_consumption_block مع context. (ج) مدة القفل المقاسة كانت ±60 دقيقة → بقت ±10 دقيقة بعد التعلّم.
+- **captured_at=pending_reproduction:** الملفين دول بيوصفوا السيناريوهات من problems.md مش راو حقيقي من جهاز. المرحلة 1c بتطلب إعادة إنتاج الراو الفعلي قبل كتابة كود إصلاح (redesign.md §1.1).
+- **القاعدة المسجّلة:** ممنوع تعديل fixture بعد ما الاختبار اللي بيعتمد عليه يبقى أخضر (redesign.md §6: «تجميد النتائج = تجميد البَجات»).
+- **مفيش تغيير على الكود، مفيش version bump** — fixtures/ مش بيدخل الـ APK.
+- **فاضل:**
+  1. **مرحلة 0.2:** golden classification tests في `app/src/test/.../fixtures/FixtureClassificationTest.kt` تقرا الـfixtures وتفشل على التصنيف الغلط الحالي.
+  2. **مرحلة 1c:** إعادة إنتاج الراو من جهاز علي (NetDoctor UDP probe + BlockDetector/RecoveryProber logs) ← استبدال محتوى الملفين، تغيير `captured_at` من pending_reproduction للتوقيت الحقيقي.
+- **المطلوب من علي:** موافقة على الانتقال للمرحلة 0.2.
+
+---
+
 ### 148. Gate 0.0 INCONCLUSIVE + Meter v2 redesign كأداة مراقبة (2026-12-27) ⚠️ معتمدة، صفر implementation
 - **الوضع:** علي اعتمد Meter v2 كتصميم بديل (الرسالة بتاعته 14:10). النسخة دي عقد فقط في `docs/redesign.md` §3 — **مفيش implementation في الـcommit ده**.
 - **الـgate 0.0 ليه قُفلت بـINCONCLUSIVE وليس FAIL:** الـv2.99.80 التجربة أثبتت إن KERNEL_BYTES (TrafficStats delta) وحده ما يميّزش بين zero-rated و billed على جهاز علي. السبب يحتمل عدة تفسيرات: (أ) TrafficStats لا يحترم zero-rating على مستوى kernel؛ (ب) web.vodafone.com.eg مش فعلاً zero-rated على باقة علي الحالية؛ (ج) زيادة في overhead لـTLS/handshake ماتوقّعناش. الـ3 يؤدوا لنفس الاستنتاج: **KERNEL_BYTES وحده ≠ ground truth**.
