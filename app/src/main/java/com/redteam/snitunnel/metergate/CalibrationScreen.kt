@@ -1,0 +1,273 @@
+package com.redteam.snitunnel.metergate
+
+// Stage 0.0 (docs/redesign.md §6, Ali's reply §4-§8) — شاشة بوابة المعايرة.
+// الدخول: Lab → «بوابة المعايرة (Meter)». مخفية لو meter_gate.visible=false.
+// metergate exception — calibration gate, Stage 0.0, removed at Stage 1b.
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CalibrationScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var phase: CalibrationPhase by remember { mutableStateOf(CalibrationPhase.Idle) }
+    var running by remember { mutableStateOf(false) }
+    var savedFile by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
+
+    val meterEnabled = remember { Features.meterEnabled(ctx) }
+
+    DisposableEffect(Unit) {
+        onDispose { job?.cancel() }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("بوابة المعايرة (Meter)") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                    }
+                }
+            )
+        }
+    ) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                "تجربة لمرة واحدة بتقيس هل TrafficStats بيعكس باقة المشغل ولا بيعدّ كل حاجة. " +
+                "اقفل الواي فاي، شغّل بيانات فودافون، اقفل أي VPN، وابعد عن الاستخدام أثناء القياس.",
+                fontSize = 14.sp
+            )
+
+            if (!meterEnabled) {
+                Text(
+                    "ملاحظة: meter.enabled=false (الوضع الصحيح للمرحلة 0.0). الشاشة بتجري قياس بس — ماتكتبش في Meter الحقيقي.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Divider()
+
+            PhaseCard(phase)
+
+            val done = phase as? CalibrationPhase.Done
+            if (done != null) {
+                ResultCard(done.result)
+                Spacer(Modifier.height(4.dp))
+                SaveAndCopyRow(
+                    ctx = ctx,
+                    result = done.result,
+                    savedPath = savedFile,
+                    onSaved = { savedFile = it }
+                )
+                if (done.result.verdict == Verdict.FAIL) {
+                    Text(
+                        "FAIL = TrafficStats بيعدّ الحركة غير المحتسبة. Meter design محتاج إعادة نظر قبل المرحلة 1a — سجّل #148 في problems.md قبل أي كمل.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        if (running) return@Button
+                        running = true
+                        savedFile = null
+                        job = scope.launch {
+                            val runner = defaultRunner(ctx) { newPhase ->
+                                // onPhase بيتندار من coroutine تاني — الـstate update لازم على main
+                                scope.launch { phase = newPhase }
+                            }
+                            withContext(Dispatchers.IO) { runner.run() }
+                            running = false
+                        }
+                    },
+                    enabled = !running
+                ) {
+                    Icon(if (phase is CalibrationPhase.Done) Icons.Outlined.Replay else Icons.Outlined.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(when {
+                        running -> "جاري القياس..."
+                        phase is CalibrationPhase.Done -> "عاود المعايرة"
+                        else -> "ابدأ المعايرة"
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhaseCard(p: CalibrationPhase) {
+    val title: String
+    val subtitle: String
+    val showBar: Boolean
+
+    when (p) {
+        CalibrationPhase.Idle -> { title = "في انتظار البدء"; subtitle = "اضغط «ابدأ المعايرة»"; showBar = false }
+        CalibrationPhase.ValidatingNet -> { title = "التحقق من الشبكة..."; subtitle = ""; showBar = true }
+        is CalibrationPhase.MeasuringNoise -> {
+            title = "قياس الضوضاء (${p.remainingSec} ثانية)"
+            subtitle = "استنى، سيب التليفون هادي — اقفل التطبيقات لو مفتوحة."
+            showBar = true
+        }
+        is CalibrationPhase.FreeRef -> {
+            title = "اختبار المرجع المجاني"
+            subtitle = "web.vodafone.com.eg · ${fmtKB(p.bytes)} / ~1.1MB"
+            showBar = true
+        }
+        is CalibrationPhase.MeteredRef -> {
+            title = "اختبار المرجع المحتسب"
+            subtitle = "example.com${if (p.fallbackActive) " (via ${CalibrationRunner.METERED_REF_FALLBACK_IP})" else ""} · ${fmtKB(p.bytes)}"
+            showBar = true
+        }
+        CalibrationPhase.Settling -> { title = "استقرار العدّاد (8 ثواني)"; subtitle = "ثبات meter flush قبل القراءة التانية."; showBar = true }
+        is CalibrationPhase.Done -> { title = "النتيجة"; subtitle = verdictLabel(p.result.verdict); showBar = false }
+    }
+
+    Card {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showBar) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ResultCard(r: CalibrationResult) {
+    Card {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("الحكم: ${verdictLabel(r.verdict)}", fontWeight = FontWeight.Bold,
+                color = when (r.verdict) {
+                    Verdict.PASS -> MaterialTheme.colorScheme.primary
+                    Verdict.INCONCLUSIVE_FREE_PASS -> MaterialTheme.colorScheme.tertiary
+                    Verdict.FAIL, Verdict.ERROR -> MaterialTheme.colorScheme.error
+                })
+            Spacer(Modifier.height(4.dp))
+            Row2("الضوضاء (noise)", fmtKB(r.noiseBytes))
+            Row2("الحد (threshold)", fmtKB(r.thresholdBytes))
+            Row2("فرق المرجع المجاني", r.freeDeltaBytes?.let { fmtKB(it) } ?: "—")
+            Row2("فرق المرجع المحتسب", when {
+                r.meteredRefSkipped -> "skipped (الاتصال فشل)"
+                r.meteredDeltaBytes == null -> "—"
+                else -> fmtKB(r.meteredDeltaBytes)
+            })
+            r.error?.let {
+                Spacer(Modifier.height(4.dp))
+                Text("خطأ: ${errorLabel(it)}", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            }
+            Text("time: ${r.timestampIso}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SaveAndCopyRow(
+    ctx: Context,
+    result: CalibrationResult,
+    savedPath: String?,
+    onSaved: (String) -> Unit
+) {
+    val json = remember(result) { PlanProfileWriter.build(result) }
+    val canSave = result.okForGate
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("planprofile", json))
+        }) {
+            Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy JSON")
+        }
+        if (canSave) {
+            Button(onClick = {
+                val f = PlanProfileWriter.write(ctx, result)
+                onSaved(f.absolutePath)
+            }) {
+                Icon(Icons.Outlined.Save, null); Spacer(Modifier.width(6.dp)); Text("احفظ في planprofiles/")
+            }
+        }
+    }
+    if (savedPath != null) {
+        Text("اتحفظ في: $savedPath", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Row2(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+private fun verdictLabel(v: Verdict): String = when (v) {
+    Verdict.PASS -> "PASS — المرجع مجاني والمرجع المحتسب محتسب ✅"
+    Verdict.INCONCLUSIVE_FREE_PASS -> "INCONCLUSIVE — المرجع المجاني مرّ، المحتسب ما تأكدش (نكمل لـ1a مع ملاحظة)"
+    Verdict.FAIL -> "FAIL — TrafficStats بيعدّ كل حاجة، Meter design محتاج إعادة نظر ⛔"
+    Verdict.ERROR -> "ERROR — البوابة ما قدرتش تجري"
+}
+
+private fun errorLabel(e: CalibrationError): String = when (e) {
+    CalibrationError.NotCellular -> "النت مش خلوي (واي فاي أو VPN)"
+    CalibrationError.CounterUnavailable -> "TrafficStats مش متاح على الجهاز ده"
+    CalibrationError.CounterReset -> "العدّاد اترجع (reset/rollover)"
+    CalibrationError.NotOnMobile -> "الحركة بتعدي من iface تاني، مش الخلوي"
+    CalibrationError.DeviceBusy -> "التليفون مش هادي — اقفل التطبيقات الخلفية"
+    CalibrationError.DownloadFailed -> "تنزيل المرجع المجاني فشل"
+    CalibrationError.Inconclusive -> "النتيجة مش حاسمة"
+}
+
+private fun fmtKB(n: Long): String = when {
+    n < 1024 -> "${n} B"
+    n < 1024 * 1024 -> "${n / 1024} KB"
+    else -> "%.2f MB".format(n / 1024.0 / 1024.0)
+}
+
+/** الـfactory الافتراضي — اختيار الـfallback DNS للـIP بتاع Cloudflare/example.com. */
+private fun defaultRunner(ctx: Context, onPhase: (CalibrationPhase) -> Unit): CalibrationRunner {
+    val primary = OkHttpDownloader()
+    val fallback = OkHttpDownloader(
+        dnsMap = mapOf("example.com" to CalibrationRunner.METERED_REF_FALLBACK_IP)
+    )
+    return CalibrationRunner(
+        counters = TrafficCounters,
+        netKind = AndroidNetworkKind(ctx),
+        freeDownloader = primary,
+        meteredPrimary = primary,
+        meteredFallback = fallback,
+        onPhase = onPhase
+    )
+}
+

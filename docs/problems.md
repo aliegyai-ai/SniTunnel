@@ -19,12 +19,25 @@
   - التقنيات التقيلة على السيرفر، بس المسح من مصر (الموبايل) ✅
   - `HuntRunner` واحد بشرط `net_kind` (واي فاي → `Unknown` دايماً) ✅
   - `com.redteam` خارج الخطة — خطوة مستقلة بعد الاستقرار
-- **المرحلة الحالية: Gate 0.0 — تأكيد مرجع المعايرة.**
-  - الأداة: `tools/gate0-calibrate.sh`
-  - التشغيل في Termux على الموبايل: بيانات خلوية، VPN مقفول، واي فاي مقفول.
-  - الناتج المطلوب: `planprofiles/602-02.json` (state=unmetered) — أو تقرير بلوك هنا.
-  - **المرحلة 1a مقفولة** لحد ما Gate 0.0 ينجح.
-- **ملاحظة مرجع المعايرة:** `web.vodafone.com.eg` اتسجّل في #4 إنه فشل كـSNI لـVLESS. الاستخدام هنا مختلف (مرجع HTTP لقياس العدّاد، مش SNI للتونيل)، بس التأكيد التجريبي مطلوب قبل أي كود.
+- **المرحلة الحالية: Stage 0.0 — شاشة بوابة المعايرة (نسخة 2.99.79).**
+  - **Pivot من Termux لـApp:** Termux على Android 10+ مش قادر يقرأ `/sys/class/net/*/statistics/rx_bytes` (Permission denied). الحل: شاشة Kotlin جوّه التطبيق تستخدم `TrafficStats.getMobileRxBytes()`.
+  - **الكود:** `app/src/main/java/com/redteam/snitunnel/metergate/` — package معزول، بدون اعتماد على ConnectionHunter/WifiHunter/snscan.
+    - `TrafficCounters.kt` — wrapper على TrafficStats (interface قابل للـinject).
+    - `NetworkKind.kt` — `net_kind` gate (Cellular/Wifi/Other/None، VPN → Other).
+    - `CalibrationResult.kt` — Verdict{PASS, INCONCLUSIVE_FREE_PASS, FAIL, ERROR} + CalibrationError.
+    - `Downloader.kt` — OkHttp، FORCE_NETWORK + no-store، retry واحد لكل طلب، bytes verified قبل حساب delta.
+    - `CalibrationRunner.kt` — الـflow: net_kind gate → counter availability → noise 30s → free ref (web.vodafone.com.eg، 1.1MB) → settle 8s → verdict free. لو free FAIL مش هيشغّل metered (Ali §5). metered ref (example.com direct، وبعدين عبر 104.17.148.22). timeout 60s للـfree، 120s للـmetered.
+    - `CalibrationScreen.kt` — Compose UI: زرار «ابدأ المعايرة»، progress phases، النتيجة بالقيم الخام، زرار «Copy JSON» + «احفظ».
+    - `PlanProfileWriter.kt` — كتابة `planprofiles/602-02.json` في `getExternalFilesDir()`. الـnotes تحتوي freeDelta/meteredDelta/noise/threshold/verdict.
+    - `Features.kt` — قارئ `assets/config/features.json`.
+  - **features flag:** `meter.enabled=false` (المرحلة 0.0)، `meter_gate.visible=true`.
+  - **الدخول:** الأدوات → المختبر → «بوابة المعايرة (Meter)». أيقونة Science/Plum.
+  - **CI exception:** تعليق في أول كل ملف `metergate exception — calibration gate, Stage 0.0, removed at Stage 1b.` السكربت `tools/ci_no_socket.sh` نفسه لسه مش موجود؛ بيتعمل في 1b مع الاستثناء.
+  - **اختبارات (`app/src/test/.../metergate/CalibrationRunnerTest.kt`):** 11 حالة بما فيها الست الإلزامية من redesign.md §10 + fallback IP + counter reset + not-on-mobile + planprofile JSON.
+  - **الـGate semantics (Ali §1):** PASS = TrafficStats بيعكس billing. FAIL = بيعدّ zero-rated كمان.
+  - **جدول القرار (Ali §4):** free<threshold+metered pass=PASS · free<threshold+skipped/تحت الحد=INCONCLUSIVE_FREE_PASS (نكمل لـ1a) · free≥threshold=FAIL (STOP، #148).
+  - **المطلوب من علي:** تشغيل بيانات فودافون، قفل VPN، فتح الأدوات → المختبر → بوابة المعايرة، دوس «ابدأ المعايرة»، ابعت الـJSON.
+- **ملاحظة مرجع المعايرة:** `web.vodafone.com.eg` اتسجّل في #4 إنه فشل كـSNI لـVLESS. الاستخدام هنا مختلف (مرجع HTTP لقياس العدّاد، مش SNI للتونيل).
 
 ---
 

@@ -60,6 +60,8 @@ val LAB_TOOLS = listOf(
     LabTool("lab/gtun", "اختبار نفق جوجل", "نفق عبر Google Cloud Run على حسابك: هل يصل، وهل يمر التمويه باسم جوجل، وكم سرعته", Icons.Outlined.Cloud, com.redteam.snitunnel.ui.theme.Tone.Sea),   // 2.99.49
     LabTool(PRUNE_ROUTE, "التقليم", "ما لم تستخدمه من الأدوات والطرق، وإخفاؤه", Icons.Outlined.ContentCut, com.redteam.snitunnel.ui.theme.Tone.Slate),   // 2.99.48
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
+    // Stage 0.0 (docs/redesign.md §3.4) — بوابة معايرة Meter. مخفية لو meter_gate.visible=false.
+    LabTool("lab/metergate", "بوابة المعايرة (Meter)", "تجربة لمرة واحدة: هل TrafficStats بيعكس باقة المشغل؟ (قبل المرحلة 1a)", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
 )
 
 /** 2.99.62: الأسئلة الأربعة وترتيب أدواتها (زي المعاينة). العناوين كلها مكانها «الصيّاد» */
@@ -81,6 +83,7 @@ fun LabScreen(onOpen: (String) -> Unit) {
         t.route !in hidden && when (t.route) {
             "lab/payload" -> profiles.any { it.protocol.usesPayload }
             "lab/awg" -> profiles.any { it.protocol.isAwg }
+            "lab/metergate" -> com.redteam.snitunnel.metergate.Features.meterGateVisible(ctx)   // Stage 0.0
             else -> true
         }
     }.associateBy { it.route }
@@ -116,7 +119,7 @@ fun LabScreen(onOpen: (String) -> Unit) {
     }
 }
 
-private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload")
+private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/metergate")
 
 /** صف الأداة: القراءة لو فيه، وإلا وصف قصير. اللون للحاجة اللي محتاجة نظرة بس */
 private fun row(t: LabTool, p: ToolPulse.Pulse?, loud: Pair<Int, Int>, share: com.redteam.snitunnel.net.TunnelShare.State, new: Boolean): com.redteam.snitunnel.ui.components.ToolRow {
