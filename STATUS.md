@@ -2,7 +2,7 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-27 23:48** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-28 00:08** (توقيت القاهرة)
 
 ## الخلاصة
 
@@ -16,6 +16,7 @@
 
 ## ⚠️ تنبيهات
 
+- `ui/chameleon-phase5`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619).
 - `route-diagnostics-engine`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52174801577).
 - `ui/chameleon-harmony`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160).
 
@@ -23,7 +24,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
+| `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
 | `route-diagnostics-engine` | 2.99.83 (216) | 2026-12-27 23:33 | 2.99.83: تثبيت توقيت اختبار صلاحية شهادة العميل فقط (#158) | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52174801577) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
