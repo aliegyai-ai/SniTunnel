@@ -30,9 +30,10 @@ sealed class State {
 
 // ---- stub ----
 class NotYetWiredHuntRunner : HuntRunner {
-    private var s: State = State.Idle
+    @Volatile private var s: State = State.Idle
     override fun start(ctx: RunnerCtx, serverKey: String, mode: Mode, budget: Budget) {
-        throw NotImplementedError("HuntRunner.start: المرحلة 3 لم تُوصل بعد")
+        // لا نحتفظ ببيانات الطلب أو نفتح اتصالاً إذا كان المنفذ غير متاح.
+        s = State.Failed("المنفّذ الموحّد غير متاح في هذا الإصدار.", System.currentTimeMillis())
     }
     override fun stop() { s = State.Idle }
     override fun state(): State = s

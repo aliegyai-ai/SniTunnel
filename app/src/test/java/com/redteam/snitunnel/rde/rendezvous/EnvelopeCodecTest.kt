@@ -70,12 +70,41 @@ class EnvelopeCodecTest {
     @Test fun `verify rejects bad base64 signature`() {
         val env = sample.copy(signatureB64 = "@@@@-not-base64")
         val result = EnvelopeCodec.verify(env, "00".repeat(32), nowMs = sample.issuedAtMs + 1000)
-        assertTrue(
-            "expected BadSignatureEncoding/SignatureMismatch, got $result",
-            result is VerifyResult.BadSignatureEncoding ||
-                result is VerifyResult.SignatureMismatch ||
-                result is VerifyResult.VerifierError
-        )
+        assertEquals(VerifyResult.BadSignatureEncoding, result)
+    }
+
+    // Test only the rejection path. No signing material or external requests.
+    private val dummy = sample.copy(signatureB64 = "A".repeat(86) + "==")
+
+    @Test fun `expiry instant is already outside the validity window`() {
+        val result = EnvelopeCodec.verify(dummy, "", dummy.expiresAtMs)
+        assertTrue(result is VerifyResult.Expired)
+    }
+
+    @Test fun `invalid time windows cannot pass during clock skew allowance`() {
+        val now = dummy.issuedAtMs
+        for (start in listOf(-1L, now + 1, now + 2)) {
+            val invalid = dummy.copy(issuedAtMs = start, expiresAtMs = now + 1)
+            assertEquals(VerifyResult.InvalidTimeRange, EnvelopeCodec.verify(invalid, "", now))
+        }
+    }
+
+    @Test fun `large timestamps cannot overflow the clock skew check`() {
+        val nearEnd = dummy.copy(issuedAtMs = Long.MAX_VALUE - 1, expiresAtMs = Long.MAX_VALUE)
+        assertEquals(VerifyResult.BadPubKey, EnvelopeCodec.verify(nearEnd, "", Long.MAX_VALUE - 2))
+    }
+
+    @Test fun `missing malformed and placeholder keys are rejected without throwing`() {
+        for (bad in listOf("", "0".repeat(64), "z".repeat(64), "-1".repeat(32), "+1".repeat(32))) {
+            assertEquals(VerifyResult.BadPubKey, EnvelopeCodec.verify(dummy, bad, dummy.issuedAtMs))
+        }
+    }
+
+    @Test fun `reject wrong byte count malformed padding and non canonical encodings`() {
+        for (bad in listOf("A".repeat(88), "!".repeat(88), "A".repeat(85) + "B==", "A".repeat(3000))) {
+            val env = dummy.copy(signatureB64 = bad)
+            assertEquals(VerifyResult.BadSignatureEncoding, EnvelopeCodec.verify(env, "", env.issuedAtMs))
+        }
     }
 
     @Test fun `decode handles extras map`() {

@@ -45,8 +45,8 @@ class NotYetWiredMultipathDispatcher : MultipathDispatcher {
         throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
     override suspend fun removePath(transportId: String): Unit =
         throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
-    override suspend fun assign(flow: FlowHint): String? =
-        throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
+    // لا يوجد مسار يمكن إسناده عندما يكون الموزّع غير مفعّل.
+    override suspend fun assign(flow: FlowHint): String? = null
     override suspend fun reportBytes(transportId: String, bytes: Long): Unit =
         throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
     override fun paths(): List<PathStatus> = emptyList()

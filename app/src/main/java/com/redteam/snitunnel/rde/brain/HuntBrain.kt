@@ -57,5 +57,5 @@ class NotYetWiredHuntBrain : HuntBrain {
     override fun learn(net: NetId, arm: Arm, stage: Stage, ok: Boolean): Unit =
         throw NotImplementedError("HuntBrain.learn: المرحلة 2 لم تُوصل بعد")
     override fun insight(net: NetId): String =
-        throw NotImplementedError("HuntBrain.insight: المرحلة 2 لم تُوصل بعد")
+        "لا يتوفر تقييم موحّد في هذا الإصدار."
 }

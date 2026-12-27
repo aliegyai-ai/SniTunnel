@@ -40,6 +40,7 @@ data class TransportProfile(
 
 sealed class ApplyResult {
     object Ok : ApplyResult()
+    object Disabled : ApplyResult()
     data class SignatureInvalid(val detail: String) : ApplyResult()
     data class VersionReplay(val currentVersion: Long, val attemptedVersion: Long) : ApplyResult()
     data class SchemaIncompatible(val reason: String) : ApplyResult()
@@ -47,14 +48,13 @@ sealed class ApplyResult {
 
 /** Trusted public key مثبّت في الـAPK — Rotation = release جديد. */
 object UpdatesTrustedKey {
-    const val MINISIGN_PUBKEY_PLACEHOLDER = "RWQ" + "A".repeat(42) + "=="
+    val MINISIGN_PUBKEY_PLACEHOLDER = "RWQ" + "A".repeat(42) + "=="
 }
 
 // stub
 class NotYetWiredProfileUpdates : ProfileUpdates {
-    override suspend fun check(): UpdateCheck = UpdateCheck.CheckFailed("5 لم تُوصل بعد")
-    override suspend fun apply(bundle: ProfileBundle): ApplyResult =
-        throw NotImplementedError("ProfileUpdates: 5 لم تُوصل بعد")
+    override suspend fun check(): UpdateCheck = UpdateCheck.CheckFailed("تحديث ملفات التعريف غير متاح.")
+    override suspend fun apply(bundle: ProfileBundle): ApplyResult = ApplyResult.Disabled
     override fun currentVersion(): Long = 0L
     override fun lastCheckAt(): Long = 0L
 }

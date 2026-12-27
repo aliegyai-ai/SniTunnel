@@ -19,7 +19,7 @@ data class EndpointEnvelope(
     val endpoints: List<EndpointRecord>,
     val issuedAtMs: Long,
     val expiresAtMs: Long,
-    val signatureB64: String,              // Ed25519 over bincode(envelope without sig)
+    val signatureB64: String,              // Ed25519 over EnvelopeCodec.toSignedBytes
 )
 
 data class EndpointRecord(
@@ -34,7 +34,7 @@ data class EndpointRecord(
 object TrustedKey {
     // سيتم استبداله بالـEd25519 public key الحقيقي وقت البناء الأول.
     // أي rotation = release جديد (مش update channel).
-    const val PUBKEY_HEX_PLACEHOLDER = "00".repeat(32)
+    val PUBKEY_HEX_PLACEHOLDER = "00".repeat(32)
 }
 
 // ---- Source stubs ----

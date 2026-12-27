@@ -45,10 +45,10 @@ app/src/main/java/com/redteam/snitunnel/
 **1b.4 — AddressProbe migration**
 - نفس النمط لـAddressProbe.
 
-**1b.5 — Remove legacy .so**
-- `libdnsx.so` و `libcfst.so` يتشالوا من `build.yml`.
+**1b.5 — مراجعة حجم الحزمة**
+- مراجعة 2026-12-27 على فرع RDE: أُزيلت `libdnsx.so` و`libcfst.so` من البناء في 2.78.0 (48117ba). لا توجد مكتبتان لحذفهما مرة أخرى.
 - `libiperf3.so` يفضل طبقاً لـ`docs/redesign.md §4` لحد ما `snscan speed` يطابق في اختبارين متتاليين.
-- معيار إغلاق 1b: حجم الـAPK نزل بـ~15 ميجا، الـCI grep فاضي.
+- تقدير التوفير السابق (15 ميغابايت) غير مثبت. يلزم قياس حزمتين لنفس المعمارية ونمط البناء قبل نسبة أي فرق إلى الترحيل.
 
 ## المراحل الفرعية لـ2 (دمج العقل)
 
@@ -140,7 +140,7 @@ app/src/main/java/com/redteam/snitunnel/
 
 | مرحلة | معيار قبول | طريقة التحقق |
 |---|---|---|
-| 1b | حجم APK نزل ~15 ميجا، grep فاضي | `du` + `tools/ci_no_socket.sh` |
+| 1b | الهدف الأصلي لتقليل الحجم ~15 ميغابايت غير مثبت (انظر 1b.5)، وفحص ضوابط الاتصال مطلوب | مقارنة حجم الحزمة ومحتوياتها + `tools/ci_no_socket.sh` |
 | 1c | fixtures/*.raw اتحدّث بـraw من جهاز علي | header `captured_at` ≠ pending_reproduction |
 | 2 | `HunterBrain.kt` + 3 ملفات تاني متشالوا | `git rm` + tests passing |
 | 3 | `ConnectionHunter.kt` ≤ 500 سطر، `WifiHunter.kt` اتشال | `wc -l` + tests |

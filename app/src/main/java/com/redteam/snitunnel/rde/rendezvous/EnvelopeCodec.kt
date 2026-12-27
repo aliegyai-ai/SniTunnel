@@ -11,7 +11,7 @@ package com.redteam.snitunnel.rde.rendezvous
 //   }
 //
 // التوقيع على الـJSON بدون حقل signature_b64 (null أو مُحذوف) — UTF-8 canonical.
-// Ed25519 متاح في Android API 24+ عبر java.security.
+// يبقى التحقق مغلقاً عند غياب مزوّد Ed25519.
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,7 +19,8 @@ import java.security.KeyFactory
 import java.security.PublicKey
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
-import android.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 object EnvelopeCodec {
 
@@ -77,14 +78,23 @@ object EnvelopeCodec {
     }
 
     /** يتحقق من التوقيع ومن التوقيت. يرجع VerifyResult.Ok أو reason تفصيلي. */
+    @OptIn(ExperimentalEncodingApi::class)
     fun verify(env: EndpointEnvelope, trustedPubKeyHex: String, nowMs: Long = System.currentTimeMillis()): VerifyResult {
         if (env.signatureB64.isEmpty()) return VerifyResult.NoSignature
-        if (env.expiresAtMs < nowMs) return VerifyResult.Expired(env.expiresAtMs, nowMs)
-        if (env.issuedAtMs > nowMs + 600_000) return VerifyResult.FutureIssue(env.issuedAtMs, nowMs)
+        if (env.expiresAtMs <= nowMs) return VerifyResult.Expired(env.expiresAtMs, nowMs)
+        if (nowMs < 0 || env.issuedAtMs < 0) return VerifyResult.InvalidTimeRange
+        if (env.issuedAtMs - nowMs > 600_000L) return VerifyResult.FutureIssue(env.issuedAtMs, nowMs)
+        if (env.issuedAtMs >= env.expiresAtMs) return VerifyResult.InvalidTimeRange
 
+        // توقيع Ed25519 طوله 64 بايت. نفحص الطول قبل فك الترميز، ونرفض التمثيلات غير القياسية.
+        if (env.signatureB64.length != 88) return VerifyResult.BadSignatureEncoding
+        val sig = try {
+            Base64.decode(env.signatureB64)
+        } catch (_: IllegalArgumentException) {
+            return VerifyResult.BadSignatureEncoding
+        }
+        if (sig.size != 64 || Base64.encode(sig) != env.signatureB64) return VerifyResult.BadSignatureEncoding
         val pub = parseEd25519PubKey(trustedPubKeyHex) ?: return VerifyResult.BadPubKey
-        val sig = runCatching { Base64.decode(env.signatureB64, Base64.DEFAULT) }
-            .getOrNull() ?: return VerifyResult.BadSignatureEncoding
 
         return try {
             val s = Signature.getInstance("Ed25519")
@@ -98,7 +108,8 @@ object EnvelopeCodec {
 
     /** Ed25519 pub key من hex (32 bytes). بنبني X509 wrapper يدوي. */
     private fun parseEd25519PubKey(hex: String): PublicKey? {
-        if (hex.length != 64) return null
+        if (hex.length != 64 || hex.all { it == '0' }) return null
+        if (hex.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
         val raw = ByteArray(32)
         for (i in 0 until 32) {
             raw[i] = hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
@@ -117,6 +128,7 @@ object EnvelopeCodec {
 sealed class VerifyResult {
     object Ok : VerifyResult()
     object NoSignature : VerifyResult()
+    object InvalidTimeRange : VerifyResult()
     object BadPubKey : VerifyResult()
     object BadSignatureEncoding : VerifyResult()
     object SignatureMismatch : VerifyResult()
