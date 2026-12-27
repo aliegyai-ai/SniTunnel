@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.ui.theme.SigLime
 import com.redteam.snitunnel.ui.theme.SigMuted
-import com.redteam.snitunnel.ui.theme.SigSurface2
+import com.redteam.snitunnel.ui.theme.SigSurface
 
 /*
  * 2.87 (طلب علي): الشرح مابقاش مكتوب في الصفحات — بقى ورا زرار ⓘ في شريط العنوان (أو جنب عنوان القسم)،
@@ -24,7 +24,7 @@ import com.redteam.snitunnel.ui.theme.SigSurface2
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SigSurface2) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SigSurface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

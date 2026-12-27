@@ -76,14 +76,16 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         }
-        // 3.0 (التمويه): خلفية رملي؛ شريط الحالة حبر غامق بأيقونات فاتحة، وشريط التنقّل رملي بأيقونات غامقة
-        window.decorView.setBackgroundColor(0xFFE6DCC3.toInt())
+        // نفس ألوان الخلفية والكروت في أشرطة النظام، من أول فتح التطبيق.
+        window.decorView.setBackgroundColor(getColor(R.color.camo_sand))
         @Suppress("DEPRECATION")
-        window.statusBarColor = 0xFF2B2A1F.toInt()
+        window.statusBarColor = getColor(R.color.camo_sand)
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = true
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = getColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) R.color.camo_paper else R.color.camo_ink)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            @Suppress("DEPRECATION")
-            window.navigationBarColor = 0xFFE6DCC3.toInt()
-            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
+            bars.isAppearanceLightNavigationBars = true
         }
         setContent {
             SniTunnelTheme {
