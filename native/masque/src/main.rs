@@ -115,20 +115,121 @@ async fn open_masque(cfg: &Config) -> Result<quinn::Connection> {
     Ok(conn)
 }
 
-async fn run_socks(_conn: Arc<quinn::Connection>, listener: TcpListener) -> Result<()> {
-    // SOCKS5 مبسّط جداً — accept loop بس، handshake فعلي سيضاف.
-    // في الـcommit ده: نُعلن الـport ونقبل اتصالات، لكن نقفلها فوراً بـstatus
-    // "scaffold" لحد ما protocol handling يدخل.
+async fn run_socks(conn: Arc<quinn::Connection>, listener: TcpListener) -> Result<()> {
+    // SOCKS5 server على localhost. بيقبل CONNECT بس (UDP ASSOCIATE بعدين
+    // لما MASQUE CONNECT-UDP يبقى موصّل). TCP CONNECT بيُرفض لأن MASQUE هنا
+    // للـUDP forwarding. الـclient لازم يستخدم SOCKS5 UDP ASSOCIATE.
     loop {
-        let (mut stream, _peer) = match listener.accept().await {
+        let (stream, peer) = match listener.accept().await {
             Ok(x) => x,
             Err(e) => { log::warn!("accept: {e:?}"); continue; }
         };
+        let conn_ref = Arc::clone(&conn);
         tokio::spawn(async move {
-            // close immediately in scaffold
-            let _ = tokio::io::AsyncWriteExt::shutdown(&mut stream).await;
+            if let Err(e) = handle_socks5(stream, conn_ref).await {
+                log::debug!("socks5 from {peer}: {e:?}");
+            }
         });
     }
+}
+
+async fn handle_socks5(mut stream: tokio::net::TcpStream, _conn: Arc<quinn::Connection>) -> Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // ---- auth negotiation (RFC 1928 §3) ----
+    let mut hdr = [0u8; 2];
+    stream.read_exact(&mut hdr).await?;
+    if hdr[0] != 0x05 {
+        return Err(anyhow!("not SOCKS5 (got ver={:#x})", hdr[0]));
+    }
+    let nmethods = hdr[1] as usize;
+    let mut methods = vec![0u8; nmethods];
+    stream.read_exact(&mut methods).await?;
+    if !methods.contains(&0x00) {
+        // ما ندعمش غير "no authentication"
+        stream.write_all(&[0x05, 0xff]).await?;
+        return Err(anyhow!("client doesn't support no-auth"));
+    }
+    stream.write_all(&[0x05, 0x00]).await?;
+
+    // ---- request (RFC 1928 §4) ----
+    let mut req = [0u8; 4];
+    stream.read_exact(&mut req).await?;
+    let ver = req[0];
+    let cmd = req[1];
+    // req[2] RSV
+    let atyp = req[3];
+    if ver != 0x05 {
+        reply_fail(&mut stream, 0x01).await?; // general failure
+        return Err(anyhow!("bad ver"));
+    }
+    // ATYP parse (we need to read dst to keep the stream in sync even on error)
+    let (_dst_host, _dst_port) = match atyp {
+        0x01 => {
+            // IPv4
+            let mut buf = [0u8; 6];
+            stream.read_exact(&mut buf).await?;
+            let h = format!("{}.{}.{}.{}", buf[0], buf[1], buf[2], buf[3]);
+            let p = u16::from_be_bytes([buf[4], buf[5]]);
+            (h, p)
+        }
+        0x03 => {
+            // DOMAIN
+            let mut lb = [0u8; 1];
+            stream.read_exact(&mut lb).await?;
+            let mut name = vec![0u8; lb[0] as usize];
+            stream.read_exact(&mut name).await?;
+            let mut pb = [0u8; 2];
+            stream.read_exact(&mut pb).await?;
+            (String::from_utf8_lossy(&name).into_owned(), u16::from_be_bytes(pb))
+        }
+        0x04 => {
+            // IPv6
+            let mut buf = [0u8; 18];
+            stream.read_exact(&mut buf).await?;
+            let p = u16::from_be_bytes([buf[16], buf[17]]);
+            (format!("[ipv6:{}]", hex_short(&buf[..16])), p)
+        }
+        _ => {
+            reply_fail(&mut stream, 0x08).await?; // address type not supported
+            return Err(anyhow!("bad atyp"));
+        }
+    };
+
+    match cmd {
+        0x01 => {
+            // CONNECT (TCP) — غير مدعوم عبر MASQUE CONNECT-UDP. نرفض بـ"command not supported".
+            reply_fail(&mut stream, 0x07).await?;
+            Ok(())
+        }
+        0x03 => {
+            // UDP ASSOCIATE — هنا هيحصل الـMASQUE CONNECT-UDP + capsule forwarding
+            // (ينفذ في commit لاحق). لحد ما يبقى جاهز، نرد "general failure".
+            reply_fail(&mut stream, 0x01).await?;
+            Ok(())
+        }
+        0x02 => {
+            // BIND — غير مدعوم
+            reply_fail(&mut stream, 0x07).await?;
+            Ok(())
+        }
+        _ => {
+            reply_fail(&mut stream, 0x07).await?;
+            Ok(())
+        }
+    }
+}
+
+async fn reply_fail(stream: &mut tokio::net::TcpStream, code: u8) -> Result<()> {
+    use tokio::io::AsyncWriteExt;
+    // VER REP RSV ATYP(IPv4) BND.ADDR(4) BND.PORT(2)
+    let buf = [0x05, code, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
+    stream.write_all(&buf).await?;
+    Ok(())
+}
+
+fn hex_short(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{:02x}", b)).collect::<String>()
 }
 
 #[tokio::main]
