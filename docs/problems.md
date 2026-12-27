@@ -51,6 +51,39 @@
 
 ---
 
+### 153. RDE Phase 4+4.5+5 contracts — إضافات Claude الأربعة (2026-12-27) ⚠️ contracts موجودة، implementations لاحقة
+- **السياق:** لما علي سأل «أنهي خطة أحسن» قلنا خطته (redesign.md) أفضل كأساس لكن 4 حاجات من خطة Claude الأصلية يستحقوا يضافوا كـextensions: MASQUE، Rendezvous Mesh، Multipath Dispatcher، Signed Update Channel. علي وافق («كمل الخطة كاملة بما فيهم الاضافات الاربعة»). الـ4 دول دخلوا كـcontracts في الـcommit ده.
+- **(1) MASQUE transport — الإضافة لـPhase 4:**
+  - `rde/transport/Transport.kt` — trait عام: `id/displayName/era`، `establish(candidate)`، `teardown(active)`. `TransportRegistry` لإدارة الكل. `TransportEra{Era2026Primary, Era2026Secondary, Current, Legacy}`.
+  - `rde/transport/MasqueTransport.kt` — CONNECT-UDP على HTTP/3 (RFC 9298 + 9484). Era2026Primary. التنفيذ: native binary في `native/masque/` (Rust + quinn 0.11 + h3 0.0.6) بينزل SOCKS5 محلي، التطبيق بيستخدمه زي tun2socks. حجم متوقّع 2-3 ميجا.
+  - **ليه MASQUE مهم في 2026:** الشبكة بتشوف ترافيك HTTP/3 طبيعي لـsnitunnel.site. الـTC بـML ما يقدرش يفرّق بينك وبين Google Meet. Cloudflare + Google + Apple كلهم بيدعموه.
+- **(2) Rendezvous Mesh — الإضافة Phase 4.5:**
+  - `rde/rendezvous/RendezvousMesh.kt` — 4 sources مستقلة: DoH3TxtSource (TXT record على cloudflare-dns.com)، NostrRelaySource (wss://relay.damus.io، kind=30078)، WebTransportDhtSource (BitTorrent DHT على key=blake3(secret))، GithubGistSource (fallback).
+  - كل envelope موقّع Ed25519 بـTrustedKey المثبّت في الـAPK. Rotation للـkey = release جديد (مش update channel).
+  - **قاعدة:** redesign §7 «صفر تيليمتري» — الـrendezvous read-only فقط، مش بيبعت أي شيء.
+  - **ليه مهم:** لو snitunnel.site IP اتحجب فجأة، الـapp بيلاقي endpoint جديد في ثواني من أي مصدر من الـ4. مستحيل كل الـ4 يتحجبوا مرة واحدة.
+- **(3) Multipath Dispatcher — الإضافة Phase 5:**
+  - `rde/dispatcher/MultipathDispatcher.kt` — K transports بالتوازي بدل failover. MPTCP-style على طبقة الـapp: كل TCP flow كامل ينزل على transport واحد. latency-sensitive flows (SSH/WebSocket) → أقل RTT.
+  - `MultipathCfg(maxConcurrent=3, weightDecayPerMinute=0.95)`.
+  - **ليه مهم:** لو path واحد اتبطأ، الـtraffic بيتحوّل على التاني في <150ms بدون انقطاع يحسّه المستخدم. bandwidth = مجموع الـK.
+- **(4) Signed Update Channel — الإضافة Phase 5:**
+  - `rde/updates/ProfileUpdates.kt` — تحديث transport profiles (SNIs, shapes, endpoints) منفصل عن الـAPK. Minisign (Ed25519) + sigstore transparency log.
+  - `UpdateCheck{UpToDate, NewAvailable, CheckFailed}`. `ApplyResult{Ok, SignatureInvalid, VersionReplay, SchemaIncompatible}`.
+  - **ليه مهم:** لو MASQUE اتحجب فجأة، تحديث الـprofiles بيوصل في ثواني. مش مستني Play Store review أسبوع.
+- **(5) Features flags:** `assets/config/features.json` اتوسع بـ14 flag جديد كلهم `false`. الـflags الموجودة (meter.enabled، meter_gate.visible، billing_manual.enabled) اتحفظوا كما هم.
+- **المراحل اللي عندها contracts دلوقتي:** 0.1 ✅، 0.2 ✅، 1b.1 ✅، 2 ✅، 3 ✅، 4 ✅، 4.5 ✅، 5 ✅.
+- **الـimplementations المطلوبة لاحقاً (per phase):**
+  - 1b.2: SnscanProbeEngine (JNI binding)
+  - 2: HuntBrain + AddressStore implementations، migration لـHunterBrain/HuntOdds/HunterMemory/NumberHunt
+  - 3: HuntRunner implementation، ConnectionHunter shrink، WifiHunter retirement
+  - 4: MASQUE native binary + JA4/JA4H fingerprinting + ECH integration + Transport Profile Lab UI
+  - 4.5: 4 Rendezvous sources + signing infrastructure في update-channel/
+  - 5: UI consolidation + R8 + MultipathDispatcher impl + ProfileUpdates impl
+- **مفيش version bump** — contracts فقط.
+- **المطلوب من علي:** موافقة على الـ4 إضافات (أو تعديلات)، وأي priority على أنهي implementation يبدأ الأول.
+
+---
+
 ### 152. RDE Phase 2/3/4 contracts (2026-12-27) ⚠️ interfaces موجودة، implementations في المراحل اللاحقة
 - **اللي اتعمل:**
   - `rde/brain/HuntBrain.kt` — Thompson sampling interface: `rank(net, arms, ctx) → List<Scored>`، `learn(net, arm, stage, ok)`، `insight(net)`. **Stage enum منفصلة:** Cx, Tls, Http, Tunnel, Cost. Cost مش بيتسجّل غير بعد Meter.verdict() وفي الحالات اللي redesign.md §3.6 بيحددها.

@@ -1,5 +1,30 @@
 {
+  "_comment": "RDE feature flags — redesign.md §2.3. كل flag افتراضي false. أي bug في مديول جديد → flag=false (rollback بدون rebuild).",
+
   "meter.enabled": false,
   "meter_gate.visible": true,
-  "billing_manual.enabled": false
+  "billing_manual.enabled": false,
+
+  "probe_engine.enabled": false,
+  "snscan.v2.enabled": false,
+
+  "hunt_brain.v2.enabled": false,
+  "address_store.v2.enabled": false,
+  "hunt_runner.unified.enabled": false,
+
+  "masque.enabled": false,
+  "ech.enabled": false,
+  "transport_profile_lab.enabled": false,
+
+  "rendezvous.enabled": false,
+  "rendezvous.doh3_txt": false,
+  "rendezvous.nostr": false,
+  "rendezvous.wt_dht": false,
+  "rendezvous.gh_gist": false,
+
+  "multipath.enabled": false,
+  "multipath.max_concurrent": 2,
+
+  "profile_updates.enabled": false,
+  "profile_updates.check_interval_hours": 24
 }
