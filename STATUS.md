@@ -2,23 +2,27 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-27 18:14** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-27 18:35** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.82** (versionCode 215)، آخر تعديل 2026-12-27 18:13.
+- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.82** (versionCode 215)، آخر تعديل 2026-12-27 18:17.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.81-quick** — 2026-12-27 14:34.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
-  - `route-diagnostics-engine` قدّام main بـ 359 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
-- **رقم المشكلة الجاي في `docs/problems.md`:** **156** (أعلى رقم مستخدم في كل الفروع: 155).
+  - `route-diagnostics-engine` قدّام main بـ 361 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+- **رقم المشكلة الجاي في `docs/problems.md`:** **157** (أعلى رقم مستخدم في كل الفروع: 156).
+
+## ⚠️ تنبيهات
+
+- `route-diagnostics-engine`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.82 (215) | 2026-12-27 18:13 | 2.99.82: RDE Status Screen + Arabic fixes (#155) | +359 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.82 (215) | 2026-12-27 18:17 | RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci] | +361 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
 ## فروع قديمة (مدموجة في main، أو جوه `route-diagnostics-engine`، أو مالمسهاش حد من 5 أيام)
@@ -51,7 +55,18 @@
 
 ## آخر التعديلات على `route-diagnostics-engine`
 
+- 2026-12-27 18:17 · `415ad59` · RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci]
+- 2026-12-27 18:16 · `990b845` · RDE Phase 4.5 tooling: generate-key + build-envelope + publish-gist + publish-doh (#156) [skip ci]
 - 2026-12-27 18:13 · `3aa655d` · 2.99.82: RDE Status Screen + Arabic fixes (#155)
+- 2026-12-27 17:57 · `3c8a65b` · RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (#154) [skip ci]
+- 2026-12-27 17:43 · `c6ed4df` · RDE Phase 4+4.5+5 contracts: إضافات Claude الأربعة (#153) [skip ci]
+- 2026-12-27 17:41 · `b30b046` · RDE Phase 2/3/4 contracts: HuntBrain + AddressStore + HuntPlan + HuntRunner + NetDoctor + ServerProbe (#152) [skip ci]
+- 2026-12-27 17:39 · `9bbfa07` · RDE Phase 1b.1: ProbeEngine contract + CI gate (#151) [skip ci]
+- 2026-12-27 17:35 · `1d6ac14` · RDE Phase 0.2: golden classification tests (#150) [skip ci]
+- 2026-12-27 17:23 · `8735a86` · RDE Phase 0.1: fixtures لـ #30 و #69 (#149) [skip ci]
+- 2026-12-27 14:27 · `0438fd7` · Stage 0.3: Meter v2 observation tool — 3 methodologies + history + override + simulate + UI (#148) [quick]
+- 2026-12-27 14:15 · `db33dd3` · docs: Meter v2 — observation tool (no verdict oracle) + Stage 0.0 INCONCLUSIVE (#148) [skip ci]
+- 2026-12-27 12:51 · `08eeaea` · metergate: text field قابل للتعديل لـfree ref URLs + verbose download errors (#147) [quick]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
