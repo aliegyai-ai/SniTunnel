@@ -51,6 +51,27 @@
 
 ---
 
+### 151. RDE Phase 1b.1 — ProbeEngine contract + CI gate (2026-12-27) ⚠️ contract موجود، SnscanProbeEngine في 1b.2
+- **اللي اتعمل:**
+  - `app/src/main/java/com/redteam/snitunnel/rde/probe/ProbeEngine.kt` — العقد الرسمي بـ5 functions (dns/cf/tls/quic/speed) + types (IP، Mbps، Edge، TlsOpts، TlsResult، Reach، SpeedCfg، Shape، Resolver، Fingerprint).
+  - `NotYetWiredProbeEngine` stub بيرمي NotImplementedError بوضوح لأي استخدام قبل الـimpl.
+  - `tools/ci_no_socket.sh` — بيـgrep عن `Socket(|SSLContext|SSLSocket|createConnection|OkHttpClient|HttpURLConnection` في `rde/probe/` بس. exit 1 لو لقى مخالفة.
+  - `.github/workflows/build.yml` — step جديدة «RDE ci_no_socket» بعد `check_arabic.py`. فرع `route-diagnostics-engine` اتضاف لـbranches.
+  - `docs/rde-migration.md` — تفصيل كل مرحلة فرعية ملف-بملف مع معيار قبول.
+- **القاعدة المُنفَّذة:** ProbeEngine بيعمل scheduling + aggregation + timeouts فقط. ممنوع فتح سوكيت/HTTP في الـpackage ده. snscan هو المالك الوحيد (redesign.md §2.1).
+- **الحدود الموحّدة (redesign.md §2.2):** `ProbeLimits.MAX_CONCURRENT_DEFAULT=50`، `TIMEOUT_MS_DEFAULT=4_000`.
+- **مفيش migration لـcallers في الـcommit ده** — ToolBox و AddressProbe و AddressPool كلهم شغّالين زي ما هم. الـmigration في 1b.2 → 1b.5 (تفاصيل في rde-migration.md).
+- **مفيش version bump** — contract + script فقط.
+- **CI محلي ✅** — `bash tools/ci_no_socket.sh` بيرجع «نظيف».
+- **الجاية:**
+  1. **1b.2** — `SnscanProbeEngine` بـJNI binding (أو subprocess مؤقت) + توسعة snscan commands.
+  2. **1b.3** — ToolBox callers migration.
+  3. **1b.4** — AddressProbe callers migration.
+  4. **1b.5** — شيل libdnsx.so + libcfst.so (iperf3 يفضل لحد تطابق أرقام).
+- **المطلوب من علي:** موافقة على الانتقال لـ1b.2 (أو مراجعة الـinterface الأول).
+
+---
+
 ### 150. RDE Phase 0.2 — golden classification tests (2026-12-27) ⚠️ tests خضراء، classifier binding في 1b
 - **اللي اتعمل:**
   - `app/src/test/java/com/redteam/snitunnel/rde/fixtures/FixtureParser.kt` — parser للـ`.raw`: هيدر `# key: value` + أقسام `[name]` + سطور `key=value`. `FixtureSection` بيوفّر `bool/int/long/str`. `loadFromRepoRoot(name)` بيدوّر في fixtures/ و ../fixtures/ عشان working dir في CI/lab.
