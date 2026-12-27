@@ -2,33 +2,32 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-27 23:16** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-27 23:23** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `ui/chameleon-phase5` — نسخة **2.99.81** (versionCode 214)، آخر تعديل 2026-12-27 23:15.
-  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/ui/chameleon-phase5/docs/HANDOFF.md
+- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.83** (versionCode 216)، آخر تعديل 2026-12-27 23:23.
+  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.81-quick** — 2026-12-27 14:34.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
-  - `ui/chameleon-phase5` قدّام main بـ 353 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
-- **رقم المشكلة الجاي في `docs/problems.md`:** **157** (أعلى رقم مستخدم في كل الفروع: 156).
+  - `route-diagnostics-engine` قدّام main بـ 362 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+- **رقم المشكلة الجاي في `docs/problems.md`:** **158** (أعلى رقم مستخدم في كل الفروع: 157).
 
 ## ⚠️ تنبيهات
 
 - `ui/chameleon-harmony`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160).
-- `route-diagnostics-engine`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961).
 
 ## الفروع الشغّالة
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
+| `route-diagnostics-engine` | 2.99.83 (216) | 2026-12-27 23:23 | 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157) | +362 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52173552418) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:15 | ui: apply chameleon theme harmonization to phase-5-ui and build branc… | +353 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52172558136) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
-| `route-diagnostics-engine` | 2.99.82 (215) | 2026-12-27 18:17 | RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci] | +361 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52135900961) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
-## فروع قديمة (مدموجة في main، أو جوه `ui/chameleon-phase5`، أو مالمسهاش حد من 5 أيام)
+## فروع قديمة (مدموجة في main، أو جوه `route-diagnostics-engine`، أو مالمسهاش حد من 5 أيام)
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
@@ -56,22 +55,11 @@
 | [v2.99.75-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.75-quick) | تجريبي (Pre-release) | 2026-12-25 19:58 |
 | [v2.99.74-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.74-quick) | تجريبي (Pre-release) | 2026-12-25 18:56 |
 
-## آخر التعديلات على `ui/chameleon-phase5`
+## آخر التعديلات على `route-diagnostics-engine`
 
-- 2026-12-27 23:15 · `03c8b16` · ui: apply chameleon theme harmonization to phase-5-ui and build branch APK
-- 2026-12-27 14:27 · `0438fd7` · Stage 0.3: Meter v2 observation tool — 3 methodologies + history + override + simulate + UI (#148) [quick]
-- 2026-12-27 14:15 · `db33dd3` · docs: Meter v2 — observation tool (no verdict oracle) + Stage 0.0 INCONCLUSIVE (#148) [skip ci]
-- 2026-12-27 12:51 · `08eeaea` · metergate: text field قابل للتعديل لـfree ref URLs + verbose download errors (#147) [quick]
-- 2026-12-27 12:27 · `9b1a9e5` · metergate: نسخة تجريبية للموبايل لتجربة بوابة المعايرة (#147) [quick]
-- 2026-12-27 12:03 · `0bedad7` · metergate: نصوص الواجهة إلى الفصحى + استبدال java.time.Instant بـSimpleDateFormat (#147)
-- 2026-12-27 11:38 · `09bbcc3` · Stage 0.0: calibration gate screen (TrafficStats, dual counter, noise measurement)
-- 2026-12-27 11:12 · `92fd421` · tools/gate0: اكتشاف الـiface من /proc/net/route مع 3 fallbacks (#147) [skip ci]
-- 2026-12-27 11:07 · `e2d0440` · docs: خطة إعادة هيكلة الصيّاد — محرك تشخيص المسارات + أداة Gate 0.0 (#147) [skip ci]
-- 2026-12-27 06:46 · `53df6eb` · docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المشروع في README [skip ci]
-- 2026-12-26 00:12 · `6c6091e` · 2.99.78: Tor — متحكّم Snowflake واحد يصلح إعادة الاتصال (#145) [quick]
-- 2026-12-25 23:26 · `b32c7a9` · 2.99.77: DNS فودافون لـ DNSTT (#146) وإصلاح سجل Snowflake (#145) [quick]
+- 2026-12-27 23:23 · `87033ac` · 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157)
 
-## مستنية تجربة على موبايل علي (من `problems.md` في `ui/chameleon-phase5`)
+## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
 - #10 DNSTT اتقفل وبورته (UDP 53) راح لـ Hysteria2
 - #12 خانات الأرقام مش بتتمسح لآخرها
