@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-27 14:28** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-27 14:35** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-5-ui` — نسخة **2.99.81** (versionCode 214)، آخر تعديل 2026-12-27 14:27.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-5-ui/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.80-quick** — 2026-12-27 12:58.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.81-quick** — 2026-12-27 14:34.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
   - `phase-5-ui` قدّام main بـ 352 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **149** (أعلى رقم مستخدم في كل الفروع: 148).
@@ -18,7 +18,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-5-ui` | 2.99.81 (214) | 2026-12-27 14:27 | Stage 0.3: Meter v2 observation tool — 3 methodologies + history + ov… | +352 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52108457630) | ✅ آخر تعديل فيه توثيق |
+| `phase-5-ui` | 2.99.81 (214) | 2026-12-27 14:27 | Stage 0.3: Meter v2 observation tool — 3 methodologies + history + ov… | +352 / −2 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52108457630) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
 ## فروع قديمة (مدموجة في main، أو جوه `phase-5-ui`، أو مالمسهاش حد من 5 أيام)
@@ -39,6 +39,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.81-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.81-quick) | تجريبي (Pre-release) | 2026-12-27 14:34 |
 | [v2.99.80-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.80-quick) | تجريبي (Pre-release) | 2026-12-27 12:58 |
 | [v2.99.79-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.79-quick) | تجريبي (Pre-release) | 2026-12-27 12:35 |
 | [v2.99.78-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.78-quick) | تجريبي (Pre-release) | 2026-12-26 00:19 |
@@ -46,11 +47,21 @@
 | [v2.99.76-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.76-quick) | تجريبي (Pre-release) | 2026-12-25 22:50 |
 | [v2.99.75-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.75-quick) | تجريبي (Pre-release) | 2026-12-25 19:58 |
 | [v2.99.74-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.74-quick) | تجريبي (Pre-release) | 2026-12-25 18:56 |
-| [v2.99.73-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.73-quick) | تجريبي (Pre-release) | 2026-12-25 14:56 |
 
 ## آخر التعديلات على `phase-5-ui`
 
 - 2026-12-27 14:27 · `0438fd7` · Stage 0.3: Meter v2 observation tool — 3 methodologies + history + override + simulate + UI (#148) [quick]
+- 2026-12-27 14:15 · `db33dd3` · docs: Meter v2 — observation tool (no verdict oracle) + Stage 0.0 INCONCLUSIVE (#148) [skip ci]
+- 2026-12-27 12:51 · `08eeaea` · metergate: text field قابل للتعديل لـfree ref URLs + verbose download errors (#147) [quick]
+- 2026-12-27 12:27 · `9b1a9e5` · metergate: نسخة تجريبية للموبايل لتجربة بوابة المعايرة (#147) [quick]
+- 2026-12-27 12:03 · `0bedad7` · metergate: نصوص الواجهة إلى الفصحى + استبدال java.time.Instant بـSimpleDateFormat (#147)
+- 2026-12-27 11:38 · `09bbcc3` · Stage 0.0: calibration gate screen (TrafficStats, dual counter, noise measurement)
+- 2026-12-27 11:12 · `92fd421` · tools/gate0: اكتشاف الـiface من /proc/net/route مع 3 fallbacks (#147) [skip ci]
+- 2026-12-27 11:07 · `e2d0440` · docs: خطة إعادة هيكلة الصيّاد — محرك تشخيص المسارات + أداة Gate 0.0 (#147) [skip ci]
+- 2026-12-27 06:46 · `53df6eb` · docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المشروع في README [skip ci]
+- 2026-12-26 00:12 · `6c6091e` · 2.99.78: Tor — متحكّم Snowflake واحد يصلح إعادة الاتصال (#145) [quick]
+- 2026-12-25 23:26 · `b32c7a9` · 2.99.77: DNS فودافون لـ DNSTT (#146) وإصلاح سجل Snowflake (#145) [quick]
+- 2026-12-25 22:42 · `4381074` · 2.99.76: Tor — سجل Snowflake ووساطة بديلة عبر AMP (#145) [quick]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-5-ui`)
 
