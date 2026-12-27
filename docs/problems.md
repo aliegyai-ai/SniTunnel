@@ -51,6 +51,28 @@
 
 ---
 
+### 156. RDE Phase 4.5 — أدوات التوقيع والنشر للـRendezvous (2026-12-27) ⚠️ جاهزة للتشغيل محلياً
+- **اللي اتعمل:**
+  - `update-channel/generate-key.sh` — توليد Ed25519 keypair مرة واحدة عبر `openssl genpkey -algorithm ed25519`. الـprivate key في `.keys/rde-rendezvous.key` (مغطّى .gitignore). الـpublic كـraw 32 bytes + hex.
+  - `update-channel/build-envelope.py` — بناء EndpointEnvelope JSON (format متوافق مع `EnvelopeCodec.kt` — canonical JSON بدون signature_b64 بيتوقّع عليه). Signature عبر `openssl pkeyutl -sign -rawin`.
+  - `update-channel/publish-gist.sh` — gh CLI. أول مرة بيعمل gist جديد ويحفظ id في `.gist-id`؛ بعدها بيعدّل نفس الـgist. بيطبع الـraw URL لـGithubGistSourceImpl.
+  - `update-channel/publish-doh.sh` — Cloudflare API. بيـencode base64 ويقسّم على 240-char chunks (حد TXT = 255 لكل string)، بيحط في TXT record واحد بـmulti-string.
+  - `endpoints.example.json` — template بـ4 transports (masque، hysteria2، reality، amneziawg).
+  - README كامل بالـworkflow (توليد → نسخ hex لـTrustedKey → build + sign → publish).
+- **الـworkflow لعلي:**
+  1. على الماك: `bash update-channel/generate-key.sh` (مرة واحدة).
+  2. يأخذ الـpub hex ويحطه في `RendezvousMesh.kt` بدل `PUBKEY_HEX_PLACEHOLDER`.
+  3. يعمل commit + push ← يبني APK فيه الـpub key.
+  4. لكل تحديث endpoints: `python3 update-channel/build-envelope.py` → `publish-gist.sh` أو `publish-doh.sh`.
+- **الأمان:**
+  - Private key مش بيُنشر أبداً. `update-channel/.keys/` + `.gist-id` + `current.json` + `endpoints.json` في .gitignore.
+  - Rotation للـkey = release جديد.
+  - Envelopes لها TTL (default 168 ساعة = 7 أيام).
+- **مفيش version bump** — tooling فقط، مش في الـAPK.
+- **بعد اللي علي يعمله:** الـRendezvous هيـwork end-to-end. أي جهاز فيه الـAPK هيقدر يجيب endpoints جديدة من الـgist أو DoH بدون update للـAPK نفسه.
+
+---
+
 ### 155. RDE Status Screen + Arabic fixes + 2.99.82 (2026-12-27) ⚠️ APK في البناء
 - **اللي اتعمل:**
   - `ui/screens/lab/RdeStatusScreen.kt` — شاشة في المختبر، route `lab/rde`، أيقونة Hub. بتعرض 12 مرحلة فرعية مع state (Ready/Scaffold/Contract/Blocked/Pending)، لكل واحدة legend ملوّن ووصف.

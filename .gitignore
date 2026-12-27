@@ -18,6 +18,12 @@ __pycache__/
 *.pyc
 native/snscan/target/
 native/masque/target/
+
+# Rendezvous private keys + local gist id + envelopes (nothing secret but keep clean)
+update-channel/.keys/
+update-channel/.gist-id
+update-channel/current.json
+update-channel/endpoints.json
 app/src/main/assets/eg_hosts.json.gz
 
 # ناتج معمل التطبيق (lab/app/lab.sh)

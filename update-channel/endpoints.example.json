@@ -1,0 +1,30 @@
+[
+  {
+    "transport_id": "masque",
+    "host": "snitunnel.site",
+    "port": 443,
+    "sni": "snitunnel.site",
+    "extras": {"alpn": "h3"}
+  },
+  {
+    "transport_id": "hysteria2",
+    "host": "snitunnel.site",
+    "port": 443,
+    "sni": "yt3.ggpht.com",
+    "extras": {}
+  },
+  {
+    "transport_id": "reality",
+    "host": "snitunnel.site",
+    "port": 443,
+    "sni": "yt3.ggpht.com",
+    "extras": {}
+  },
+  {
+    "transport_id": "amneziawg",
+    "host": "snitunnel.site",
+    "port": 51443,
+    "sni": null,
+    "extras": {}
+  }
+]
