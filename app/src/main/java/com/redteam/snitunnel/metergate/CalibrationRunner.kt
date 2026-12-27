@@ -37,6 +37,9 @@ class CalibrationRunner(
     private val freeDownloader: Downloader,
     private val meteredPrimary: Downloader,
     private val meteredFallback: Downloader,
+    /** قايمة URLs للمرجع المجاني — بيتجرّبوا بالترتيب، أول واحد يرجع bytes = المعتمد. */
+    private val freeUrls: List<String> = DEFAULT_FREE_URLS,
+    private val meteredUrl: String = DEFAULT_METERED_URL,
     private val noiseDurationMs: Long = 30_000L,
     private val settleMs: Long = 8_000L,
     private val freeTargetBytes: Long = 1_100_000L,
@@ -50,8 +53,14 @@ class CalibrationRunner(
 ) {
 
     companion object {
-        const val FREE_REF_URL = "https://web.vodafone.com.eg/en/home"
-        const val METERED_REF_URL = "https://example.com/"
+        /** القيم الافتراضية لـUI (نص متعدد الأسطر). المستخدم يقدر يعدّل. */
+        val DEFAULT_FREE_URLS = listOf(
+            "https://web.vodafone.com.eg/en/home",
+            "https://web.vodafone.com.eg/",
+            "https://www.vodafone.com.eg/",
+            "http://web.vodafone.com.eg/en/home"
+        )
+        const val DEFAULT_METERED_URL = "https://example.com/"
         /** speedtest IP — نعدّي عليه بـSNI = example.com (dnsMap في Downloader). */
         const val METERED_REF_FALLBACK_IP = "104.17.148.22"
 
@@ -108,20 +117,43 @@ class CalibrationRunner(
 
         val threshold = maxOf(minThresholdBytes, 2 * noise)
 
-        // Step 4 — free reference test
+        // Step 4 — free reference test — نجرّب كل URLs بالترتيب، أول واحد ناجح يبقى المعتمد
         onPhase(CalibrationPhase.FreeRef(0L))
         val f0 = counters.mobileRx()
-        val freeDl = freeDownloader.download(FREE_REF_URL, freeTargetBytes, freeTimeoutMs) {
-            onPhase(CalibrationPhase.FreeRef(it))
+        var freeUrlUsed: String? = null
+        var lastFreeError: String = "no_url_configured"
+        for (url in freeUrls) {
+            val cleaned = url.trim()
+            if (cleaned.isEmpty()) continue
+            val attempt = freeDownloader.download(cleaned, freeTargetBytes, freeTimeoutMs) {
+                onPhase(CalibrationPhase.FreeRef(it))
+            }
+            if (attempt is DownloadOutcome.Ok) {
+                freeUrlUsed = cleaned
+                break
+            }
+            if (attempt is DownloadOutcome.Failed) {
+                lastFreeError = "${attempt.reason} @ ${shortUrl(cleaned)}"
+            }
         }
-        if (freeDl is DownloadOutcome.Failed) {
-            return finish(CalibrationError.DownloadFailed, noise = noise, threshold = threshold)
+        if (freeUrlUsed == null) {
+            return finish(
+                CalibrationError.DownloadFailed,
+                noise = noise,
+                threshold = threshold,
+                freeDownloadError = lastFreeError
+            )
         }
         onPhase(CalibrationPhase.Settling)
         delay(settleMs)
         val f1 = counters.mobileRx()
         if (f1 < f0) {
-            return finish(CalibrationError.CounterReset, noise = noise, threshold = threshold)
+            return finish(
+                CalibrationError.CounterReset,
+                noise = noise,
+                threshold = threshold,
+                freeUrlUsed = freeUrlUsed
+            )
         }
         val freeDelta = f1 - f0
         val freeUnmetered = freeDelta < threshold
@@ -138,7 +170,8 @@ class CalibrationRunner(
                 meteredDeltaBytes = null,
                 thresholdBytes = threshold,
                 error = null,
-                timestampIso = nowIso()
+                timestampIso = nowIso(),
+                freeUrlUsed = freeUrlUsed
             )
             onPhase(CalibrationPhase.Done(r))
             return r
@@ -147,17 +180,21 @@ class CalibrationRunner(
         // Step 5 — metered reference (بدأ بالأساسي، لو فشل جرّب الـfallback IP)
         onPhase(CalibrationPhase.MeteredRef(0L, fallbackActive = false))
         val mm0 = counters.mobileRx()
+        var meteredError: String? = null
 
-        val primary = meteredPrimary.download(METERED_REF_URL, meteredTargetBytes, meteredTimeoutMs) {
+        val primary = meteredPrimary.download(meteredUrl, meteredTargetBytes, meteredTimeoutMs) {
             onPhase(CalibrationPhase.MeteredRef(it, fallbackActive = false))
         }
         val meteredDl: DownloadOutcome = if (primary is DownloadOutcome.Ok) {
             primary
         } else {
+            if (primary is DownloadOutcome.Failed) meteredError = "primary:${primary.reason}"
             onPhase(CalibrationPhase.MeteredRef(0L, fallbackActive = true))
-            meteredFallback.download(METERED_REF_URL, meteredTargetBytes, meteredTimeoutMs) {
+            val fb = meteredFallback.download(meteredUrl, meteredTargetBytes, meteredTimeoutMs) {
                 onPhase(CalibrationPhase.MeteredRef(it, fallbackActive = true))
             }
+            if (fb is DownloadOutcome.Failed) meteredError = "${meteredError ?: ""} fallback:${fb.reason}"
+            fb
         }
 
         onPhase(CalibrationPhase.Settling)
@@ -199,13 +236,21 @@ class CalibrationRunner(
             meteredDeltaBytes = meteredDelta,
             thresholdBytes = threshold,
             error = null,
-            timestampIso = nowIso()
+            timestampIso = nowIso(),
+            freeUrlUsed = freeUrlUsed,
+            meteredDownloadError = meteredError
         )
         onPhase(CalibrationPhase.Done(r))
         return r
     }
 
-    private fun finish(err: CalibrationError, noise: Long, threshold: Long): CalibrationResult {
+    private fun finish(
+        err: CalibrationError,
+        noise: Long,
+        threshold: Long,
+        freeUrlUsed: String? = null,
+        freeDownloadError: String? = null
+    ): CalibrationResult {
         val r = CalibrationResult(
             verdict = Verdict.ERROR,
             freeRefUnmetered = null,
@@ -216,9 +261,16 @@ class CalibrationRunner(
             meteredDeltaBytes = null,
             thresholdBytes = threshold,
             error = err,
-            timestampIso = nowIso()
+            timestampIso = nowIso(),
+            freeUrlUsed = freeUrlUsed,
+            freeDownloadError = freeDownloadError
         )
         onPhase(CalibrationPhase.Done(r))
         return r
     }
+
+    private fun shortUrl(url: String): String = runCatching {
+        val u = java.net.URL(url)
+        "${u.protocol}://${u.host}${if (u.path.length > 20) u.path.take(20) + "…" else u.path}"
+    }.getOrDefault(url.take(40))
 }

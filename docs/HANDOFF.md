@@ -4,7 +4,7 @@
 
 ## 0) ابدأ من هنا
 
-> **خطة إعادة هيكلة الصيّاد (معتمدة 2026-12-27):** [`docs/redesign.md`](redesign.md) — محرك تشخيص المسارات. المرحلة الحالية: **Stage 0.0** — شاشة بوابة المعايرة (2.99.79، build أخضر، unit tests ✅، شاشة بالفصحى): `app/src/main/java/com/redteam/snitunnel/metergate/`. الدخول: الأدوات → المختبر → «بوابة المعايرة (Meter)». محجوبة من Lab لو `meter_gate.visible=false`. المرحلة 1a مقفولة لحد ما `planprofiles/602-02.json` يبقى موجود (PASS أو INCONCLUSIVE_FREE_PASS) أو يتسجّل #148 (FAIL). تفاصيل #147.
+> **خطة إعادة هيكلة الصيّاد (معتمدة 2026-12-27):** [`docs/redesign.md`](redesign.md) — محرك تشخيص المسارات. المرحلة الحالية: **Stage 0.0** — شاشة بوابة المعايرة (2.99.80، قابلة لتعديل URLs المجاني + verbose errors): `app/src/main/java/com/redteam/snitunnel/metergate/`. الدخول: الأدوات → المختبر → «بوابة المعايرة (Meter)». محجوبة من Lab لو `meter_gate.visible=false`. v2.99.79 رجّع DownloadFailed على web.vodafone.com.eg/en/home (noise=680B نظيف، counters متاحة)، فـ2.99.80 أضاف text field قابل للتعديل للـURLs + سبب الفشل الدقيق في النتيجة. المرحلة 1a مقفولة لحد ما `planprofiles/602-02.json` يبقى موجود (PASS أو INCONCLUSIVE_FREE_PASS) أو يتسجّل #148 (FAIL). تفاصيل #147.
 
 ### ترتيب القراءة
 0. **[`docs/REPORT.md`](REPORT.md) — التقرير المختصر:** التطبيق من جوه، والمشاكل المفتوحة بالترتيب، والخطوات الجاية. ابدأ بيه، وحدّثه لما الوضع يتغيّر.

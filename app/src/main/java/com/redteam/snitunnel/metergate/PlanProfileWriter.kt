@@ -35,12 +35,18 @@ object PlanProfileWriter {
             append("threshold=").append(fmtBytes(r.thresholdBytes)).append(", ")
             append("verdict=").append(r.verdict.name)
             r.error?.let { append(", error=").append(it.name) }
+            r.freeUrlUsed?.let { append(", freeUrlUsed=").append(it) }
+            r.freeDownloadError?.let { append(", freeDownloadError=").append(it) }
+            r.meteredDownloadError?.let { append(", meteredDownloadError=").append(it) }
         }
+        // الدومينات غير المحتسبة: الرابط اللي نجح لو فيه، وإلا قايمة الـURLs اللي اتجرّبت
+        val domains = r.freeUrlUsed?.let { listOf(domainFromUrl(it)) }
+            ?: CalibrationRunner.DEFAULT_FREE_URLS.map { domainFromUrl(it) }.distinct()
         val obj = JSONObject()
             .put("mcc", MCC)
             .put("mnc", MNC)
             .put("name", NAME)
-            .put("unmeteredDomains", JSONArray(listOf(domainFromUrl(CalibrationRunner.FREE_REF_URL))))
+            .put("unmeteredDomains", JSONArray(domains))
             .put("freeServices", JSONArray())
             .put("verifiedAt", r.timestampIso)
             .put("notes", notes)

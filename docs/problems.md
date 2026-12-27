@@ -36,7 +36,12 @@
   - **اختبارات (`app/src/test/.../metergate/CalibrationRunnerTest.kt`):** 11 حالة بما فيها الست الإلزامية من redesign.md §10 + fallback IP + counter reset + not-on-mobile + planprofile JSON.
   - **الـGate semantics (Ali §1):** PASS = TrafficStats بيعكس billing. FAIL = بيعدّ zero-rated كمان.
   - **جدول القرار (Ali §4):** free<threshold+metered pass=PASS · free<threshold+skipped/تحت الحد=INCONCLUSIVE_FREE_PASS (نكمل لـ1a) · free≥threshold=FAIL (STOP، #148).
-  - **المطلوب من علي:** تشغيل بيانات فودافون، قفل VPN، فتح الأدوات → المختبر → بوابة المعايرة، دوس «ابدأ المعايرة»، ابعت الـJSON.
+  - **المطلوب من علي:** تشغيل بيانات فودافون، قفل VPN، فتح الأدوات → المختبر → بوابة المعايرة، اضغط «ابدأ المعايرة»، ابعث الـJSON.
+- **تجربة v2.99.79 (علي، 2026-12-27 12:43 القاهرة) ⚠️ ERROR — DownloadFailed:**
+  - `noise=680B` (التليفون كان هادي تماماً، counters متاحة، الشبكة خلوية) ✓
+  - لكن تنزيل `https://web.vodafone.com.eg/en/home` فشل بالكامل — مفيش أي bytes
+  - السبب الدقيق مش ظاهر لأن v2.99.79 ماكانتش بتسجّل `DownloadOutcome.Failed.reason` في الـUI
+  - **تحديث v2.99.80:** أضاف text field قابل للتعديل في الشاشة للـfree URLs (سطر لكل رابط، الأسطر اللي تبدأ بـ# تُتجاهل)، بيتحفظ في SharedPreferences. القايمة الافتراضية: `web.vodafone.com.eg/en/home`, `web.vodafone.com.eg/`, `www.vodafone.com.eg/`, `http://web.vodafone.com.eg/en/home`. الـRunner بيجرّب كل URL بالترتيب. النتيجة بتعرض: `freeUrlUsed` (اللي نجح) + `freeDownloadError` (آخر فشل: `http_404 @ https://...` أو `io_UnknownHostException` أو `io_SSLHandshakeException`…) في UI وفي الـJSON.
 - **ملاحظة مرجع المعايرة:** `web.vodafone.com.eg` اتسجّل في #4 إنه فشل كـSNI لـVLESS. الاستخدام هنا مختلف (مرجع HTTP لقياس العدّاد، مش SNI للتونيل).
 
 ---

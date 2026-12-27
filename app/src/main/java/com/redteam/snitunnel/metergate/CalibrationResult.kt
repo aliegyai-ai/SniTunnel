@@ -35,7 +35,13 @@ data class CalibrationResult(
     val meteredDeltaBytes: Long?,
     val thresholdBytes: Long,
     val error: CalibrationError?,
-    val timestampIso: String
+    val timestampIso: String,
+    /** الـURL اللي نجح في تنزيل المرجع المجاني (null لو كله فشل). */
+    val freeUrlUsed: String? = null,
+    /** تفاصيل آخر فشل تنزيل للمرجع المجاني (http_404 / io_UnknownHostException …). */
+    val freeDownloadError: String? = null,
+    /** تفاصيل آخر فشل تنزيل للمرجع المحتسب (لو فشل). */
+    val meteredDownloadError: String? = null
 ) {
     /** PASS أو INCONCLUSIVE_FREE_PASS = planprofile يتكتب و1a تتفتح. */
     val okForGate: Boolean

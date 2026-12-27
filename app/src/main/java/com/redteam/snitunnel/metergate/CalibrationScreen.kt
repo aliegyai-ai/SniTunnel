@@ -7,6 +7,7 @@ package com.redteam.snitunnel.metergate
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,9 +16,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +32,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val PREFS_NAME = "metergate"
+private const val KEY_FREE_URLS = "free_urls"
+
+private fun prefs(ctx: Context): SharedPreferences =
+    ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+private fun loadFreeUrls(ctx: Context): String =
+    prefs(ctx).getString(KEY_FREE_URLS, null) ?: CalibrationRunner.DEFAULT_FREE_URLS.joinToString("\n")
+
+private fun saveFreeUrls(ctx: Context, text: String) {
+    prefs(ctx).edit().putString(KEY_FREE_URLS, text).apply()
+}
+
+private fun parseUrls(text: String): List<String> =
+    text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalibrationScreen(onBack: () -> Unit) {
@@ -39,6 +58,7 @@ fun CalibrationScreen(onBack: () -> Unit) {
     var running by remember { mutableStateOf(false) }
     var savedFile by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
+    var freeUrlsText by rememberSaveable { mutableStateOf(loadFreeUrls(ctx)) }
 
     val meterEnabled = remember { Features.meterEnabled(ctx) }
 
@@ -78,6 +98,23 @@ fun CalibrationScreen(onBack: () -> Unit) {
 
             Divider()
 
+            // قايمة URLs للمرجع المجاني — قابلة للتعديل والحفظ
+            FreeUrlsEditor(
+                text = freeUrlsText,
+                enabled = !running,
+                onChange = {
+                    freeUrlsText = it
+                    saveFreeUrls(ctx, it)
+                },
+                onReset = {
+                    val def = CalibrationRunner.DEFAULT_FREE_URLS.joinToString("\n")
+                    freeUrlsText = def
+                    saveFreeUrls(ctx, def)
+                }
+            )
+
+            Divider()
+
             PhaseCard(phase)
 
             val done = phase as? CalibrationPhase.Done
@@ -105,8 +142,13 @@ fun CalibrationScreen(onBack: () -> Unit) {
                         if (running) return@Button
                         running = true
                         savedFile = null
+                        val urls = parseUrls(freeUrlsText)
+                        if (urls.isEmpty()) {
+                            running = false
+                            return@Button
+                        }
                         job = scope.launch {
-                            val runner = defaultRunner(ctx) { newPhase ->
+                            val runner = defaultRunner(ctx, urls) { newPhase ->
                                 // onPhase بيتندار من coroutine تاني — الـstate update لازم على main
                                 scope.launch { phase = newPhase }
                             }
@@ -185,6 +227,19 @@ private fun ResultCard(r: CalibrationResult) {
                 r.meteredDeltaBytes == null -> "—"
                 else -> fmtKB(r.meteredDeltaBytes)
             })
+            r.freeUrlUsed?.let {
+                Row2("الرابط الذي نجح", it)
+            }
+            r.freeDownloadError?.let {
+                Spacer(Modifier.height(2.dp))
+                Text("تفاصيل فشل المرجع المجاني:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
+            r.meteredDownloadError?.let {
+                Spacer(Modifier.height(2.dp))
+                Text("تفاصيل فشل المرجع المحتسب:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
             r.error?.let {
                 Spacer(Modifier.height(4.dp))
                 Text("خطأ: ${errorLabel(it)}", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
@@ -256,7 +311,7 @@ private fun fmtKB(n: Long): String = when {
 }
 
 /** الـfactory الافتراضي — اختيار الـfallback DNS للـIP بتاع Cloudflare/example.com. */
-private fun defaultRunner(ctx: Context, onPhase: (CalibrationPhase) -> Unit): CalibrationRunner {
+private fun defaultRunner(ctx: Context, freeUrls: List<String>, onPhase: (CalibrationPhase) -> Unit): CalibrationRunner {
     val primary = OkHttpDownloader()
     val fallback = OkHttpDownloader(
         dnsMap = mapOf("example.com" to CalibrationRunner.METERED_REF_FALLBACK_IP)
@@ -267,7 +322,40 @@ private fun defaultRunner(ctx: Context, onPhase: (CalibrationPhase) -> Unit): Ca
         freeDownloader = primary,
         meteredPrimary = primary,
         meteredFallback = fallback,
+        freeUrls = freeUrls,
         onPhase = onPhase
     )
+}
+
+@Composable
+private fun FreeUrlsEditor(
+    text: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    onReset: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("روابط المرجع المجاني", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onReset, enabled = enabled) {
+                Icon(Icons.Outlined.Restore, null); Spacer(Modifier.width(4.dp)); Text("القيم الافتراضية")
+            }
+        }
+        Text(
+            "سطر لكل رابط. سيُجرَّب بالترتيب حتى ينجح أحدها في إرجاع البايتات. الأسطر الفارغة والأسطر التي تبدأ بـ# تُتجاهل.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = onChange,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 10,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+            label = { Text("URLs") }
+        )
+    }
 }
 
