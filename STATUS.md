@@ -2,7 +2,7 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-28 01:02** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-28 01:23** (توقيت القاهرة)
 
 ## الخلاصة
 
@@ -16,6 +16,7 @@
 
 ## ⚠️ تنبيهات
 
+- `route-diagnostics-engine`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52185064569).
 - `ui/chameleon-phase5`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619).
 - `ui/chameleon-harmony`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160).
 
@@ -23,7 +24,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.84 (217) | 2026-12-28 01:01 | fix: MeterV2Test smart-cast على userOverride.reason (#160) | +366 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52185064569) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.84 (217) | 2026-12-28 01:01 | fix: MeterV2Test smart-cast على userOverride.reason (#160) | +366 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52185064569) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
@@ -59,6 +60,17 @@
 ## آخر التعديلات على `route-diagnostics-engine`
 
 - 2026-12-28 01:01 · `74caef0` · fix: MeterV2Test smart-cast على userOverride.reason (#160)
+- 2026-12-28 00:33 · `a3d5fd2` · 2.99.84 (217): نفس المحتوى، رقم جديد بعد استهلاك 215 و216 في بنايات فاشلة
+- 2026-12-28 00:24 · `88756c6` · fix: SnscanProbeEngine compile — استبدال ifEmpty{continue} بـif-check (#159)
+- 2026-12-27 23:33 · `e425476` · 2.99.83: تثبيت توقيت اختبار صلاحية شهادة العميل فقط (#158)
+- 2026-12-27 23:23 · `87033ac` · 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157)
+- 2026-12-27 18:17 · `415ad59` · RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci]
+- 2026-12-27 18:16 · `990b845` · RDE Phase 4.5 tooling: generate-key + build-envelope + publish-gist + publish-doh (#156) [skip ci]
+- 2026-12-27 18:13 · `3aa655d` · 2.99.82: RDE Status Screen + Arabic fixes (#155)
+- 2026-12-27 17:57 · `3c8a65b` · RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (#154) [skip ci]
+- 2026-12-27 17:43 · `c6ed4df` · RDE Phase 4+4.5+5 contracts: إضافات Claude الأربعة (#153) [skip ci]
+- 2026-12-27 17:41 · `b30b046` · RDE Phase 2/3/4 contracts: HuntBrain + AddressStore + HuntPlan + HuntRunner + NetDoctor + ServerProbe (#152) [skip ci]
+- 2026-12-27 17:39 · `9bbfa07` · RDE Phase 1b.1: ProbeEngine contract + CI gate (#151) [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
