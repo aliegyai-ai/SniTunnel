@@ -27,11 +27,13 @@ import com.redteam.snitunnel.R
  * كل لون كلام اتقاس على الرملي: تباين 4.5 أو أكتر.
  */
 val CamoSand = Color(0xFFE6DCC3)       // الخلفية
-val CamoPaper = Color(0xFFEFE8D4)      // الكروت
-val CamoPaper2 = Color(0xFFDCD1B3)     // كروت أغمق شوية / حقول
+val CamoPaper = Color(0xFFF7F1E1)      // الكروت
+val CamoPaper2 = Color(0xFFEEE5CF)     // كروت أغمق شوية / حقول
 val CamoKhaki = Color(0xFFA89B6C)      // الخطوط والحدود
+val CamoDivider = Color(0xFFD8CCAE)    // الحدود الهادئة بين الكروت والسطور
+val CamoCream = Color(0xFFFFF8E6)      // الكتابة فوق الزيتوني
 val CamoOlive = Color(0xFF4B5A2A)      // اللون الأساسي
-val CamoOliveDim = Color(0xFFD6CCA6)   // خلفية الحاجة المختارة
+val CamoOliveDim = Color(0xFFDDD8B3)   // خلفية الحاجة المختارة
 val CamoInk = Color(0xFF2B2A1F)        // الكلام
 val CamoMuted = Color(0xFF625E36)      // الكلام الثانوي
 val CamoRed = Color(0xFFB23A1F)        // خطأ
@@ -60,11 +62,12 @@ val SigBg = CamoSand
 val SigSurface = CamoPaper
 val SigSurface2 = CamoPaper2
 val SigLine = CamoKhaki
+val SigDivider = CamoDivider
 val SigText = CamoInk
 val SigMuted = CamoMuted
 val SigLime = CamoOlive
 val SigLimeDim = CamoOliveDim
-val SigOnLime = CamoSand
+val SigOnLime = CamoCream
 
 val BrandPrimary = SigLime
 val BrandPrimaryDim = SigLimeDim
@@ -110,19 +113,19 @@ private val SniTunnelColors = lightColorScheme(
     surfaceVariant = SigSurface2,
     onSurfaceVariant = SigMuted,
     surfaceTint = Color.Transparent,
-    surfaceBright = SigSurface2,
+    surfaceBright = SigSurface,
     surfaceDim = SigBg,
     surfaceContainerLowest = SigBg,
     surfaceContainerLow = SigSurface,
     surfaceContainer = SigSurface,
     surfaceContainerHigh = SigSurface2,
-    surfaceContainerHighest = Color(0xFFD2C6A5),
+    surfaceContainerHighest = CamoOliveDim,
     inverseSurface = SigText,
     inverseOnSurface = SigBg,
     error = BrandError,
     onError = SigOnLime,
     outline = SigLine,
-    outlineVariant = SigLimeDim,
+    outlineVariant = SigDivider,
     scrim = Color(0x992B2A1F)
 )
 
@@ -132,12 +135,13 @@ private fun TextStyle.t() = copy(fontFamily = TitleFont, fontWeight = FontWeight
 private val SniTunnelTypography = Typography().let { b ->
     Typography(
         displayLarge = b.displayLarge.t(), displayMedium = b.displayMedium.t(), displaySmall = b.displaySmall.t(),
-        headlineLarge = b.headlineLarge.t(), headlineMedium = b.headlineMedium.t(),
-        headlineSmall = TextStyle(fontFamily = TitleFont, fontWeight = FontWeight.Normal, fontSize = 26.sp),
-        titleLarge = TextStyle(fontFamily = TitleFont, fontWeight = FontWeight.Normal, fontSize = 26.sp),   // 2.99.73: عنوان كل صفحة
-        titleMedium = TextStyle(fontFamily = CairoFont, fontWeight = FontWeight.Bold, fontSize = 15.sp),
-        titleSmall = b.titleSmall.r().copy(fontWeight = FontWeight.Bold),
-        bodyLarge = b.bodyLarge.r(), bodyMedium = b.bodyMedium.r().copy(fontSize = 14.sp), bodySmall = b.bodySmall.r().copy(fontSize = 13.sp, lineHeight = 19.sp),
+        headlineLarge = b.headlineLarge.r().copy(fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 36.sp),
+        headlineMedium = b.headlineMedium.r().copy(fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 34.sp),
+        headlineSmall = b.headlineSmall.r().copy(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 32.sp),
+        titleLarge = TextStyle(fontFamily = CairoFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 34.sp),
+        titleMedium = TextStyle(fontFamily = CairoFont, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 26.sp),
+        titleSmall = b.titleSmall.r().copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 23.sp),
+        bodyLarge = b.bodyLarge.r().copy(fontSize = 16.sp, lineHeight = 24.sp), bodyMedium = b.bodyMedium.r().copy(fontSize = 15.sp, lineHeight = 22.sp), bodySmall = b.bodySmall.r().copy(fontSize = 13.sp, lineHeight = 19.sp),
         labelLarge = b.labelLarge.r().copy(fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp), labelMedium = b.labelMedium.r().copy(fontSize = 13.sp, lineHeight = 19.sp),
         labelSmall = TextStyle(fontFamily = MonoFont, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.sp)
     )

@@ -37,14 +37,14 @@ import com.redteam.snitunnel.ui.theme.*
 
 /*
  * 2.99.73 — النسق الموحّد (المعاينة اللي علي وافق عليها، problems.md #143): كل صفحات التطبيق من نفس القطع دي.
- *  - كارت ورقي بزوايا 20 من غير برواز، والعنوان بره الكارت، وبين السطور خط رفيع فاتح.
- *  - زرار بزوايا 14، والمختار زيتوني. أصغر خط في التطبيق 13.
+ *  - كارت ورقي بزوايا 20 وحدود هادئة، والعنوان بره الكارت، وبين السطور خط رفيع فاتح.
+ *  - زرار بزوايا 18، والمختار زيتوني. أصغر خط في التطبيق 13.
  * الشاشات بتستوردها باسم Material نفسه (import … SigButton as Button)، فأي زرار أو كارت جديد بيطلع بنفس الشكل.
  */
 
 val CardShape = RoundedCornerShape(20.dp)
-val ButtonShape = RoundedCornerShape(14.dp)
-private val PadH = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+val ButtonShape = RoundedCornerShape(18.dp)
+private val PadH = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 
 @Composable
 fun SigButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = ButtonShape,
@@ -60,7 +60,7 @@ fun SigOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enable
 /** اختيار من كذا اختيار: المختار زيتوني */
 @Composable
 fun SigChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     val ink = when { selected -> SigOnLime; enabled -> SigText; else -> SigMuted }
     Box(modifier.widthIn(min = 50.dp).heightIn(min = 42.dp).clip(shape)
         .background(if (selected) SigLime.copy(alpha = if (enabled) 1f else 0.6f) else Color.Transparent)
@@ -72,7 +72,7 @@ fun SigChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Uni
 
 @Composable
 fun SigPlainCard(modifier: Modifier = Modifier, shape: Shape = CardShape, colors: CardColors = CardDefaults.cardColors(containerColor = SigSurface, contentColor = SigText),
-                 border: BorderStroke? = null, content: @Composable ColumnScope.() -> Unit) =
+                 border: BorderStroke? = BorderStroke(1.dp, SigDivider), content: @Composable ColumnScope.() -> Unit) =
     Card(modifier = modifier, shape = shape, colors = colors, border = border, content = content)
 
 // ---------- قسم وسطوره ----------
@@ -91,12 +91,12 @@ fun GroupTitle(title: String, info: String? = null, subtitle: String? = null) =
 /** مجموعة سطور: كل سطر بيرسم خط فوقه، والأول بيتقص مع حافة الكارت */
 @Composable
 fun SetGroup(title: String, info: String? = null, content: @Composable ColumnScope.() -> Unit) =
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (title.isNotBlank()) GroupTitle(title, info)
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(SigSurface)) { Column(Modifier.offset(y = (-1).dp), content = content) }
+        Column(Modifier.fillMaxWidth().clip(CardShape).background(SigSurface).border(1.dp, SigDivider, CardShape)) { Column(Modifier.offset(y = (-1).dp), content = content) }
     }
 
-private fun Modifier.topLine() = drawBehind { drawLine(SigLimeDim, Offset(0f, 0.5.dp.toPx()), Offset(size.width, 0.5.dp.toPx()), 1.dp.toPx()) }
+private fun Modifier.topLine() = drawBehind { drawLine(SigDivider, Offset(0f, 0.5.dp.toPx()), Offset(size.width, 0.5.dp.toPx()), 1.dp.toPx()) }
 
 /** أي محتوى جوه المجموعة */
 @Composable
@@ -148,7 +148,7 @@ fun SetPick(title: String, value: String, options: List<Opt>, custom: Boolean = 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickOne(title: String, value: String, options: List<Opt>, custom: Boolean, keyboard: KeyboardType, valid: (String) -> Boolean, close: () -> Unit, pick: (String) -> Unit) =
-    ModalBottomSheet(onDismissRequest = close, containerColor = SigSurface2) {
+    ModalBottomSheet(onDismissRequest = close, containerColor = SigSurface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
             options.forEach { o -> PickLine(o.title, o.subtitle?.takeIf { it != o.title }, o.value == value) { pick(o.value) } }
@@ -182,7 +182,7 @@ fun PickLine(title: String, sub: String?, selected: Boolean, onClick: () -> Unit
 /** عنوان قسم مقفول بيتفتح بالدوس («متقدم»، «المختبر») */
 @Composable
 fun FoldRow(title: String, sub: String?, open: Boolean, modifier: Modifier = Modifier, toggle: () -> Unit) =
-    Row(modifier.fillMaxWidth().clip(CardShape).border(2.dp, SigLine, CardShape).clickable(onClickLabel = if (open) "إغلاق" else "فتح", role = Role.Button, onClick = toggle)
+    Row(modifier.fillMaxWidth().clip(CardShape).background(SigSurface).border(1.dp, SigDivider, CardShape).clickable(onClickLabel = if (open) "إغلاق" else "فتح", role = Role.Button, onClick = toggle)
         .semantics { stateDescription = if (open) "مفتوح" else "مغلق" }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SetText(title, sub, SigMuted)
@@ -192,7 +192,7 @@ fun FoldRow(title: String, sub: String?, open: Boolean, modifier: Modifier = Mod
 /** صفحة أداة لسه مالهاش نتيجة: حرباية وجملة بدل فراغ */
 @Composable
 fun IdleNote(title: String, text: String) =
-    Row(Modifier.fillMaxWidth().clip(CardShape).background(SigSurface).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().clip(CardShape).background(SigSurface).border(1.dp, SigDivider, CardShape).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         ChameleonIcon(ChameleonArt.KhakiSkin, Modifier.size(74.dp, 50.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)

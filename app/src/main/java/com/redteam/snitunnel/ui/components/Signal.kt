@@ -54,7 +54,7 @@ fun Modifier.riseIn(index: Int = 0): Modifier = composed {
     graphicsLayer { alpha = p.value; translationY = (1f - p.value) * dy }
 }
 
-/** الكارت الموحّد (2.99.73): ورقي بزوايا 20 من غير برواز. [border] غير الافتراضي = حالة تستاهل برواز (خطأ/تحذير) */
+/** الكارت الموحّد: ورقي بزوايا 20 وحد خفيف. [border] غير الافتراضي = حالة تستاهل برواز أوضح. */
 @Composable
 fun SigCard(
     modifier: Modifier = Modifier,
@@ -65,7 +65,7 @@ fun SigCard(
     val shape = CardShape
     val line = if (border == SigLine) Color.Transparent else border
     val m = modifier.then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
-    Surface(shape = shape, color = SigSurface, border = if (line == Color.Transparent) null else BorderStroke(2.dp, line), modifier = m) {
+    Surface(shape = shape, color = SigSurface, border = if (line == Color.Transparent) BorderStroke(1.dp, SigDivider) else BorderStroke(2.dp, line), modifier = m) {
         Column(content = content)
     }
 }
@@ -225,34 +225,34 @@ fun SettingsGlyph(desc: String, color: Color = SigText, modifier: Modifier = Mod
 }
 
 /**
- * الشريط السفلي (3.0 — التمويه): رملي بخط حبر فوقه، واللي مختار حبر وعريض وفوقه شريط زيتوني.
+ * الشريط السفلي: ورقي بحد رملي خفيف؛ خلفية زيتونية فاتحة للعنصر المختار.
  * [connecting]: رادار «اتصال» بيلف · [connected]: نقطة زيتوني صغيرة على «اتصال».
  */
 @Composable
 fun SigNavBar(items: List<NavItem>, selected: String?, connecting: Boolean = false, connected: Boolean = false,
               onClick: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(SigBg)) {
-        Box(Modifier.fillMaxWidth().height(2.dp).background(SigText))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
+    Column(Modifier.fillMaxWidth().background(SigSurface)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(SigDivider))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 5.dp)) {
             items.forEach { item ->
                 val on = item.route == selected
                 val col by animateColorAsState(if (on) SigText else SigMuted, tween(220), label = "nav")
-                val bar by animateDpAsState(if (on) 28.dp else 0.dp, tween(260), label = "bar")
+                val fill by animateColorAsState(if (on) SigLimeDim else Color.Transparent, tween(220), label = "navFill")
                 val scale by animateFloatAsState(if (on) 1.06f else 1f, spring(dampingRatio = 0.55f), label = "sc")
                 Column(
-                    Modifier.weight(1f).heightIn(min = 62.dp)
+                    Modifier.weight(1f).padding(horizontal = 3.dp).heightIn(min = 62.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(fill)
                         .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null) { onClick(item.route) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(Modifier.width(bar).height(3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp)).background(SigLime))
                     Spacer(Modifier.height(8.dp))
                     Box {
                         NavIcon(item.glyph, col, selected = on, spin = item.glyph == NavGlyph.RADAR && connecting,
                             modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
                         if (item.glyph == NavGlyph.RADAR && connected && !connecting)
                             Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(7.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape).background(SigBg).padding(1.5.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape).background(SigSurface).padding(1.5.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape).background(SigLime))
                     }
                     Spacer(Modifier.height(4.dp))

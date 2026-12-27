@@ -2,6 +2,7 @@
 <resources>
     <!-- 2.99.34: ألوان التمويه (كانت بنفسجي وأسود من ثيم Signal القديم) -->
     <color name="camo_sand">#E6DCC3</color>
+    <color name="camo_paper">#F7F1E1</color>
     <color name="camo_ink">#2B2A1F</color>
     <color name="camo_olive">#4B5A2A</color>
 </resources>
