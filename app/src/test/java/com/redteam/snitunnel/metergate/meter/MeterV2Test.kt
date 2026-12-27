@@ -258,8 +258,9 @@ class MeterV2Test {
         assertNotNull(imported)
         assertEquals(Verdict.UserVerified, imported!!.verdict)
         assertEquals(VerdictSource.User, imported.verdictSource)
-        assertEquals("ali", imported.userOverride!!.by)
-        assertEquals("test", imported.userOverride.reason)
+        val userOverride = checkNotNull(imported.userOverride)
+        assertEquals("ali", userOverride.by)
+        assertEquals("test", userOverride.reason)
         assertEquals(mapOf("http.code" to 200L), imported.raw)
     }
 
