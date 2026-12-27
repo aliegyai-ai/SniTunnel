@@ -1,4 +1,5 @@
 {
   "meter.enabled": false,
-  "meter_gate.visible": true
+  "meter_gate.visible": true,
+  "billing_manual.enabled": false
 }

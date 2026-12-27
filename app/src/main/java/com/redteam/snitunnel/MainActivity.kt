@@ -235,6 +235,7 @@ fun AppNav() {
             composable("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }) }
             composable("lab/scanner") { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) }
             composable("lab/metergate") { com.redteam.snitunnel.metergate.CalibrationScreen(onBack = { nav.popBackStack() }) }   // Stage 0.0 — redesign.md §3.4
+            composable("lab/meter") { com.redteam.snitunnel.metergate.meter.MeterScreen(onBack = { nav.popBackStack() }) }   // Stage 0.3 — Meter v2 observation tool
             composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             composable("settings") {
