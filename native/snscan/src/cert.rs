@@ -169,6 +169,12 @@ mod tests {
         let p256 = ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"];
         let (p, other) = (Pki::new("chain", "DNS:a.example", &p256), Pki::new("chain2", "DNS:a.example", &p256));
         let der = |p: &Pki, f: &str| vec![CertificateDer::from_pem_file(p.dir.join(f)).unwrap().to_vec()];
+        // شهادة بتوقّع نفسها، وشهادة عميل بنفس الاسم من نفس الجهة
+        let sh = |a: &[&str]| assert!(Command::new("openssl").current_dir(&p.dir).args(a).output().unwrap().status.success());
+        sh(&["req", "-x509", "-new", "-key", "leaf.key", "-days", "2", "-subj", "/CN=a.example", "-addext", "subjectAltName=DNS:a.example", "-out", "self.pem"]);
+        std::fs::write(p.dir.join("ext2"), "basicConstraints=CA:FALSE\nextendedKeyUsage=clientAuth\nsubjectAltName=DNS:a.example\n").unwrap();
+        sh(&["x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-set_serial", "9", "-sha256", "-days", "2", "-extfile", "ext2", "-out", "client.pem"]);
+        // خذ وقت المقارنة بعد إصدار جميع الشهادات كي يختبر رفض شهادة العميل نوعها فعلاً.
         let (roots, now, day) = (p.roots(), UnixTime::now(), 86_400);
         let at = |d: i64| UnixTime::since_unix_epoch(Duration::from_secs((now.as_secs() as i64 + d * day) as u64));
         let leaf = der(&p, "leaf.pem");
@@ -182,12 +188,7 @@ mod tests {
         err(roots.verify_at("a.example", &[], now), "no certificate");
         let mut spoiled = leaf.clone(); let n = spoiled[0].len(); spoiled[0][n - 9] ^= 1;
         err(roots.verify_at("a.example", &spoiled, now), "");
-        // شهادة بتوقّع نفسها، وشهادة عميل بنفس الاسم من نفس الجهة
-        let sh = |a: &[&str]| assert!(Command::new("openssl").current_dir(&p.dir).args(a).output().unwrap().status.success());
-        sh(&["req", "-x509", "-new", "-key", "leaf.key", "-days", "2", "-subj", "/CN=a.example", "-addext", "subjectAltName=DNS:a.example", "-out", "self.pem"]);
         err(roots.verify_at("a.example", &der(&p, "self.pem"), now), "");
-        std::fs::write(p.dir.join("ext2"), "basicConstraints=CA:FALSE\nextendedKeyUsage=clientAuth\nsubjectAltName=DNS:a.example\n").unwrap();
-        sh(&["x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-set_serial", "9", "-sha256", "-days", "2", "-extfile", "ext2", "-out", "client.pem"]);
         err(roots.verify_at("a.example", &der(&p, "client.pem"), now), "Eku");
         assert_eq!(roots.verify_at("a.example", &leaf, now), Ok(()));
         err(roots.verify_at("b.example", &leaf, now), "another name");   // المحفوظ للاسم ده بس
