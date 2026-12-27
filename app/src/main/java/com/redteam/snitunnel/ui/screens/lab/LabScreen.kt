@@ -61,7 +61,7 @@ val LAB_TOOLS = listOf(
     LabTool(PRUNE_ROUTE, "التقليم", "ما لم تستخدمه من الأدوات والطرق، وإخفاؤه", Icons.Outlined.ContentCut, com.redteam.snitunnel.ui.theme.Tone.Slate),   // 2.99.48
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
     // Stage 0.0 (docs/redesign.md §3.4) — بوابة معايرة Meter. مخفية لو meter_gate.visible=false.
-    LabTool("lab/metergate", "بوابة المعايرة (Meter)", "تجربة لمرة واحدة: هل TrafficStats بيعكس باقة المشغل؟ (قبل المرحلة 1a)", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
+    LabTool("lab/metergate", "بوابة المعايرة (Meter)", "تجربة لمرة واحدة: هل تعكس TrafficStats باقة المشغل؟ (قبل المرحلة 1a)", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
 )
 
 /** 2.99.62: الأسئلة الأربعة وترتيب أدواتها (زي المعاينة). العناوين كلها مكانها «الصيّاد» */

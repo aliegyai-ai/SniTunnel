@@ -5,7 +5,10 @@ package com.redteam.snitunnel.metergate
 // metergate exception — calibration gate, Stage 0.0, removed at Stage 1b.
 
 import kotlinx.coroutines.delay
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 /** مراحل التشغيل — بتبعتها الـUI لأظهار شريط التقدم. */
 sealed class CalibrationPhase {
@@ -42,15 +45,21 @@ class CalibrationRunner(
     private val meteredTimeoutMs: Long = 120_000L,
     private val deviceBusyLimitBytes: Long = 30_000L,
     private val minThresholdBytes: Long = 50_000L,
-    private val nowIso: () -> String = { Instant.now().toString() },
+    private val nowIso: () -> String = ::defaultIso,
     private val onPhase: (CalibrationPhase) -> Unit = {}
 ) {
 
     companion object {
         const val FREE_REF_URL = "https://web.vodafone.com.eg/en/home"
         const val METERED_REF_URL = "https://example.com/"
-        /** speedtest IP — بنعدي عليه بـSNI = example.com (dnsMap في Downloader). */
+        /** speedtest IP — نعدّي عليه بـSNI = example.com (dnsMap في Downloader). */
         const val METERED_REF_FALLBACK_IP = "104.17.148.22"
+
+        private fun defaultIso(): String {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("UTC")
+            return fmt.format(Date())
+        }
     }
 
     suspend fun run(): CalibrationResult {

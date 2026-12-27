@@ -63,14 +63,14 @@ fun CalibrationScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                "تجربة لمرة واحدة بتقيس هل TrafficStats بيعكس باقة المشغل ولا بيعدّ كل حاجة. " +
-                "اقفل الواي فاي، شغّل بيانات فودافون، اقفل أي VPN، وابعد عن الاستخدام أثناء القياس.",
+                "تجربة لمرة واحدة تقيس ما إذا كانت TrafficStats تعكس باقة المشغل أم تحسب كل شيء. " +
+                "أغلق شبكة الواي فاي، فعّل بيانات فودافون، أغلق أي VPN، وابتعد عن الاستخدام أثناء القياس.",
                 fontSize = 14.sp
             )
 
             if (!meterEnabled) {
                 Text(
-                    "ملاحظة: meter.enabled=false (الوضع الصحيح للمرحلة 0.0). الشاشة بتجري قياس بس — ماتكتبش في Meter الحقيقي.",
+                    "ملاحظة: meter.enabled=false (الوضع الصحيح للمرحلة 0.0). الشاشة تجري القياس فقط — لا تكتب في Meter الحقيقي.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -92,7 +92,7 @@ fun CalibrationScreen(onBack: () -> Unit) {
                 )
                 if (done.result.verdict == Verdict.FAIL) {
                     Text(
-                        "FAIL = TrafficStats بيعدّ الحركة غير المحتسبة. Meter design محتاج إعادة نظر قبل المرحلة 1a — سجّل #148 في problems.md قبل أي كمل.",
+                        "FAIL = TrafficStats يحسب الحركة غير المحتسبة. تصميم Meter يحتاج إعادة نظر قبل المرحلة 1a — سجّل #148 في problems.md قبل الاستمرار.",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -140,7 +140,7 @@ private fun PhaseCard(p: CalibrationPhase) {
         CalibrationPhase.ValidatingNet -> { title = "التحقق من الشبكة..."; subtitle = ""; showBar = true }
         is CalibrationPhase.MeasuringNoise -> {
             title = "قياس الضوضاء (${p.remainingSec} ثانية)"
-            subtitle = "استنى، سيب التليفون هادي — اقفل التطبيقات لو مفتوحة."
+            subtitle = "انتظر، دع الهاتف ساكناً — أغلق التطبيقات إن كانت مفتوحة."
             showBar = true
         }
         is CalibrationPhase.FreeRef -> {
@@ -153,7 +153,7 @@ private fun PhaseCard(p: CalibrationPhase) {
             subtitle = "example.com${if (p.fallbackActive) " (via ${CalibrationRunner.METERED_REF_FALLBACK_IP})" else ""} · ${fmtKB(p.bytes)}"
             showBar = true
         }
-        CalibrationPhase.Settling -> { title = "استقرار العدّاد (8 ثواني)"; subtitle = "ثبات meter flush قبل القراءة التانية."; showBar = true }
+        CalibrationPhase.Settling -> { title = "استقرار العدّاد (8 ثواني)"; subtitle = "ثبات meter flush قبل القراءة الثانية."; showBar = true }
         is CalibrationPhase.Done -> { title = "النتيجة"; subtitle = verdictLabel(p.result.verdict); showBar = false }
     }
 
@@ -220,7 +220,7 @@ private fun SaveAndCopyRow(
         }
     }
     if (savedPath != null) {
-        Text("اتحفظ في: $savedPath", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("حُفظ في: $savedPath", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -233,20 +233,20 @@ private fun Row2(label: String, value: String) {
 }
 
 private fun verdictLabel(v: Verdict): String = when (v) {
-    Verdict.PASS -> "PASS — المرجع مجاني والمرجع المحتسب محتسب ✅"
-    Verdict.INCONCLUSIVE_FREE_PASS -> "INCONCLUSIVE — المرجع المجاني مرّ، المحتسب ما تأكدش (نكمل لـ1a مع ملاحظة)"
-    Verdict.FAIL -> "FAIL — TrafficStats بيعدّ كل حاجة، Meter design محتاج إعادة نظر ⛔"
-    Verdict.ERROR -> "ERROR — البوابة ما قدرتش تجري"
+    Verdict.PASS -> "PASS — المرجع المجاني مجاني والمرجع المحتسب محتسب ✅"
+    Verdict.INCONCLUSIVE_FREE_PASS -> "INCONCLUSIVE — المرجع المجاني مرّ، والمحتسب لم يتأكد (نستمر إلى 1a مع ملاحظة)"
+    Verdict.FAIL -> "FAIL — TrafficStats يحسب كل شيء، تصميم Meter يحتاج إعادة نظر ⛔"
+    Verdict.ERROR -> "ERROR — البوابة لم تستطع العمل"
 }
 
 private fun errorLabel(e: CalibrationError): String = when (e) {
-    CalibrationError.NotCellular -> "النت مش خلوي (واي فاي أو VPN)"
-    CalibrationError.CounterUnavailable -> "TrafficStats مش متاح على الجهاز ده"
-    CalibrationError.CounterReset -> "العدّاد اترجع (reset/rollover)"
-    CalibrationError.NotOnMobile -> "الحركة بتعدي من iface تاني، مش الخلوي"
-    CalibrationError.DeviceBusy -> "التليفون مش هادي — اقفل التطبيقات الخلفية"
-    CalibrationError.DownloadFailed -> "تنزيل المرجع المجاني فشل"
-    CalibrationError.Inconclusive -> "النتيجة مش حاسمة"
+    CalibrationError.NotCellular -> "الاتصال ليس خلوياً (واي فاي أو VPN)"
+    CalibrationError.CounterUnavailable -> "TrafficStats غير متاح على هذا الجهاز"
+    CalibrationError.CounterReset -> "العدّاد أُعيد تعيينه (reset/rollover)"
+    CalibrationError.NotOnMobile -> "الحركة تمرّ من واجهة أخرى، لا من الخلوي"
+    CalibrationError.DeviceBusy -> "الهاتف غير ساكن — أغلق التطبيقات الخلفية"
+    CalibrationError.DownloadFailed -> "فشل تنزيل المرجع المجاني"
+    CalibrationError.Inconclusive -> "النتيجة غير حاسمة"
 }
 
 private fun fmtKB(n: Long): String = when {
