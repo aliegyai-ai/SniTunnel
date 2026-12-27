@@ -2,7 +2,7 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-28 00:34** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-28 00:46** (توقيت القاهرة)
 
 ## الخلاصة
 
@@ -59,6 +59,17 @@
 ## آخر التعديلات على `route-diagnostics-engine`
 
 - 2026-12-28 00:33 · `a3d5fd2` · 2.99.84 (217): نفس المحتوى، رقم جديد بعد استهلاك 215 و216 في بنايات فاشلة
+- 2026-12-28 00:24 · `88756c6` · fix: SnscanProbeEngine compile — استبدال ifEmpty{continue} بـif-check (#159)
+- 2026-12-27 23:33 · `e425476` · 2.99.83: تثبيت توقيت اختبار صلاحية شهادة العميل فقط (#158)
+- 2026-12-27 23:23 · `87033ac` · 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157)
+- 2026-12-27 18:17 · `415ad59` · RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci]
+- 2026-12-27 18:16 · `990b845` · RDE Phase 4.5 tooling: generate-key + build-envelope + publish-gist + publish-doh (#156) [skip ci]
+- 2026-12-27 18:13 · `3aa655d` · 2.99.82: RDE Status Screen + Arabic fixes (#155)
+- 2026-12-27 17:57 · `3c8a65b` · RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (#154) [skip ci]
+- 2026-12-27 17:43 · `c6ed4df` · RDE Phase 4+4.5+5 contracts: إضافات Claude الأربعة (#153) [skip ci]
+- 2026-12-27 17:41 · `b30b046` · RDE Phase 2/3/4 contracts: HuntBrain + AddressStore + HuntPlan + HuntRunner + NetDoctor + ServerProbe (#152) [skip ci]
+- 2026-12-27 17:39 · `9bbfa07` · RDE Phase 1b.1: ProbeEngine contract + CI gate (#151) [skip ci]
+- 2026-12-27 17:35 · `1d6ac14` · RDE Phase 0.2: golden classification tests (#150) [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
