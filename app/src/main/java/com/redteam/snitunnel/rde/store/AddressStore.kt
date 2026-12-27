@@ -67,13 +67,13 @@ data class PlanProfile(
 // ---- stub ----
 class NotYetWiredAddressStore : AddressStore {
     override fun candidates(net: NetId, kind: CandidateKind): List<Candidate> =
-        throw NotImplementedError("AddressStore.candidates: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("AddressStore.candidates: المرحلة 2 لم تُوصل بعد")
     override fun record(net: NetId, candidate: Candidate, outcome: Outcome): Unit =
-        throw NotImplementedError("AddressStore.record: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("AddressStore.record: المرحلة 2 لم تُوصل بعد")
     override fun ranked(net: NetId): List<Candidate> =
-        throw NotImplementedError("AddressStore.ranked: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("AddressStore.ranked: المرحلة 2 لم تُوصل بعد")
     override fun db(): HostsDb =
-        throw NotImplementedError("AddressStore.db: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("AddressStore.db: المرحلة 2 لم تُوصل بعد")
     override fun profile(net: NetId): PlanProfile? =
-        throw NotImplementedError("AddressStore.profile: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("AddressStore.profile: المرحلة 2 لم تُوصل بعد")
 }

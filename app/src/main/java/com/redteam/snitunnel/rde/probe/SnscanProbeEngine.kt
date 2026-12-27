@@ -106,7 +106,7 @@ class SnscanProbeEngine(
     // snscan ما عندهاش command اسمه "speed" في الـv0.3.0 — بنرجّع 0.0 لحد ما
     // snscan v2 (feature flag snscan.v2.enabled) تضيف "speed". التفاصيل في rde-migration.md §1b.2.
     override suspend fun speed(target: IP, cfg: SpeedCfg): Mbps {
-        emit(ProbeEvent.Skipped("speed", "snscan speed لسه مش موجود؛ iperf3 لسه بيُستخدم"))
+        emit(ProbeEvent.Skipped("speed", "أمر snscan speed غير متاح؛ iperf3 لا يزال مستخدماً"))
         return Mbps(0.0)
     }
 

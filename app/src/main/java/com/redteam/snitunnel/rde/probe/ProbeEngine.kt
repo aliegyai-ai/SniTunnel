@@ -87,13 +87,13 @@ object ProbeLimits {
 // stub الحالي بيرمي NotImplementedError عشان أي استخدام خاطئ قبل الـimpl يفشل بوضوح.
 class NotYetWiredProbeEngine : ProbeEngine {
     override suspend fun dns(names: List<String>, resolver: Resolver): Map<String, List<IP>> =
-        throw NotImplementedError("ProbeEngine.dns: SnscanProbeEngine لسه مش موصّل (Phase 1b)")
+        throw NotImplementedError("ProbeEngine.dns: SnscanProbeEngine لم يُوصل بعد (Phase 1b)")
     override suspend fun cf(targets: List<IP>, port: Int): List<Edge> =
-        throw NotImplementedError("ProbeEngine.cf: SnscanProbeEngine لسه مش موصّل (Phase 1b)")
+        throw NotImplementedError("ProbeEngine.cf: SnscanProbeEngine لم يُوصل بعد (Phase 1b)")
     override suspend fun tls(targets: List<IP>, sni: String, opts: TlsOpts): Map<IP, TlsResult> =
-        throw NotImplementedError("ProbeEngine.tls: SnscanProbeEngine لسه مش موصّل (Phase 1b)")
+        throw NotImplementedError("ProbeEngine.tls: SnscanProbeEngine لم يُوصل بعد (Phase 1b)")
     override suspend fun quic(targets: List<IP>): Map<IP, Reach> =
-        throw NotImplementedError("ProbeEngine.quic: SnscanProbeEngine لسه مش موصّل (Phase 1b)")
+        throw NotImplementedError("ProbeEngine.quic: SnscanProbeEngine لم يُوصل بعد (Phase 1b)")
     override suspend fun speed(target: IP, cfg: SpeedCfg): Mbps =
-        throw NotImplementedError("ProbeEngine.speed: SnscanProbeEngine لسه مش موصّل (Phase 1b)")
+        throw NotImplementedError("ProbeEngine.speed: SnscanProbeEngine لم يُوصل بعد (Phase 1b)")
 }

@@ -42,12 +42,12 @@ class MultipathCfg(
 // stub
 class NotYetWiredMultipathDispatcher : MultipathDispatcher {
     override suspend fun addPath(active: ActiveTransport, weight: Double): Unit =
-        throw NotImplementedError("Multipath: 5 لسه مش موصّلة")
+        throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
     override suspend fun removePath(transportId: String): Unit =
-        throw NotImplementedError("Multipath: 5 لسه مش موصّلة")
+        throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
     override suspend fun assign(flow: FlowHint): String? =
-        throw NotImplementedError("Multipath: 5 لسه مش موصّلة")
+        throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
     override suspend fun reportBytes(transportId: String, bytes: Long): Unit =
-        throw NotImplementedError("Multipath: 5 لسه مش موصّلة")
+        throw NotImplementedError("Multipath: 5 لم تُوصل بعد")
     override fun paths(): List<PathStatus> = emptyList()
 }

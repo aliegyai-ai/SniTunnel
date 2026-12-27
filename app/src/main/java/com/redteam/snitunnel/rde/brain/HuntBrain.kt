@@ -53,9 +53,9 @@ data class Scored(
 // ---- stub ----
 class NotYetWiredHuntBrain : HuntBrain {
     override fun rank(net: NetId, arms: List<Arm>, ctx: Ctx): List<Scored> =
-        throw NotImplementedError("HuntBrain.rank: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("HuntBrain.rank: المرحلة 2 لم تُوصل بعد")
     override fun learn(net: NetId, arm: Arm, stage: Stage, ok: Boolean): Unit =
-        throw NotImplementedError("HuntBrain.learn: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("HuntBrain.learn: المرحلة 2 لم تُوصل بعد")
     override fun insight(net: NetId): String =
-        throw NotImplementedError("HuntBrain.insight: المرحلة 2 لسه مش موصّلة")
+        throw NotImplementedError("HuntBrain.insight: المرحلة 2 لم تُوصل بعد")
 }

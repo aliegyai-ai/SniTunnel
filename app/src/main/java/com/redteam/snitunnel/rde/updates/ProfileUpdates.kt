@@ -52,9 +52,9 @@ object UpdatesTrustedKey {
 
 // stub
 class NotYetWiredProfileUpdates : ProfileUpdates {
-    override suspend fun check(): UpdateCheck = UpdateCheck.CheckFailed("5 لسه مش موصّلة")
+    override suspend fun check(): UpdateCheck = UpdateCheck.CheckFailed("5 لم تُوصل بعد")
     override suspend fun apply(bundle: ProfileBundle): ApplyResult =
-        throw NotImplementedError("ProfileUpdates: 5 لسه مش موصّلة")
+        throw NotImplementedError("ProfileUpdates: 5 لم تُوصل بعد")
     override fun currentVersion(): Long = 0L
     override fun lastCheckAt(): Long = 0L
 }

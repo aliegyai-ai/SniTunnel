@@ -83,5 +83,5 @@ class NotYetWiredRendezvousMesh : RendezvousMesh {
         GithubGistSource(),
     )
     override suspend fun discover(): List<EndpointRecord> =
-        throw NotImplementedError("RendezvousMesh: 4.5 لسه مش موصّلة")
+        throw NotImplementedError("RendezvousMesh: 4.5 لم تُوصل بعد")
 }

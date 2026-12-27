@@ -32,7 +32,7 @@ sealed class State {
 class NotYetWiredHuntRunner : HuntRunner {
     private var s: State = State.Idle
     override fun start(ctx: RunnerCtx, serverKey: String, mode: Mode, budget: Budget) {
-        throw NotImplementedError("HuntRunner.start: المرحلة 3 لسه مش موصّلة")
+        throw NotImplementedError("HuntRunner.start: المرحلة 3 لم تُوصل بعد")
     }
     override fun stop() { s = State.Idle }
     override fun state(): State = s

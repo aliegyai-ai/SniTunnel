@@ -51,6 +51,26 @@
 
 ---
 
+### 155. RDE Status Screen + Arabic fixes + 2.99.82 (2026-12-27) ⚠️ APK في البناء
+- **اللي اتعمل:**
+  - `ui/screens/lab/RdeStatusScreen.kt` — شاشة في المختبر، route `lab/rde`، أيقونة Hub. بتعرض 12 مرحلة فرعية مع state (Ready/Scaffold/Contract/Blocked/Pending)، لكل واحدة legend ملوّن ووصف.
+  - `ui/screens/lab/LabScreen.kt` — تابت جديد `lab/rde` اتضاف للـLAB_TOOLS + LAB_ROUTES.
+  - `MainActivity.kt` — composable جديد لـ`lab/rde` → `RdeStatusScreen`.
+  - **Arabic fixes:** كل الـstubs في rde/ غُيّرت رسايل الخطأ من «لسه مش موصّلة» لـ«لم تُوصل بعد»، ومن «مقفولة» لـ«محجوبة»، ومن «بتحديثات» لـ«مع تحديثات». 25 سطر مخالف → 0.
+  - `check_arabic.py ✅` + `ci_no_socket.sh ✅`.
+  - `app/build.gradle`: versionCode 215 → versionName 2.99.82.
+- **اللي هيحصل بعد الـ push:**
+  - CI يبني APK (مش `[quick]` → بناء كامل + اختبارات).
+  - Pre-release باسم `v2.99.82-test` (Obtainium بيتجاهلها افتراضياً، لو مفعّل الإصدارات التجريبية يشوفها).
+- **المطلوب من علي:**
+  1. سطّب 2.99.82 من Obtainium (أو من [Releases](https://github.com/aliegyai-ai/SniTunnel/releases) مباشرة).
+  2. افتح «المختبر» → تحت تجارب → «محرك تشخيص المسارات».
+  3. تأكّد إن الـ12 مرحلة بتظهر بألوانها الصحيحة.
+- **فايدة الشاشة:** عرض شفّاف عن كل اللي في فرع `route-diagnostics-engine`. مش بتشغّل أي كود إضافي — عرض فقط. أي phase بدون تنفيذ بيبقى state=Contract أو Scaffold.
+- **بعد ده:** تطوير MASQUE protocol (H3 CONNECT-UDP) + توليد Ed25519 key للـRendezvous + نشر أول envelope.
+
+---
+
 ### 154. RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (2026-12-27) ⚠️ شغّال في المعمل، لسه متجرّبش على الموبايل
 - **السياق:** علي قال «اعمل ال٣» بعد ما حددت 3 implementations مقترحة (1b.2، 4 MASQUE، 4.5 Rendezvous). الـ3 اتعملوا في الـcommit ده.
 

@@ -64,6 +64,8 @@ val LAB_TOOLS = listOf(
     LabTool("lab/metergate", "بوابة المعايرة (Meter)", "تجربة لمرة واحدة: هل تعكس TrafficStats باقة المشغل؟ (قبل المرحلة 1a)", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
     // Stage 0.3 (docs/redesign.md §3 v2) — Meter v2 observation tool
     LabTool("lab/meter", "Meter v2", "أداة مراقبة: 3 منهجيات + تاريخ + تجاوز + محاكاة. مخفية لو meter_gate.visible=false.", Icons.Outlined.Insights, com.redteam.snitunnel.ui.theme.Tone.Plum),
+    // RDE — route-diagnostics-engine branch status screen
+    LabTool("lab/rde", "محرك تشخيص المسارات", "حالة إعادة هيكلة الصيّاد: المراحل الجاهزة، الهياكل، والعقود (فرع route-diagnostics-engine)", Icons.Outlined.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal),
 )
 
 /** 2.99.62: الأسئلة الأربعة وترتيب أدواتها (زي المعاينة). العناوين كلها مكانها «الصيّاد» */
@@ -122,7 +124,7 @@ fun LabScreen(onOpen: (String) -> Unit) {
     }
 }
 
-private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/metergate", "lab/meter")
+private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/metergate", "lab/meter", "lab/rde")
 
 /** صف الأداة: القراءة لو فيه، وإلا وصف قصير. اللون للحاجة اللي محتاجة نظرة بس */
 private fun row(t: LabTool, p: ToolPulse.Pulse?, loud: Pair<Int, Int>, share: com.redteam.snitunnel.net.TunnelShare.State, new: Boolean): com.redteam.snitunnel.ui.components.ToolRow {
