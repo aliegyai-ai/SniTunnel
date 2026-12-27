@@ -2,16 +2,16 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-27 23:40** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-27 23:48** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.83** (versionCode 216)، آخر تعديل 2026-12-27 23:33.
-  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
+- **أحدث شغل:** فرع `ui/chameleon-phase5` — نسخة **2.99.81** (versionCode 214)، آخر تعديل 2026-12-27 23:46.
+  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/ui/chameleon-phase5/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.81-quick** — 2026-12-27 14:34.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
-  - `route-diagnostics-engine` قدّام main بـ 363 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+  - `ui/chameleon-phase5` قدّام main بـ 354 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **159** (أعلى رقم مستخدم في كل الفروع: 158).
 
 ## ⚠️ تنبيهات
@@ -23,12 +23,12 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
+| `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
 | `route-diagnostics-engine` | 2.99.83 (216) | 2026-12-27 23:33 | 2.99.83: تثبيت توقيت اختبار صلاحية شهادة العميل فقط (#158) | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52174801577) | ✅ آخر تعديل فيه توثيق |
-| `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:15 | ui: apply chameleon theme harmonization to phase-5-ui and build branc… | +353 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52172558136) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 
-## فروع قديمة (مدموجة في main، أو جوه `route-diagnostics-engine`، أو مالمسهاش حد من 5 أيام)
+## فروع قديمة (مدموجة في main، أو جوه `ui/chameleon-phase5`، أو مالمسهاش حد من 5 أيام)
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
@@ -56,22 +56,22 @@
 | [v2.99.75-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.75-quick) | تجريبي (Pre-release) | 2026-12-25 19:58 |
 | [v2.99.74-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.74-quick) | تجريبي (Pre-release) | 2026-12-25 18:56 |
 
-## آخر التعديلات على `route-diagnostics-engine`
+## آخر التعديلات على `ui/chameleon-phase5`
 
-- 2026-12-27 23:33 · `e425476` · 2.99.83: تثبيت توقيت اختبار صلاحية شهادة العميل فقط (#158)
-- 2026-12-27 23:23 · `87033ac` · 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157)
-- 2026-12-27 18:17 · `415ad59` · RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci]
-- 2026-12-27 18:16 · `990b845` · RDE Phase 4.5 tooling: generate-key + build-envelope + publish-gist + publish-doh (#156) [skip ci]
-- 2026-12-27 18:13 · `3aa655d` · 2.99.82: RDE Status Screen + Arabic fixes (#155)
-- 2026-12-27 17:57 · `3c8a65b` · RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (#154) [skip ci]
-- 2026-12-27 17:43 · `c6ed4df` · RDE Phase 4+4.5+5 contracts: إضافات Claude الأربعة (#153) [skip ci]
-- 2026-12-27 17:41 · `b30b046` · RDE Phase 2/3/4 contracts: HuntBrain + AddressStore + HuntPlan + HuntRunner + NetDoctor + ServerProbe (#152) [skip ci]
-- 2026-12-27 17:39 · `9bbfa07` · RDE Phase 1b.1: ProbeEngine contract + CI gate (#151) [skip ci]
-- 2026-12-27 17:35 · `1d6ac14` · RDE Phase 0.2: golden classification tests (#150) [skip ci]
-- 2026-12-27 17:23 · `8735a86` · RDE Phase 0.1: fixtures لـ #30 و #69 (#149) [skip ci]
+- 2026-12-27 23:46 · `54dc2ba` · test: read imported user override once before checking author and reason
+- 2026-12-27 23:15 · `03c8b16` · ui: apply chameleon theme harmonization to phase-5-ui and build branch APK
 - 2026-12-27 14:27 · `0438fd7` · Stage 0.3: Meter v2 observation tool — 3 methodologies + history + override + simulate + UI (#148) [quick]
+- 2026-12-27 14:15 · `db33dd3` · docs: Meter v2 — observation tool (no verdict oracle) + Stage 0.0 INCONCLUSIVE (#148) [skip ci]
+- 2026-12-27 12:51 · `08eeaea` · metergate: text field قابل للتعديل لـfree ref URLs + verbose download errors (#147) [quick]
+- 2026-12-27 12:27 · `9b1a9e5` · metergate: نسخة تجريبية للموبايل لتجربة بوابة المعايرة (#147) [quick]
+- 2026-12-27 12:03 · `0bedad7` · metergate: نصوص الواجهة إلى الفصحى + استبدال java.time.Instant بـSimpleDateFormat (#147)
+- 2026-12-27 11:38 · `09bbcc3` · Stage 0.0: calibration gate screen (TrafficStats, dual counter, noise measurement)
+- 2026-12-27 11:12 · `92fd421` · tools/gate0: اكتشاف الـiface من /proc/net/route مع 3 fallbacks (#147) [skip ci]
+- 2026-12-27 11:07 · `e2d0440` · docs: خطة إعادة هيكلة الصيّاد — محرك تشخيص المسارات + أداة Gate 0.0 (#147) [skip ci]
+- 2026-12-27 06:46 · `53df6eb` · docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المشروع في README [skip ci]
+- 2026-12-26 00:12 · `6c6091e` · 2.99.78: Tor — متحكّم Snowflake واحد يصلح إعادة الاتصال (#145) [quick]
 
-## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
+## مستنية تجربة على موبايل علي (من `problems.md` في `ui/chameleon-phase5`)
 
 - #10 DNSTT اتقفل وبورته (UDP 53) راح لـ Hysteria2
 - #12 خانات الأرقام مش بتتمسح لآخرها
