@@ -24,17 +24,42 @@ WAIT_SEC=8
 RETRY_SEC=20
 
 # -------- اكتشاف الـiface الخلوي --------
-# ناخد الـiface اللي الـdefault route بتعدّي عليه
-IFACE=$(ip route get 8.8.8.8 2>/dev/null \
-  | awk '{ for(i=1;i<=NF;i++) if($i=="dev"){ print $(i+1); exit } }')
+# 1) جرّب /proc/net/route (شغّال من غير صلاحيات، ومعتمد في أندرويد)
+IFACE=$(awk 'NR>1 && $2=="00000000" && $8=="00000000" {print $1; exit}' /proc/net/route 2>/dev/null)
+
+# 2) جرّب ip route كـfallback
+if [ -z "${IFACE:-}" ]; then
+  IFACE=$(ip route get 8.8.8.8 2>/dev/null \
+    | awk '{ for(i=1;i<=NF;i++) if($i=="dev"){ print $(i+1); exit } }')
+fi
+
+# 3) آخر fallback: iface خلوي عليه حركة فعلية
+if [ -z "${IFACE:-}" ]; then
+  for candidate in /sys/class/net/rmnet_data* /sys/class/net/rmnet* /sys/class/net/ccmni* /sys/class/net/wwan*; do
+    [ -d "$candidate" ] || continue
+    name=$(basename "$candidate")
+    rx=$(cat "$candidate/statistics/rx_bytes" 2>/dev/null || echo 0)
+    if [ "${rx:-0}" -gt 100000 ]; then
+      IFACE=$name
+      break
+    fi
+  done
+fi
 
 if [ -z "${IFACE:-}" ]; then
+  # تشخيص: اطبع الـinterfaces و/proc/net/route عشان نشوف
+  IFACES_LIST=$(ls /sys/class/net/ 2>/dev/null | tr '\n' ',' | sed 's/,$//')
+  ROUTE_DUMP=$(cat /proc/net/route 2>/dev/null | head -5 | tr '\n' '|' | sed 's/|$//')
   cat <<EOF
 {
   "gate": "0.0",
   "status": "block",
-  "reason": "no_default_route",
-  "advice": "افتح البيانات الخلوية وجرّب تاني."
+  "reason": "iface_not_detected",
+  "diagnostic": {
+    "interfaces": "$IFACES_LIST",
+    "proc_net_route_head": "$ROUTE_DUMP"
+  },
+  "advice": "ابعت الـJSON ده كله لـClaude عشان يصلّح الاكتشاف."
 }
 EOF
   exit 1
