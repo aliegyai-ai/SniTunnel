@@ -259,7 +259,7 @@ class MeterV2Test {
         assertEquals(Verdict.UserVerified, imported!!.verdict)
         assertEquals(VerdictSource.User, imported.verdictSource)
         assertEquals("ali", imported.userOverride!!.by)
-        assertEquals("test", imported.userOverride.reason)
+        assertEquals("test", imported.userOverride!!.reason)
         assertEquals(mapOf("http.code" to 200L), imported.raw)
     }
 

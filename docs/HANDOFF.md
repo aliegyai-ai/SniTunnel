@@ -130,7 +130,8 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 - الاختبارات الكاملة بتتعمل في الآخر مرة واحدة مش بعد كل مرحلة.
 
 ## 8) الوضع الحالي (آخر تحديث: 2026-12-28)
-- **2.99.84 (2026-12-28) — #159 نفس المحتوى، رقم جديد:** rebase لـ versionCode 217 / versionName 2.99.84 بعد ما 215 و216 استُهلكا في بنايات فاشلة. محتوى الـfix (ifEmpty{continue} → if-check) بدون تغيير. هذا الالتزام يُنتج بناءً ناجحاً بوسم `v2.99.84-test`.
+- **2.99.84 (2026-12-28) — #160 إصلاح smart-cast في MeterV2Test:** بناء 2.99.84 الأول فشل في compileReleaseUnitTestKotlin بـ `e: MeterV2Test.kt:262:30 Smart cast to 'UserOverride' is impossible, because 'imported.userOverride' is a public API property declared in different module`. الإصلاح: استبدال `imported.userOverride.reason` بـ `imported.userOverride!!.reason` (مثل السطر السابق). رقم النسخة بلا تغيير (الـtag لم يُنشأ بعد).
+- **2.99.84 (2026-12-28) — #159 نفس المحتوى، رقم جديد:** rebase لـ versionCode 217 / versionName 2.99.84 بعد ما 215 و216 استُهلكا في بنايات فاشلة. محتوى الـfix (ifEmpty{continue} → if-check) بدون تغيير.
 - **2026-12-28 — #159 إصلاح compile لـSnscanProbeEngine:** بناء 2.99.83 فشل بسبب `.ifEmpty { continue }` في inline lambda (feature تجريبي في Kotlin 1.9). غُيّر 3 مواضع (dns host، tls target، quic target) لـ`val x = …; if (x.isEmpty()) continue`. check_arabic ✅ و ci_no_socket ✅. البناء الجاي يُتوقَّع أن ينجح.
 - **2026-12-27 — #158:** عُدّل ترتيب إعداد الشهادات المؤقتة في الاختبار وحده. لا تغيير في التحقق وقت التشغيل. ما زال إصدار الجوال غير مؤكد.
 - **2026-12-27 — #157، فرع `route-diagnostics-engine`:** تصحيح حالة المكوّنات في المختبر وضوابط رفض الرسائل غير الصالحة. نجح 27 اختبار JVM معزولاً وترجمة شاشة الحالة منفردة. ما زالت ترجمة الوحدة الكاملة متوقفة في `SnscanProbeEngine.kt`، ولا يوجد تأكيد لاختبار الجوال. إعدادات التفعيل لم تتغير، و1a و1c ما زالتا معلّقتين.

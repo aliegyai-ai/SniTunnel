@@ -11,6 +11,15 @@
 
 ## إعادة هيكلة
 
+### 160. MeterV2Test فشل compile — smart-cast غير ممكن (2026-12-28) ✅
+- **اللي ظهر:** بناء 2.99.84 الأول فشل في `compileReleaseUnitTestKotlin` بـ `e: MeterV2Test.kt:262:30 Smart cast to 'UserOverride' is impossible, because 'imported.userOverride' is a public API property declared in different module`.
+- **السبب ✅:** Kotlin لا يستطيع smart-cast خاصية (property) معلنة في module آخر حتى بعد `!!` سابق. السطر 261 استخدم `imported.userOverride!!.by` (صحيح)، والسطر 262 استخدم `imported.userOverride.reason` (المترجم لا يعرف أنها non-null).
+- **الحل ✅:** إضافة `!!` على السطر 262 أيضاً: `imported.userOverride!!.reason`.
+- **رقم النسخة بلا تغيير** (الـtag لم يُنشأ، البناء فشل قبل النشر).
+- **check_arabic.py ✅** و **ci_no_socket.sh ✅**.
+
+---
+
 ### 159. SnscanProbeEngine فشل compile بسبب continue داخل inline lambda (2026-12-28) ✅
 - **اللي ظهر:** build 2.99.83 فشل مع e: `The feature "break continue in inline lambdas" is experimental and should be enabled explicitly` على السطور 35, 69, 93 في `app/src/main/java/com/redteam/snitunnel/rde/probe/SnscanProbeEngine.kt`.
 - **السبب ✅:** استخدام `.ifEmpty { continue }` — `ifEmpty` lambda تُوسَّع inline لكن `continue` فيها feature تجريبي في Kotlin 1.9 الذي يستخدمه المشروع.
