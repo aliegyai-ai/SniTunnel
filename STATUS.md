@@ -2,17 +2,17 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-27 23:23** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-27 23:34** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.83** (versionCode 216)، آخر تعديل 2026-12-27 23:23.
+- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.83** (versionCode 216)، آخر تعديل 2026-12-27 23:33.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.81-quick** — 2026-12-27 14:34.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
-  - `route-diagnostics-engine` قدّام main بـ 362 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
-- **رقم المشكلة الجاي في `docs/problems.md`:** **158** (أعلى رقم مستخدم في كل الفروع: 157).
+  - `route-diagnostics-engine` قدّام main بـ 363 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+- **رقم المشكلة الجاي في `docs/problems.md`:** **159** (أعلى رقم مستخدم في كل الفروع: 158).
 
 ## ⚠️ تنبيهات
 
@@ -22,7 +22,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.83 (216) | 2026-12-27 23:23 | 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157) | +362 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52173552418) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.83 (216) | 2026-12-27 23:33 | 2.99.83: تثبيت توقيت اختبار صلاحية شهادة العميل فقط (#158) | +363 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52174801577) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:15 | ui: apply chameleon theme harmonization to phase-5-ui and build branc… | +353 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52172558136) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
@@ -57,7 +57,7 @@
 
 ## آخر التعديلات على `route-diagnostics-engine`
 
-- 2026-12-27 23:23 · `87033ac` · 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157)
+- 2026-12-27 23:33 · `e425476` · 2.99.83: تثبيت توقيت اختبار صلاحية شهادة العميل فقط (#158)
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
