@@ -129,7 +129,8 @@ SSH (أنماط متعددة + Payload + UDPGW)، DNSTT، VLESS/Trojan/Shadowsoc
 - كل مشكلة جديدة تتسجل في `docs/problems.md`: ✅ لو الحل متأكد منه، ⚠️ لو لأ (⚠️ مايدخلش الدروس).
 - الاختبارات الكاملة بتتعمل في الآخر مرة واحدة مش بعد كل مرحلة.
 
-## 8) الوضع الحالي (آخر تحديث: 2026-12-27)
+## 8) الوضع الحالي (آخر تحديث: 2026-12-28)
+- **2026-12-28 — #159 إصلاح compile لـSnscanProbeEngine:** بناء 2.99.83 فشل بسبب `.ifEmpty { continue }` في inline lambda (feature تجريبي في Kotlin 1.9). غُيّر 3 مواضع (dns host، tls target، quic target) لـ`val x = …; if (x.isEmpty()) continue`. check_arabic ✅ و ci_no_socket ✅. البناء الجاي يُتوقَّع أن ينجح.
 - **2026-12-27 — #158:** عُدّل ترتيب إعداد الشهادات المؤقتة في الاختبار وحده. لا تغيير في التحقق وقت التشغيل. ما زال إصدار الجوال غير مؤكد.
 - **2026-12-27 — #157، فرع `route-diagnostics-engine`:** تصحيح حالة المكوّنات في المختبر وضوابط رفض الرسائل غير الصالحة. نجح 27 اختبار JVM معزولاً وترجمة شاشة الحالة منفردة. ما زالت ترجمة الوحدة الكاملة متوقفة في `SnscanProbeEngine.kt`، ولا يوجد تأكيد لاختبار الجوال. إعدادات التفعيل لم تتغير، و1a و1c ما زالتا معلّقتين.
 - **RDE Phase 4.5 tooling (2026-12-27) — #156 أدوات التوقيع والنشر للـRendezvous:** `update-channel/generate-key.sh` (Ed25519 keypair عبر openssl، private في `.keys/` + مُغطّى بـ.gitignore)، `update-channel/build-envelope.py` (بناء JSON canonical + توقيع، متوافق مع EnvelopeCodec.kt)، `update-channel/publish-gist.sh` (gh CLI لتحديث gist واحد مستمر)، `update-channel/publish-doh.sh` (Cloudflare API لنشر base64 TXT مُقسّم على 240-char chunks)، `endpoints.example.json` template، README بـworkflow كامل (توليد مفتاح → نسخ hex لـTrustedKey → build + sign → publish). كل الأدوات offline على ماك علي.

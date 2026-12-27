@@ -11,6 +11,15 @@
 
 ## إعادة هيكلة
 
+### 159. SnscanProbeEngine فشل compile بسبب continue داخل inline lambda (2026-12-28) ✅
+- **اللي ظهر:** build 2.99.83 فشل مع e: `The feature "break continue in inline lambdas" is experimental and should be enabled explicitly` على السطور 35, 69, 93 في `app/src/main/java/com/redteam/snitunnel/rde/probe/SnscanProbeEngine.kt`.
+- **السبب ✅:** استخدام `.ifEmpty { continue }` — `ifEmpty` lambda تُوسَّع inline لكن `continue` فيها feature تجريبي في Kotlin 1.9 الذي يستخدمه المشروع.
+- **الحل ✅:** استبدال كل `val x = o.optString("…", "").ifEmpty { continue }` بـ `val x = o.optString("…", "")\nif (x.isEmpty()) continue`. ثلاث مواضع: dns (host)، tls (target)، quic (target).
+- **التحقق:** check_arabic.py ✅ و ci_no_socket.sh ✅. بناء الجاي يُتوقَّع أن ينجح.
+- **ملاحظة:** `?: continue` (elvis) و `return@mapNotNull …` (non-local return) على السطر 54 سليمان وليس لهما نفس المشكلة.
+
+---
+
 ### 158. اختلاف توقيت إنشاء الشهادات المؤقتة في اختبار الاستخدام (2026-12-27) ⚠️ بانتظار إعادة التحقق
 
 - **الدليل:** [تشغيل 52173552418](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52173552418) نجح فيه 22 اختبار Rust وفشل اختبار الشهادات. سبق وقت المقارنة بداية صلاحية شهادة العميل بثانية، فرفضها الاختبار بسبب التاريخ قبل فحص الاستخدام.

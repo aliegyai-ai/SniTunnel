@@ -32,7 +32,8 @@ class SnscanProbeEngine(
         val out = linkedMapOf<String, List<IP>>()
         for (line in r.lines) {
             val o = line.toJsonOrNull() ?: continue
-            val host = o.optString("host", "").ifEmpty { continue }
+            val host = o.optString("host", "")
+            if (host.isEmpty()) continue
             if (o.has("err")) { out[host] = emptyList(); continue }
             val arr = o.optJSONArray("a") ?: continue
             out[host] = (0 until arr.length()).map { IP(arr.getString(it)) }
@@ -66,7 +67,8 @@ class SnscanProbeEngine(
         val out = linkedMapOf<IP, TlsResult>()
         for (line in r.lines) {
             val o = line.toJsonOrNull() ?: continue
-            val target = o.optString("target", "").ifEmpty { continue }
+            val target = o.optString("target", "")
+            if (target.isEmpty()) continue
             val ip = IP(target.substringBefore(":"))
             val ms = o.optInt("ms", 0)
             val code = o.optString("r", "")
@@ -90,7 +92,8 @@ class SnscanProbeEngine(
         val out = linkedMapOf<IP, Reach>()
         for (line in r.lines) {
             val o = line.toJsonOrNull() ?: continue
-            val target = o.optString("target", "").ifEmpty { continue }
+            val target = o.optString("target", "")
+            if (target.isEmpty()) continue
             val ip = IP(target.substringBefore(":"))
             out[ip] = when (o.optString("r", "")) {
                 "open"            -> Reach.Open
