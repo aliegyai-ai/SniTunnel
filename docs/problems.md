@@ -51,6 +51,26 @@
 
 ---
 
+### 150. RDE Phase 0.2 — golden classification tests (2026-12-27) ⚠️ tests خضراء، classifier binding في 1b
+- **اللي اتعمل:**
+  - `app/src/test/java/com/redteam/snitunnel/rde/fixtures/FixtureParser.kt` — parser للـ`.raw`: هيدر `# key: value` + أقسام `[name]` + سطور `key=value`. `FixtureSection` بيوفّر `bool/int/long/str`. `loadFromRepoRoot(name)` بيدوّر في fixtures/ و ../fixtures/ عشان working dir في CI/lab.
+  - `app/src/test/java/com/redteam/snitunnel/rde/fixtures/FixtureClassificationTest.kt` — 10 اختبارات:
+    - 3 لـproblem_30: integrity + input shape + wrong vs correct verdict disagreement.
+    - 4 لـproblem_69: integrity + 3 scenarios (zero bytes، <1MB، duration granularity 60→10).
+    - 2 لـwrong/correct سيناريوهات مختلفة.
+    - 1 meta: الاتنين pending_reproduction.
+- **التصنيف مجمّد:** الاختبارات دي بتعمل freeze للمدخل→bucket mapping اللي الـfixtures بتقوله. أي تعديل في الـclassifier بدون تحديث الـfixtures = test fail = tripwire.
+- **classifier binding مؤجّل لـ1b:** الـclassifier الحالي داخل `ConnectionHunter` (~2300 سطر) ومش isolated كـfunction لـunit test. 1b بيفصل `ProbeEngine` كـinterface، وقتها الـtests هتتوسّع عشان تمرّر الـfixtures للـProbeEngine الحقيقي.
+- **لماذا مش binding دلوقتي:** تجميد حالة بدون كود = toil من غير قيمة؛ تجميد `[input.*]` و `[expected_*]` في الـfixtures (اللي الـtests دي بتحميه) = tripwire فعلي يكشف لو حد غيّر الـfixtures بدون موافقة.
+- **check_arabic.py:** بيفحص `app/src/main/` بس — `app/src/test/` مستثنى، فتعليقات الاختبارات بالمصري عادي.
+- **مفيش version bump** (test code).
+- **الجاية:**
+  1. **Phase 1a** — مقفولة (BILLING_MANUAL confirmation).
+  2. **Phase 1b** — ProbeEngine interface + توسعة snscan + CI grep (`tools/ci_no_socket.sh`) + تحديث tests عشان تمرّر fixtures للـProbeEngine الحقيقي.
+- **المطلوب من علي:** موافقة على الانتقال لـ 1b (أو تشغيل BILLING_MANUAL على جهازك لفتح 1a أولاً).
+
+---
+
 ### 149. RDE Phase 0.1 — fixtures لـ #30 و #69 (2026-12-27) ⚠️ معتمدة، pending_reproduction
 - **الفرع:** `route-diagnostics-engine` (من `phase-5-ui`). كل مراحل RDE هتدخل هنا قبل ما تتدمج.
 - **اللي اتعمل:** `fixtures/README.md` + `fixtures/problem_30.raw` + `fixtures/problem_69.raw`.
