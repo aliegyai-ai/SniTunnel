@@ -1,0 +1,38 @@
+[package]
+name = "masque"
+version = "0.1.0"
+edition = "2021"
+description = "SniTunnel MASQUE client — HTTP/3 CONNECT-UDP (RFC 9298) + local SOCKS5"
+license = "MIT"
+
+# يبني برنامج واحد: masque. التطبيق بيشغّله كـlibmasque.so من jniLibs.
+# يقرأ الإعداد من stdin (سطور key=value)، يفتح SOCKS5 محلي، ويعدّي
+# ترافيك UDP من/إلى MASQUE proxy عبر HTTP/3.
+
+[dependencies]
+# Async runtime
+tokio = { version = "1.40", features = ["net", "io-util", "rt-multi-thread", "macros", "sync", "time"] }
+
+# QUIC + HTTP/3
+# h3 و h3-quinn هيدخلوا في commit لاحق لما protocol handling يتوصّل.
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls"] }
+
+# TLS (rustls مع ring — نفس نمط snscan)
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+webpki-roots = "0.26"
+
+# Utilities
+bytes = "1"
+log = "0.4"
+env_logger = "0.11"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

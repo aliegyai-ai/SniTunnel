@@ -51,6 +51,64 @@
 
 ---
 
+### 154. RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (2026-12-27) ⚠️ شغّال في المعمل، لسه متجرّبش على الموبايل
+- **السياق:** علي قال «اعمل ال٣» بعد ما حددت 3 implementations مقترحة (1b.2، 4 MASQUE، 4.5 Rendezvous). الـ3 اتعملوا في الـcommit ده.
+
+#### (1) Phase 1b.2 — SnscanProbeEngine (implementation رسمية للـProbeEngine)
+- `rde/probe/SnscanRunner.kt` — interface + `SnscanResult(exitCode, lines, timedOut)` + `NullSnscanRunner` stub.
+- `rde/probe/SnscanProbeEngine.kt` — `ProbeEngine` implementation كاملة:
+  - `dns` → بتشغّل `snscan dns --resolver IP host...` وبتفكّ JSON `{host, a[], err?}`.
+  - `cf` → `snscan cf --port N --cidr IP/32 ...` → `Edge(ip, ms, loss)`.
+  - `tls` → `snscan tls --sni NAME host:port...` → map codes (hello/open→Ok، alert→SniRefused، tls_reset→Reset، tls_timeout→Timeout).
+  - `quic` → `snscan quic host:port...` → Reach (open/closed/blocked/unknown).
+  - `speed` → 0.0 دايماً لحد ما snscan v2 تضيف `speed` command (iperf3 بيُستخدم حالياً).
+- `rde/bridge/AndroidSnscanRunner.kt` — ProcessBuilder-based runner. بتعيش في `rde/bridge/` **خارج scope ci_no_socket** عشان متخالفش قاعدة §2.1.
+- `rde/probe/SnscanProbeEngineTest.kt` — **10 اختبارات بـFakeRunner**: dns/cf/tls/quic parsing، resolver flag passing، empty input، speed returns 0، non-JSON line filtering.
+- **ci_no_socket.sh ✅** — `rde/probe/` نظيف من Socket/SSL/OkHttp/HttpURLConnection.
+
+#### (2) Phase 4 — MASQUE native binary (scaffold)
+- `native/masque/Cargo.toml` + `src/main.rs` + `README.md` + `Cargo.lock`.
+- **البرنامج يبني ✅** (`cargo check` نظيف، 0 warnings) باستخدام:
+  - quinn 0.11 + rustls 0.23 (ring) + webpki-roots 0.26 — زي نمط snscan.
+  - tokio multi-thread.
+- **إيه بيعمل دلوقتي:**
+  - بيقرا config من stdin (proxy/sni/alpn/masque_path/host/socks_port).
+  - بيـbind SOCKS5 على localhost (port تلقائي لو socks_port=0).
+  - بيطبع `{"status":"listening","socks_port":12345}`.
+  - بيحاول QUIC handshake لـproxy عبر ALPN "h3" + SNI من config.
+  - بيطبع `{"status":"connected","rtt_ms":87}` أو `{"status":"error","reason":"..."}`.
+- **اللي لسه مش موصّل (في commits لاحقة):**
+  - H3 CONNECT-UDP request (RFC 9298).
+  - Capsule protocol (RFC 9297).
+  - SOCKS5 handshake + forwarding (SOCKS5 بيقفل connections فوراً دلوقتي).
+  - QUIC DATAGRAM (RFC 9221).
+  - Server-side Caddy MASQUE config على Contabo.
+- **masque.enabled=false** في features.json — مفيش كود كاره بيستخدمه دلوقتي.
+- **مفيش دخول للـbuild.yml لحد الإضافة** — مش جزء من المحرّكات حالياً.
+
+#### (3) Phase 4.5 — Rendezvous Mesh (3 من 4 sources)
+- `rde/rendezvous/EnvelopeCodec.kt` — encode/decode JSON canonical + Ed25519 verify عبر `java.security.Signature.getInstance("Ed25519")` (Android API 24+). `VerifyResult sealed class` فيه NoSignature/BadPubKey/BadSignatureEncoding/SignatureMismatch/Expired/FutureIssue/VerifierError.
+- `rde/rendezvous/GithubGistSourceImpl.kt` — **implementation كامل**. OkHttp GET لـ`gist.githubusercontent.com/aliegyai-ai/snitunnel-rendezvous/raw/current.json`.
+- `rde/rendezvous/DoH3TxtSourceImpl.kt` — **implementation كامل**. DoH query لـ`cloudflare-dns.com/dns-query?name=_snitunnel.cf-dns.com&type=TXT`. بيـconcatenate chunks الطويلة + Base64 decode + JSON parse.
+- `rde/rendezvous/RendezvousMeshImpl.kt` — parallel fetch من كل الـ4 sources (bounded 10s per source) → verify → dedup بـ(transport, host, port, sni).
+- `NostrRelaySource` و `WebTransportDhtSource` فضلوا stubs — يحتاجوا clients مخصوصة.
+- `app/src/test/.../EnvelopeCodecTest.kt` — **7 اختبارات**: round-trip، signature exclusion from signed bytes، empty signature rejection، expired/future-dated rejection، bad base64 handling، extras map preservation.
+- **TrustedKey.PUBKEY_HEX_PLACEHOLDER** = "00".repeat(32) — سيتم استبدالها بالـEd25519 pub key الحقيقي وقت أول publish envelope.
+- **rendezvous.enabled=false** في features.json — مفيش تلقائي استخدام.
+
+#### المطلوب من علي لاحقاً
+
+- **1b.2 يبدأ يشتغل فعلاً:** migration لـcallers من ToolBox.dns/cf/tls/quic لـProbeEngine.dns/cf/tls/quic. بعدين feature flag `probe_engine.enabled=true`.
+- **MASQUE يبقى مفيد:**
+  1. تجربة build على arm64-linux-android (cargo في CI).
+  2. إضافة H3 CONNECT-UDP + SOCKS5 forwarding (~2-3 أيام شغل).
+  3. إعداد Caddy على Contabo بـMASQUE handler.
+- **Rendezvous يشتغل:** توليد Ed25519 keypair + publish أول envelope على gist + تحديث TrustedKey في الـAPK + feature flag.
+
+مفيش version bump في الـcommit ده — scaffold + implementations جاهزة بس مش موصّلة.
+
+---
+
 ### 153. RDE Phase 4+4.5+5 contracts — إضافات Claude الأربعة (2026-12-27) ⚠️ contracts موجودة، implementations لاحقة
 - **السياق:** لما علي سأل «أنهي خطة أحسن» قلنا خطته (redesign.md) أفضل كأساس لكن 4 حاجات من خطة Claude الأصلية يستحقوا يضافوا كـextensions: MASQUE، Rendezvous Mesh، Multipath Dispatcher، Signed Update Channel. علي وافق («كمل الخطة كاملة بما فيهم الاضافات الاربعة»). الـ4 دول دخلوا كـcontracts في الـcommit ده.
 - **(1) MASQUE transport — الإضافة لـPhase 4:**
