@@ -67,7 +67,7 @@
 | HuntRunner | منفّذ جولة واحد للخلوي والواي فاي | معظم ConnectionHunter + WifiHunter(+6) |
 | NetDoctor | تشخيص الحجب قبل الجولة | NetworkDoctor |
 | ServerProbe | قياس من السيرفر عبر SSH، خفيف | HunterServerTools (بعد شيل nmap/nuclei) |
-| Meter | قياس الاستهلاك والحكم بالتكلفة | جديد |
+| Meter (v2) | أداة مراقبة يحرّكها المستخدم: Measurement + Verdict مفصولين + History + Override. **لا oracle** — شوف §3. | جديد |
 
 2.1 قاعدة ملكية السوكيت — مفروضة في CI
 
@@ -170,80 +170,200 @@ interface ServerProbe {
 - أي باج في Meter الجديد → `meter.enabled=false`، الرجوع لسلوك ToolBox.
 
 ----------------------------------------------------------------------
-3) عقد Meter — تفصيلي
+3) عقد Meter — v2 (2026-12-27، بعد مراقبة Gate 0.0)
 ----------------------------------------------------------------------
 
-```
-enum class CostState { Unmetered, Metered, Unknown }
+**المبدأ:** Meter أداة **مراقبة** يحرّكها المستخدم، مش **oracle** يصدر حكم.
+النسخة v1 (oracle) اتسقطت بعد تجربة v2.99.80: TrafficStats عدّ تنزيل الدومين
+الـ"مجاني" على موبايل علي (freeDelta=309KB لـdownload=1.1MB). القياس وحده
+لا يميّز zero-rated من billed، فلا يصح يصدر verdict لوحده.
 
-data class Cost(
-    val state: CostState,
-    val confidence: Double,        // 0.0 .. 1.0
-    val rawDelta: Bytes,           // القراءة قبل القياس
-    val routeDelta: Bytes          // الاستهلاك أثناء القياس عبر المسار
+v2 تفصل بين 3 حاجات كانت ملخبطة في v1:
+
+| الحاجة | التعريف | السلطة |
+|---|---|---|
+| **Measurement** | قياس خام (methodology + raw values + timestamp) | Meter بتعمله |
+| **Verdict** | تفسير (Unmetered/Metered/Unknown/UserVerified) | Algorithm أو User |
+| **History** | كل الـmeasurements محفوظة، قابلة للتصدير | Meter بتخزنها |
+
+كل Measurement مُسجّلة تلقائياً. لا يُفرز verdict في الهواء، ولا يُرمى
+measurement بدون إجابة. User override لها الأولوية على Algorithm دايماً.
+
+3.1 الأنواع
+
+```kotlin
+data class Measurement(
+    val id: String,                    // UUID
+    val timestamp: String,             // ISO-8601
+    val candidate: Candidate,
+    val methodology: Methodology,
+    val netKind: NetKind,
+    val raw: Map<String, Long>,        // methodology-specific values
+    val verdict: Verdict,              // Unmetered | Metered | Unknown | UserVerified
+    val verdictSource: VerdictSource,  // Algorithm | User
+    val confidence: Double,            // 0.0 .. 1.0
+    val notes: String?,
+    val userOverride: UserOverride?    // if verdictSource == User
 )
 
+enum class Verdict { Unmetered, Metered, Unknown, UserVerified }
+enum class VerdictSource { Algorithm, User }
+
+enum class Methodology {
+    KERNEL_BYTES,         // TrafficStats delta — v1's approach. غير كافٍ لوحده.
+    BILLING_MANUAL,       // المستخدم يدخل باقة قبل/بعد. الـground truth.
+    REACHABILITY_ONLY     // بس هل الـURL بيرد؟ لا يقيس تكلفة. مفيد لـfailover.
+}
+
+data class UserOverride(
+    val reason: String,
+    val by: String,       // اسم/معرّف
+    val at: String        // ISO-8601
+)
+
+data class MeterConfig(
+    val flushSeconds: Int = 8,
+    val noiseWindowSeconds: Int = 30,
+    val noiseThresholdBytes: Long = 30_000,
+    val unmeteredHighConfidenceBytes: Long = 20_000,
+    val unmeteredLowConfidenceBytes: Long = 50_000,
+    val meteredThresholdBytes: Long = 100_000,
+    val retryOnceAfterSeconds: Int = 20,
+    val downloadTargetBytes: Long = 1_100_000,
+    val cacheDisabled: Boolean = true,
+    val freeRefUrl: String? = null,     // null = مش معدّل
+    val meteredRefUrl: String? = null
+)
+
+data class MeasurementFilter(
+    val methodology: Methodology? = null,
+    val verdict: Verdict? = null,
+    val since: String? = null,          // ISO-8601
+    val netKind: NetKind? = null,
+    val candidate: Candidate? = null
+)
+
+data class SyntheticInput(
+    val raw: Map<String, Long>,
+    val netKind: NetKind
+)
+
+data class MeterState(
+    val methodology: Methodology,
+    val config: MeterConfig,
+    val measurementCount: Int,
+    val lastMeasurementAt: String?,
+    val enabled: Boolean
+)
+```
+
+3.2 الـInterface
+
+```kotlin
 interface Meter {
-    suspend fun iface(): NetIface?               // null = مفيش واجهة خلية نشطة
-    suspend fun kind(iface: NetIface): NetKind   // Cellular | Wifi | Other
-    suspend fun baseline(iface: NetIface): Bytes
-    suspend fun delta(iface: NetIface, since: Bytes): Bytes
-    suspend fun calibrate(): Calibration         // إلزامي قبل أول جولة
-    suspend fun verdict(candidate: Candidate, route: Route): Cost
+
+    // --- Config (المستخدم بيدير) ---
+    fun configure(cfg: MeterConfig)
+    fun config(): MeterConfig
+    fun resetConfig(): MeterConfig
+
+    // --- References (المستخدم بيدير) ---
+    fun setFreeRef(url: String)
+    fun setMeteredRef(url: String)
+
+    // --- Methodology (المستخدم بيدير) ---
+    fun setMethodology(m: Methodology)
+    fun availableMethodologies(): List<Methodology>
+
+    // --- Measurement (المستخدم بيبدأ) ---
+    suspend fun measure(candidate: Candidate): Measurement
+    suspend fun measureNow(candidate: Candidate, m: Methodology): Measurement
+
+    // --- History (المستخدم بيقرأ ويصدّر) ---
+    fun measurements(filter: MeasurementFilter): List<Measurement>
+    fun exportMeasurements(): String      // JSON
+    fun importMeasurements(json: String)
+
+    // --- Override (المستخدم بيقرر) ---
+    fun overrideVerdict(id: String, v: Verdict, reason: String, by: String)
+    fun clearOverride(id: String)
+
+    // --- Simulation (المستخدم بيختبر منطق offline) ---
+    fun simulate(candidate: Candidate, m: Methodology, synthetic: SyntheticInput): Measurement
+
+    // --- Transparency (المستخدم بيراقب) ---
+    fun state(): MeterState
+    fun counters(): Map<String, Long>
 }
 ```
 
-`verdict` يرمي `CalibrationRequired` لو المعايرة مش موجودة/منتهية — مش يرجّع Unknown بصمت.
+3.3 Methodologies — بالتفصيل
 
-3.1 بروتوكول القياس
+**KERNEL_BYTES** — v1's approach. بتعمل:
+1. iface + net_kind gate
+2. noise window (configurable)
+3. تنزيل `freeRefUrl` إلى `downloadTargetBytes`
+4. settle `flushSeconds`
+5. delta لـTrafficStats.getMobileRxBytes()
+6. Algorithm verdict طبقاً لجدول العتبات في `MeterConfig`
 
-1. `rx0 = baseline(iface)` — من `/sys/class/net/<iface>/statistics/rx_bytes` (أو TrafficStats في APK).
-2. تنزيل ١ MiB عبر المسار المرشّح (route.tunnel لو تونيل، أو الـcandidate مباشرة) — مش ١٠٠ كيلو.
-3. انتظار ٨ ثواني (meter flush).
-4. `rx1 = baseline(iface)`، `routeDelta = rx1 - rx0`.
-5. الحكم:
+**تحذير إلزامي:** KERNEL_BYTES وحدها لا تميّز zero-rated من billed على الأجهزة
+اللي TrafficStats فيها لا يحترم zero-rating. لازم تأكيد من BILLING_MANUAL
+على نفس الـnet/candidate قبل الاعتماد عليها.
 
-| routeDelta | state | confidence |
-|---|---|---|
-| < 20 KB | Unmetered | 0.95 |
-| 20 KB – 50 KB | Unmetered | 0.80 |
-| 50 KB – 100 KB | Unknown → إعادة محاولة واحدة بعد 20s | 0.30 |
-| > 100 KB | Metered | 0.80 |
-| سالب / reset | Unknown | 0.0 |
+**BILLING_MANUAL** — ground truth. بتعمل:
+1. المستخدم يفتح إعدادات الباقة قبل القياس ويسجّل الرصيد
+2. Meter بتسأل: "دخل الرصيد الحالي قبل التجربة" — المستخدم بيحطه
+3. قياس عبر الـcandidate (download، أو استخدام فعلي لفترة زمنية)
+4. المستخدم يفتح إعدادات الباقة بعد القياس ويسجّل الرصيد
+5. `raw["billing.before"]`, `raw["billing.after"]`, `raw["billing.delta"]`
+6. Algorithm verdict: delta == 0 → Unmetered, delta > 0 → Metered
 
-- المحاولة التانية لو لسه Unknown → Unknown نهائي (confidence 0.0).
-- كل الدوال (baseline, delta) بتقرأ عدّاد الجهاز فقط — ممنوع أي نداء شبكي جواها.
+**REACHABILITY_ONLY** — فحص اتصال بدون قياس. بتعمل:
+1. HEAD/GET لـURL
+2. `raw["http_code"]`, `raw["response_ms"]`
+3. verdict = Unknown دايماً (لا تقيس تكلفة)
+4. مفيد لـfailover: هل الـURL شغّال النهارده؟
 
-3.2 جدار net_kind
+3.4 جدار net_kind (نفس v1)
 
-| الحالة | الحكم | السبب |
-|---|---|---|
-| Cellular | قياس طبيعي | فيه عدّاد باقة المشغل |
-| Wifi | Unknown دايماً | مفيش عدّاد مشغل؛ delta هتكون صفر/اعتباطية |
-| Other (USB tethering) | Unknown | الـiface مش بتاع المشغل |
-| VPN شغّال | Unknown | الـVPN بيخلط الحركة |
-| مفيش iface | Unknown | مفيش قياس ممكن |
-| delta سالب | Unknown | meter reset / rollover |
+| الحالة | KERNEL_BYTES | BILLING_MANUAL | REACHABILITY_ONLY |
+|---|---|---|---|
+| Cellular | قياس عادي | قياس عادي | قياس عادي |
+| Wifi | Unknown دايماً | غير متاحة (مفيش مشغل) | قياس عادي |
+| Other (tethering) | Unknown | غير متاحة | قياس عادي |
+| VPN شغّال | Unknown | غير متاحة | قياس عادي (ممكن) |
+| مفيش iface | Unknown | غير متاحة | Unknown |
 
-3.3 المعايرة (calibrate())
+3.5 قواعد Verdict
 
-- إلزامية قبل أول جولة. `verdict()` يرمي `CalibrationRequired` لو مفيش معايرة صالحة.
-- مرجع غير محتسب: `web.vodafone.com.eg` — لسه محتاج تأكيد تجريبي قبل المرحلة 1a (انظر 3.4).
-- مرجع محتسب: `example.com` (أو أي دومين مؤكد محتسب على الشبكة الحالية).
-- العتبة per-device + per-net.
-- كاش ٣٠ يوم لكل شبكة؛ `--recalibrate` يفرض.
-- تحذير: المعايرة لازم تتم وVPN/HTTP Custom مقفولين وعلى بيانات خلوية.
-- ناتج المعايرة يتخزن في `planprofiles/<mcc>-<mnc>.json` — يحدّث `unmeteredDomains` و `verifiedAt`.
+- **ممنوع hidden state.** كل Measurement بترجع للـcaller وتتحفظ في History في نفس الوقت.
+- **verdictSource لازم تكون محددة.** Algorithm verdict مختلف عن User verdict ولازم يتميّزوا.
+- **UserVerified له الأولوية.** لو فيه override، يُستخدم. clearOverride() بيرجّع Algorithm.
+- **مع عدم توفر BILLING_MANUAL:** KERNEL_BYTES بترجع verdict=Unknown، والـmeasurement
+  بتتحفظ بالـraw values. **ممنوع تلفيق verdict.**
+- **meter.enabled=false flag لسه بيحكم الموديول.** قبل 1a، الـflag false؛ Meter
+  موجود بس لـdebug/testing.
 
-3.4 بوابة 0.0 — تأكيد المرجع قبل أي كود
+3.6 1a — متى تُفتح
 
-قبل المرحلة 1a، لازم تجربة موثّقة على Termux:
+المرحلة 1a (دمج Meter في `HuntBrain.learn` على Cost stage) **تفضل مقفولة** لحد:
 
-- على بيانات خلوية، VPN مقفول.
-- `rx0` → تنزيل ١ MiB من `web.vodafone.com.eg` → انتظار ٨s → `rx1`.
-- النتيجة المطلوبة: `routeDelta < 50 KB` → المرجع مؤكد، يتكتب في `planprofiles/602-02.json` مع `verifiedAt`.
-- لو فشل: جرّب `www.vodafone.com.eg` ثم أي دومين داخل نطاق المشغل. لو كلهم فشلوا → المرحلة 1a متوقف. ارفع تقرير في problems.md قبل أي كود.
-- ملاحظة من problems.md #4: `web.vodafone.com.eg` اتسجّل إنه فشل كـSNI لـVLESS — الاستخدام هنا مختلف (مرجع HTTP مش SNI)، بس التأكيد مطلوب.
+1. **BILLING_MANUAL measurement واحد على الأقل** على شبكة علي يؤكد نتيجة KERNEL_BYTES.
+   يعني: نقيس نفس الـcandidate بالطريقتين، ولو الـverdict اتفق → KERNEL_BYTES بتستحق
+   تدخل الـlearn loop. لو اختلف → لازم rethink تاني قبل 1a.
+2. **أو موافقة صريحة من علي** على استخدام methodology تاني (زي REACHABILITY_ONLY)
+   كمدخل لـHuntBrain.learn بدون verdict نهائي.
+
+### ما يُحذف من v1
+
+- ~~`Cost` data class~~ → اتبدل بـ`Measurement`
+- ~~`CostState` enum~~ → اتبدل بـ`Verdict` (مع إضافة UserVerified)
+- ~~`calibrate()` و `CalibrationRequired`~~ → مش موجودين. v2 بتسمح measurement بدون معايرة
+  (verdict=Unknown confidence=0 مع raw values)
+- ~~planprofiles/<mcc>-<mnc>.json كـschema ثابت~~ → بقت `exportMeasurements()` + History
+  JSON، المستخدم بيختار يعمل export لأي subset. Schema قابل للتطور.
+- ~~`verdict()` بترمي exceptions~~ → `measure()` ترجع دايماً Measurement، verdict داخلها
 
 ----------------------------------------------------------------------
 4) الأدوات
@@ -287,13 +407,13 @@ interface Meter {
 
 | # | المحتوى | معيار الإغلاق |
 |---|---|---|
-| 0.0 | تجربة تأكيد مرجع المعايرة (3.4) | نتيجة موثّقة في `planprofiles/602-02.json` — أو البلوك |
+| 0.0 | ~~تجربة تأكيد مرجع المعايرة (v1)~~ → **INCONCLUSIVE** (v2.99.80، freeDelta=309KB > threshold)؛ Meter v1 oracle سقطت، v2 observation تحل محلها | ✅ مُغلقة بـINCONCLUSIVE؛ problems.md #148 |
 | 0.1 | fixtures #30/#69 من problems.md | الملفان موجودان في `fixtures/` |
 | 0.2 | golden classification tests: مدخل خام → bucket | الاختبارات تمر على السلوك الحالي؛ التصنيف مجمّد |
-| 1a | Meter فقط جوه الكود الحالي (بدون ProbeEngine) — يشوف ToolBox و ConnectionHunter | `verdict()` يرجّع Unmetered على المرجع، Metered على example.com، Unknown على wifi، ويرمي `CalibrationRequired` قبل المعايرة |
+| 1a | Meter v2 observation داخل الكود الحالي (بدون ProbeEngine) — يشوف ToolBox و ConnectionHunter | **مقفولة** لحد ما BILLING_MANUAL measurement واحد يؤكد KERNEL_BYTES على شبكة علي (شوف §3.6)، أو موافقة صريحة من علي على methodology تانية. `measure()` بترجع Measurement دايماً، verdictSource محدد، history بيتخزن. |
 | 1b | ProbeEngine + توسعة snscan؛ شيل الـ.so (عدا iperf3 حسب القرار)؛ CI grep السوكيت | الحجم نزل؛ كل الاستعلامات من snscan؛ الـgrep فاضي |
 | 1c | إصلاح #30 و #69 | اختبارات الـfixture كانت حمراء وبقت خضراء |
-| 2 | دمج العقل في HuntBrain + AddressStore | learn بيتعلم على Cost؛ النسخ الأربعة القديمة اتقاعدت |
+| 2 | دمج العقل في HuntBrain + AddressStore | learn بيتعلم على Cost (Measurement verdict) بس لو verdictSource=UserVerified أو algorithm_confidence > حد معيّن؛ النسخ الأربعة القديمة اتقاعدت |
 | 3 | HuntRunner واحد بشرط net_kind؛ تقاعد WifiHunter(+6)؛ تقليص ConnectionHunter | واي فاي → Unknown دايماً؛ السلوك الخلوي زي قبل |
 | 4 | بصمة TLS حديثة (JA3/JA4/uTLS) + ECH + Transport Profile Lab + ServerProbe.connectScan؛ شيل nmap/nuclei | السيرفر نضيف؛ بصمة الـClientHello واقعية |
 | 5 | تجميع الواجهة (HuntScreen + HuntMapPanel + ToolList + DoctorScreen) + R8 | حجم التطبيق أقل، الـUI موحّدة |
@@ -307,7 +427,7 @@ interface Meter {
 - أكبر خطر: كسر سلوك شغال. الضمان: CI أخضر كل مرحلة + كل مرحلة لوحدها + feature flag.
 - golden للتصنيف مش للنتائج — تجميد النتائج = تجميد البَجات (#30/#69). الاختبارات بتجمّد التحويل (مدخل → bucket).
 - `udp-sni` `suspect: true` ومش في الترتيب الافتراضي — #30 موثّق إنه قياس غلط.
-- learn على Cost كمرحلة خامسة مستقلة، مش على Cx.
+- learn على Cost كمرحلة خامسة مستقلة، مش على Cx. v2 Measurement verdict بيُستخدم، مش Cost oracle.
 - PlanProfile محلي في AddressStore؛ التصدير YAML فقط. `.hcc` و `.ntt` مؤجّلين.
 - `com.redteam` خارج الخطة.
 - كل قرار schema مش موجود هنا → اسأل. ما تخترعش أسماء حقول.
@@ -345,12 +465,14 @@ route:
 
 | خطأ | يعني إيه | التعامل |
 |---|---|---|
-| CalibrationRequired | `verdict()` قبل معايرة صالحة | يرمي، مش يرجّع Unknown |
-| MeterUnavailable | مفيش iface/عدّاد مقروء | Unknown + سطر في اللوج |
+| MeterCounterUnavailable | TrafficStats لا يرد (iface مفقود / UNSUPPORTED) | `measure()` بترجع Measurement بـverdict=Unknown + raw["counter.available"]=0 |
 | SocketViolation | سوكيت بره snscan | يفشل CI |
 | SuspectCandidate | udp-sni | خارج الترتيب الافتراضي |
 | BudgetExceeded | تخطّي maxProbes/maxBytes | يوقف الجولة |
+| UnmeteredAmbiguous | KERNEL_BYTES delta في الـzone الملتبسة (50KB–100KB) | Measurement بـverdict=Unknown، retry مرة واحدة بعد `retryOnceAfterSeconds` |
+
+لاحظ: **CalibrationRequired اتشالت** (كانت من v1). v2 تسمح measurement بدون معايرة — verdict=Unknown confidence=0 مع raw values.
 
 ----------------------------------------------------------------------
 
-ابدأ بـ0.0. ابعتلي ناتج `planprofiles/602-02.json` أو تقرير البلوك في `problems.md` قبل أي كود.
+Stage 0.0 **مُغلقة بـINCONCLUSIVE** (2026-12-27، v2.99.80). الـnext: 1a بعد BILLING_MANUAL confirmation أو موافقة صريحة على methodology تاني. شوف §3.6 و problems.md #148.

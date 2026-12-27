@@ -42,7 +42,31 @@
   - لكن تنزيل `https://web.vodafone.com.eg/en/home` فشل بالكامل — مفيش أي bytes
   - السبب الدقيق مش ظاهر لأن v2.99.79 ماكانتش بتسجّل `DownloadOutcome.Failed.reason` في الـUI
   - **تحديث v2.99.80:** أضاف text field قابل للتعديل في الشاشة للـfree URLs (سطر لكل رابط، الأسطر اللي تبدأ بـ# تُتجاهل)، بيتحفظ في SharedPreferences. القايمة الافتراضية: `web.vodafone.com.eg/en/home`, `web.vodafone.com.eg/`, `www.vodafone.com.eg/`, `http://web.vodafone.com.eg/en/home`. الـRunner بيجرّب كل URL بالترتيب. النتيجة بتعرض: `freeUrlUsed` (اللي نجح) + `freeDownloadError` (آخر فشل: `http_404 @ https://...` أو `io_UnknownHostException` أو `io_SSLHandshakeException`…) في UI وفي الـJSON.
+- **تجربة v2.99.80 (علي، 2026-12-27 13:20 القاهرة) ⚠️ INCONCLUSIVE — Meter v1 oracle سقطت:**
+  - المحاولة الأولى بـ4 URLs افتراضية: `io_UnknownHostException @ http://web.vodafone.com.eg/en/home` (الـerror message بيعرض آخر URL جرّب فقط، v2.99.80 كانت بتحفظ آخر error فقط مش كل محاولة لوحدها).
+  - **المحاولة الثانية** (بعد تعديل URLs أو تعديل Private DNS): `verdict=FAIL, freeDelta=309KB, noise=845B, threshold=48KB, freeUrlUsed=https://web.vodafone.com.eg/en/home`. يعني الـfree URL نجح في التنزيل، والـcounter اتحرّك 309KB.
+  - **التفسير:** 309KB ≈ gzip-compressed wire bytes لـ1.1MB decompressed HTML. العادي لو zero-rated: delta قريب من الصفر. العادي لو billed: delta ≈ wire size. 309KB match billed. يعني **TrafficStats لا يميّز zero-rated من billed على موبايل علي** (أو الدومين مش فعلاً مجاني على باقة علي الحالية — وهو اللي الـplan description في `/areas/internet-data-saving.md` بيلمّح إنه فيه رصيد شغّال).
+  - **القرار:** Gate 0.0 **مُغلقة بـINCONCLUSIVE** (مش FAIL — لأن السبب يحتمل عدة تفسيرات). تفاصيل في #148.
 - **ملاحظة مرجع المعايرة:** `web.vodafone.com.eg` اتسجّل في #4 إنه فشل كـSNI لـVLESS. الاستخدام هنا مختلف (مرجع HTTP لقياس العدّاد، مش SNI للتونيل).
+
+---
+
+### 148. Gate 0.0 INCONCLUSIVE + Meter v2 redesign كأداة مراقبة (2026-12-27) ⚠️ معتمدة، صفر implementation
+- **الوضع:** علي اعتمد Meter v2 كتصميم بديل (الرسالة بتاعته 14:10). النسخة دي عقد فقط في `docs/redesign.md` §3 — **مفيش implementation في الـcommit ده**.
+- **الـgate 0.0 ليه قُفلت بـINCONCLUSIVE وليس FAIL:** الـv2.99.80 التجربة أثبتت إن KERNEL_BYTES (TrafficStats delta) وحده ما يميّزش بين zero-rated و billed على جهاز علي. السبب يحتمل عدة تفسيرات: (أ) TrafficStats لا يحترم zero-rating على مستوى kernel؛ (ب) web.vodafone.com.eg مش فعلاً zero-rated على باقة علي الحالية؛ (ج) زيادة في overhead لـTLS/handshake ماتوقّعناش. الـ3 يؤدوا لنفس الاستنتاج: **KERNEL_BYTES وحده ≠ ground truth**.
+- **الحل:** Meter v2 يفصل 3 حاجات كانت ملخبطة في v1:
+  - **Measurement** = قياس خام (methodology + raw values + timestamp)، كل measurement بتتحفظ في History
+  - **Verdict** = تفسير (Algorithm or User)، verdictSource محدد دايماً، UserVerified له أولوية
+  - **History** = كل الـmeasurements محفوظة، قابلة للتصدير/الاستيراد
+- **3 methodologies:**
+  - `KERNEL_BYTES` — v1's approach. غير كافٍ لوحده.
+  - `BILLING_MANUAL` — ground truth: المستخدم يدخل رصيد الباقة قبل/بعد القياس. delta=0 → Unmetered. delta>0 → Metered.
+  - `REACHABILITY_ONLY` — بس هل الـURL بيرد؟ لا يقيس تكلفة. verdict=Unknown دايماً.
+- **1a متى تُفتح:** `BILLING_MANUAL measurement واحد على الأقل` على شبكة علي يؤكد نتيجة KERNEL_BYTES (verdicts اتفقوا)، **أو** موافقة صريحة من علي على methodology تاني كمدخل لـHuntBrain.learn بدون verdict نهائي. شوف §3.6.
+- **meter.enabled=false flag لسه بيحكم الموديول.** قبل 1a، الـflag false؛ Meter موجود بس لـdebug/testing (Stage 0.0 metergate screen).
+- **اللي اتحذف من v1 (شوف `docs/redesign.md` §3 "ما يُحذف من v1"):** `Cost` data class، `CostState`، `calibrate()`/`CalibrationRequired`، `planprofiles/<mcc>-<mnc>.json` كـschema ثابت، `verdict()` بترمي exceptions.
+- **اللي اتحذف من ملفات code (مش في الـcommit ده):** الشاشة الحالية `metergate/` لسه موجودة كـStage 0.0 debug tool بس. مش هتتشال قبل ما Meter v2 يتبني. الـfeature flag `meter_gate.visible` بيتحكم في ظهورها.
+- **المطلوب التالي من علي:** قرار على اللي جاي: (أ) ينفّذ BILLING_MANUAL methodology في الـStage 0.0 screen ويعمل تجربة ground-truth واحدة؛ (ب) يوافق على المضي بـREACHABILITY_ONLY كمدخل لـlearn؛ (ج) يأجّل Meter كلياً ويعدّل الـplan.
 
 ---
 

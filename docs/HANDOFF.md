@@ -4,7 +4,7 @@
 
 ## 0) ابدأ من هنا
 
-> **خطة إعادة هيكلة الصيّاد (معتمدة 2026-12-27):** [`docs/redesign.md`](redesign.md) — محرك تشخيص المسارات. المرحلة الحالية: **Stage 0.0** — شاشة بوابة المعايرة (2.99.80، قابلة لتعديل URLs المجاني + verbose errors): `app/src/main/java/com/redteam/snitunnel/metergate/`. الدخول: الأدوات → المختبر → «بوابة المعايرة (Meter)». محجوبة من Lab لو `meter_gate.visible=false`. v2.99.79 رجّع DownloadFailed على web.vodafone.com.eg/en/home (noise=680B نظيف، counters متاحة)، فـ2.99.80 أضاف text field قابل للتعديل للـURLs + سبب الفشل الدقيق في النتيجة. المرحلة 1a مقفولة لحد ما `planprofiles/602-02.json` يبقى موجود (PASS أو INCONCLUSIVE_FREE_PASS) أو يتسجّل #148 (FAIL). تفاصيل #147.
+> **خطة إعادة هيكلة الصيّاد (معتمدة 2026-12-27):** [`docs/redesign.md`](redesign.md) — محرك تشخيص المسارات. **Stage 0.0 مُغلقة بـINCONCLUSIVE (2026-12-27، v2.99.80)**: freeDelta=309KB على web.vodafone.com.eg (threshold=48KB). النتيجة أثبتت إن TrafficStats وحده لا يميّز zero-rated من billed على موبايل علي، فـMeter v1 oracle سقطت. **Meter v2 — observation tool** (Measurement/Verdict/History/Override مفصولين) هو التصميم البديل — شوف `docs/redesign.md` §3 (v2). المرحلة 1a تفضل مقفولة لحد ما BILLING_MANUAL measurement يؤكد KERNEL_BYTES على شبكة علي (§3.6) أو موافقة صريحة على methodology تانية. تفاصيل #147 + #148.
 
 ### ترتيب القراءة
 0. **[`docs/REPORT.md`](REPORT.md) — التقرير المختصر:** التطبيق من جوه، والمشاكل المفتوحة بالترتيب، والخطوات الجاية. ابدأ بيه، وحدّثه لما الوضع يتغيّر.
