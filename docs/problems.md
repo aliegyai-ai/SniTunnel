@@ -51,6 +51,25 @@
 
 ---
 
+### 152. RDE Phase 2/3/4 contracts (2026-12-27) ⚠️ interfaces موجودة، implementations في المراحل اللاحقة
+- **اللي اتعمل:**
+  - `rde/brain/HuntBrain.kt` — Thompson sampling interface: `rank(net, arms, ctx) → List<Scored>`، `learn(net, arm, stage, ok)`، `insight(net)`. **Stage enum منفصلة:** Cx, Tls, Http, Tunnel, Cost. Cost مش بيتسجّل غير بعد Meter.verdict() وفي الحالات اللي redesign.md §3.6 بيحددها.
+  - `rde/store/AddressStore.kt` — `candidates/record/ranked/db/profile` + `PlanProfile` (mcc/mnc/name/unmeteredDomains/freeServices/verifiedAt) + `CandidateKind{CfEdge, Direct, UdpSni}`. `UdpSni` دايماً suspect:true (#30 موثّق إنه قياس غلط).
+  - `rde/plan/HuntPlan.kt` — `Plan(net, mode, attempts, budget)` + `Budget(maxProbes=200, maxBytes=64MiB)` + `Attempt(candidate, priority, costHint)` + `Mode{Discover, Verify, Refresh}`.
+  - `rde/runner/HuntRunner.kt` — `start(ctx, serverKey, mode, budget) / stop() / state()` + `State sealed class {Idle, Running, Connected, Failed}` + `NetKind{Cellular, Wifi, Other, None}`.
+  - `rde/doctor/NetDoctor.kt` — `diagnose() → NetReport(udp53, tcp443, icmp, captivePortal, latencySpikes, netKind)`.
+  - `rde/server/ServerProbe.kt` — `connectScan(host, ports)` + `measure(serverKey, what)`. بديل لـnmap/nuclei (redesign §4). المسح الثقيل من مصر بس.
+- **كله stubs:** `NotYetWired*` بترمي NotImplementedError بوضوح. مفيش integration مع الكود الحالي.
+- **الفايدة الفورية:** الـinterfaces دي = العقد الرسمي. أي implementation لاحق لازم يطابقها. الـterminology Dictionary (redesign §5) مطبّق كاملاً في الـnaming.
+- **مفيش version bump** — interfaces + stubs فقط.
+- **الجاية:**
+  1. Phase 4 — MASQUE transport + Transport Profile Lab (TlsOpts: Shape.Chrome/Firefox/Safari).
+  2. Phase 4.5 — Rendezvous Mesh (إضافة من خطة Claude الأصلية).
+  3. Phase 5 — Multipath Dispatcher + Signed Update Channel (إضافتين من خطة Claude).
+- **المطلوب من علي:** موافقة على الـinterfaces (أو تعديلات). الـimplementations بتاعة المراحل اللاحقة هتبني على العقد ده.
+
+---
+
 ### 151. RDE Phase 1b.1 — ProbeEngine contract + CI gate (2026-12-27) ⚠️ contract موجود، SnscanProbeEngine في 1b.2
 - **اللي اتعمل:**
   - `app/src/main/java/com/redteam/snitunnel/rde/probe/ProbeEngine.kt` — العقد الرسمي بـ5 functions (dns/cf/tls/quic/speed) + types (IP، Mbps، Edge، TlsOpts، TlsResult، Reach، SpeedCfg، Shape، Resolver، Fingerprint).
