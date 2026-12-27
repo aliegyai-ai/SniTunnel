@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, 'phase-*', 'route-diagnostics-engine' ]   # فروع phase-* + RDE بتتبني للتجربة بس — الـ Release من main بس
+    branches: [ main, 'phase-*', 'route-diagnostics-engine', 'ui/chameleon-harmony' ]   # فروع phase-* + RDE بتتبني للتجربة بس — الـ Release من main بس
   workflow_dispatch:
 
 # 2.99.57 (علي: «تمام ده اللي هنمشي عليه»): **بناء سريع** — رسالة الـ commit فيها [quick] على فرع phase-*: المحرّكات من الكاش (نفس المصدر
