@@ -283,6 +283,66 @@ object AddressPool {
         return winner.get()
     }
 
+    /**
+     * 2.99.92 (#172): كل عنوان في القايمة ← الـ IPv4 بتاعته، كلهم مع بعض (كان واحد ورا التاني — 40 اسم = 40 استعلام DNS متتالي).
+     * الاسم اللي ماتحلّش خلال [timeoutMs] بيرجع فاضي.
+     */
+    fun resolveAll(entries: List<String>, timeoutMs: Long = 3000): Map<String, List<String>> {
+        val out = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+        val ts = entries.distinct().map { e ->
+            Thread {
+                val h = split(e, 0).first
+                out[e] = runCatching { InetAddress.getAllByName(h).filter { it.address.size == 4 }.mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
+            }.apply { isDaemon = true; start() }
+        }
+        val end = System.currentTimeMillis() + timeoutMs
+        ts.forEach { it.join(maxOf(1, end - System.currentTimeMillis())) }
+        return entries.distinct().associateWith { out[it].orEmpty() }
+    }
+
+    /**
+     * 2.99.92 (#172): الاتصال بالعناوين الاحتياطية على مراحل ([BackupPlan.stages]): آخر 3 نجحوا على الشبكة دي ← لحد 8 ← الكل.
+     * [extra] = عناوين Cloudflare اللي اشتغلت على الشبكة دي (مش لازم تكون في القايمة — أي عنوان Cloudflare بيوصل لخادمك).
+     * بيرجّع "ip:port" لأسرع عنوان بيوصل فعلاً (بفحص [verify])، أو null.
+     */
+    fun staged(entries: List<String>, defaultPort: Int, verify: ((Socket) -> Boolean)?, extra: List<String> = emptyList()): String? {
+        val res = resolveAll(entries)
+        val targets = LinkedHashSet<Pair<String, Int>>()
+        for (e in entries) { val p = split(e, defaultPort).second; res[e].orEmpty().forEach { targets.add(it to p) } }
+        extra.filter { v4(it) != null }.forEach { targets.add(it to defaultPort) }
+        if (targets.isEmpty()) { AppLog.w(TAG, "لم يُحلّ أي عنوان"); return null }
+        val now = System.currentTimeMillis()
+        val stages = BackupPlan.stages(targets.toList(), { it.first }, CfIps.info(targets.map { it.first }), now)
+        val waits = listOf(3000, 5000, 6000)
+        for ((i, st) in stages.withIndex()) {
+            AppLog.i(TAG, "العناوين الاحتياطية — المرحلة ${i + 1} من ${stages.size}: ${st.size} عنوان")
+            race(st, waits[minOf(i, waits.size - 1)], verify)?.let { return it }
+        }
+        return null
+    }
+
+    /** كل [list] مع بعض، وأول واحد يوصل فعلاً بيكسب */
+    private fun race(list: List<Pair<String, Int>>, timeoutMs: Int, verify: ((Socket) -> Boolean)?): String? {
+        val winner = AtomicReference<String?>(null)
+        val done = CountDownLatch(list.size)
+        val won = CountDownLatch(1)
+        val threads = list.map { (ip, p) ->
+            Thread {
+                try {
+                    val t = System.nanoTime()
+                    val ok = Socket().use { sock -> tcpConnect(sock, ip, p, timeoutMs); verify?.invoke(sock) ?: true }
+                    if (ok && winner.compareAndSet(null, "$ip:$p")) {
+                        AppLog.i(TAG, "الأسرع: $ip:$p في ${(System.nanoTime() - t) / 1_000_000}ms"); won.countDown()
+                    }
+                } catch (_: Exception) {} finally { done.countDown() }
+            }.apply { isDaemon = true; start() }
+        }
+        val end = System.currentTimeMillis() + timeoutMs + (if (verify != null) 6000L else 1000L)
+        while (winner.get() == null && done.count > 0 && System.currentTimeMillis() < end) won.await(100, TimeUnit.MILLISECONDS)
+        threads.forEach { runCatching { it.interrupt() } }
+        return winner.get()
+    }
+
     /** القايمة الافتراضية اللي بعتها المستخدم — «فحص العناوين» بيجرّبها كلها */
     val DEFAULT_HOSTS = listOf(
         "www.payfort.com", "checkout.payfort.com", "notifications.payfort.com", "stgfort.payfort.com",

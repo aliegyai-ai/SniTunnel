@@ -136,12 +136,16 @@ object ComboLife {
     @Synchronized
     fun resetLearnedOnce(ctx: Context) {
         val app = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        if (app.getBoolean("combo_reset_2_99_20", false)) return
-        val e = sp(ctx).edit()
-        sp(ctx).all.keys.filter { it.startsWith("n_") }.forEach { e.remove(it) }
-        e.apply()
-        app.edit().putBoolean("combo_reset_2_99_20", true).apply()
-        AppLog.i(TAG, "مُسحت أعمار التركيبات مرة واحدة (كانت متأثرة بانقطاعات نوم الهاتف)")
+        // 2.99.92 (problems.md #172): مسح تاني — الأعمار كانت بتتحسب من الفصل اليدوي وتغيير الشبكة والتحديث كمان، فعمر Hysteria2 على
+        // فودافون اتعلّم 41 ثانية والتجديد بقى كل 35 ثانية
+        for ((key, why) in listOf("combo_reset_2_99_20" to "كانت متأثرة بانقطاعات نوم الهاتف", "combo_reset_2_99_92" to "كانت تُحسب من الفصل اليدوي وتغيّر الشبكة")) {
+            if (app.getBoolean(key, false)) continue
+            val e = sp(ctx).edit()
+            sp(ctx).all.keys.filter { it.startsWith("n_") }.forEach { e.remove(it) }
+            e.apply()
+            app.edit().putBoolean("combo_reset_2_99_20", true).putBoolean(key, true).apply()
+            AppLog.i(TAG, "مُسحت أعمار التركيبات مرة واحدة ($why)")
+        }
     }
 
     @Synchronized
@@ -157,7 +161,9 @@ object ComboLife {
         val now = System.currentTimeMillis()
         val o = load(ctx, net); val k = sig(p)
         val st = parse(o.optJSONObject(k))
-        val sessions = (st.sessions + ms).takeLast(KEEP_SESSIONS)
+        // 2.99.92 (#172): العمر المعتاد من الانقطاعات الحقيقية بس. جلسة خلصت من غير انقطاع (فصل يدوي، شبكة اتغيرت، تبديل، تحديث)
+        // بتتحسب بس لو أطول من العمر المعروف — دليل إنها بتعيش أكتر، مش أقل
+        val sessions = if (dropped || ms > st.lifeMs) (st.sessions + ms).takeLast(KEEP_SESSIONS) else st.sessions
         val drops = if (dropped) (st.drops + now).filter { now - it < 24 * 3600_000L }.takeLast(5) else st.drops
         val recent = drops.count { now - it < DROP_WINDOW_MS }
         val restNow = dropped && recent >= 2 && !st.resting(now)

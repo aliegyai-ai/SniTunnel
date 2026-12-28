@@ -339,8 +339,11 @@ class XrayBridge(
             return AddressPool.fastest(entries, port)?.substringBeforeLast(':')
                 ?: throw IOException("No reachable address on port $port | لا يمكن الوصول إلى $address على المنفذ $port من هذه الشبكة.")
         }
-        // نختار أسرع عنوان يوصل فعلاً للسيرفر، مش أسرع اتصال TCP وخلاص
-        AddressPool.fastest(entries, port, 6000, probe)?.let {
+        // نختار أسرع عنوان يوصل فعلاً للسيرفر، مش أسرع اتصال TCP وخلاص. 2.99.92 (#172): على مراحل، ومعاها عناوين Cloudflare اللي
+        // اشتغلت على الشبكة دي (أي عنوان Cloudflare بيوصل لخادمك) — لو الأساسي نفسه على Cloudflare
+        val extra = if (entries.any { e -> AddressPool.isCloudflare(e) } || runCatching { java.net.InetAddress.getAllByName(address).any { AddressPool.isCloudflare(it.hostAddress ?: "") } }.getOrDefault(false))
+            CfIps.goodNow(BackupPlan.MAX_LIST) else emptyList()
+        AddressPool.staged(entries, port, probe, extra)?.let {
             AppLog.i(TAG, "عنوان متحقَّق منه (${stream.network}): $it")
             return it.substringBeforeLast(':')
         }

@@ -429,6 +429,13 @@ class SshVpnService : VpnService() {
                     val all = fast + p0
                     if (wayTried.containsAll(all)) wayTried.clear()
                     all.filter { it !in wayTried }.take(3).also { wayTried += it }
+                } else if (p0.protocol.isHysteria) {
+                    // 2.99.92 (#172): نفس Hysteria2 ونفس الخادم والمنفذ — الاسم بس بيتغيّر: اسمها هي الأول، وبعده آخر اسمين نجحوا على الشبكة دي
+                    var t = com.redteam.snitunnel.net.HyNames.tries(svc, net, p0, sniTried)
+                    if (t.all { it.hySni.trim().lowercase() in sniTried }) { sniTried.clear(); t = com.redteam.snitunnel.net.HyNames.tries(svc, net, p0, sniTried) }
+                    sniTried += t.map { it.hySni.trim().lowercase() }
+                    if (t.size > 1) AppLog.i(TAG, "📌 Hysteria2: الأسماء بالترتيب ${t.joinToString { it.hySni }}")
+                    t
                 } else if (!com.redteam.snitunnel.net.RealitySni.isAuto(p0)) listOf(p0) else {
                     val order = com.redteam.snitunnel.net.RealitySni.order(svc, net)
                     // إعادة اتصال: الاسم اللي كان شغّال الأول
@@ -453,6 +460,7 @@ class SshVpnService : VpnService() {
                         if (!alive) throw InterruptedException()
                         com.redteam.snitunnel.NetworkMemory.recordSuccess(svc, net, id, mgr.lastConnectMs)
                         if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) com.redteam.snitunnel.net.RealitySni.ok(svc, net, p.vSni, mgr.lastConnectMs)
+                        if (p.protocol.isHysteria) com.redteam.snitunnel.net.HyNames.ok(svc, net, p, mgr.lastConnectMs)
                         mgr.lastAddresses.forEach { a -> com.redteam.snitunnel.net.AddressBook.record(svc, a, true, addIfMissing = false) }
                         curCombo = p; wifiFast = p in fast
                         if (wifiFast) com.redteam.snitunnel.net.WifiHunter.failed(svc, net, tries.takeWhile { it !== p }, p)
@@ -462,6 +470,7 @@ class SshVpnService : VpnService() {
                         try { mgr.disconnect() } catch (_: Exception) {}
                         if (e is InterruptedException || !alive) throw InterruptedException()
                         if (com.redteam.snitunnel.net.RealitySni.isAuto(p)) com.redteam.snitunnel.net.RealitySni.fail(svc, net, p.vSni)
+                        if (p.protocol.isHysteria && hasNet() && lineOk()) com.redteam.snitunnel.net.HyNames.fail(svc, net, p)   // النت نفسه غايب؟ مش ذنب الاسم
                         AppLog.w(TAG, "📌 ${p0.name}${if (tries.size > 1) " (${com.redteam.snitunnel.net.ComboLife.label(p)})" else ""}: المحاولة $attempt فشلت", e)
                         last = e
                     }
@@ -1463,6 +1472,8 @@ class SshVpnService : VpnService() {
      * وعدّى 75% منه — نجدّد قبل ما تقع. مرة كل 15 ثانية بالكتير.
      */
     @Volatile private var lastRotateAt = 0L
+    /** 2.99.92 (#172): كام تجديد مبكر ورا بعض لكل تركيبة من غير انقطاع حقيقي */
+    private val rotateStreak = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private fun rotateDue(): Boolean {
         if (VpnStateHolder.status.value != VpnStatus.CONNECTED) return false
         val p = curCombo ?: return false
@@ -1474,6 +1485,11 @@ class SshVpnService : VpnService() {
         val life = st.lifeMs
         if (st.sessions.size < 2 || st.drops.size < 2 || life < 20_000 || life > 10 * 60_000L) return false
         if (now - since < life * 3 / 4) return false
+        // 2.99.92 (#172): 3 تجديدات ورا بعض والتركيبة ماوقعتش ولا مرة ← العمر المعروف غلط؛ نبطّل نجدّدها لحد ما تقع فعلاً
+        val key = com.redteam.snitunnel.net.ComboLife.sig(p)
+        if ((rotateStreak[key] ?: 0) >= 3) return false
+        rotateStreak[key] = (rotateStreak[key] ?: 0) + 1
+        if (rotateStreak[key] == 3) AppLog.i(TAG, "${com.redteam.snitunnel.net.ComboLife.label(p)}: جُدّدت 3 مرات ولم تنقطع — توقّف التجديد المبكر لها حتى تنقطع فعلاً")
         lastRotateAt = now
         AppLog.i(TAG, "${com.redteam.snitunnel.net.ComboLife.label(p)} تنقطع عادةً بعد ~${life / 1000} ثانية، ومرّ ${(now - since) / 1000} ثانية — تجديد قبل الانقطاع")
         return true
@@ -1482,6 +1498,7 @@ class SshVpnService : VpnService() {
     /** الجلسة خلصت — بيرجّع true لو التركيبة دخلت راحة (فصلت مرتين في نص ساعة) */
     private fun endCombo(dropped: Boolean, record: Boolean = true): Boolean {
         val p = curCombo ?: return false
+        if (dropped) rotateStreak.remove(com.redteam.snitunnel.net.ComboLife.sig(p))   // وقعت فعلاً: التجديد المبكر يرجع يشتغل
         val since = comboSince; comboSince = 0
         if (since <= 0 || !record) return false   // 2.99.20: record=false ← انقطاع بسبب النوم، مابنسجّلش الجلسة خالص
         return com.redteam.snitunnel.net.ComboLife.session(this, memNet, p, System.currentTimeMillis() - since, dropped)

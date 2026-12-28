@@ -98,6 +98,11 @@ object FullReport {
             appendLine(VpnStateHolder.stats.value.summary(System.currentTimeMillis()))
             active?.let { appendLine("الطريقة المختارة: ${it.name} · ${it.protocol.label} · ${it.displayAddress()}") }
             appendLine("وضع الاتصال: " + (store.pinned?.let { "📌 ثابت على ${it.name}" } ?: "تلقائي"))
+            // 2.99.92 (#172): الأسماء الاحتياطية لـ Hysteria2 على الشبكة دي
+            active?.takeIf { it.protocol.isHysteria }?.let { a ->
+                val rows = runCatching { com.redteam.snitunnel.net.HyNames.rows(ctx, netKey, a) }.getOrDefault(emptyList())
+                appendLine("أسماء Hysteria2 الاحتياطية هنا: " + if (rows.isEmpty()) "لا شيء بعد" else rows.take(6).joinToString(" | ") { "${it.first} (${it.second})" })
+            }
             appendLine()
             // 2.99.59 (problems.md #120): ليه الاتصال بيموت والهاتف سايب
             appendLine("--- صحة التطبيق ---")

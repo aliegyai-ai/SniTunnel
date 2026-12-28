@@ -86,6 +86,12 @@ object CfIps {
         save()
     }
 
+    /** 2.99.92 (#172): حالة العناوين على الشبكة الحالية — لترتيب مراحل [AddressPool.staged] ولشاشة العناوين الاحتياطية */
+    fun info(ips: Collection<String>): Map<String, BackupPlan.Info> {
+        val m = map() ?: return emptyMap()
+        return ips.mapNotNull { ip -> m[ip]?.let { ip to BackupPlan.Info(it.lastOk, it.deadUntil, it.ms, it.streak) } }.toMap()
+    }
+
     fun isDead(ip: String): Boolean = map()?.get(ip)?.let { it.deadUntil > System.currentTimeMillis() } ?: false
 
     /** آخر عناوين نجحت على الشبكة دي (الأحدث الأول) — من الأهداف المعروضة بس */

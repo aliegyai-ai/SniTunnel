@@ -429,10 +429,37 @@ private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit
         Hint("يتصل بخادمك على UDP 443 بنفس شكل يوتيوب (QUIC). سريع جداً، ويعمل حين يُحجب TCP إلى الخادم — " +
             "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم طريقة عبر Cloudflare.")
     }
+    HyNamesCard(p)
     SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.hyObfs, { onChange(p.copy(hyObfs = it.trim())) },
             label = { Text("التعمية (salamander)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("اختياري — يجب أن يطابق الخادم. عند تفعيله لا يظهر SNI") })
+    }
+}
+
+/** 2.99.92 (#172): الأسماء الاحتياطية لـ Hysteria2 على الشبكة الحالية — بتتملي لوحدها من اللي نجح هنا */
+@Composable
+private fun HyNamesCard(p: ServerProfile) {
+    val ctx = LocalContext.current
+    var rows by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var netLabel by remember { mutableStateOf("") }
+    LaunchedEffect(p.hyServer, p.hyPort, p.hySni) {
+        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val (net, label) = com.redteam.snitunnel.NetworkMemory.current(ctx)
+            label to com.redteam.snitunnel.net.HyNames.rows(ctx, net, p)
+        }
+        netLabel = r.first; rows = r.second
+    }
+    SectionCard("الأسماء الاحتياطية", Icons.Filled.SwapHoriz, collapsible = true, initiallyExpanded = false) {
+        Hint("إن توقّف الاسم الحالي، يجرّب الاتصال آخر اسمين نجحا على الشبكة نفسها — الخادم والمنفذ كما هما، فالطريقة المثبّتة لا تتغيّر. " +
+            "الاسم الذي يفشل ${com.redteam.snitunnel.net.HyNames.FAILS} مرات متتالية يتوقف يوماً على هذه الشبكة.")
+        val l = rows
+        if (l == null) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (l.isEmpty()) Text("لا أسماء مسجّلة على $netLabel بعد — تُضاف وحدها بعد أول اتصال.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else {
+            Text(netLabel, style = MaterialTheme.typography.titleSmall)
+            l.forEach { (n, st) -> Text("$n · $st", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }
 
@@ -601,20 +628,68 @@ private fun PayloadCombo(
     }
 }
 
+/**
+ * 2.99.92 (#172): العناوين الاحتياطية — حالة كل عنوان على الشبكة الحالية، و«نظّف القائمة» (المكرر والمستبعد هنا وحد 15)،
+ * و«أضف العاملة هنا» من عناوين الشبكة الحالية بس. الاتصال نفسه بيجرّبها على مراحل ([com.redteam.snitunnel.net.AddressPool.staged]).
+ */
 @Composable
-private fun FallbackField(p: ServerProfile, working: List<String>, onChange: (ServerProfile) -> Unit) {
+private fun FallbackField(p: ServerProfile, @Suppress("UNUSED_PARAMETER") working: List<String>, onChange: (ServerProfile) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val list = AddressPool.parse(p.backupAddresses)
-    HorizontalDivider()
-    Text("Fallback Addresses (${list.size})", style = MaterialTheme.typography.titleSmall)
-    Hint("تُجرَّب مع العنوان الأساسي في نفس الوقت، ويُستخدم أسرع عنوان يصل فعلاً إلى الخادم.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(enabled = working.isNotEmpty(), onClick = {
-            onChange(p.copy(backupAddresses = (list + working).distinct().joinToString("\n")))
-        }) { Text("Add working (${working.size})") }
-        OutlinedButton(enabled = list.isNotEmpty(), onClick = { onChange(p.copy(backupAddresses = "")) }) { Text("مسح") }
+    var netLabel by remember { mutableStateOf("") }
+    var here by remember { mutableStateOf<List<String>>(emptyList()) }
+    var states by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    LaunchedEffect(p.backupAddresses) {
+        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val label = com.redteam.snitunnel.NetworkMemory.current(ctx).second
+            val good = com.redteam.snitunnel.net.CfIps.goodNow(com.redteam.snitunnel.net.BackupPlan.MAX_LIST)
+            val res = AddressPool.resolveAll(list)
+            val info = com.redteam.snitunnel.net.CfIps.info(res.values.flatten())
+            val now = System.currentTimeMillis()
+            val st = list.associateWith { e ->
+                val ips = res[e].orEmpty()
+                val ok = ips.mapNotNull { info[it] }.filter { now - it.lastOk < com.redteam.snitunnel.net.BackupPlan.GOOD_FOR_MS && it.deadUntil <= now }
+                when {
+                    ips.isEmpty() -> "لم يُحلّ الاسم"
+                    ok.isNotEmpty() -> "يعمل هنا" + (ok.minOf { it.ms }.takeIf { it > 0 }?.let { " · $it ms" } ?: "")
+                    ips.all { (info[it]?.deadUntil ?: 0) > now } -> "مستبعد هنا"
+                    ips.any { info[it] != null } -> "نجح سابقاً"
+                    else -> "لم يُجرَّب هنا"
+                }
+            }
+            Triple(label, good, st)
+        }
+        netLabel = r.first; here = r.second; states = r.third
     }
+    HorizontalDivider()
+    Text("العناوين الاحتياطية (${list.size})", style = MaterialTheme.typography.titleSmall)
+    Hint("تُجرَّب على مراحل: آخر 3 عناوين نجحت على الشبكة الحالية، ثم حتى 8، ثم الكل. وعناوين Cloudflare التي تعمل على الشبكة الحالية تُضاف وحدها عند الاتصال.")
+    val add = here.filter { it !in list }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(enabled = add.isNotEmpty() && !busy, onClick = {
+            onChange(p.copy(backupAddresses = (list + add).distinct().joinToString("\n")))
+        }) { Text("أضف العاملة هنا (${add.size})") }
+        OutlinedButton(enabled = list.isNotEmpty() && !busy, onClick = {
+            busy = true
+            scope.launch {
+                val tidy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val res = AddressPool.resolveAll(list)
+                    com.redteam.snitunnel.net.BackupPlan.tidy(list, res, com.redteam.snitunnel.net.CfIps.info(res.values.flatten()), System.currentTimeMillis())
+                }
+                note = if (tidy.size == list.size) "القائمة نظيفة." else "حُذف ${list.size - tidy.size} عنواناً (مكرر أو مستبعد على $netLabel أو فوق ${com.redteam.snitunnel.net.BackupPlan.MAX_LIST})."
+                onChange(p.copy(backupAddresses = tidy.joinToString("\n")))
+                busy = false
+            }
+        }) { Text("نظّف القائمة") }
+        OutlinedButton(enabled = list.isNotEmpty() && !busy, onClick = { onChange(p.copy(backupAddresses = "")) }) { Text("مسح") }
+    }
+    if (note.isNotEmpty()) Text(note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (list.isNotEmpty()) {
-        Text(list.joinToString("  ·  "), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (netLabel.isNotEmpty()) Text("الحالة على $netLabel", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        list.forEach { e -> Text("$e · ${states[e] ?: "…"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
