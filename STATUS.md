@@ -2,16 +2,16 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-29 00:05** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-29 00:14** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.91** (versionCode 224)، آخر تعديل 2026-12-29 00:04.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.90-quick** — 2026-12-28 19:38.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.91-quick** — 2026-12-29 00:13.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-28 15:51.
-  - `route-diagnostics-engine` قدّام main بـ 382 commit ووراه بـ 3 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+  - `route-diagnostics-engine` قدّام main بـ 383 commit ووراه بـ 3 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **172** (أعلى رقم مستخدم في كل الفروع: 171).
 
 ## ⚠️ تنبيهات
@@ -60,7 +60,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.91 (224) | 2026-12-29 00:04 | 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخ… | +382 / −3 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52395273941) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.91 (224) | 2026-12-29 00:04 | 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخ… | +383 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52395273941) | ✅ آخر تعديل فيه توثيق |
 | `check-2.99.91` | 2.99.91 (224) | 2026-12-28 22:41 | 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخ… | +382 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52381386500) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-28 15:51 | CLAUDE.md: نطاق المشروع ومصطلحاته (#169، نفس نسخة route-diagnostics-e… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
@@ -86,6 +86,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.91-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.91-quick) | تجريبي (Pre-release) | 2026-12-29 00:13 |
 | [v2.99.90-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.90-quick) | تجريبي (Pre-release) | 2026-12-28 19:38 |
 | [v2.99.89-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.89-quick) | تجريبي (Pre-release) | 2026-12-28 13:55 |
 | [v2.99.88-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.88-quick) | تجريبي (Pre-release) | 2026-12-28 13:05 |
@@ -93,11 +94,21 @@
 | [v2.99.86-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.86-quick) | تجريبي (Pre-release) | 2026-12-28 10:36 |
 | [v2.99.85-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.85-quick) | تجريبي (Pre-release) | 2026-12-28 09:54 |
 | [v2.99.84-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.84-quick) | تجريبي (Pre-release) | 2026-12-28 09:00 |
-| [v2.99.81-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.81-quick) | تجريبي (Pre-release) | 2026-12-27 14:34 |
 
 ## آخر التعديلات على `route-diagnostics-engine`
 
 - 2026-12-29 00:04 · `78cb403` · 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخادم مايتمسحش + شيل MASQUE وتمويه UDP (#171) [quick]
+- 2026-12-28 19:38 · `9125776` · #170: الحجم الحقيقي لـ v2.99.90-quick (24.4 ميجا) [skip ci]
+- 2026-12-28 19:28 · `2a120c8` · 2.99.90: نشر سريع بعد موافقة علي (#170) [quick]
+- 2026-12-28 17:47 · `906e7cd` · #170: build_eg_hosts.py يرجع زي ما كان (مفتاح كاش قاعدة العناوين) + نتيجة بناء CI [skip ci]
+- 2026-12-28 16:18 · `b660af6` · 2.99.90: شيل DNSTT وTor (التطبيق أخف) + مراجعة أدوات المختبر (#170) [skip ci]
+- 2026-12-28 15:50 · `1a2e4fb` · #169: نطاق المشروع ومصطلحاته في CLAUDE.md + شيل Meter وأدوات nmap/Nuclei/RealiTLScanner + «مستكشف المسارات» و«مكان الحجب» [skip ci]
+- 2026-12-28 15:20 · `c17a2dd` · server/setup-reality.sh: يرجّع الجلسة الدائمة (keeper-out 7444) بعد كتابة الإعداد زي WARP (#168) [skip ci]
+- 2026-12-28 13:42 · `714f926` · 2.99.89: mozilla.org كاسم Reality جديد من «مسح الوصول» (#167) [quick]
+- 2026-12-28 12:53 · `5eb40b9` · 2.99.88: «مسح الوصول» في المختبر — فحص وصول النطاقات عبر snscan (#166) [quick]
+- 2026-12-28 12:05 · `2ad33d6` · 2.99.87: masque-server (سيرفر QUIC حقيقي) + SNI/insecure/probe (#165) [quick]
+- 2026-12-28 11:09 · `237223c` · fix(udpcamo-install): حفظ البينري بنفس اسمه عشان sha256sum -c يعرفه [skip ci]
+- 2026-12-28 10:23 · `9b87a4d` · chore: ignore native/udpcamo/target/ (دخلت في #164 بالغلط) [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
