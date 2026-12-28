@@ -230,68 +230,6 @@ jobs:
           file app/src/main/jniLibs/arm64-v8a/libsnscan.so
           ls -la app/src/main/jniLibs/arm64-v8a/libsnscan.so
 
-      # RDE Phase 4 — MASQUE client (native/masque): QUIC + HTTP/3 + rustls/ring
-      # scaffold: QUIC handshake + SOCKS5 server stub. التكامل الكامل يأتي لاحقاً.
-      - name: Build masque (Rust) for android (arm64)
-        if: steps.engines.outputs.cache-hit != 'true'
-        run: |
-          set -e
-          rustup target add aarch64-linux-android
-          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang"
-          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
-          cargo build --locked --manifest-path native/masque/Cargo.toml --release --target aarch64-linux-android
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          cp native/masque/target/aarch64-linux-android/release/masque app/src/main/jniLibs/arm64-v8a/libmasque.so
-          file app/src/main/jniLibs/arm64-v8a/libmasque.so
-          ls -la app/src/main/jniLibs/arm64-v8a/libmasque.so
-
-      # RDE Phase 4 — udpcamo: XOR-obfuscated UDP probe لتجربة لو الشبكة بتعدّي UDP مموّه
-      - name: Build udpcamo (Rust) for android (arm64)
-        if: steps.engines.outputs.cache-hit != 'true'
-        run: |
-          set -e
-          rustup target add aarch64-linux-android
-          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
-          cargo build --locked --manifest-path native/udpcamo/Cargo.toml --release --target aarch64-linux-android
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          cp native/udpcamo/target/aarch64-linux-android/release/udpcamo app/src/main/jniLibs/arm64-v8a/libudpcamo.so
-          file app/src/main/jniLibs/arm64-v8a/libudpcamo.so
-
-      # udpcamo للخادم: Linux x86_64 لـContabo (يُنشر مع الإصدار)
-      - name: Build udpcamo (linux amd64 for the server)
-        run: |
-          set -e
-          cargo build --manifest-path native/udpcamo/Cargo.toml --release
-          mkdir -p "$RUNNER_TEMP/udpcamo-linux"
-          cp native/udpcamo/target/release/udpcamo "$RUNNER_TEMP/udpcamo-linux/udpcamo-linux-amd64"
-          cd "$RUNNER_TEMP/udpcamo-linux"
-          sha256sum udpcamo-linux-amd64 > udpcamo-linux-amd64.sha256
-          cat udpcamo-linux-amd64.sha256
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: udpcamo-linux
-          path: ${{ runner.temp }}/udpcamo-linux/
-
-      # RDE Phase 4 — masque-server: سيرفر QUIC/MASQUE لـContabo (Linux x86_64، يُنشر مع الإصدار)
-      - name: Build masque-server (linux amd64 for the server)
-        run: |
-          set -e
-          cargo build --manifest-path native/masque-server/Cargo.toml --release
-          mkdir -p "$RUNNER_TEMP/masque-server-linux"
-          cp native/masque-server/target/release/masque-server "$RUNNER_TEMP/masque-server-linux/masque-server-linux-amd64"
-          cd "$RUNNER_TEMP/masque-server-linux"
-          sha256sum masque-server-linux-amd64 > masque-server-linux-amd64.sha256
-          cat masque-server-linux-amd64.sha256
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: masque-server-linux
-          path: ${{ runner.temp }}/masque-server-linux/
-
       - uses: actions/cache/save@v4
         if: steps.engines.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -302,8 +240,6 @@ jobs:
             app/src/main/jniLibs/arm64-v8a/libawg.so
             app/src/main/jniLibs/arm64-v8a/libkeeper.so
             app/src/main/jniLibs/arm64-v8a/libsnscan.so
-            app/src/main/jniLibs/arm64-v8a/libmasque.so
-            app/src/main/jniLibs/arm64-v8a/libudpcamo.so
           key: ${{ steps.ekey.outputs.k }}
 
       # 2.90 (طلب علي): «القاعدة المصرية» لمستكشف المسارات — سجلات الشهادات (crt.sh بـ psql + احتياطية) + Tranco/Umbrella/Majestic + Common Crawl
@@ -486,6 +422,11 @@ jobs:
           python3 -u "$GITHUB_WORKSPACE/.github/scripts/shaper_xray_e2e.py" /tmp/xray-linux /tmp/keeper-linux /tmp/shaper-linux /tmp/shaper-e2e
           sudo CI=true GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_WORKSPACE/.github/scripts/shaper_install_test.sh" /tmp/xray-linux /tmp/shaper-linux
 
+      # 2.99.91 (problems.md #171): setup-reality.sh وsetup-xhttp.sh مابيمسحوش اللي سكربتات تانية حطّته في إعداد Xray (#168)
+      - name: Test server setup scripts keep other scripts' parts (carry)
+        timeout-minutes: 2
+        run: bash .github/scripts/carry_test.sh /tmp/xray-linux
+
       # تسريع الخادم (problems.md #116): server/speed-boost.sh بـ Xray حقيقي في شبكة معزولة — التوجيه، ذاكرة الأسماء، الأعطال، والرجوع
       - name: Test server speed-boost.sh — real Xray in an isolated network
         timeout-minutes: 4
@@ -614,14 +555,6 @@ jobs:
         with:
           name: door-linux
           path: door-linux/
-      - uses: actions/download-artifact@v4
-        with:
-          name: udpcamo-linux
-          path: udpcamo-linux/
-      - uses: actions/download-artifact@v4
-        with:
-          name: masque-server-linux
-          path: masque-server-linux/
       - name: Publish quick pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -631,7 +564,7 @@ jobs:
           TAG="v$VER-quick"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp apk/app-release.apk "SniTunnel-$VER-quick.apk"
-          gh release create "$TAG" "SniTunnel-$VER-quick.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 udpcamo-linux/udpcamo-linux-amd64 udpcamo-linux/udpcamo-linux-amd64.sha256 masque-server-linux/masque-server-linux-amd64 masque-server-linux/masque-server-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (quick)" \
+          gh release create "$TAG" "SniTunnel-$VER-quick.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (quick)" \
             --notes "بناء سريع للتجربة من فرع ${GITHUB_REF_NAME} — من غير الاختبارات الطويلة" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──

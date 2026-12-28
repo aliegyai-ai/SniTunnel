@@ -125,7 +125,7 @@ class HuntService : Service() {
                 if (t != shown) { shown = t; runCatching { nm(this)?.notify(LIVE_ID, live(t)) } }
             } else if (++idle >= 3) {   // مستكشف الواي فاي ممكن يسلّم للتاني: مانقفلش بينهم
                 val id = lastId
-                if (stopSelfResult(id)) { announce(this, wasWifi); return }
+                if (stopSelfResult(id)) { announce(this, wasWifi); com.redteam.snitunnel.net.WayPrune.afterSearch(this); return }   // 2.99.91 (#171)
             }
             delay(STEP)
         }

@@ -324,7 +324,7 @@ object MyWays {
 
     /** سطور «التقرير الشامل»: الأسماء والأنواع والحالة، من غير مفاتيح */
     fun report(ctx: Context): String = load(ctx).let { pg ->
-        "--- طرقي ---\n" + WayShelf.entries.joinToString("\n") { s ->
+        "--- طرقي ---\n" + WayPrune.report(ctx) + "\n" + WayShelf.entries.joinToString("\n") { s ->
             val l = pg[s]
             "[${when (s) { WayShelf.WIFI -> "الواي فاي"; WayShelf.CELL -> pg.nets.cellLabel; WayShelf.OFF -> "متوقفة" }}] ${l.size}" + l.take(10).joinToString("") { w ->
                 "\n• ${w.title} · ${w.addr} · ${w.state}" + (if (w.mbps > 0) " · ${"%.1f".format(java.util.Locale.US, w.mbps)} Mbps" else "") + " · ${w.from}" }

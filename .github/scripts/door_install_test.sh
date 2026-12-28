@@ -15,7 +15,16 @@ die() { echo "::error::$*"; cat "$O/bad.txt" 2>/dev/null || true; cat "$O/out" 2
 run() { "$@" > "$O/out" 2>&1 || die "فشل: $*"; }
 has() { grep -qF -- "$1" "$O/out" || die "المتوقع «$1»"; }
 rules() { { iptables -t nat -S; iptables -S; } | grep -c port80-door || true; }
-trap 'kill $(jobs -p) 2>/dev/null || true; ip netns pids $N 2>/dev/null | xargs -r kill 2>/dev/null || true; ip netns del $N 2>/dev/null || true' EXIT
+# 2.99.91 (#171): الاختبار كان بيسيب keeper (127.0.0.1:7443) وws80 وXray شغّالين على systemd، فاختبار تهدية الفيديو اللي بعده
+# في نفس الـ job كان بيلاقي 7443 محجوز («bind: address already in use»، #161). دلوقتي كل اللي ركّبناه بيتشال في الآخر
+cleanup() {
+  kill $(jobs -p) 2>/dev/null || true; ip netns pids $N 2>/dev/null | xargs -r kill 2>/dev/null || true; ip netns del $N 2>/dev/null || true
+  [ -x /usr/local/sbin/port80-door ] && /usr/local/sbin/port80-door --revert >/dev/null 2>&1 || true
+  for u in port80-door ws80 keeper xray-doortest doorworld; do systemctl disable --now -q "$u" 2>/dev/null || true; rm -f "/etc/systemd/system/$u.service"; done
+  rm -rf /run/systemd/system/port80-door.service.d /opt/ws80 /usr/local/etc/xray /usr/local/etc/port80-door /usr/local/bin/keeper /usr/local/bin/keeper.before-parallel /usr/local/sbin/port80-door /usr/local/bin/snitunnel-door "$X"
+  systemctl daemon-reload 2>/dev/null || true
+}
+trap cleanup EXIT
 
 # ---- الخادم ----
 U=$(cat /proc/sys/kernel/random/uuid); mkdir -p /opt/ws80 /usr/local/etc/xray

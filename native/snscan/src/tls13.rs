@@ -389,13 +389,22 @@ pub mod tests {
             p
         }
         pub fn roots(&self) -> Arc<Roots> { Arc::new(Roots::load(&[self.dir.join("ca.pem").to_string_lossy().into()])) }
+        /// 2.99.91 (#171): الاختبارات بتشتغل مع بعض، فالمنفذ الفاضي ممكن اختبار تاني ياخده قبل openssl (s_server بيقفل ←
+        /// نجرّب منفذ تاني)، وopenssl على جهاز البناء ساعات بياخد أكتر من 4 ثواني يقوم (كنا بنكمّل والاتصال يفشل)
         pub fn serve(&self, extra: &[&str]) -> (Child, String) {
-            let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-            let a = format!("127.0.0.1:{port}");
-            let c = Command::new("openssl").current_dir(&self.dir).args(["s_server", "-accept", &a, "-cert", "leaf.pem", "-key", "leaf.key", "-www"]).args(extra)
-                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-            for _ in 0..200 { if TcpStream::connect(&a).is_ok() { break; } std::thread::sleep(std::time::Duration::from_millis(20)); }
-            (c, a)
+            for _ in 0..5 {
+                let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+                let a = format!("127.0.0.1:{port}");
+                let mut c = Command::new("openssl").current_dir(&self.dir).args(["s_server", "-accept", &a, "-cert", "leaf.pem", "-key", "leaf.key", "-www"]).args(extra)
+                    .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+                for _ in 0..750 {
+                    if c.try_wait().unwrap().is_some() { break; }
+                    if TcpStream::connect(&a).is_ok() { return (c, a); }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                let _ = c.kill(); let _ = c.wait();
+            }
+            panic!("openssl s_server ماقامش")
         }
     }
     impl Drop for Pki { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.dir); } }

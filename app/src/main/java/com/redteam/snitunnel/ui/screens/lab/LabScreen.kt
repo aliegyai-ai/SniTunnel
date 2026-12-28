@@ -60,10 +60,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/gtun", "اختبار نفق جوجل", "نفق عبر Google Cloud Run على حسابك: هل يصل، وهل يمر التمويه باسم جوجل، وكم سرعته", Icons.Outlined.Cloud, com.redteam.snitunnel.ui.theme.Tone.Sea),   // 2.99.49
     LabTool(PRUNE_ROUTE, "التقليم", "ما لم تستخدمه من الأدوات والطرق، وإخفاؤه", Icons.Outlined.ContentCut, com.redteam.snitunnel.ui.theme.Tone.Slate),   // 2.99.48
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
-    // RDE Phase 4 — MASQUE handshake test
-    LabTool("lab/masque", "اختبار مصافحة MASQUE", "هل تمرّ مصافحة QUIC (h3) إلى خادمك على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Teal),
     // RDE Phase 4 — UDP camouflage probe
-    LabTool("lab/udpcamo", "اختبار تمويه UDP", "هل تمرّر الشبكة UDP المموّه إلى خادمك، وعلى أي منفذ", Icons.Outlined.Shield, com.redteam.snitunnel.ui.theme.Tone.Olive),
     LabTool("lab/scope", "مسح الوصول", "أي المواقع يصل من شبكتك وأيها محجوب، وأين يقع الحجب (الاسم، الاتصال، أم DNS)", Icons.Outlined.Public, com.redteam.snitunnel.ui.theme.Tone.Sea),
 )
 
@@ -121,7 +118,7 @@ fun LabScreen(onOpen: (String) -> Unit) {
     }
 }
 
-private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/masque", "lab/udpcamo", "lab/scope")
+private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/scope")
 
 /** صف الأداة: القراءة لو فيه، وإلا وصف قصير. اللون للحاجة اللي محتاجة نظرة بس */
 private fun row(t: LabTool, p: ToolPulse.Pulse?, loud: Pair<Int, Int>, share: com.redteam.snitunnel.net.TunnelShare.State, new: Boolean): com.redteam.snitunnel.ui.components.ToolRow {

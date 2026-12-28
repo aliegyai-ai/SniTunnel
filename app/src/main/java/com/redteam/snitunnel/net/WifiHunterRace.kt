@@ -194,7 +194,11 @@ class WifiHunterRace(
             probe.prepare(list)
             each(list) { i, w, up ->
                 step(Phase.SEMI, i, list.size, w)
-                val s = if (!up) WifiSample(0.0) else probe.down(w, minOf(sample(0.8, 600_000, 2_000_000), left(0.12)), 1400, 3)
+                val s0 = if (!up) WifiSample(0.0) else probe.down(w, minOf(sample(0.8, 600_000, 2_000_000), left(0.12)), 1400, 3)
+                // 2.99.91 (#171): قريب من الحد؟ قياس أطول. القياس ده بيتحسب «مقبول»، والشبكة اللي بتسيب أول ~150 كيلو سريعين وبعدين
+                // تخنق لـ 0.6 كانت بتطلع فيه 1.01، فطريق بطيء كان بيتقبل
+                val s = if (s0.mbps < WifiHunterMath.GOOD || s0.mbps >= WifiHunterMath.GOOD * 1.25) s0
+                    else probe.down(w, PROOF, 4000, 3).takeIf { it.ok } ?: s0
                 // ماشتغلش في المرحلة دي؟ القياس الأولاني مايكفيش يكسب بيه
                 scores[w.id] = WifiScore(w, 2, s.mbps, s.respMs)
                 val top = WifiHunterMath.keep(scores.values.filter { it.stage == 2 }, FINALS, 1).map { it.way.id }.toSet()

@@ -188,6 +188,7 @@ fun ServersScreen(
     val bg = rememberBgScope()   // «اتصل بها» بيروح للرئيسية، والاتصال لازم يكمّل
     var turn by remember { mutableIntStateOf(0) }
     var page by rememberKept<MyWays.Page?>("Ways.page") { null }
+    val pruned by com.redteam.snitunnel.net.WayPrune.last.collectAsStateWithLifecycle()   // 2.99.91 (#171)
     val lanesNow = team?.lanes?.filter { it.ok }?.map { it.way.id }.orEmpty()
     LaunchedEffect(profiles, tried, wifi.at, wifi.rows.size, net.key, status, running, lanesNow, turn) {
         page = withContext(Dispatchers.IO) { runCatching { MyWays.load(ctx) }.onFailure { com.redteam.snitunnel.AppLog.w("Ways", "طرقي", it) }.getOrNull() } ?: page
@@ -296,6 +297,19 @@ fun ServersScreen(
             if (pg == null) item(key = "wait") { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SigLime) } }
             else {
                 val fam = WayFamily.entries.firstOrNull { it.name == family }
+                // 2.99.91 (#171): الطرق اللي اتشالت لوحدها (ما نجحتش أبداً أو توقفت من شهر) ترجع بلمسة لمدة 7 أيام
+                if (pruned.undo) item(key = "pruned") {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SigSurface).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("حُذفت ${pruned.count} طريقة لم تنجح أبداً أو توقفت منذ شهر", fontSize = 13.sp, color = SigMuted, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            scope.launch {
+                                val n = withContext(Dispatchers.IO) { com.redteam.snitunnel.net.WayPrune.restore(ctx) }
+                                turn++; snackbar.showSnackbar(if (n > 0) "استُرجعت $n طريقة" else "لا يوجد ما يُسترجع")
+                            }
+                        }, modifier = Modifier.heightIn(min = 48.dp)) { Text("استرجاع") }
+                    }
+                }
                 item(key = "families") {
                     FamilyFilter(WayFamily.entries.associateWith { f -> pg.ways.filter { it.family == f }.distinctBy { it.key }.size }, fam) { family = it?.name }
                 }
