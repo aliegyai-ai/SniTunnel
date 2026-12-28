@@ -11,6 +11,44 @@
 
 ## إعادة هيكلة
 
+### 164. udpcamo — طبقة تمويه UDP (XOR) للتحقق من ممر فودافون (2026-12-28) ⚠️ APK في البناء، خادم لم يُركَّب
+- **السياق:** على جوال علي اليوم، 2.99.85 أثبتت 3 اختبارات MASQUE handshake (Cloudflare/yt3.ggpht.com/www.google.com) كلها timeout → **فودافون تحجب QUIC القياسي بالـDPI**. Hysteria2 شغّال لأنه يستعمل تمويه Salamander. علي قال «نعم» للخطة الأولى: MASQUE Camo.
+- **اللي اتعمل:**
+  1. `native/udpcamo/` — Rust binary واحد فيه client + server modes:
+     - `udpcamo client --target IP:PORT --key HEX --count N` → يبعت N packets {8-byte nonce + "camo:ping"} مُشفَّرة XOR، يطبع JSON `{sent,ok,loss_pct,median_rtt_ms,rtts[],failures[]}`.
+     - `udpcamo server --port PORT --key HEX` → يفك XOR، يتحقق من توقيع "camo:", يرد {nonce + "camo:pong"} مُشفَّراً. أي packet بدون التوقيع يُتجاهل (منع abuse).
+     - jitter 100-300ms بين packets.
+     - **اختبار محلي ✅ 3/3 packets، 0% loss.**
+  2. `app/src/main/java/com/redteam/snitunnel/ui/screens/lab/UdpCamoTestScreen.kt` — شاشة Compose: host/port/key/count + زر «ابدأ الفحص». يُشغّل libudpcamo.so كـclient ويعرض JSON.
+  3. `LabScreen.kt` + `MainActivity.kt`: route جديد `lab/udpcamo` + تابت في قسم «تجارب» بأيقونة Shield (أوليف).
+  4. `.github/workflows/build.yml`:
+     - Step «Build udpcamo (Rust) for android (arm64)» بعد masque → libudpcamo.so في jniLibs.
+     - Step «Build udpcamo (linux amd64 for the server)» → artifact + upload + يُضاف لـRelease assets في publish_quick.
+     - libudpcamo.so في cache list.
+  5. `server/udpcamo-install.sh` — سكربت تركيب على Contabo:
+     - يُحمِّل udpcamo-linux-amd64 من آخر Release + تحقق sha256.
+     - يولِّد مفتاح عشوائي 32 بايت لو لم يُحدَّد.
+     - systemd unit `udpcamo.service` تحت user=nobody مع hardening.
+     - فتح UFW للمنفذ.
+     - `--undo` لإلغاء التركيب، `--status` للحالة.
+     - يعرض للمستخدم المفتاح + الـport لنسخهما في التطبيق.
+- **كيفية التجربة (علي):**
+  1. SSH إلى Contabo كـroot.
+  2. `curl -fsSL https://raw.githubusercontent.com/aliegyai-ai/SniTunnel/route-diagnostics-engine/server/udpcamo-install.sh | sudo bash`
+  3. انسخ الـkey + الـport من المخرج.
+  4. حدّث التطبيق لـ2.99.86-quick.
+  5. المختبر → تجارب → «اختبار تمويه UDP».
+  6. ادخل host (snitunnel.site) + port (8443) + key + count=5.
+  7. اضغط ابدأ.
+- **النتائج المحتملة:**
+  - `{"sent":5,"ok":5,"loss_pct":0.0,...}` → ممتاز، فودافون تعدّي UDP المموّه، يمكن بناء MASQUE فوقه.
+  - `{"sent":5,"ok":0,"loss_pct":100.0,"failures":["timeout",...]}` → فودافون تحجب UDP 8443 أيضاً. جرّب ports أخرى (7443, 2053, 51443).
+  - loss جزئي → مفيد، يحتاج tuning (packet size أو timing).
+- **الخطوة الجاية إذا نجح:** إضافة طبقة XOR obfuscation إلى native/masque نفسه + masque-camo-relay على Contabo (ساعتين عمل إضافي).
+- **check_arabic ✅** و **ci_no_socket ✅**.
+
+---
+
 ### 163. 2.99.85 — libmasque.so + شاشة اختبار مصافحة MASQUE (2026-12-28) ⚠️ scaffold، لم يُجرَّب على جوال علي
 - **السياق:** علي قال «ما في جديد مرئي في التطبيق» و«اعملها» — تفعيل MASQUE بشكل مرئي.
 - **اللي اتعمل:**

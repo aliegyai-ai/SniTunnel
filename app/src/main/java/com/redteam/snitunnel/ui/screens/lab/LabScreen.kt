@@ -68,6 +68,8 @@ val LAB_TOOLS = listOf(
     LabTool("lab/rde", "محرك تشخيص المسارات", "حالة إعادة هيكلة الصيّاد: المراحل الجاهزة، الهياكل، والعقود (فرع route-diagnostics-engine)", Icons.Outlined.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal),
     // RDE Phase 4 — MASQUE handshake test (scaffold)
     LabTool("lab/masque", "اختبار مصافحة MASQUE", "فحص QUIC + ALPN h3 على خادم مستهدف. scaffold — لا يُنشئ نفقاً كاملاً.", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Teal),
+    // RDE Phase 4 — UDP camouflage probe
+    LabTool("lab/udpcamo", "اختبار تمويه UDP", "فحص لو الشبكة تعدّي UDP مموّه XOR. يحتاج خادم udpcamo على Contabo.", Icons.Outlined.Shield, com.redteam.snitunnel.ui.theme.Tone.Olive),
 )
 
 /** 2.99.62: الأسئلة الأربعة وترتيب أدواتها (زي المعاينة). العناوين كلها مكانها «الصيّاد» */
@@ -126,7 +128,7 @@ fun LabScreen(onOpen: (String) -> Unit) {
     }
 }
 
-private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/metergate", "lab/meter", "lab/rde", "lab/masque")
+private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/metergate", "lab/meter", "lab/rde", "lab/masque", "lab/udpcamo")
 
 /** صف الأداة: القراءة لو فيه، وإلا وصف قصير. اللون للحاجة اللي محتاجة نظرة بس */
 private fun row(t: LabTool, p: ToolPulse.Pulse?, loud: Pair<Int, Int>, share: com.redteam.snitunnel.net.TunnelShare.State, new: Boolean): com.redteam.snitunnel.ui.components.ToolRow {

@@ -1,0 +1,17 @@
+[package]
+name = "udpcamo"
+version = "0.1.0"
+edition = "2021"
+description = "SNI Tunnel UDP camouflage probe — XOR-obfuscated ping/pong to test if network passes obfuscated UDP"
+
+[dependencies]
+tokio = { version = "1.40", features = ["net", "io-util", "rt-multi-thread", "macros", "sync", "time"] }
+rand = "0.8"
+anyhow = "1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

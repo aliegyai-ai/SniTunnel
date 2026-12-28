@@ -238,6 +238,7 @@ fun AppNav() {
             composable("lab/meter") { com.redteam.snitunnel.metergate.meter.MeterScreen(onBack = { nav.popBackStack() }) }   // Stage 0.3 — Meter v2 observation tool
             composable("lab/rde") { com.redteam.snitunnel.ui.screens.lab.RdeStatusScreen(onBack = { nav.popBackStack() }) }   // RDE scaffold status
             composable("lab/masque") { com.redteam.snitunnel.ui.screens.lab.MasqueTestScreen(onBack = { nav.popBackStack() }) }   // RDE Phase 4 — MASQUE handshake test
+            composable("lab/udpcamo") { com.redteam.snitunnel.ui.screens.lab.UdpCamoTestScreen(onBack = { nav.popBackStack() }) }   // RDE Phase 4 — UDP camouflage probe
             composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             composable("settings") {

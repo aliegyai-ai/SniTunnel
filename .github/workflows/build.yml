@@ -260,6 +260,35 @@ jobs:
           file app/src/main/jniLibs/arm64-v8a/libmasque.so
           ls -la app/src/main/jniLibs/arm64-v8a/libmasque.so
 
+      # RDE Phase 4 — udpcamo: XOR-obfuscated UDP probe لتجربة لو الشبكة بتعدّي UDP مموّه
+      - name: Build udpcamo (Rust) for android (arm64)
+        if: steps.engines.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          rustup target add aarch64-linux-android
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
+          cargo build --locked --manifest-path native/udpcamo/Cargo.toml --release --target aarch64-linux-android
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp native/udpcamo/target/aarch64-linux-android/release/udpcamo app/src/main/jniLibs/arm64-v8a/libudpcamo.so
+          file app/src/main/jniLibs/arm64-v8a/libudpcamo.so
+
+      # udpcamo للخادم: Linux x86_64 لـContabo (يُنشر مع الإصدار)
+      - name: Build udpcamo (linux amd64 for the server)
+        run: |
+          set -e
+          cargo build --manifest-path native/udpcamo/Cargo.toml --release
+          mkdir -p "$RUNNER_TEMP/udpcamo-linux"
+          cp native/udpcamo/target/release/udpcamo "$RUNNER_TEMP/udpcamo-linux/udpcamo-linux-amd64"
+          cd "$RUNNER_TEMP/udpcamo-linux"
+          sha256sum udpcamo-linux-amd64 > udpcamo-linux-amd64.sha256
+          cat udpcamo-linux-amd64.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: udpcamo-linux
+          path: ${{ runner.temp }}/udpcamo-linux/
+
       - uses: actions/cache/save@v4
         if: steps.engines.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -271,6 +300,7 @@ jobs:
             app/src/main/jniLibs/arm64-v8a/libkeeper.so
             app/src/main/jniLibs/arm64-v8a/libsnscan.so
             app/src/main/jniLibs/arm64-v8a/libmasque.so
+            app/src/main/jniLibs/arm64-v8a/libudpcamo.so
             app/src/main/jniLibs/arm64-v8a/libdnsttclient.so
           key: ${{ steps.ekey.outputs.k }}
 
@@ -582,6 +612,10 @@ jobs:
         with:
           name: door-linux
           path: door-linux/
+      - uses: actions/download-artifact@v4
+        with:
+          name: udpcamo-linux
+          path: udpcamo-linux/
       - name: Publish quick pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -591,7 +625,7 @@ jobs:
           TAG="v$VER-quick"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp apk/app-release.apk "SniTunnel-$VER-quick.apk"
-          gh release create "$TAG" "SniTunnel-$VER-quick.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (quick)" \
+          gh release create "$TAG" "SniTunnel-$VER-quick.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 udpcamo-linux/udpcamo-linux-amd64 udpcamo-linux/udpcamo-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (quick)" \
             --notes "بناء سريع للتجربة من فرع ${GITHUB_REF_NAME} — من غير الاختبارات الطويلة" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──
