@@ -19,8 +19,6 @@ object ConfigBuilder {
         p.protocol.isXray -> xray(p, lookup)
         p.protocol.isHysteria -> hysteria(p)
         p.protocol.isAwg -> awg(p)
-        p.protocol.isTor -> TunnelConfig(serverIp = "", port = 0, username = "", password = "",
-            sniList = emptyList(), hostKeyFingerprint = "", transport = TransportMode.TOR)
         else -> ssh(p)
     }
 
@@ -115,7 +113,6 @@ object ConfigBuilder {
         hostKeyFingerprint = p.hostKeyFingerprint.trim(),
         transport = when (p.protocol) {
             ProtocolType.SSH_WS -> TransportMode.WEBSOCKET_CDN
-            ProtocolType.SSH_DNSTT -> TransportMode.DNSTT
             else -> if (p.protocol.isSshFamily) TransportMode.HTTP_PAYLOAD else TransportMode.DIRECT_SNI
         },
         wsUrl = p.wsUrl,
@@ -135,11 +132,6 @@ object ConfigBuilder {
         plProxy = if (p.protocol.usesProxy) p.plProxy.trim() else "",
         plProxyUser = if (p.plProxyAuth) p.plProxyUser.trim() else "",
         plProxyPass = if (p.plProxyAuth) p.plProxyPass.trim() else "",
-        // SSH-DNSTT: الـ resolver والدومين المفوّض والمفتاح العام (الباحث بيملا dnsttScanned في buildCfg)
-        dnsttMode = p.dnsttMode,
-        dnsttResolver = p.dnsttResolver.trim(),
-        dnsttNameserver = p.dnsttNameserver.trim(),
-        dnsttPubkey = p.dnsttPubkey.trim(),
         backupAddresses = if (p.protocol.usesProxy) AddressPool.parse(p.backupAddresses) else emptyList()
     )
 }

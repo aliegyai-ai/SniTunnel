@@ -3,15 +3,13 @@ package com.redteam.snitunnel.ui.screens.lab
 // مسح الوصول — يختبر قائمة نطاقات على 443: DNS ← TCP ← TLS، ويصنّف أول رد
 // (اسم عدّى / فلترة بالاسم / وسيط / فشل اتصال). يستعمل محرّك snscan (libsnscan.so،
 // مالك الـsocket في المشروع) عبر الأمر: snscan tls --sni-from-host 1 host:443 ...
-// الفائدة: يُظهر بسرعة ما يسمح به المشغّل (فودافون) وما يحجبه، وأين يقع الحجب.
+// 2.99.90 (#170): 8 خيوط بدل 32 (الـ 32 كانت بتطلّع «مهلة اتصال» غلط على الموبايل — #167)، وإعادة مرة للي خلص وقته،
+// وفصل حجب DNS: اللي فشل DNS بتاعه بيتسأل عنه 1.1.1.1 مباشرة.
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.AppLog
+import com.redteam.snitunnel.ui.components.*
 import com.redteam.snitunnel.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,7 +37,7 @@ private val DEFAULT_DOMAINS = listOf(
     "python.org", "archive.org", "openstreetmap.org", "bbc.com", "example.com",
 )
 
-private data class ScopeRow(val domain: String, val code: String, val ms: Int?)
+internal data class ScopeRow(val domain: String, val code: String, val ms: Int?, val retried: Boolean = false)
 
 /** تفسير رمز snscan إلى (نص عربي، لون، هل يُعدّ وصولاً). */
 private fun interpret(code: String): Triple<String, Color, Boolean> = when (code) {
@@ -53,115 +52,80 @@ private fun interpret(code: String): Triple<String, Color, Boolean> = when (code
     "reset"       -> Triple("قطع", Tone.Rose, false)
     "unreach"     -> Triple("لا طريق", Tone.Rose, false)
     "dns"         -> Triple("فشل DNS", Tone.Rose, false)
+    "dns_block"   -> Triple("حجب DNS", Tone.Rose, false)
     else          -> Triple(code, Tone.Slate, false)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScopeScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var domainsText by remember { mutableStateOf(DEFAULT_DOMAINS.joinToString("\n")) }
-    var running by remember { mutableStateOf(false) }
-    val rows = remember { mutableStateListOf<ScopeRow>() }
-    var note by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
-
+    val sp = remember { ctx.getSharedPreferences("scope_scan", Context.MODE_PRIVATE) }
+    var domainsText by rememberKept("Scope.domains") { sp.getString("domains", null) ?: DEFAULT_DOMAINS.joinToString("\n") }
+    var running by rememberKept("Scope.running") { false }
+    var rows by rememberKept("Scope.rows") { emptyList<ScopeRow>() }
+    var phase by rememberKept("Scope.phase") { "" }
+    var note by rememberKept("Scope.note") { "" }
+    val scope = rememberBgScope()
     val binaryPresent = remember { SnscanBinary.exists(ctx) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("مسح الوصول") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
-                    }
-                }
-            )
-        }
-    ) { pad ->
-        Column(
-            Modifier.fillMaxSize().padding(pad).padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (!binaryPresent) {
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("محرّك الفحص (libsnscan.so) غير موجود في هذه النسخة.",
-                            color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                return@Column
+    LabScaffold("مسح الوصول", onBack, info = "يختبر كل نطاق على المنفذ 443 من شبكتك الحالية: هل يصل الاسم إلى موقعه ويردّ، " +
+        "أم يُحجب بالاسم، أم يفشل الاتصال نفسه. ما تأخر ردّه يُعاد فحصه مرة واحدة، وما فشل اسمه يُسأل عنه خادم DNS ‏1.1.1.1 مباشرة " +
+        "لمعرفة إن كان الحجب في DNS الشبكة. لا يحتاج إلى تشغيل الـ VPN.") {
+        if (!binaryPresent) { Hint("محرّك الفحص (libsnscan.so) غير موجود في هذه النسخة. حدّث التطبيق.", error = true); return@LabScaffold }
+        SectionCard("النطاقات", Icons.Outlined.Public) {
+            OutlinedTextField(domainsText, { domainsText = it }, label = { Text("نطاق في كل سطر") }, enabled = !running,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 220.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { domainsText = DEFAULT_DOMAINS.joinToString("\n") }, enabled = !running) { Text("القائمة الافتراضية") }
             }
-
-            Text("يختبر كل نطاق على المنفذ 443: هل يصل الاسم إلى الخادم ويردّ، " +
-                 "أم يُحجب بالاسم، أم يفشل الاتصال نفسه. ضع نطاقاً في كل سطر.",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            OutlinedTextField(
-                value = domainsText,
-                onValueChange = { domainsText = it },
-                label = { Text("النطاقات (سطر لكل نطاق)") },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 220.dp),
-            )
-
-            Button(
-                onClick = {
-                    rows.clear()
-                    note = ""
-                    running = true
-                    val domains = domainsText.split("\n")
-                        .map { it.trim().lowercase() }
-                        .filter { it.isNotEmpty() && !it.startsWith("#") }
-                        .distinct()
-                    scope.launch {
-                        val res = SnscanBinary.scope(ctx, domains, rows)
-                        running = false
-                        note = if (res.exit == 0)
-                            "اكتمل الفحص في ${res.elapsedMs / 1000.0} ثانية."
-                        else
-                            "انتهى بعلامة ${res.exit} (${res.elapsedMs / 1000.0} ثانية)."
+            Button(onClick = {
+                val domains = domainsText.split("\n").map { it.trim().lowercase().removePrefix("https://").substringBefore('/') }
+                    .filter { it.isNotEmpty() && !it.startsWith("#") }.distinct()
+                sp.edit().putString("domains", domainsText).apply()
+                rows = emptyList(); note = ""; running = true
+                scope.launch {
+                    val t0 = System.currentTimeMillis()
+                    phase = "الفحص الأول…"
+                    var got = SnscanBinary.tls(ctx, domains, threads = 8, timeoutMs = 5000) { r -> rows = rows + r }
+                    // إعادة مرة واحدة للي خلص وقته (الموبايل ساعات بيتأخر من غير حجب)
+                    val slow = got.filter { it.code == "timeout" || it.code == "tls_timeout" }.map { it.domain }
+                    if (slow.isNotEmpty()) {
+                        phase = "إعادة فحص ${slow.size} تأخر ردّها…"
+                        val again = SnscanBinary.tls(ctx, slow, threads = 4, timeoutMs = 8000) {}.associateBy { it.domain }
+                        got = got.map { r -> again[r.domain]?.copy(retried = true) ?: r }
+                        rows = got
                     }
-                },
-                enabled = !running && domainsText.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Outlined.PlayArrow, null)
-                Spacer(Modifier.width(6.dp))
+                    // فصل حجب DNS: الاسم ماتحلّش على الجهاز ← نسأل 1.1.1.1 مباشرة
+                    val noDns = got.filter { it.code == "dns" }.map { it.domain }
+                    if (noDns.isNotEmpty()) {
+                        phase = "فحص DNS لـ ${noDns.size} اسم…"
+                        val resolvable = SnscanBinary.resolvable(ctx, noDns)
+                        got = got.map { r -> if (r.code == "dns" && r.domain in resolvable) r.copy(code = "dns_block") else r }
+                        rows = got
+                    }
+                    phase = ""
+                    note = "اكتمل الفحص في \u2066${String.format(java.util.Locale.US, "%.1f", (System.currentTimeMillis() - t0) / 1000.0)}\u2069 ثانية."
+                    AppLog.i("Scope", "مسح الوصول: وصل ${got.count { interpret(it.code).third }} من ${got.size}")
+                    running = false
+                }
+            }, enabled = !running && domainsText.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                 Text(if (running) "جارٍ المسح…" else "ابدأ المسح")
             }
-
-            if (rows.isNotEmpty()) {
-                val reachable = rows.count { interpret(it.code).third }
-                Text("وصل: $reachable من ${rows.size}" + if (note.isNotEmpty()) "  ·  $note" else "",
-                    fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(vertical = 6.dp)) {
-                        for (r in rows) {
-                            val (label, color, _) = interpret(r.code)
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(r.domain, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                                    modifier = Modifier.weight(1f))
-                                r.ms?.let {
-                                    Text("$it ms", fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(end = 10.dp))
-                                }
-                                Text(label, color = color, fontWeight = FontWeight.Medium, fontSize = 12.sp)
-                            }
-                            HorizontalDivider(thickness = 0.5.dp)
-                        }
-                    }
+            if (running) { LinearProgressIndicator(Modifier.fillMaxWidth()); if (phase.isNotBlank()) Hint(phase) }
+        }
+        if (rows.isNotEmpty()) SectionCard("النتيجة", subtitle = "وصل ${rows.count { interpret(it.code).third }} من ${rows.size}") {
+            if (note.isNotBlank()) Hint(note)
+            for (r in rows) {
+                val (label, color, _) = interpret(r.code)
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.domain, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    r.ms?.let { Text("\u2066$it ms\u2069", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 10.dp)) }
+                    Text(label + if (r.retried) " ↻" else "", color = color, fontWeight = FontWeight.Medium, fontSize = 12.sp)
                 }
-            } else if (note.isNotEmpty()) {
-                Text(note, fontSize = 13.sp)
+                HorizontalDivider(thickness = 0.5.dp)
             }
+            if (rows.any { it.retried }) Hint("↻ = نتيجة إعادة الفحص.")
         }
     }
 }
@@ -173,22 +137,12 @@ private object SnscanBinary {
     fun bin(ctx: Context): File = File(ctx.applicationInfo.nativeLibraryDir, "libsnscan.so")
     fun exists(ctx: Context): Boolean = bin(ctx).canExecute()
 
-    data class Result(val exit: Int, val elapsedMs: Long)
-
-    suspend fun scope(
-        ctx: Context,
-        domains: List<String>,
-        rows: androidx.compose.runtime.snapshots.SnapshotStateList<ScopeRow>,
-    ): Result = withContext(Dispatchers.IO) {
-        val start = System.currentTimeMillis()
-        if (!exists(ctx) || domains.isEmpty()) return@withContext Result(-2, 0)
+    /** بيشغّل snscan وبيرجّع سطور JSON (وبيبعت كل سطر لـ [onLine] أول ما يوصل) */
+    private fun runLines(ctx: Context, args: List<String>, waitSec: Long, onLine: (JSONObject) -> Unit): List<JSONObject> {
+        val out = java.util.Collections.synchronizedList(mutableListOf<JSONObject>())
         try {
-            val cmd = mutableListOf(
-                bin(ctx).absolutePath, "tls", "--sni-from-host", "1", "--timeout-ms", "5000",
-            )
-            domains.forEach { cmd.add("$it:443") }
             val home = File(ctx.filesDir, "snscan-home").apply { mkdirs() }
-            val pb = ProcessBuilder(cmd).directory(home).redirectErrorStream(true)
+            val pb = ProcessBuilder(listOf(bin(ctx).absolutePath) + args).directory(home).redirectErrorStream(true)
             pb.environment()["HOME"] = home.absolutePath
             pb.environment()["TMPDIR"] = ctx.cacheDir.absolutePath
             val proc = pb.start()
@@ -197,26 +151,36 @@ private object SnscanBinary {
                 runCatching {
                     proc.inputStream.bufferedReader().forEachLine { line ->
                         val t = line.trim()
-                        if (t.startsWith("{")) {
-                            runCatching {
-                                val o = JSONObject(t)
-                                val target = o.optString("target")
-                                val domain = target.substringBeforeLast(":443").ifEmpty { target }
-                                val code = o.optString("r")
-                                val ms = if (o.has("ms")) o.optInt("ms") else null
-                                synchronized(rows) { rows.add(ScopeRow(domain, code, ms)) }
-                            }
-                        }
+                        if (t.startsWith("{")) runCatching { JSONObject(t) }.getOrNull()?.let { out.add(it); onLine(it) }
                     }
                 }
             }.apply { isDaemon = true; start() }
-            val done = proc.waitFor(90, TimeUnit.SECONDS)
-            if (!done) proc.destroyForcibly()
+            if (!proc.waitFor(waitSec, TimeUnit.SECONDS)) proc.destroyForcibly()
             reader.join(2000)
-            Result(if (done) proc.exitValue() else -1, System.currentTimeMillis() - start)
         } catch (e: Exception) {
             AppLog.w(TAG, "فشل تشغيل libsnscan.so لمسح الوصول", e)
-            Result(-3, System.currentTimeMillis() - start)
         }
+        return out.toList()
+    }
+
+    suspend fun tls(ctx: Context, domains: List<String>, threads: Int, timeoutMs: Int, onRow: (ScopeRow) -> Unit): List<ScopeRow> =
+        withContext(Dispatchers.IO) {
+            if (domains.isEmpty()) return@withContext emptyList()
+            fun row(o: JSONObject): ScopeRow {
+                val target = o.optString("target")
+                return ScopeRow(target.substringBeforeLast(":443").ifEmpty { target }, o.optString("r"), if (o.has("ms")) o.optInt("ms") else null)
+            }
+            val args = listOf("tls", "--sni-from-host", "1", "--timeout-ms", "$timeoutMs", "--threads", "$threads") + domains.map { "$it:443" }
+            val wait = (domains.size / threads.coerceAtLeast(1) + 2) * (timeoutMs / 1000L + 3) + 10
+            val got = runLines(ctx, args, wait.coerceAtMost(180)) { o -> onRow(row(o)) }.map { row(it) }
+            // بنفس ترتيب القائمة، واللي مارجعش ليه سطر = مهلة
+            val by = got.associateBy { it.domain }
+            domains.map { d -> by[d] ?: ScopeRow(d, "timeout", null).also { onRow(it) } }
+        }
+
+    /** الأسماء اللي 1.1.1.1 بيحلّها مباشرة (UDP 53) */
+    suspend fun resolvable(ctx: Context, domains: List<String>): Set<String> = withContext(Dispatchers.IO) {
+        val args = listOf("dns", "--resolver", "1.1.1.1", "--timeout-ms", "2500", "--retry", "2", "--threads", "8") + domains
+        runLines(ctx, args, 60) {}.filter { (it.optJSONArray("a")?.length() ?: 0) > 0 }.map { it.optString("host") }.toSet()
     }
 }

@@ -38,9 +38,6 @@ private val PHASES = listOf(
     PhaseRow("0.2", "اختبارات التصنيف",
         "تراجع بنية العيّنات والنتائج المسجّلة فيها. لا تختبر أداء المحرّك على شبكة حقيقية.",
         PhaseState.Ready),
-    PhaseRow("1a", "احتساب استهلاك الباقة",
-        "لا تُستخدم عدّادات الجوال وحدها لتحديد الخصم من الباقة. يتطلب الدمج موافقتك.",
-        PhaseState.Blocked),
     PhaseRow("1b.1", "ضوابط الاتصال",
         "يفحص المشروع الشيفرة للتأكد من عدم فتح اتصالات مباشرة في وحدة القياس.",
         PhaseState.Ready),
@@ -73,39 +70,10 @@ private val PHASES = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RdeStatusScreen(onBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("محرك تشخيص المسارات") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
-                    }
-                }
-            )
-        }
-    ) { pad ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(pad)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                "حالة تطوير المكوّنات في هذا الإصدار. لا تُجري هذه الصفحة أي فحص للشبكة.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(4.dp))
-            for (p in PHASES) PhaseCard(p)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "إعداد المكوّن لا يعني تفعيله أو اكتمال اختباره على الجوال.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(24.dp))
-        }
+    LabScaffold("حالة تطوير المكوّنات", onBack, info = "حالة تطوير مكوّنات «محرك تشخيص المسارات» في هذا الإصدار. " +
+        "لا تُجري هذه الصفحة أي فحص للشبكة، وإعداد المكوّن لا يعني تفعيله أو اكتمال اختباره على الجوال.") {
+        for (p in PHASES) PhaseCard(p)
+        Spacer(Modifier.height(16.dp))
     }
 }
 

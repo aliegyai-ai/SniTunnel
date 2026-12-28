@@ -19,7 +19,8 @@ enum class ProtocolType(
     SSH_TLS_PAYLOAD("SSH-TLS-Payload", true, Triple(false, true, true)),
     SSH_TLS_PROXY_PAYLOAD("SSH-TLS-Proxy-Payload", true, Triple(true, true, true)),
     // 2.99.74: DNSTT رجع — الملاذ الأخير (نفق SSH جوه استعلامات DNS على منفذ 53). برنامجه اترجّع للبناء بأحدث Go (الـ 24 ثغرة القديمة اتصفّت).
-    SSH_DNSTT("SSH-DNSTT", true),
+    // 2.99.90 (#170): DNSTT اتشال تاني (علي: «عاوز التطبيق أخف») — الإعداد فاضل عشان الطرق القديمة والنسخ الاحتياطية تتقري
+    SSH_DNSTT("SSH-DNSTT", false),
     SSH_SNI("SSH-SNI (Legacy)", true),
     SSH_WS("SSH over WebSocket (Legacy)", true),
     SHADOWSOCKS("Shadowsocks 2022", true),
@@ -34,11 +35,11 @@ enum class ProtocolType(
     HYSTERIA2("Hysteria2 (QUIC)", true),
     /** AmneziaWG: WireGuard مموّه (حزم عشوائية + حزمة QUIC مزيفة في الأول) على UDP */
     AMNEZIAWG("AmneziaWG", true),
-    /** 2.99.75 (#145): Tor عبر Snowflake — من دون خادم ولا بيانات */
-    TOR("Tor Snowflake", true);
+    /** 2.99.90 (#170): Tor اتشال (علي: «عاوز التطبيق أخف») — الإعداد فاضل عشان الطرق القديمة تتقري */
+    TOR("Tor Snowflake", false);
 
-    /** أوضاع SSH بتاعة NPV (الـ 8 + DNSTT) — بتستخدم UDPGW ونفس شاشة الخانات */
-    val isSshFamily get() = sshMode != null || this == SSH_DNSTT
+    /** أوضاع SSH بتاعة NPV (الـ 8) — بتستخدم UDPGW ونفس شاشة الخانات */
+    val isSshFamily get() = sshMode != null
     val isDnstt get() = this == SSH_DNSTT
     val isGoose get() = this == GOOSE
     val isHysteria get() = this == HYSTERIA2

@@ -13,7 +13,7 @@ import com.redteam.snitunnel.profile.ServerProfile
 object AwgFetch {
     private const val TAG = "AwgFetch"
     const val CLIENT_PATH = "/root/awg-client.conf"
-    private const val PREFS = "server_panel"   // نفس بيانات الدخول بتاعة لوحة الخادم
+    internal const val PREFS = "server_panel"   // نفس بيانات الدخول بتاعة لوحة الخادم
 
     class Result(val profile: ServerProfile?, val serviceActive: Boolean?, val message: String)
 

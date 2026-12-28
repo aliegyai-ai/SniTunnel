@@ -51,8 +51,3 @@
 # ZXing: CaptureActivity بتتفتح من الـ manifest
 -keep class com.journeyapps.barcodescanner.** { *; }
 
-# 2.99.75: Tor وSnowflake — بيتنادوا من JNI/Go بالاسم
--keep class org.torproject.jni.** { *; }
--keep class net.freehaven.tor.control.** { *; }
--keep class IPtProxy.** { *; }
--keep class go.** { *; }

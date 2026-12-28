@@ -76,6 +76,12 @@ fun GoogleTunnelScreen(onBack: () -> Unit) {
             OutlinedTextField(link, { link = it.trim() }, label = { Text("رابط vless من deploy.sh") },
                 singleLine = true, enabled = !running, modifier = Modifier.fillMaxWidth())
             err?.let { Hint(it, error = true) }
+            // 2.99.90 (#170): من غير رابط الأداة كانت فاضية — خطوات الإعداد مكتوبة هنا
+            if (link.isBlank()) Hint("لم تُنشأ الخدمة بعد؟ الخطوات:\n" +
+                "1. افتح Google Cloud Shell على حسابك، وفعّل الفوترة للمشروع (Cloud Run يطلبها حتى في الحصة المجانية).\n" +
+                "2. شغّل السكربت server/cloudrun/deploy.sh من المستودع.\n" +
+                "3. انسخ رابط vless الذي يطبعه في آخره، والصقه هنا.\n" +
+                "لعرض الرابط مرة أخرى لاحقاً: bash deploy.sh --link")
             Button(onClick = { base?.let { run(it) } }, enabled = !running && base != null, modifier = Modifier.fillMaxWidth()) {
                 Text("ابدأ الاختبار (حوالي \u2066${VARIANTS.size * 2}\u2069 ميغابايت)")
             }

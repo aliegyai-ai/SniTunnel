@@ -193,14 +193,13 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             when (family) {
                 Family.SSH -> SshSections(p, domains, working, payloadLib, { p = it }, { payloadLib = settings.savedPayloads },
                     onOpenLab = { showLab = true })
-                // 2.99.74: DNSTT رجع — الملاذ الأخير (نفق SSH جوه استعلامات DNS)
-                Family.DNSTT -> DnsttSections(p, creds) { p = it }
+                // 2.99.90 (#170): DNSTT وTor اتشالوا — طريقة قديمة محفوظة بتظهر كده بس
+                Family.DNSTT -> Hint("SSH-DNSTT غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
                 // 2.97 (علي: «شيله»): GooseRelay اتشال — طريقة قديمة محفوظة بتظهر كده بس
                 Family.GOOSE -> Hint("GooseRelay غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
                 Family.HYSTERIA -> HysteriaSections(p) { p = it }
                 Family.AMNEZIAWG -> AwgSections(p) { p = it }
-                Family.TOR -> Hint("لا يحتاج إلى أي إعداد: احفظ ثم اتصل. قد يستغرق أول اتصال دقيقتين أو ثلاثاً. " +
-                    "يعمل عبر متطوعين حول العالم، فسرعته متغيرة، ولا تعمل معه المكالمات.")
+                Family.TOR -> Hint("Tor Snowflake غير مدعوم في هذه النسخة. استخدم طريقة أخرى.")
                 Family.VLESS, Family.VMESS, Family.TROJAN, Family.AUTO, Family.SHADOWSOCKS -> {
                     val sshServers = store.profiles.collectAsState().value.filter { it.protocol.isSshFamily && it.id != p.id }
                     XraySections(p, domains, working, sshServers) { p = it }
@@ -221,42 +220,6 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             }
             Spacer(Modifier.height(24.dp))
         }
-    }
-}
-
-// ───────────────────────── DNSTT ─────────────────────────
-// 2.99.74: رجعت بعد ما اتشالت في 2.96.0 (DNSTT رجع للبناء) — خانات الـ resolver والدومين المفوّض والمفتاح العام
-@Composable
-private fun DnsttSections(p: ServerProfile, creds: List<ServerCredentials>, onChange: (ServerProfile) -> Unit) {
-    SectionCard("الاتصال", Icons.Filled.Lan) {
-        val resolverOpts = listOf(
-            Opt("UDP|auto", "تلقائي", "DNS الشبكة، ثم البدائل تلقائياً"),
-            Opt("UDP|network", "DNS الشبكة (فودافون)", "على بيانات فودافون يستخدم DNS فودافون نفسها أولاً"),
-            Opt("DoH|https://dns.google/dns-query", "Google DoH"),
-            Opt("DoH|https://cloudflare-dns.com/dns-query", "Cloudflare DoH"),
-            Opt("DoH|https://dns.quad9.net/dns-query", "Quad9 DoH"),
-            Opt("DoT|dns.google:853", "Google DoT"),
-            Opt("UDP|8.8.8.8:53", "Google UDP")
-        )
-        ComboField("Resolver", "${p.dnsttMode}|${p.dnsttResolver}", resolverOpts, { v ->
-            val (mode, r) = if ('|' in v) v.substringBefore('|') to v.substringAfter('|') else when {
-                v.startsWith("https://") -> "DoH" to v
-                v.endsWith(":853") -> "DoT" to v
-                else -> "UDP" to v
-            }
-            onChange(p.copy(dnsttMode = mode, dnsttResolver = r.trim()))
-        }, hint = "إذا فشل الخادم المختار، يجرّب التطبيق البدائل تلقائياً.")
-        val ns = (creds.map { it.dnsttNameserver } + creds.map { "t.${it.domain}" } + p.dnsttNameserver)
-            .filter { it.isNotBlank() && it != "t." }.distinct()
-        ComboField("خادم الأسماء", p.dnsttNameserver, ns.map { Opt(it) }, { onChange(p.copy(dnsttNameserver = it.trim())) })
-        Hint("DNSTT بطيء (عشرات الكيلوبايت في الثانية) ويُستخدم عند إغلاق كل الطرق الأخرى. " +
-            "«تلقائي» يجرّب DNS الشبكة ثم Google وCloudflare ثم DoH.")
-    }
-    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
-        UdpgwFields(p, onChange)
-        OutlinedTextField(p.dnsttPubkey, { onChange(p.copy(dnsttPubkey = it.trim())) }, label = { Text("المفتاح العام") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-        SshCredentialFields(p, onChange)
     }
 }
 
@@ -297,7 +260,7 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
         )
         Box(Modifier.matchParentSize().padding(bottom = 20.dp).clickable { expanded = true })
         DropdownMenu(expanded, { expanded = false }, Modifier.fillMaxWidth(0.9f)) {
-            Family.values().filter { (it != Family.DNSTT || ProtocolType.SSH_DNSTT.implemented) && (it != Family.GOOSE || ProtocolType.GOOSE.implemented) }.groupBy { it.group }.forEach { (group, items) ->
+            Family.values().filter { (it != Family.DNSTT || ProtocolType.SSH_DNSTT.implemented) && (it != Family.GOOSE || ProtocolType.GOOSE.implemented) && (it != Family.TOR || ProtocolType.TOR.implemented) }.groupBy { it.group }.forEach { (group, items) ->
                 Text(group.uppercase(), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 items.forEach { f ->

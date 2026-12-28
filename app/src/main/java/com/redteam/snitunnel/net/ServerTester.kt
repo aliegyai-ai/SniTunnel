@@ -50,7 +50,7 @@ object ServerTester {
 
     private const val TEST_TIMEOUT_MS = 45_000L
 
-    /** مسار مكتبات التطبيق (فيه libdnsttclient.so) — بتتحدد من الواجهة */
+    /** مسار مكتبات التطبيق (فيه محرّكات الاتصال) — بتتحدد من الواجهة */
     @Volatile var nativeLibDir: String = ""
     @Volatile var appContext: android.content.Context? = null
 
@@ -92,7 +92,7 @@ object ServerTester {
      * وبعدين طلب حقيقي عبر النفق لقياس زمن الاستجابة، واختيارياً السرعة، وبعدها بيقفل.
      */
     suspend fun test(p: ServerProfile, measureSpeed: Boolean = false): TestResult = withContext(Dispatchers.IO) {
-        withTimeoutOrNull(TEST_TIMEOUT_MS + (if (measureSpeed) 15_000 else 0) + (if (p.protocol.isGoose) 25_000 else 0) + (if (p.protocol.isTor) TorBridge.BOOT_MS else 0)) { realTest(p, measureSpeed) }
+        withTimeoutOrNull(TEST_TIMEOUT_MS + (if (measureSpeed) 15_000 else 0) + (if (p.protocol.isGoose) 25_000 else 0)) { realTest(p, measureSpeed) }
             ?: TestResult(false, TEST_TIMEOUT_MS, listOf(TestStep(false,
                 "Timeout | انتهت المهلة (${TEST_TIMEOUT_MS / 1000} ثانية) دون اتصال")), "Timeout")
     }
@@ -105,7 +105,7 @@ object ServerTester {
             catch (e: Exception) { return fail(steps, e) }
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
-            protector = noProtect, nativeLibDir = nativeLibDir, networkDns = { DnsttBridge.networkDns(ctx) },
+            protector = noProtect, nativeLibDir = nativeLibDir,
             workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true
         )
         val t0 = System.nanoTime()
@@ -154,7 +154,7 @@ object ServerTester {
         val cfg = try { AddressBook.applyAuto(ctx, com.redteam.snitunnel.vpn.ConfigBuilder.build(p) { store.get(it) }) }
             catch (e: Exception) { return LightResult(false, 0, null, 0, e.describe()) }
         val port = java.net.ServerSocket(0).use { it.localPort }
-        val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = nativeLibDir, networkDns = { DnsttBridge.networkDns(ctx) },
+        val mgr = com.redteam.snitunnel.vpn.TunnelManager(protector = noProtect, nativeLibDir = nativeLibDir,
             workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
         try {
             try { mgr.connect(cfg) } catch (e: Exception) { return LightResult(false, 0, null, 0, "لم يتصل: ${e.describe()}") }
@@ -216,7 +216,7 @@ object ServerTester {
             catch (e: Exception) { return VerifyResult(false, "الإعداد نفسه فيه مشكلة: ${e.describe()}", 0, 0, 0, 0, null) }
         val port = java.net.ServerSocket(0).use { it.localPort }
         val mgr = com.redteam.snitunnel.vpn.TunnelManager(
-            protector = noProtect, nativeLibDir = nativeLibDir, networkDns = { DnsttBridge.networkDns(ctx) },
+            protector = noProtect, nativeLibDir = nativeLibDir,
             workDir = ctx.cacheDir.absolutePath, socksPort = port, trial = true)
         tunnel.set(mgr)
         var bytes = 0L; var sitesOk = 0; var tried = 0; var badPoints = 0

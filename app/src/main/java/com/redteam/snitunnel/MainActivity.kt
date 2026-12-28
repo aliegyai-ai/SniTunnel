@@ -241,7 +241,7 @@ fun AppNav() {
             composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             composable("settings") {
-                SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") }, onOpenCamo = { nav.navigate("lab/camo") },
+                SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") }, onOpenCamo = { nav.navigate("lab/camo") }, onOpenRde = { nav.navigate("lab/rde") },
                     onOpenHealth = { nav.navigate(com.redteam.snitunnel.ui.screens.lab.HEALTH_ROUTE) })
             }
             composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }

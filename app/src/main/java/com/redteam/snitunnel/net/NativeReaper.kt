@@ -4,7 +4,7 @@ import com.redteam.snitunnel.AppLog
 import java.io.File
 
 /**
- * بيقفل البرامج المساعدة (xray / sslocal / v2ray-plugin / dnstt-client) اللي فضلت شغالة
+ * بيقفل البرامج المساعدة (xray / hev / awg / keeper) اللي فضلت شغالة
  * لوحدها من جلسة قديمة — مثلاً لو التطبيق اتقفل غصب وهو متصل. البرنامج اليتيم ده بيفضل
  * ماسك منفذ 1080 فأي اتصال جديد يفشل بـ EADDRINUSE.
  *

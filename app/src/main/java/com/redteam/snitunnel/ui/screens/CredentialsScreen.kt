@@ -82,7 +82,6 @@ fun CredentialsScreen(onBack: () -> Unit) {
                                 "VLESS".takeIf { c.vlessUuid.isNotBlank() },
                                 "Trojan".takeIf { c.trojanPass.isNotBlank() },
                                 "Shadowsocks".takeIf { c.ssKey.isNotBlank() },
-                                "DNSTT".takeIf { c.dnsttPubkey.isNotBlank() },
                                 "Hysteria2".takeIf { c.hyPassword.isNotBlank() }
                             ).joinToString(" · ").ifBlank { "فارغ" }, fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.tertiary)
@@ -148,10 +147,6 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
                     hint = "آخر سطور hy2-setup.sh على الخادم (PASSWORD=…)")
                 Field("بصمة الشهادة (pinSHA256)", c.hyPin, "PIN=… من آخر hy2-setup.sh") { c = c.copy(hyPin = it.trim()) }
                 Field("تنقّل المنافذ", c.hyHop, "HOP=… من آخر hy2-setup.sh (مثلاً 20000-40000)") { c = c.copy(hyHop = it.trim()) }
-            }
-            SectionCard("DNSTT", Icons.Filled.Public, collapsible = true, initiallyExpanded = false) {
-                Field("خادم الأسماء", c.dnsttNameserver, "مثل t.snitunnel.site") { c = c.copy(dnsttNameserver = it.trim()) }
-                Field("المفتاح العام", c.dnsttPubkey) { c = c.copy(dnsttPubkey = it.trim()) }
             }
             Spacer(Modifier.height(24.dp))
         }

@@ -33,7 +33,7 @@ import com.redteam.snitunnel.ui.theme.*
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}, onOpenCamo: () -> Unit = {}, onOpenHealth: () -> Unit = {}) {
+fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenProfiles: () -> Unit = {}, onOpenCamo: () -> Unit = {}, onOpenHealth: () -> Unit = {}, onOpenRde: () -> Unit = {}) {
     val ctx = LocalContext.current
     var advanced by rememberSaveable { mutableStateOf(false) }
 
@@ -50,7 +50,9 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             FoldRow("متقدم", "الشبكة، والتجارب، وتقنيات TLS", advanced) { advanced = !advanced }
             if (advanced) { NetGroup(); LabGroup(); TlsGroup(); ResetMemory() }
             // 2.87: رقم النسخة هنا (اتشال من الرئيسية)
-            Text("SNI Tunnel  v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}", style = MonoStyle, fontSize = 13.sp, color = SigMuted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
+            Text("SNI Tunnel  v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}", style = MonoStyle, fontSize = 13.sp, color = SigMuted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
+            // 2.99.90 (#170): حالة تطوير المكوّنات اتنقلت من المختبر لهنا (صفحة معلومات، مش أداة)
+            TextButton(onClick = onOpenRde, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("حالة تطوير المكوّنات", fontSize = 13.sp) }
         }
     }
 }
