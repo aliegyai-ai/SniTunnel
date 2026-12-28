@@ -18,6 +18,7 @@ __pycache__/
 *.pyc
 native/snscan/target/
 native/masque/target/
+native/udpcamo/target/
 
 # Rendezvous private keys + local gist id + envelopes (nothing secret but keep clean)
 update-channel/.keys/
