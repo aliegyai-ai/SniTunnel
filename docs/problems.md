@@ -11,6 +11,24 @@
 
 ## إعادة هيكلة
 
+### 161. اختبار video shaper يفشل على فرع route-diagnostics-engine بـport race (2026-12-28) ⚠️ harness race، قرار مطلوب من علي
+- **اللي ظهر:** بناء 2.99.84 (commit `74caef0`) بعد إصلاح compile، نجح `build` و`security`، وفشل `test` في «Test video shaper — unit, full chain through real Xray, real install»:
+  - رسالة: `فيديو 1.5 ميجا عبر الجلسة الدائمة: 0.0 ثانية (المتوقع حوالي 2.5) والملف سليم`.
+  - السبب الجذري في log: `keeper 2026/12/27 23:22:44 listen tcp 127.0.0.1:7443: bind: address already in use`. بعد إعادة التشغيل (`gh run rerun --failed`) الفشل تكرر بنفس السطر.
+- **السبب ✅:** race condition في `.github/scripts/shaper_install_test.sh`: `xray-server` يستولي على 127.0.0.1:7443 قبل أن يفلح keeper في bind. بدون keeper = لا يمر الفيديو عبر «الجلسة الدائمة» = لا shaping = 0.0 ثانية بدل 2.5.
+- **ليس RDE-related:**
+  - `git log 0438fd7..HEAD -- native/shaper .github/scripts/shaper_install_test.sh native/keeper` → فارغ.
+  - fork point من `phase-5-ui` (0438fd7) اجتاز هذا الاختبار سابقاً.
+- **المحاولات:** reran failed job مرة واحدة — فشلت بنفس السبب. لم يُحاول rerun ثاني لأن هذه race ليست flake مؤقتة، إنما seemingly consistent على runners الجدد.
+- **خيارات علي الصباح:**
+  1. **إصلاح harness:** تعديل `shaper_install_test.sh` ليتأخر keeper عن 7443 أو استخدام port غير مُستخدم.
+  2. **تمكين `[quick]` على فرع RDE:** تعديل `.github/workflows/build.yml` لإضافة `route-diagnostics-engine` إلى branches المؤهلة لـ`[quick]` (يتجاوز الـtest job). يُوفِّر APK سريعاً، لكنه يُغطّي race بدلاً من إصلاحه.
+  3. **rerun ثالث** — ممكن ينجح بحظ، لكن race deterministic يبدو.
+- **الحالة الحالية:** RDE code نفسه buildable + security نظيف. المشكلة فقط في test harness. commit `74caef0` هو HEAD.
+- **مفيش version bump** — رقم 217 لم يُنشر (الـtag لم يُنشأ، publish مُخطَّى بسبب فشل test).
+
+---
+
 ### 160. MeterV2Test فشل compile — smart-cast غير ممكن (2026-12-28) ✅
 - **اللي ظهر:** بناء 2.99.84 الأول فشل في `compileReleaseUnitTestKotlin` بـ `e: MeterV2Test.kt:262:30 Smart cast to 'UserOverride' is impossible, because 'imported.userOverride' is a public API property declared in different module`.
 - **السبب ✅:** Kotlin لا يستطيع smart-cast خاصية (property) معلنة في module آخر حتى بعد `!!` سابق. السطر 261 استخدم `imported.userOverride!!.by` (صحيح)، والسطر 262 استخدم `imported.userOverride.reason` (المترجم لا يعرف أنها non-null).
