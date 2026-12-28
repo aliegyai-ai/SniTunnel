@@ -2,58 +2,57 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-28 17:48** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-28 19:29** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `check-2.99.90` — نسخة **2.99.90** (versionCode 223)، آخر تعديل 2026-12-28 16:18.
-  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/check-2.99.90/docs/HANDOFF.md
+- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.90** (versionCode 223)، آخر تعديل 2026-12-28 19:28.
+  - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.89-quick** — 2026-12-28 13:55.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-28 15:51.
-  - `check-2.99.90` قدّام main بـ 378 commit ووراه بـ 3 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+  - `route-diagnostics-engine` قدّام main بـ 380 commit ووراه بـ 3 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **171** (أعلى رقم مستخدم في كل الفروع: 170).
 
 ## ⚠️ تنبيهات
 
-- رقم المشكلة **21** مستخدم لأكتر من مشكلة: «فحص البورتات: في مستكشف المسارات وفي «أمان السيرف…» في `check-2.99.90`, `route-diagnostics-engine` / «فحص البورتات: في الصيّاد وفي «أمان السيرفر» (2026…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **22** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيستخدم كل الأدوات عشان يلاقي طري…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيستخدم كل الأدوات عشان يلاقي طريقة شغّال…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **23** مستخدم لأكتر من مشكلة: «مستكشف المسارات لقى طريقة وبعدها الاتصال وقع (2.7…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد لقى طريقة وبعدها الاتصال وقع (2.70.0 — 20…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **25** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيحسب نجاح مزيّف، والتركيبات بتفص…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيحسب نجاح مزيّف، والتركيبات بتفصل، والفح…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **26** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيقف بين الجولات، والدفتر مافيهوش…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيقف بين الجولات، والدفتر مافيهوش حذف جما…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **28** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيرجع لنفس اللي نجح قبل كده ويحسب…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيرجع لنفس اللي نجح قبل كده ويحسبه نجاح (…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **29** مستخدم لأكتر من مشكلة: «مستكشف المسارات جاب 7 «طرق جديدة» وهي في الحقيقة …» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد جاب 7 «طرق جديدة» وهي في الحقيقة طريقتين …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **30** مستخدم لأكتر من مشكلة: «مستكشف المسارات على داتا فودافون: 232 تجربة من غي…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد على داتا فودافون: 232 تجربة من غير جديد، …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **33** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيدوّر عشوائي وبيلف على الفاضي (2…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيدوّر عشوائي وبيلف على الفاضي (2.77.0 — …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **35** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيرمي حاجات كان ممكن تنجح (2.79.0…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيرمي حاجات كان ممكن تنجح (2.79.0 — 2026-…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **38** مستخدم لأكتر من مشكلة: «مستكشف المسارات مش عارف الطلب بيتقفل فين، وRealit…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد مش عارف الطلب بيتقفل فين، وReality بيتجرّ…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **39** مستخدم لأكتر من مشكلة: «مش عارف يتصل ومستكشف المسارات شغّال، وبيستنى 5 دق…» في `check-2.99.90`, `route-diagnostics-engine` / «مش عارف يتصل والصيّاد شغّال، وبيستنى 5 دقايق من غ…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **40** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيضيّع وقت على عناوين ميتة، وبيأخ…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيضيّع وقت على عناوين ميتة، وبيأخّر Hyste…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **44** مستخدم لأكتر من مشكلة: «مستكشف المسارات حكم إن Cloudflare مقفول على فوداف…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد حكم إن Cloudflare مقفول على فودافون والـ …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **45** مستخدم لأكتر من مشكلة: «علي عايز يضيف عناوين لمستكشف المسارات من التطبيق،…» في `check-2.99.90`, `route-diagnostics-engine` / «علي عايز يضيف عناوين للصيّاد من التطبيق، وقاعدة ع…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **47** مستخدم لأكتر من مشكلة: «مستكشف المسارات بياخد 200 اسم بس في اليوم من القا…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بياخد 200 اسم بس في اليوم من القاعدة (60 …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **50** مستخدم لأكتر من مشكلة: «مستكشف المسارات شغّال ودوسة الاتصال مالهاش أي أثر…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد شغّال ودوسة الاتصال مالهاش أي أثر ظاهر — …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **80** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيرتّب «على العمياني» ومابيعرفش ي…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيرتّب «على العمياني» ومابيعرفش يقف (2.99…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **86** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيجرّب شكل تقسيم واحد بس ومايعرفش…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيجرّب شكل تقسيم واحد بس ومايعرفش الرقيب …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **88** مستخدم لأكتر من مشكلة: ««مكان الحجب» قال العنوان محجوب وHysteria2 شغّال ع…» في `check-2.99.90`, `route-diagnostics-engine` / ««محدِّد الرقيب» قال العنوان محجوب وHysteria2 شغّا…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **89** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيشتغل لوحده + 3 حاجات في العرض و…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيشتغل لوحده + 3 حاجات في العرض والسجل (ع…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **100** مستخدم لأكتر من مشكلة: «مستكشف المسارات مابيعرفش نوع الحجب، فبيجرّب بالدو…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد مابيعرفش نوع الحجب، فبيجرّب بالدور (علي 2…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **101** مستخدم لأكتر من مشكلة: «Fragment على Reality ماكانش بيعمل حاجة، ومستكشف ا…» في `check-2.99.90`, `route-diagnostics-engine` / «Fragment على Reality ماكانش بيعمل حاجة، والصيّاد …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **103** مستخدم لأكتر من مشكلة: «مستكشف المسارات على داتا فودافون بطيء: دقايق لحد …» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد على داتا فودافون بطيء: دقايق لحد أول طريق…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **105** مستخدم لأكتر من مشكلة: «الواي فاي: كل المواقع شغّالة بس ساعات بطيئة جداً …» في `check-2.99.90`, `route-diagnostics-engine` / «الواي فاي: كل المواقع شغّالة بس ساعات بطيئة جداً …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **106** مستخدم لأكتر من مشكلة: «مفيش مكان نقيس فيه مستكشف المسارات غير موبايل علي…» في `check-2.99.90`, `route-diagnostics-engine` / «مفيش مكان نقيس فيه الصيّاد غير موبايل علي على فود…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **107** مستخدم لأكتر من مشكلة: «مستكشف المسارات قال «دون طرق جديدة» وفيه طرق محفو…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد قال «دون طرق جديدة» وفيه طرق محفوظة شغّال…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **113** مستخدم لأكتر من مشكلة: «عاوز السرعة على Hysteria2 أو AmneziaWG بالذات، وم…» في `check-2.99.90`, `route-diagnostics-engine` / «عاوز السرعة على Hysteria2 أو AmneziaWG بالذات، وص…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **114** مستخدم لأكتر من مشكلة: ««أسرع 4 مع بعض»، وشاشة مستكشف أبسط، و«دفتر السرعة…» في `check-2.99.90`, `route-diagnostics-engine` / ««أسرع 4 مع بعض»، وشاشة صيّاد أبسط، و«دفتر السرعة»…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **122** مستخدم لأكتر من مشكلة: «مستكشف المسارات: مش معروف بيدوّر في أنهي مجموعة، …» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد: مش معروف بيدوّر في أنهي مجموعة، ولا هل ك…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **125** مستخدم لأكتر من مشكلة: «مستكشف الواي فاي بيرجّع 4 طرق على نفس العنوان (عل…» في `check-2.99.90`, `route-diagnostics-engine` / «صيّاد الواي فاي بيرجّع 4 طرق على نفس العنوان (علي…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **127** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيدوّر على مواقع بأسماء مش على عن…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد بيدوّر على مواقع بأسماء مش على عناوين رقم…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **128** مستخدم لأكتر من مشكلة: «لازم صفحة مستكشف المسارات تفضل مفتوحة طول البحث (…» في `check-2.99.90`, `route-diagnostics-engine` / «لازم صفحة الصيّاد تفضل مفتوحة طول البحث (علي 2026…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **132** مستخدم لأكتر من مشكلة: «عناوين كتير بطيئة ومفيش سريع: «السرب»، ومعاه «زحم…» في `check-2.99.90`, `route-diagnostics-engine` / «عناوين كتير بطيئة ومفيش سريع: «السرب»، ومعاه «زحم…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **133** مستخدم لأكتر من مشكلة: «مستكشف المسارات مابيلجأش تلقائياً لـ DNS لو كل طر…» في `check-2.99.90`, `route-diagnostics-engine` / «الصيّاد مابيلجأش تلقائياً لـ DNS لو كل طريق تاني …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **147** مستخدم لأكتر من مشكلة: «خطة إعادة هيكلة مستكشف المسارات — محرك تشخيص المس…» في `check-2.99.90`, `route-diagnostics-engine` / «خطة إعادة هيكلة الصيّاد — محرك تشخيص المسارات (20…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- رقم المشكلة **148** مستخدم لأكتر من مشكلة: «Meter v2 (2026-12-27) — اتشال في #169» في `check-2.99.90`, `route-diagnostics-engine` / «Gate 0.0 INCONCLUSIVE + Meter v2 redesign كأداة م…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- `check-2.99.90`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52313673645).
+- رقم المشكلة **21** مستخدم لأكتر من مشكلة: «فحص البورتات: في مستكشف المسارات وفي «أمان السيرف…» في `route-diagnostics-engine` / «فحص البورتات: في الصيّاد وفي «أمان السيرفر» (2026…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **22** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيستخدم كل الأدوات عشان يلاقي طري…» في `route-diagnostics-engine` / «الصيّاد بيستخدم كل الأدوات عشان يلاقي طريقة شغّال…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **23** مستخدم لأكتر من مشكلة: «مستكشف المسارات لقى طريقة وبعدها الاتصال وقع (2.7…» في `route-diagnostics-engine` / «الصيّاد لقى طريقة وبعدها الاتصال وقع (2.70.0 — 20…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **25** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيحسب نجاح مزيّف، والتركيبات بتفص…» في `route-diagnostics-engine` / «الصيّاد بيحسب نجاح مزيّف، والتركيبات بتفصل، والفح…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **26** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيقف بين الجولات، والدفتر مافيهوش…» في `route-diagnostics-engine` / «الصيّاد بيقف بين الجولات، والدفتر مافيهوش حذف جما…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **28** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيرجع لنفس اللي نجح قبل كده ويحسب…» في `route-diagnostics-engine` / «الصيّاد بيرجع لنفس اللي نجح قبل كده ويحسبه نجاح (…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **29** مستخدم لأكتر من مشكلة: «مستكشف المسارات جاب 7 «طرق جديدة» وهي في الحقيقة …» في `route-diagnostics-engine` / «الصيّاد جاب 7 «طرق جديدة» وهي في الحقيقة طريقتين …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **30** مستخدم لأكتر من مشكلة: «مستكشف المسارات على داتا فودافون: 232 تجربة من غي…» في `route-diagnostics-engine` / «الصيّاد على داتا فودافون: 232 تجربة من غير جديد، …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **33** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيدوّر عشوائي وبيلف على الفاضي (2…» في `route-diagnostics-engine` / «الصيّاد بيدوّر عشوائي وبيلف على الفاضي (2.77.0 — …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **35** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيرمي حاجات كان ممكن تنجح (2.79.0…» في `route-diagnostics-engine` / «الصيّاد بيرمي حاجات كان ممكن تنجح (2.79.0 — 2026-…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **38** مستخدم لأكتر من مشكلة: «مستكشف المسارات مش عارف الطلب بيتقفل فين، وRealit…» في `route-diagnostics-engine` / «الصيّاد مش عارف الطلب بيتقفل فين، وReality بيتجرّ…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **39** مستخدم لأكتر من مشكلة: «مش عارف يتصل ومستكشف المسارات شغّال، وبيستنى 5 دق…» في `route-diagnostics-engine` / «مش عارف يتصل والصيّاد شغّال، وبيستنى 5 دقايق من غ…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **40** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيضيّع وقت على عناوين ميتة، وبيأخ…» في `route-diagnostics-engine` / «الصيّاد بيضيّع وقت على عناوين ميتة، وبيأخّر Hyste…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **44** مستخدم لأكتر من مشكلة: «مستكشف المسارات حكم إن Cloudflare مقفول على فوداف…» في `route-diagnostics-engine` / «الصيّاد حكم إن Cloudflare مقفول على فودافون والـ …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **45** مستخدم لأكتر من مشكلة: «علي عايز يضيف عناوين لمستكشف المسارات من التطبيق،…» في `route-diagnostics-engine` / «علي عايز يضيف عناوين للصيّاد من التطبيق، وقاعدة ع…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **47** مستخدم لأكتر من مشكلة: «مستكشف المسارات بياخد 200 اسم بس في اليوم من القا…» في `route-diagnostics-engine` / «الصيّاد بياخد 200 اسم بس في اليوم من القاعدة (60 …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **50** مستخدم لأكتر من مشكلة: «مستكشف المسارات شغّال ودوسة الاتصال مالهاش أي أثر…» في `route-diagnostics-engine` / «الصيّاد شغّال ودوسة الاتصال مالهاش أي أثر ظاهر — …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **80** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيرتّب «على العمياني» ومابيعرفش ي…» في `route-diagnostics-engine` / «الصيّاد بيرتّب «على العمياني» ومابيعرفش يقف (2.99…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **86** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيجرّب شكل تقسيم واحد بس ومايعرفش…» في `route-diagnostics-engine` / «الصيّاد بيجرّب شكل تقسيم واحد بس ومايعرفش الرقيب …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **88** مستخدم لأكتر من مشكلة: ««مكان الحجب» قال العنوان محجوب وHysteria2 شغّال ع…» في `route-diagnostics-engine` / ««محدِّد الرقيب» قال العنوان محجوب وHysteria2 شغّا…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **89** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيشتغل لوحده + 3 حاجات في العرض و…» في `route-diagnostics-engine` / «الصيّاد بيشتغل لوحده + 3 حاجات في العرض والسجل (ع…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **100** مستخدم لأكتر من مشكلة: «مستكشف المسارات مابيعرفش نوع الحجب، فبيجرّب بالدو…» في `route-diagnostics-engine` / «الصيّاد مابيعرفش نوع الحجب، فبيجرّب بالدور (علي 2…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **101** مستخدم لأكتر من مشكلة: «Fragment على Reality ماكانش بيعمل حاجة، ومستكشف ا…» في `route-diagnostics-engine` / «Fragment على Reality ماكانش بيعمل حاجة، والصيّاد …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **103** مستخدم لأكتر من مشكلة: «مستكشف المسارات على داتا فودافون بطيء: دقايق لحد …» في `route-diagnostics-engine` / «الصيّاد على داتا فودافون بطيء: دقايق لحد أول طريق…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **105** مستخدم لأكتر من مشكلة: «الواي فاي: كل المواقع شغّالة بس ساعات بطيئة جداً …» في `route-diagnostics-engine` / «الواي فاي: كل المواقع شغّالة بس ساعات بطيئة جداً …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **106** مستخدم لأكتر من مشكلة: «مفيش مكان نقيس فيه مستكشف المسارات غير موبايل علي…» في `route-diagnostics-engine` / «مفيش مكان نقيس فيه الصيّاد غير موبايل علي على فود…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **107** مستخدم لأكتر من مشكلة: «مستكشف المسارات قال «دون طرق جديدة» وفيه طرق محفو…» في `route-diagnostics-engine` / «الصيّاد قال «دون طرق جديدة» وفيه طرق محفوظة شغّال…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **113** مستخدم لأكتر من مشكلة: «عاوز السرعة على Hysteria2 أو AmneziaWG بالذات، وم…» في `route-diagnostics-engine` / «عاوز السرعة على Hysteria2 أو AmneziaWG بالذات، وص…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **114** مستخدم لأكتر من مشكلة: ««أسرع 4 مع بعض»، وشاشة مستكشف أبسط، و«دفتر السرعة…» في `route-diagnostics-engine` / ««أسرع 4 مع بعض»، وشاشة صيّاد أبسط، و«دفتر السرعة»…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **122** مستخدم لأكتر من مشكلة: «مستكشف المسارات: مش معروف بيدوّر في أنهي مجموعة، …» في `route-diagnostics-engine` / «الصيّاد: مش معروف بيدوّر في أنهي مجموعة، ولا هل ك…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **125** مستخدم لأكتر من مشكلة: «مستكشف الواي فاي بيرجّع 4 طرق على نفس العنوان (عل…» في `route-diagnostics-engine` / «صيّاد الواي فاي بيرجّع 4 طرق على نفس العنوان (علي…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **127** مستخدم لأكتر من مشكلة: «مستكشف المسارات بيدوّر على مواقع بأسماء مش على عن…» في `route-diagnostics-engine` / «الصيّاد بيدوّر على مواقع بأسماء مش على عناوين رقم…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **128** مستخدم لأكتر من مشكلة: «لازم صفحة مستكشف المسارات تفضل مفتوحة طول البحث (…» في `route-diagnostics-engine` / «لازم صفحة الصيّاد تفضل مفتوحة طول البحث (علي 2026…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **132** مستخدم لأكتر من مشكلة: «عناوين كتير بطيئة ومفيش سريع: «السرب»، ومعاه «زحم…» في `route-diagnostics-engine` / «عناوين كتير بطيئة ومفيش سريع: «السرب»، ومعاه «زحم…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **133** مستخدم لأكتر من مشكلة: «مستكشف المسارات مابيلجأش تلقائياً لـ DNS لو كل طر…» في `route-diagnostics-engine` / «الصيّاد مابيلجأش تلقائياً لـ DNS لو كل طريق تاني …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **147** مستخدم لأكتر من مشكلة: «خطة إعادة هيكلة مستكشف المسارات — محرك تشخيص المس…» في `route-diagnostics-engine` / «خطة إعادة هيكلة الصيّاد — محرك تشخيص المسارات (20…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
+- رقم المشكلة **148** مستخدم لأكتر من مشكلة: «Meter v2 (2026-12-27) — اتشال في #169» في `route-diagnostics-engine` / «Gate 0.0 INCONCLUSIVE + Meter v2 redesign كأداة م…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
 - `ui/chameleon-phase5`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619).
 - `ui/chameleon-harmony`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160).
 
@@ -61,16 +60,16 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `check-2.99.90` | 2.99.90 (223) | 2026-12-28 16:18 | 2.99.90: شيل DNSTT وTor (التطبيق أخف) + مراجعة أدوات المختبر (#170) [… | +378 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52313673645) | ✅ آخر تعديل فيه توثيق |
-| `route-diagnostics-engine` | 2.99.90 (223) | 2026-12-28 16:18 | 2.99.90: شيل DNSTT وTor (التطبيق أخف) + مراجعة أدوات المختبر (#170) [… | +379 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52287729583) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.90 (223) | 2026-12-28 19:28 | 2.99.90: نشر سريع بعد موافقة علي (#170) [quick] | +380 / −3 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52347738509) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-28 15:51 | CLAUDE.md: نطاق المشروع ومصطلحاته (#169، نفس نسخة route-diagnostics-e… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
 
-## فروع قديمة (مدموجة في main، أو جوه `check-2.99.90`، أو مالمسهاش حد من 5 أيام)
+## فروع قديمة (مدموجة في main، أو جوه `route-diagnostics-engine`، أو مالمسهاش حد من 5 أيام)
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
+| `check-2.99.90` | 2.99.90 (223) | 2026-12-28 16:18 | 2.99.90: شيل DNSTT وTor (التطبيق أخف) + مراجعة أدوات المختبر (#170) [… | +378 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52313673645) | ✅ آخر تعديل فيه توثيق |
 | `phase-5-ui` | 2.99.81 (214) | 2026-12-27 14:27 | Stage 0.3: Meter v2 observation tool — 3 methodologies + history + ov… | +352 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52108457630) | ✅ آخر تعديل فيه توثيق |
 | `probe-sni-front` | 2.99.18 (151) | 2026-12-19 07:36 | probe: فحص تمويه الـ SNI — مرحلة 1 (فرع مؤقت، مفيش بناء) | +153 / −3 | — | ✅ آخر تعديل فيه توثيق |
 | `nmap-android-try` | 2.69.0 (94) | 2026-12-15 11:54 | nmap-try: fix bionic in6 macro and static pcre | +28 / −10 | — | ✅ آخر تعديل فيه توثيق |
@@ -95,22 +94,11 @@
 | [v2.99.81-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.81-quick) | تجريبي (Pre-release) | 2026-12-27 14:34 |
 | [v2.99.80-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.80-quick) | تجريبي (Pre-release) | 2026-12-27 12:58 |
 
-## آخر التعديلات على `check-2.99.90`
+## آخر التعديلات على `route-diagnostics-engine`
 
-- 2026-12-28 16:18 · `b660af6` · 2.99.90: شيل DNSTT وTor (التطبيق أخف) + مراجعة أدوات المختبر (#170) [skip ci]
-- 2026-12-28 15:50 · `1a2e4fb` · #169: نطاق المشروع ومصطلحاته في CLAUDE.md + شيل Meter وأدوات nmap/Nuclei/RealiTLScanner + «مستكشف المسارات» و«مكان الحجب» [skip ci]
-- 2026-12-28 15:20 · `c17a2dd` · server/setup-reality.sh: يرجّع الجلسة الدائمة (keeper-out 7444) بعد كتابة الإعداد زي WARP (#168) [skip ci]
-- 2026-12-28 13:42 · `714f926` · 2.99.89: mozilla.org كاسم Reality جديد من «مسح الوصول» (#167) [quick]
-- 2026-12-28 12:53 · `5eb40b9` · 2.99.88: «مسح الوصول» في المختبر — فحص وصول النطاقات عبر snscan (#166) [quick]
-- 2026-12-28 12:05 · `2ad33d6` · 2.99.87: masque-server (سيرفر QUIC حقيقي) + SNI/insecure/probe (#165) [quick]
-- 2026-12-28 11:09 · `237223c` · fix(udpcamo-install): حفظ البينري بنفس اسمه عشان sha256sum -c يعرفه [skip ci]
-- 2026-12-28 10:23 · `9b87a4d` · chore: ignore native/udpcamo/target/ (دخلت في #164 بالغلط) [skip ci]
-- 2026-12-28 10:22 · `4df73a2` · 2.99.86: udpcamo — طبقة تمويه UDP XOR + اختبار نفق فودافون (#164) [quick]
-- 2026-12-28 09:44 · `2bed8be` · 2.99.85: libmasque.so + شاشة اختبار مصافحة MASQUE (#163) [quick]
-- 2026-12-28 08:50 · `c210f9d` · ci: تمكين [quick] على route-diagnostics-engine لتجاوز #161 (#162) [quick]
-- 2026-12-28 02:16 · `b309702` · docs: #161 ⚠️ video shaper harness race يحجب 2.99.84 release [skip ci]
+- 2026-12-28 19:28 · `2a120c8` · 2.99.90: نشر سريع بعد موافقة علي (#170) [quick]
 
-## مستنية تجربة على موبايل علي (من `problems.md` في `check-2.99.90`)
+## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
 - #10 DNSTT اتقفل وبورته (UDP 53) راح لـ Hysteria2
 - #12 خانات الأرقام مش بتتمسح لآخرها
