@@ -11,6 +11,15 @@
 
 ## إعادة هيكلة
 
+### 162. تمكين [quick] على route-diagnostics-engine (2026-12-28) ✅ قرار علي: نفّذ 2
+- **السياق:** #161 حجب نشر 2.99.84 بسبب race في اختبار video shaper (ليس RDE-related). علي اختار الخيار (ب): تمكين `[quick]` على الفرع.
+- **التعديل:** `.github/workflows/build.yml` — 5 شروط في 5 أماكن (QUICK env + test + publish test + publish_quick + security). كل `startsWith(github.ref, 'refs/heads/phase-')` → `(startsWith(github.ref, 'refs/heads/phase-') || github.ref == 'refs/heads/route-diagnostics-engine')`.
+- **كيف يعمل:** commit على الفرع برسالة فيها `[quick]` → يتجاوز `test` + `security` → `publish_quick` يُولِّد `v<version>-quick`. الاختبار video shaper ما يشتغلش.
+- **الـcommit الجاي:** بـ`[quick]` في message → `v2.99.84-quick` على Releases.
+- **ملاحظة:** هذا يُغطّي race بدلاً من إصلاحه. #161 يظل مفتوحاً لمعالجته لاحقاً في test harness نفسه.
+
+---
+
 ### 161. اختبار video shaper يفشل على فرع route-diagnostics-engine بـport race (2026-12-28) ⚠️ harness race، قرار مطلوب من علي
 - **اللي ظهر:** بناء 2.99.84 (commit `74caef0`) بعد إصلاح compile، نجح `build` و`security`، وفشل `test` في «Test video shaper — unit, full chain through real Xray, real install»:
   - رسالة: `فيديو 1.5 ميجا عبر الجلسة الدائمة: 0.0 ثانية (المتوقع حوالي 2.5) والملف سليم`.

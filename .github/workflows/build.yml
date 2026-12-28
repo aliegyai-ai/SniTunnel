@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: read    # 2.99.6: النشر بقى في job «publish» (بعد ما الاختبارات تنجح)
     env:
-      QUICK: ${{ startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]') }}
+      QUICK: ${{ (startsWith(github.ref, 'refs/heads/phase-') || github.ref == 'refs/heads/route-diagnostics-engine') && contains(github.event.head_commit.message, '[quick]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -326,7 +326,7 @@ jobs:
   # ── 2.99.6 (علي: «موافق» 21:45): الاختبارات في job لوحدها شغّالة **مع** بناء الـ APK (كانت ورا بعض: ~17 دقيقة) ──
   # النشر (publish) مابيحصلش غير لو الاتنين نجحوا — نفس الحماية: أي اختبار يفشل، النسخة ماتتنشرش.
   test:
-    if: ${{ !(startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]')) }}
+    if: ${{ !((startsWith(github.ref, 'refs/heads/phase-') || github.ref == 'refs/heads/route-diagnostics-engine') && contains(github.event.head_commit.message, '[quick]')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -531,7 +531,7 @@ jobs:
 
       # نسخة تجريبية من فروع phase-*: Pre-release باسم v<النسخة>-test (Obtainium بيتجاهلها افتراضياً)
       - name: Publish test pre-release (phase branches)
-        if: startsWith(github.ref, 'refs/heads/phase-')
+        if: (startsWith(github.ref, 'refs/heads/phase-') || github.ref == 'refs/heads/route-diagnostics-engine')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -546,7 +546,7 @@ jobs:
   # ── البناء السريع: للتجربة على الموبايل قبل البناء الكامل. ومعاه keeper وdoor للخادم بس، والاختبارات الطويلة مااتشغّلتش عليه ──
   publish_quick:
     needs: build
-    if: ${{ startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]') }}
+    if: ${{ (startsWith(github.ref, 'refs/heads/phase-') || github.ref == 'refs/heads/route-diagnostics-engine') && contains(github.event.head_commit.message, '[quick]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -581,7 +581,7 @@ jobs:
   # 1) أسرار في الكود  2) مكتبات Gradle  3) المحرّكات المبنية (Go)  4) سكربتات السيرفر
   security:
     needs: build
-    if: ${{ always() && !(startsWith(github.ref, 'refs/heads/phase-') && contains(github.event.head_commit.message, '[quick]')) }}
+    if: ${{ always() && !((startsWith(github.ref, 'refs/heads/phase-') || github.ref == 'refs/heads/route-diagnostics-engine') && contains(github.event.head_commit.message, '[quick]')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
