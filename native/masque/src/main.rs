@@ -33,6 +33,11 @@ struct Config {
     masque_path: String,
     host: String,
     socks_port: u16,
+    /// insecure=true → ما نتحققش من شهادة السيرفر (للتمويه زي Hysteria2 insecure)
+    insecure: bool,
+    /// probe=true → بعد الـhandshake، افتح bidi stream وابعت PING واستنى PONG
+    /// (اختبار سريع لإثبات إن QUIC بيعدّي، من غير CONNECT-UDP)
+    probe: bool,
 }
 
 impl Config {
@@ -46,6 +51,7 @@ impl Config {
                 kv.insert(k.trim().to_string(), v.trim().to_string());
             }
         }
+        let truthy = |s: Option<String>| matches!(s.as_deref(), Some("1") | Some("true") | Some("yes"));
         Ok(Config {
             proxy_url:   kv.remove("proxy").ok_or_else(|| anyhow!("missing proxy"))?,
             sni:         kv.remove("sni").ok_or_else(|| anyhow!("missing sni"))?,
@@ -53,7 +59,45 @@ impl Config {
             masque_path: kv.remove("masque_path").unwrap_or_else(|| "/.well-known/masque/udp/".into()),
             host:        kv.remove("host").ok_or_else(|| anyhow!("missing host"))?,
             socks_port:  kv.remove("socks_port").and_then(|s| s.parse().ok()).unwrap_or(0),
+            insecure:    truthy(kv.remove("insecure")),
+            probe:       truthy(kv.remove("probe")),
         })
+    }
+}
+
+/// verifier بيقبل أي شهادة — للتمويه (SNI مزيّف + شهادة ذاتية على السيرفر).
+#[derive(Debug)]
+struct NoVerify(Arc<rustls::crypto::CryptoProvider>);
+
+impl rustls::client::danger::ServerCertVerifier for NoVerify {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+    }
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+    }
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
     }
 }
 
@@ -71,20 +115,27 @@ fn emit(line: &str) {
     let _ = std::io::stdout().flush();
 }
 
-fn make_client_config(sni: &str, alpn: &[u8]) -> Result<ClientConfig> {
+fn make_client_config(sni: &str, alpn: &[u8], insecure: bool) -> Result<ClientConfig> {
     // ring default provider
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .map_err(|_| anyhow!("failed to install ring provider"))?;
+    let _ = rustls::crypto::ring::default_provider().install_default(); // ignore if already installed
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
 
-    let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let mut tls = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let mut tls = if insecure {
+        // تمويه: نقبل أي شهادة (زي Hysteria2 insecure=true)
+        rustls::ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(NoVerify(provider)))
+            .with_no_client_auth()
+    } else {
+        let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth()
+    };
     tls.alpn_protocols = vec![alpn.to_vec()];
     tls.enable_sni = true;
 
-    // اسم الـSNI بيدخل في رسالة الـClientHello؛ quinn بيقرأه من server_name في connect()
+    // اسم الـSNI بيدخل في الـClientHello؛ quinn بيقرأه من server_name في connect()
     let _ = sni;
 
     let quic_cfg = quinn::crypto::rustls::QuicClientConfig::try_from(tls)
@@ -103,7 +154,7 @@ async fn resolve_proxy(url: &str) -> Result<(String, SocketAddr)> {
 }
 
 async fn open_masque(cfg: &Config) -> Result<quinn::Connection> {
-    let client_cfg = make_client_config(&cfg.sni, &cfg.alpn)?;
+    let client_cfg = make_client_config(&cfg.sni, &cfg.alpn, cfg.insecure)?;
     let mut endpoint = Endpoint::client("0.0.0.0:0".parse()?)?;
     endpoint.set_default_client_config(client_cfg);
 
@@ -113,6 +164,17 @@ async fn open_masque(cfg: &Config) -> Result<quinn::Connection> {
         .await
         .map_err(|e| anyhow!("handshake: {e:?}"))?;
     Ok(conn)
+}
+
+/// يفتح bidi stream، يبعت PING، يقرأ رد السيرفر (PONG). اختبار سريع.
+async fn probe_pingpong(conn: &quinn::Connection) -> Result<String> {
+    let (mut send, mut recv) = conn.open_bi().await.map_err(|e| anyhow!("open_bi: {e:?}"))?;
+    send.write_all(b"PING").await.map_err(|e| anyhow!("write: {e:?}"))?;
+    send.finish().map_err(|e| anyhow!("finish: {e:?}"))?;
+    let buf = recv.read_to_end(4096).await.map_err(|e| anyhow!("read: {e:?}"))?;
+    let s = String::from_utf8_lossy(&buf).trim().to_string();
+    if s.is_empty() { return Err(anyhow!("empty pong")); }
+    Ok(s)
 }
 
 async fn run_socks(conn: Arc<quinn::Connection>, listener: TcpListener) -> Result<()> {
@@ -254,12 +316,33 @@ async fn main() -> Result<()> {
     // Try MASQUE handshake
     match tokio::time::timeout(Duration::from_secs(10), open_masque(&cfg)).await {
         Ok(Ok(conn)) => {
+            let rtt = conn.rtt().as_millis() as u64;
             emit(&serde_json::to_string(&Status {
                 status: "connected",
                 socks_port: None,
-                rtt_ms: Some(conn.rtt().as_millis() as u64),
+                rtt_ms: Some(rtt),
                 reason: None,
             }).unwrap());
+
+            if cfg.probe {
+                // اختبار PING/PONG على bidi stream — يثبت إن QUIC بيعدّي فعلاً
+                match tokio::time::timeout(Duration::from_secs(8), probe_pingpong(&conn)).await {
+                    Ok(Ok(pong)) => emit(&serde_json::to_string(&Status {
+                        status: "probe_ok", socks_port: None, rtt_ms: Some(rtt),
+                        reason: Some(&pong),
+                    }).unwrap()),
+                    Ok(Err(e)) => emit(&serde_json::to_string(&Status {
+                        status: "probe_fail", socks_port: None, rtt_ms: None,
+                        reason: Some(&format!("{e:?}")),
+                    }).unwrap()),
+                    Err(_) => emit(&serde_json::to_string(&Status {
+                        status: "probe_fail", socks_port: None, rtt_ms: None,
+                        reason: Some("probe timeout"),
+                    }).unwrap()),
+                }
+                return Ok(());
+            }
+
             if let Err(e) = run_socks(Arc::new(conn), listener).await {
                 emit(&serde_json::to_string(&Status {
                     status: "error",

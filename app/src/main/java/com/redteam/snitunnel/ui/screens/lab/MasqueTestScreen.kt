@@ -39,7 +39,9 @@ fun MasqueTestScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var host by remember { mutableStateOf("snitunnel.site") }
     var port by remember { mutableStateOf("443") }
-    var sni by remember { mutableStateOf("snitunnel.site") }
+    var sni by remember { mutableStateOf("www.google.com") }
+    var insecure by remember { mutableStateOf(true) }
+    var probe by remember { mutableStateOf(true) }
     var running by remember { mutableStateOf(false) }
     val lines = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
@@ -69,7 +71,7 @@ fun MasqueTestScreen(onBack: () -> Unit) {
                         Text("ملف libmasque.so غير موجود في هذه النسخة.",
                             color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(4.dp))
-                        Text("تأكّد من تحديث التطبيق إلى 2.99.85 أو أحدث.",
+                        Text("تأكّد من تحديث التطبيق إلى 2.99.87 أو أحدث.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -77,21 +79,33 @@ fun MasqueTestScreen(onBack: () -> Unit) {
                 return@Column
             }
 
-            Text("يُجري اختبار مصافحة QUIC + ALPN h3 على الخادم المستهدف. " +
-                 "لا يُنشئ نفقاً — scaffold فقط.",
+            Text("يُجري اتصال QUIC حقيقي (ALPN h3) بخادم masque-server على Contabo. " +
+                 "مع تفعيل «probe» يفتح مجرى بيانات ويتبادل PING/PONG لإثبات أن الشبكة تمرّر QUIC. " +
+                 "استخدم SNI مموّهاً (مثل www.google.com) مع «insecure» عند تشغيل شهادة ذاتية على الخادم.",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             OutlinedTextField(value = host, onValueChange = { host = it },
-                label = { Text("الاسم (hostname)") },
+                label = { Text("عنوان الخادم (IP أو اسم)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) },
                 label = { Text("المنفذ") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = sni, onValueChange = { sni = it },
-                label = { Text("SNI") },
+                label = { Text("SNI للتمويه") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Switch(checked = insecure, onCheckedChange = { insecure = it })
+                Spacer(Modifier.width(8.dp))
+                Text("insecure (قبول شهادة ذاتية — للتمويه)", fontSize = 13.sp)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Switch(checked = probe, onCheckedChange = { probe = it })
+                Spacer(Modifier.width(8.dp))
+                Text("probe (اختبار PING/PONG)", fontSize = 13.sp)
+            }
 
             Button(
                 onClick = {
@@ -104,6 +118,8 @@ fun MasqueTestScreen(onBack: () -> Unit) {
                         append("masque_path=/.well-known/masque/udp/\n")
                         append("host=$host\n")
                         append("socks_port=0\n")
+                        append("insecure=${if (insecure) "true" else "false"}\n")
+                        append("probe=${if (probe) "true" else "false"}\n")
                     }
                     scope.launch {
                         val result = MasqueBinary.run(ctx, cfg, lines)
@@ -171,7 +187,7 @@ private object MasqueBinary {
                     }
                 }
             }.apply { isDaemon = true; start() }
-            val done = proc.waitFor(15, TimeUnit.SECONDS)
+            val done = proc.waitFor(30, TimeUnit.SECONDS)
             if (!done) proc.destroyForcibly()
             reader.join(2000)
             Result(

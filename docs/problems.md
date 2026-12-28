@@ -1802,3 +1802,20 @@
 - **الطلب (علي):** «نضيف dns خاص لفودافون نفسها».
 - **اللي كان:** «تلقائي» يجرّب Google وCloudflare قبل DNS الشبكة، و«اختبار الخادم» لا يجرّب DNS الشبكة أصلاً (لا يمرّره).
 - **الحل:** خيار «DNS الشبكة (فودافون)» في خانة Resolver، و«تلقائي» يبدأ بـ DNS الشبكة، والاختبار يمرّره. ⚠️ لم يُجرَّب على داتا فودافون.
+
+### 165. masque-server — سيرفر QUIC حقيقي بتمويه SNI (2026-12-28) ⚠️ APK في البناء، خادم لم يُركَّب
+- **السياق:** udpcamo (XOR) فشل على كل البورتات من جوال علي: UDP 8443 (tcpdump على الخادم = **0 packets** وصلت)، UDP 4500 (0/5)، UDP 443 (0/5 رغم إيقاف Hysteria2). الخلاصة: **فودافون DPI يفحص الـpayload** — تعدّي QUIC الحقيقي فقط (ولذلك Hysteria2 شغّال بـSalamander obfuscation)، وتدرِپ أي UDP غير شبيه بـQUIC. كما تَبيّن أن سبب timeouts الـMASQUE السابقة (Cloudflare/yt3/google) ليس DPI بل أن تلك المواقع **لا تشغّل MASQUE/CONNECT-UDP server عام** — الـhandshake ينجح لكن لا رادّ.
+- **القرار (علي):** «نعم واعمل ١ و ٢ و ٣» — (1) SNI override + insecure، (2) Let's Encrypt cert، (3) ECH.
+- **اللي اتعمل:**
+  1. `native/masque-server/` — Rust binary (quinn 0.11 + rustls 0.23/ring + rcgen): سيرفر QUIC على UDP (default 443)، ALPN=h3، يقبل **أي SNI**. `--self-signed[=CN]` (شهادة ذاتية، للتمويه+insecure) أو `--cert PATH --key PATH` (Let's Encrypt). المرحلة 1: على كل اتصال يقبل bidi stream ويرد `PONG <peer>`، ويعمل echo للـdatagrams. **الهدف:** إثبات أن QUIC الحقيقي بـSNI مموّه يعدّي فودافون.
+  2. `native/masque` client: أُضيف `insecure=true` (verifier يقبل أي شهادة عبر `with_custom_certificate_verifier`)، SNI override (موجود، يُمرَّر لـ`endpoint.connect`)، و`probe=true` (بعد الـhandshake يفتح bidi stream، يبعت PING، يقرأ PONG، يطبع `probe_ok`/`probe_fail`).
+  3. UI «اختبار مصافحة MASQUE»: حقل «SNI للتمويه» + toggle «insecure» + toggle «probe». الافتراضات: SNI=www.google.com، insecure=on، probe=on.
+  4. `.github/workflows/build.yml`: خطوة بناء `masque-server-linux-amd64` + sha256، upload-artifact، download في publish_quick، وإضافته لـRelease assets.
+  5. `server/masque-server-install.sh`: يحمّل masque-server-linux-amd64، systemd unit (User=nobody + `CAP_NET_BIND_SERVICE` لـbind على 443)، `--self-signed` (افتراضي) أو `--letsencrypt DOMAIN` (certbot standalone على :80)، `--undo`/`--status`.
+- **Local E2E ✅:** سيرفر `--self-signed` على 127.0.0.1:18443، client بـSNI=www.google.com + insecure + probe → `{"status":"connected","rtt_ms":1}` ثم `{"status":"probe_ok","reason":"PONG ..."}`. السيرفر سجّل `connected (sni-camouflaged QUIC ok)`.
+- **ECH (#3) مؤجَّل — سبب تقني:** rustls يدعم ECH **client-side فقط**، لا يوجد server acceptor (لسه قيد التطوير). ECH حقيقي (إخفاء SNI الداخلي) يحتاج frontend يدعم ECH acceptance (مثل Cloudflare) لا يمرّر QUIC عشوائياً لـorigin. و**GREASE ECH** (تمويه بصمة المتصفح) متاح في rustls لكنه يحتاج HPKE من `aws-lc-rs` الذي يعقّد cross-compile لأندرويد. القرار: #1 و#2 الآن (يحلّان مشكلة فودافون)، وECH follow-up.
+- **المطلوب من علي:**
+  1. على Contabo (بعد نشر 2.99.87): `sudo systemctl stop hysteria-server` ثم `curl -fsSL https://raw.githubusercontent.com/aliegyai-ai/SniTunnel/route-diagnostics-engine/server/masque-server-install.sh | sudo bash -s -- --port 443 --self-signed` — وانسخ الـIP.
+  2. من التطبيق: المختبر → «اختبار مصافحة MASQUE» → Host=IP الخادم، Port=443، SNI=www.google.com، insecure=on، probe=on → ابدأ.
+  3. بعد التجربة: `sudo bash masque-server-install.sh --undo` ثم `sudo systemctl start hysteria-server`.
+- **الجاية:** لو `probe_ok` → فودافون تعدّي QUIC الحقيقي، نبني **المرحلة 2** (HTTP/3 CONNECT-UDP relay) فوقه. لو `probe_fail`/timeout → فودافون تفحص أعمق (JA3/حجم ClientHello) ونحتاج محاكاة بصمة أدق.

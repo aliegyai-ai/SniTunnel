@@ -29,3 +29,4 @@ app/src/main/assets/eg_hosts.json.gz
 
 # ناتج معمل التطبيق (lab/app/lab.sh)
 lab/app/out/
+native/masque-server/target/

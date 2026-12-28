@@ -289,6 +289,22 @@ jobs:
           name: udpcamo-linux
           path: ${{ runner.temp }}/udpcamo-linux/
 
+      # RDE Phase 4 — masque-server: سيرفر QUIC/MASQUE لـContabo (Linux x86_64، يُنشر مع الإصدار)
+      - name: Build masque-server (linux amd64 for the server)
+        run: |
+          set -e
+          cargo build --manifest-path native/masque-server/Cargo.toml --release
+          mkdir -p "$RUNNER_TEMP/masque-server-linux"
+          cp native/masque-server/target/release/masque-server "$RUNNER_TEMP/masque-server-linux/masque-server-linux-amd64"
+          cd "$RUNNER_TEMP/masque-server-linux"
+          sha256sum masque-server-linux-amd64 > masque-server-linux-amd64.sha256
+          cat masque-server-linux-amd64.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: masque-server-linux
+          path: ${{ runner.temp }}/masque-server-linux/
+
       - uses: actions/cache/save@v4
         if: steps.engines.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -616,6 +632,10 @@ jobs:
         with:
           name: udpcamo-linux
           path: udpcamo-linux/
+      - uses: actions/download-artifact@v4
+        with:
+          name: masque-server-linux
+          path: masque-server-linux/
       - name: Publish quick pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -625,7 +645,7 @@ jobs:
           TAG="v$VER-quick"
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           cp apk/app-release.apk "SniTunnel-$VER-quick.apk"
-          gh release create "$TAG" "SniTunnel-$VER-quick.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 udpcamo-linux/udpcamo-linux-amd64 udpcamo-linux/udpcamo-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (quick)" \
+          gh release create "$TAG" "SniTunnel-$VER-quick.apk" keeper-linux/keeper-linux-amd64 keeper-linux/keeper-linux-amd64.sha256 door-linux/door-linux-amd64 door-linux/door-linux-amd64.sha256 udpcamo-linux/udpcamo-linux-amd64 udpcamo-linux/udpcamo-linux-amd64.sha256 masque-server-linux/masque-server-linux-amd64 masque-server-linux/masque-server-linux-amd64.sha256 --prerelease --title "SNI Tunnel $VER (quick)" \
             --notes "بناء سريع للتجربة من فرع ${GITHUB_REF_NAME} — من غير الاختبارات الطويلة" --target "$GITHUB_SHA"
 
   # ── فحص أمان (Trivy) — job منفصل: صلاحية قراءة بس، ومن غير أي Secrets ──
