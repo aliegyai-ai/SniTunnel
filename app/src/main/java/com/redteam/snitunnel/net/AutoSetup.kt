@@ -20,11 +20,11 @@ import java.util.UUID
 
 /**
  * Auto Setup + المولّد الذكي:
- * طبيب الشبكة ← عناوين (دفتر العناوين + صيد Cloudflare) ← توليد كل التركيبات من بطاقة السيرفر
+ * طبيب الشبكة ← عناوين (دفتر العناوين + استكشاف Cloudflare) ← توليد كل التركيبات من بطاقة السيرفر
  * (وبايلودات بتتطوّر) + أنواع سيرفراتك المحفوظة ← اختبار سريع للكل ← اختبار حقيقي لأحسن 10
  * ← قياس سرعة لأحسن 4 ← حفظ أحسن 3 من عائلات مختلفة.
  *
- * quick = نسخة خفيفة للعلاج الذاتي (من غير صيد ولا قياس سرعة).
+ * quick = نسخة خفيفة للعلاج الذاتي (من غير استكشاف ولا قياس سرعة).
  * full = يتجاهل ذاكرة الشبكة ويجرّب حتى اللي فشل من قبل.
  */
 object AutoSetup {
@@ -96,7 +96,7 @@ object AutoSetup {
         val cfDoubt = !cf443 && !cf80
         val directOk = doctor.checks.firstOrNull { it.id == "direct" }?.state.let { it == NetworkDoctor.State.OK || it == NetworkDoctor.State.WARN }
 
-        // ٢) العناوين: الدفتر (مرتّب للشبكة دي) + صيد جديد
+        // ٢) العناوين: الدفتر (مرتّب للشبكة دي) + استكشاف جديد
         onProgress(Progress(Stage.HUNT, "Hunting Cloudflare addresses…", 0.1f))
         if (!quick && (cf443 || cf80)) CloudflareHunter.hunt(ctx, CloudflareHunter.Mode.QUICK) { hp ->
             onProgress(Progress(Stage.HUNT, "Hunting ${hp.stage} ${hp.done}/${hp.total}…", 0.1f + 0.18f * hp.done / hp.total.coerceAtLeast(1)))

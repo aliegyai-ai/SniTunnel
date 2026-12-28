@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 
-/** 2.99.61 (problems.md #122): خريطة الصيّاد — المحطات من السجل، من غير أندرويد */
+/** 2.99.61 (problems.md #122): خريطة مستكشف المسارات — المحطات من السجل، من غير أندرويد */
 class HuntMapTest {
     private val now = Calendar.getInstance().apply { set(2026, 11, 24, 15, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     private val h = 3600_000L

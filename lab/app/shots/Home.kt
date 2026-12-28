@@ -40,7 +40,7 @@ private val YT = LaneShow("يوتيوب", "Hysteria2", WayFamily.HY, "m.youtube.
         SetPick("خادم DNS داخل النفق", "1.1.1.1", listOf(Opt("", "تلقائي"))) {}
         SetLink("صحة التطبيق", "توفير البطارية يوقف الاتصال", bad = true) {}
     }
-    FoldRow("متقدم", "الشبكة، والتجارب، وحيل TLS", false) {}
+    FoldRow("متقدم", "الشبكة، والتجارب، وتقنيات TLS", false) {}
     SectionCard("قسم عادي", info = "شرح", subtitle = "سطر تحت العنوان") { SwitchRow("مفتاح", true) {}; Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SigButton({}, Modifier.weight(1f)) { Text("تصدير") }; SigOutlinedButton({}, Modifier.weight(1f)) { Text("استيراد") } }; Hint("سطر توضيح") }
     IdleNote("لم تُفحص هذه الشبكة بعد", "يفحص الوصول إلى Cloudflare والخادم، والحجب بالاسم، وUDP وQUIC، ثم يقول السبب والحل.")
 }

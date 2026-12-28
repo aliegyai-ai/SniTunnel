@@ -49,7 +49,7 @@ case "$MODE" in
     exit 0 ;;
   --status) need_installed; status; exit ;;
   --on)  need_installed; systemctl enable --now $NAME >/dev/null 2>&1 || true; sleep 1; status; exit ;;
-  --off) need_installed; systemctl disable --now $NAME >/dev/null 2>&1; echo "⏸ الشاهد وقف — الصيّاد هيرجع لطريقته القديمة (التشغيل: witness --on)"; exit ;;
+  --off) need_installed; systemctl disable --now $NAME >/dev/null 2>&1; echo "⏸ الشاهد وقف — مستكشف المسارات هيرجع لطريقته القديمة (التشغيل: witness --on)"; exit ;;
   --revert)
     systemctl disable --now $NAME >/dev/null 2>&1 || true
     rm -f "$UNIT" "$BIN" "$CMD"
@@ -129,6 +129,6 @@ if ! status; then
 fi
 cat <<EOF
 
-✅ خلصنا. شغّل الصيّاد من التطبيق، وسطر «المحقّق» هيقول نوع الحجب على شبكتك.
+✅ خلصنا. شغّل مستكشف المسارات من التطبيق، وسطر «المحقّق» هيقول نوع الحجب على شبكتك.
 الحالة:  witness --status      للإيقاف:  witness --off      للرجوع:  witness --revert
 EOF

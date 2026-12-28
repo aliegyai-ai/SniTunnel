@@ -13,7 +13,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * تقرير شامل بضغطة واحدة: الشبكة، والحالة، والطرق ونتايجها هنا، وآخر محاولات الصيّاد،
+ * تقرير شامل بضغطة واحدة: الشبكة، والحالة، والطرق ونتايجها هنا، وآخر محاولات مستكشف المسارات،
  * وآخر فحص للشبكة، وآخر فحص أمان للسيرفر، والسجل — في نص واحد ينفع يتلصق في أي نموذج ذكاء اصطناعي.
  *
  * قبل ما يطلع بيتشال منه: IP السيرفر، والدومين، واسم مستخدم SSH، وكل باسوورد أو UUID أو مفتاح
@@ -156,7 +156,7 @@ object FullReport {
             val hunt = ConnectionHunter.state.value
             if (hunt.serverKey.isNotBlank()) {
                 appendLine()
-                appendLine("--- الصيّاد ---")
+                appendLine("--- مستكشف المسارات ---")
                 appendLine("${hunt.status} · جولة ${hunt.round} · ${hunt.tried} تجربة · ${"%.1f".format(Locale.US, hunt.bytes / 1048576.0)} ميغابايت" +
                     (hunt.winner?.let { " · الفايز: $it" } ?: "") + (hunt.error?.let { " · خطأ: $it" } ?: ""))
                 hunt.recent.forEach { a -> appendLine("  ${if (a.ok) "✓" else "✗"} [${a.stage}] ${a.label}${if (a.note.isNotBlank()) " — " + a.note else ""}") }
@@ -184,7 +184,7 @@ object FullReport {
             // 2.71: حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · اتخطّت)
             com.redteam.snitunnel.net.ToolBox.Log.lines().takeIf { it.isNotEmpty() }?.let { l ->
                 appendLine()
-                appendLine("--- أدوات الصيّاد ---")
+                appendLine("--- أدوات مستكشف المسارات ---")
                 l.forEach { appendLine(it) }
             }
             appendLine()
@@ -216,10 +216,10 @@ object FullReport {
                 appendLine("--- وضع التوفير على طرق Cloudflare ---")
                 appendLine(it)
             }
-            // 2.99.36: آخر «محدِّد الرقيب» على الشبكة الحالية
+            // 2.99.36: آخر «مكان الحجب» على الشبكة الحالية
             com.redteam.snitunnel.net.CensorLocator.last(ctx)?.let {
                 appendLine()
-                appendLine("--- آخر محدِّد الرقيب ---")
+                appendLine("--- آخر مكان الحجب ---")
                 appendLine(com.redteam.snitunnel.net.CensorLocator.text(it).trim())
             }
             // 2.99.50: المحقّق على الشبكة الحالية

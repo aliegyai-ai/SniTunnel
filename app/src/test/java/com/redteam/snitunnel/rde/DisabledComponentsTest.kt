@@ -20,7 +20,7 @@ class DisabledComponentsTest {
         val config = listOf(File(path), File("app", path)).first { it.isFile }
         val settings = JSONObject(config.readText())
         val flags = setOf(
-            "meter.enabled", "billing_manual.enabled", "probe_engine.enabled", "snscan.v2.enabled",
+            "probe_engine.enabled", "snscan.v2.enabled",
             "hunt_brain.v2.enabled", "address_store.v2.enabled", "hunt_runner.unified.enabled",
             "masque.enabled", "ech.enabled", "transport_profile_lab.enabled", "rendezvous.enabled",
             "rendezvous.doh3_txt", "rendezvous.nostr", "rendezvous.wt_dht", "rendezvous.gh_gist",

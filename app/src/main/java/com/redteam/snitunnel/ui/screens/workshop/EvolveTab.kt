@@ -118,7 +118,7 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
         if (final.isNotEmpty()) {
             val good = final.filter { it.okRate > 0 }
             SectionCard("النتيجة", Icons.Filled.EmojiEvents,
-                subtitle = if (good.isEmpty()) "ولا حمولة وصل SSH" else "${good.size} نجح · اضغط لكي تفتحه في Repeater") {
+                subtitle = if (good.isEmpty()) "ولا حمولة وصل SSH" else "${good.size} نجح · اضغط لكي تفتحه في «إعادة إرسال»") {
                 if (good.isEmpty()) Hint2(noSuccessHint(final))
                 (good.ifEmpty { final }).take(10).forEachIndexed { i, sc ->
                     Column(Modifier.fillMaxWidth().clickable { onUse(sc.payload) }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -140,7 +140,7 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
 private fun noSuccessHint(all: List<Evolver.Scored>): String {
     val most = all.flatMap { it.trials }.groupingBy { it.outcome }.eachCount().maxByOrNull { it.value }?.key
     return when (most) {
-        Outcome.RESET, Outcome.TIMEOUT -> "انقطعت أغلب التجارب أو لم يصلها ردّ — الشبكة تمنع العنوان/هذا المنفذ. غيّر المنفذ أو العنوان من تبويب Repeater وأعد المحاولة."
+        Outcome.RESET, Outcome.TIMEOUT -> "انقطعت أغلب التجارب أو لم يصلها ردّ — الشبكة تمنع العنوان/هذا المنفذ. غيّر المنفذ أو العنوان من تبويب «إعادة إرسال» وأعد المحاولة."
         Outcome.CF_ERROR -> "Cloudflare لا يصل إلى خادمك — المشكلة في الخادم لا في الحمولة (انظر لوحة الخادم)."
         Outcome.REJECTED -> "الطلبات تصل لكنها تُرفض — راجع Host وSNI."
         Outcome.TLS_FAIL -> "مصافحة TLS تفشل — غيّر SNI."

@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
 
 /*
  * مكوّنات هوية Signal المشتركة بين الشاشات.
- * الحركة: العناصر بتطلع ورا بعض (riseIn)، الرادار بيلف وقت الصيد بس، وكله بيقف مع «تقليل الحركة».
+ * الحركة: العناصر بتطلع ورا بعض (riseIn)، الرادار بيلف وقت الاستكشاف بس، وكله بيقف مع «تقليل الحركة».
  */
 
 /** العنصر بيظهر بطلوع خفيف؛ [index] بيأخّره شوية عشان القايمة تطلع ورا بعض */
@@ -101,7 +101,7 @@ fun StatBox(value: String, label: String, modifier: Modifier = Modifier, small: 
     }
 }
 
-/** رادار: دواير + مسح بيلف + نقط بتنور (وقت الصيد) */
+/** رادار: دواير + مسح بيلف + نقط بتنور (وقت الاستكشاف) */
 @Composable
 fun Radar(size: Dp, running: Boolean, modifier: Modifier = Modifier, rings: Int = 2) {
     val still = reducedMotion()
@@ -129,7 +129,7 @@ fun Radar(size: Dp, running: Boolean, modifier: Modifier = Modifier, rings: Int 
     }
 }
 
-/** 2.95: قوس برتقالي بيلف حوالين زرار الاتصال وهو بيتصل (تصميم علي: «زر الاتصال والصيّاد شغّال») */
+/** 2.95: قوس برتقالي بيلف حوالين زرار الاتصال وهو بيتصل (تصميم علي: «زر الاتصال ومستكشف المسارات شغّال») */
 @Composable
 fun ConnectingArc(size: Dp, modifier: Modifier = Modifier) {
     val still = reducedMotion()
@@ -207,7 +207,7 @@ fun NavIcon(glyph: NavGlyph, color: Color, selected: Boolean, spin: Boolean = fa
     }
 }
 
-/** 2.99.34: عين الحرباية الكبيرة (بدل الرادار القديم في كارت الصيّاد): الحدقة بتلف تدوّر وهو بيصطاد */
+/** 2.99.34: عين الحرباية الكبيرة (بدل الرادار القديم في كارت مستكشف المسارات): الحدقة بتلف تدوّر وهو بيصطاد */
 @Composable
 fun HunterEye(size: Dp, running: Boolean, modifier: Modifier = Modifier) {
     val still = reducedMotion()

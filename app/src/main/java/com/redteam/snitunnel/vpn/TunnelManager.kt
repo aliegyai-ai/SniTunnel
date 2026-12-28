@@ -37,9 +37,9 @@ class TunnelManager(
     private val workDir: String = "",
     /** منفذ SOCKS المحلي — 1080 للاتصال، ومنفذ حر لكل اختبار */
     val socksPort: Int = 1080,
-    /** 2.94: الـ VPN بس بيلتزم بـ «حد السرعة» — الصيّاد والاختبارات وقياس المحرّكات لأ */
+    /** 2.94: الـ VPN بس بيلتزم بـ «حد السرعة» — مستكشف المسارات والاختبارات وقياس المحرّكات لأ */
     private val speedLimited: Boolean = false,
-    /** 2.99.38: تجربة (الصيّاد والاختبارات) — فشلها متوقع، فبيتسجّل «تحذير» مش «خطأ» عشان عدّاد الأخطاء يبقى للأعطال الحقيقية */
+    /** 2.99.38: تجربة (مستكشف المسارات والاختبارات) — فشلها متوقع، فبيتسجّل «تحذير» مش «خطأ» عشان عدّاد الأخطاء يبقى للأعطال الحقيقية */
     private val trial: Boolean = false
 ) {
     private fun failLog(msg: String, e: Throwable?) = if (closed) AppLog.i(TAG, "أُلغيت المحاولة") else if (trial) AppLog.w(TAG, "تجربة: $msg", e) else AppLog.e(TAG, msg, e)

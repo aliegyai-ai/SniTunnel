@@ -20,7 +20,7 @@ class ServerShell(
     /** مفتاح اللوحة (لو موجود بيتجرّب الأول) */
     private val key: java.security.KeyPair? = null,
     /**
-     * 2.70 (الصيّاد): بدل الجسر، بيدخل على host:port من جوه النفق الشغّال (SOCKS المحلي 127.0.0.1:1080).
+     * 2.70 (مستكشف المسارات): بدل الجسر، بيدخل على host:port من جوه النفق الشغّال (SOCKS المحلي 127.0.0.1:1080).
      * بيستخدم من [p] بصمة السيرفر بس.
      */
     private val viaSocks: Pair<String, Int>? = null

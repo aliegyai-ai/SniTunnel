@@ -11,7 +11,7 @@ class ShareLinkTest {
     private val cf = ServerProfile(name = "Cloudflare", protocol = ProtocolType.VLESS, vServer = "198.51.100.7", vPort = 443, vUuid = uuid, vSecurity = "tls", vHost = "a.example.com", vSni = "a.example.com", vPath = "/x+y")
     private val all = mapOf(
         "WS" to cf,
-        "WS من غير mux" to cf.copy(vMux = false),   // كل طرق صيّاد الواي فاي كده
+        "WS من غير mux" to cf.copy(vMux = false),   // كل طرق مستكشف الواي فاي كده
         "HTTP/3" to cf.copy(vNetwork = "xhttp", vAlpn = "h3", vMux = false),
         "Reality" to cf.copy(vNetwork = "tcp", vSecurity = "reality", vPbk = "pbk", vSid = "ab", vFlow = "xtls-rprx-vision", vMux = false, vHost = "www.example.org", vSni = "www.example.org"),
         "Trojan" to cf.copy(protocol = ProtocolType.TROJAN, vUuid = "", vPassword = "p@ss#1 2"),
@@ -43,7 +43,7 @@ class ShareLinkTest {
     /** الرابط الكامل بيرجّع كل خانة زي ما هي */
     @Test fun fullLinkKeepsEverything() = all.forEach { (k, p) -> assertEquals(k, emptySet<String>(), lost(p, ShareLink.exportFull(p))) }
 
-    /** من غير حيل: الرابط يفضل قياسي عشان يفتح في التطبيقات التانية. ومع حيلة: القياسي لسه موجود لمن يطلبه */
+    /** من غير تقنيات: الرابط يفضل قياسي عشان يفتح في التطبيقات التانية. ومع تقنية: القياسي لسه موجود لمن يطلبه */
     @Test fun standardLinkStaysForOtherApps() {
         listOf("WS" to "vless://", "Trojan" to "trojan://", "VMess" to "vmess://", "Shadowsocks" to "ss://", "Hysteria2" to ShareLink.APP_SCHEME, "AmneziaWG" to ShareLink.APP_SCHEME)
             .forEach { (k, scheme) -> assertEquals(k, scheme, ShareLink.export(all.getValue(k)).substringBefore("://") + "://") }
@@ -53,7 +53,7 @@ class ShareLinkTest {
         assertEquals("vless", ShareLink.plain(t)!!.substringBefore("://")); assertEquals(ShareLink.APP_SCHEME, ShareLink.export(t).substringBefore("://") + "://")
     }
 
-    /** الحيل (تقسيم، حروف مختلطة، ECH) مالهاش مكان في الرابط القياسي: من غيرها الطريق ممكن مايفتحش عند اللي استلمه */
+    /** التقنيات (تقسيم، حروف مختلطة، ECH) مالهاش مكان في الرابط القياسي: من غيرها الطريق ممكن مايفتحش عند اللي استلمه */
     @Test fun tricksSurvive() {
         val t = mapOf("fragment" to cf.copy(vFragment = true, vFragMode = "tiny"), "mixed" to cf.copy(vSniMixed = true), "ech" to cf.copy(vEch = true), "payload" to cf.copy(vPayload = "GET / HTTP/1.1[crlf][crlf]"))
         assertEquals(emptyMap<String, Set<String>>(), t.mapValues { (_, p) -> lost(p, ShareLink.export(p)) }.filterValues { it.isNotEmpty() })

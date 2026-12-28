@@ -82,7 +82,7 @@ port() {   # منفذ محلي واحد = محرّك واحد
 
 labjar() {   # labjar <اسم> <ملف kt> : برنامج صغير فوق كود التطبيق ← out/<اسم>.cp
   fresh; local cp; cp=$(jstub android):$(LIBS); rm -rf "${OUT:?}/$1"; kc "$cp" "$OUT/$1" -Xfriend-paths="$OUT/core" "$2"; echo "$OUT/$1:$cp" > "$OUT/$1.cp"; }
-numbers() { need "$B/edge" engines; labjar numbers "$H/numbers/Numbers.kt"; python3 "$H/numbers/run.py" "$@"; }   # صيّاد الأرقام على Cloudflare وهمي (root)
+numbers() { need "$B/edge" engines; labjar numbers "$H/numbers/Numbers.kt"; python3 "$H/numbers/run.py" "$@"; }   # مستكشف الأرقام على Cloudflare وهمي (root)
 pacer() { need "$B/hev" engines; labjar pacer "$H/../upload-pacer/Pacer.kt"; labjar meter "$H/../upload-pacer/Meter.kt"; local s=$1; shift; python3 "$H/../upload-pacer/$s.py" "$@"; }   # منظّم الرفع (root)
 
 c=${1:-help}; [ $# = 0 ] || shift

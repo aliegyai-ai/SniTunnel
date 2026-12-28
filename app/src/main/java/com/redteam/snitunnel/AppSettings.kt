@@ -61,9 +61,9 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("auto_fallback", true)
         set(v) = sp.edit().putBoolean("auto_fallback", v).apply()
 
-    /** لو الاتصال فشل أو وقع ومارجعش: الصيّاد يدوّر على تركيبة شغالة لوحده */
+    /** لو الاتصال فشل أو وقع ومارجعش: مستكشف المسارات يدوّر على تركيبة شغالة لوحده */
     var autoHunt: Boolean
-        // 2.99.39 (قرار علي): الصيّاد مايشتغلش غير لما علي يشغّله — مقفول افتراضياً، واتقفل مرة واحدة عند الترقية
+        // 2.99.39 (قرار علي): مستكشف المسارات مايشتغلش غير لما علي يشغّله — مقفول افتراضياً، واتقفل مرة واحدة عند الترقية
         get() {
             if (!sp.getBoolean("hunt_manual_2_99_39", false))
                 sp.edit().putBoolean("auto_hunt", false).putBoolean("hunt_manual_2_99_39", true).apply()
@@ -72,7 +72,7 @@ class AppSettings(context: Context) {
         set(v) = sp.edit().putBoolean("auto_hunt", v).apply()
 
     /**
-     * 2.99.31: «عقل الصيّاد» (HunterBrain — problems.md #80) يرتّب التركيبات ويوقف الجولة اللي مالهاش أمل. مقفول = الترتيب القديم
+     * 2.99.31: «عقل مستكشف المسارات» (HunterBrain — problems.md #80) يرتّب التركيبات ويوقف الجولة اللي مالهاش أمل. مقفول = الترتيب القديم
      * (HuntOdds) والعقل بيفضل يتعلّم في الخلفية.
      */
     var hunterBrain: Boolean

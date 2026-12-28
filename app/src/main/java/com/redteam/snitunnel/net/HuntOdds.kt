@@ -10,7 +10,7 @@ import kotlin.math.sqrt
 
 /**
  * 2.79 «مفيش ميت للأبد» (فكرة علي: نمسك في أي حاجة ممكن تنجح):
- * لكل عنصر (نطاق عناوين /24 أو اسم موقع، منفذ، اسم تمويه، حيلة TLS) على كل شبكة درجة احتمال نجاح.
+ * لكل عنصر (نطاق عناوين /24 أو اسم موقع، منفذ، اسم تمويه، تقنية TLS) على كل شبكة درجة احتمال نجاح.
  *
  * - كل محاولة بتدّي **نجاح جزئي** على حسب هي وصلت لحد فين (المنفذ = 0، المصافحة اتقطعت ≈ 0.35، المصافحة عدّت والخادم
  *   ماكمّلش ≈ 0.6، اتصال كامل ≈ 0.9، تأكيد = 1). فاللي «قرّب» مابيتساويش باللي ماردّش خالص.
@@ -150,7 +150,7 @@ object HuntOdds {
     /** مفتاح العنوان: نطاق /24 للـ IP، أو الاسم نفسه للدومين */
     fun ipKey(host: String): String = host.trim().lowercase().let { h -> if (AddressPool.v4(h) != null) HuntPlanner.key24(h) else "h:$h" }
 
-    /** مفتاح حيلة TLS من الإعداد نفسه */
+    /** مفتاح تقنية TLS من الإعداد نفسه */
     fun trickKey(fragment: Boolean, mixed: Boolean, fp: String, fragMode: String = "", ech: Boolean = false): String =
         listOfNotNull((if (fragMode.isBlank()) "frag" else "frag:$fragMode").takeIf { fragment }, "mix".takeIf { mixed },
             "fp".takeIf { fp.equals("randomized", true) }, "ech".takeIf { ech })

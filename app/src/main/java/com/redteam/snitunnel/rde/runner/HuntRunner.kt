@@ -2,7 +2,7 @@ package com.redteam.snitunnel.rde.runner
 
 // RDE Phase 3 — HuntRunner interface (المنفّذ الواحد)
 // بيستبدل ConnectionHunter (~2300 سطر) + WifiHunter(+6 ملفات).
-// شرط واحد بس: net_kind بيحدد السلوك. Wi-Fi = Meter دايماً Unknown (redesign §3.4).
+// شرط واحد بس: net_kind (Wi-Fi أو بيانات الجوال) بيحدد السلوك.
 
 import com.redteam.snitunnel.rde.brain.NetId
 import com.redteam.snitunnel.rde.plan.Budget

@@ -47,7 +47,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             SpeedGroup()
             AppsGroup(onOpenApps, onOpenCamo)
             CareGroup(onOpenHealth, onOpenProfiles)
-            FoldRow("متقدم", "الشبكة، والتجارب، وحيل TLS", advanced) { advanced = !advanced }
+            FoldRow("متقدم", "الشبكة، والتجارب، وتقنيات TLS", advanced) { advanced = !advanced }
             if (advanced) { NetGroup(); LabGroup(); TlsGroup(); ResetMemory() }
             // 2.87: رقم النسخة هنا (اتشال من الرئيسية)
             Text("SNI Tunnel  v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}", style = MonoStyle, fontSize = 13.sp, color = SigMuted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
@@ -63,10 +63,10 @@ private fun ConnectGroup() {
     var hunt by remember { mutableStateOf(s.autoHunt) }
     var boot by remember { mutableStateOf(s.connectOnBoot) }
     SetGroup("الاتصال", "التبديل التلقائي: إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية. ولا يعمل هذا الإعداد عندما تثبّت طريقاً واحداً من زر «تغيير» في شاشة الاتصال.\n\n" +
-        "الصيد التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث الصيّاد تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد ${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت في اليوم لكل شبكة). على الواي فاي يبحث عن أسرع طريق.\n\n" +
+        "الاستكشاف التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث مستكشف المسارات تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد ${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت في اليوم لكل شبكة). على الواي فاي يبحث عن أسرع طريق.\n\n" +
         "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.") {
         SetSwitch("التبديل التلقائي", fb, "ينتقل إلى طريق آخر إذا فشل الحالي") { fb = it; s.autoFallback = it }
-        SetSwitch("الصيد التلقائي", hunt, "يبحث عن طريق جديد إذا فشلت كلها") { hunt = it; s.autoHunt = it }
+        SetSwitch("الاستكشاف التلقائي", hunt, "يبحث عن طريق جديد إذا فشلت كلها") { hunt = it; s.autoHunt = it }
         SetSwitch("الاتصال عند تشغيل الهاتف", boot) { boot = it; s.connectOnBoot = it }
     }
 }
@@ -81,7 +81,7 @@ private fun SpeedGroup() {
     var saver by remember { mutableStateOf(CfSaver.enabled(ctx)) }
     val netKey = remember { com.redteam.snitunnel.NetworkMemory.current(ctx).first }
     SetGroup("السرعة والباقة", "حد السرعة: يحدّ سرعة الإنترنت التي يمر بها التطبيق إلى باقي تطبيقات الهاتف، للتطبيقات كلها معاً. الفيديو (يوتيوب وفيسبوك) يخفض جودته تلقائياً حين تقل السرعة، فيستهلك باقة أقل، ويبقى الاستهلاك هادئاً. أما تنزيل ملف فحجمه لا يتغير، لكنه يأخذ وقتاً أطول.\n\n" +
-        "يعمل فوراً ومن دون قطع الاتصال مع طرق VLESS وTrojan وVMess وShadowsocks 2022 وReality وSSH. Hysteria2: من الاتصال التالي (وأقل حد له 0.53 ميغابت/ث). AmneziaWG: لا يمكن تحديد سرعته. الصيّاد وأدوات القياس لا يتأثرون بالحد.\n\n" +
+        "يعمل فوراً ومن دون قطع الاتصال مع طرق VLESS وTrojan وVMess وShadowsocks 2022 وReality وSSH. Hysteria2: من الاتصال التالي (وأقل حد له 0.53 ميغابت/ث). AmneziaWG: لا يمكن تحديد سرعته. مستكشف المسارات وأدوات القياس لا يتأثرون بالحد.\n\n" +
         "توفير Cloudflare: على بيانات الجوال فقط، ولطرق Cloudflare عبر TCP. يتعلّم حدّ كل عنوان ومدة إغلاقه مما يحدث فعلاً، ويوزّع الاستهلاك بين العناوين وينتقل قبل أن تنفد الحصة، ويحدّد السرعة تلقائياً " +
         "(↓ ${SpeedLimit.chip(CfPolicy.FLOOR_KBPS)}–${SpeedLimit.chip(CfPolicy.CEIL_KBPS)} · ↑ ${SpeedLimit.chip(CfPolicy.UP_KBPS)} ميغابت/ث، أو حدّك إن كان أقل) بحيث لا ينفد الاحتياطي، ويقدّم الرسائل والتصفح على الفيديو والتحميل. التفاصيل في «المختبر ← مسارات Cloudflare».\n\n" +
         "الباقة: متابعة باقة بيانات الجوال وتوقّع موعد نفادها (شريط في الرئيسية). يُحسب فقط ما يمر عبر النفق وأنت على بيانات الجوال؛ استخدام الواي فاي والتطبيقات المستثناة لا يُحسب.") {
@@ -177,7 +177,7 @@ private fun LabGroup() {
     var long by remember { mutableStateOf(HyQuic.longIdle) }
     var keeper by remember { mutableStateOf(s.keeperOn) }
     var awake by remember { mutableStateOf(s.keepAwake) }
-    SetGroup("التجارب", "عقل الصيّاد: يرتّب الصيّاد التركيبات باحتمال نجاح كل مرحلة (الوصول، ثم الاسم، ثم النفق، ثم الثبات) مقسوماً على تكلفتها، ويتعلّم من كل محاولة على كل شبكة، ويوقف الجولة مبكراً إن لم يبقَ فيها ما يستحق استهلاك البيانات. عند إيقافه يعود الترتيب القديم ويستمر العقل في التعلّم دون أن يتحكم.\n\n" +
+    SetGroup("التجارب", "عقل مستكشف المسارات: يرتّب مستكشف المسارات التركيبات باحتمال نجاح كل مرحلة (الوصول، ثم الاسم، ثم النفق، ثم الثبات) مقسوماً على تكلفتها، ويتعلّم من كل محاولة على كل شبكة، ويوقف الجولة مبكراً إن لم يبقَ فيها ما يستحق استهلاك البيانات. عند إيقافه يعود الترتيب القديم ويستمر العقل في التعلّم دون أن يتحكم.\n\n" +
         "متعدد العناوين: يوزّع اتصالات VLESS وTrojan وVMess على 3 عناوين Cloudflare بدل عنوان واحد، ويستبعد العنوان المتعطّل تلقائياً. جرّبه وقارن السرعة.\n\n" +
         "Hysteria2 بشكل Chrome: يجعل اتصال Hysteria2 يشبه اتصال متصفح Chrome، وهو الوضع الافتراضي. أوقفه للتجربة إذا كان الاتصال ينقطع كل بضع دقائق. إذا كنت متصلاً بـ Hysteria2 يُعاد الاتصال تلقائياً لتطبيق التغيير.\n\n" +
         "مهلة أطول لـ Hysteria2: يبقي اتصال Hysteria2 حياً حتى دقيقتين أثناء نوم الهاتف بدلاً من 30 ثانية، فلا تنقطع الاتصالات المفتوحة ولا تتأخر الإشعارات. يتطلب ضبط الخادم على 120 ثانية. أوقفه إذا توقف Hysteria2 عن الاتصال على شبكتك.\n\n" +
@@ -185,7 +185,7 @@ private fun LabGroup() {
         "الجلسة الدائمة: إذا انقطع الطريق إلى الخادم (نوم الهاتف، أو حجب من الشبكة، أو تبديل طريقة الاتصال) تبقى اتصالات التطبيقات مفتوحة، ويحتفظ الخادم بها حتى 15 دقيقة ثم تُكمل من حيث توقفت. " +
         "تعمل مع Reality وHysteria2 وAmneziaWG وطرق Xray الأخرى، وتتطلب تثبيت keeper على الخادم (server/keeper-setup.sh). إن لم يستجب الخادم يعمل الاتصال كالمعتاد دونها. تمنع QUIC فتنتقل التطبيقات إلى TCP المحمي. يُطبَّق من الاتصال التالي.\n\n" +
         "منع نوم الهاتف أثناء الاتصال: يُبقي المعالج يعمل طوال الاتصال فلا ينقطع النفق عند إطفاء الشاشة، لكنه يزيد استهلاك البطارية بوضوح. فعّله فقط إذا استمر الانقطاع بعد إطفاء الشاشة. يُطبَّق من الاتصال التالي.") {
-        SetSwitch("عقل الصيّاد", brain) { brain = it; s.hunterBrain = it }
+        SetSwitch("عقل مستكشف المسارات", brain) { brain = it; s.hunterBrain = it }
         SetSwitch("متعدد العناوين", multi) { multi = it; s.multiAddress = it }
         SetSwitch("Hysteria2 بشكل Chrome", chrome) { chrome = it; HyQuic.set(ctx, it) }
         SetSwitch("مهلة أطول لـ Hysteria2", long, "أثناء نوم الهاتف") { long = it; HyQuic.setLongIdle(ctx, it) }
@@ -194,7 +194,7 @@ private fun LabGroup() {
     }
 }
 
-/** 2.79: حيل TLS (Fragment وحروف SNI) — القيمة مابتتحفظش غير لو المدى صحيح */
+/** 2.79: تقنيات TLS (Fragment وحروف SNI) — القيمة مابتتحفظش غير لو المدى صحيح */
 @Composable
 private fun TlsGroup() {
     val ctx = LocalContext.current
@@ -205,10 +205,10 @@ private fun TlsGroup() {
     var mixedAll by remember { mutableStateOf(T.mixedSniAll) }
     val lenOk = T.validRange(length); val intOk = T.validRange(interval)
     fun save() { if (T.validRange(length) && T.validRange(interval)) T.save(ctx, packets, length.trim(), interval.trim(), mixedAll) }
-    SetGroup("حيل TLS", "إعدادات Fragment تنطبق على أي طريقة TLS مفعّل فيها Fragment. يجرّب الصيّاد Fragment والحروف المختلطة وبصمة TLS مختلفة تلقائياً إن انقطعت المصافحة.\n\n" +
+    SetGroup("تقنيات TLS", "إعدادات Fragment تنطبق على أي طريقة TLS مفعّل فيها Fragment. يجرّب مستكشف المسارات Fragment والحروف المختلطة وبصمة TLS مختلفة تلقائياً إن انقطعت المصافحة.\n\n" +
         "طول التجزئة وفاصلها: رقم أو مدى، مثل 10-30 أو 100-200 (بايت)، و2-8 أو 10-20 (ms).\n\n" +
         "SNI بحروف مختلطة للجميع: كل طرق Xray التي تستخدم TLS تكتب اسم الموقع بحروف مختلطة.\n\n" +
-        "Xray لا يدعم Padding لأول حزمة TLS؛ البديل: تغيير بصمة TLS (Fingerprint) من إعداد الطريقة — والصيّاد يجرّبها.") {
+        "Xray لا يدعم Padding لأول حزمة TLS؛ البديل: تغيير بصمة TLS (Fingerprint) من إعداد الطريقة — ومستكشف المسارات يجرّبها.") {
         SetChips("حزم التجزئة", T.PACKET_OPTIONS, packets, { it }) { packets = it; save() }
         SetBlock {
             OutlinedTextField(length, { length = it; save() }, label = { Text("طول التجزئة (بايت)") }, singleLine = true, isError = !lenOk,

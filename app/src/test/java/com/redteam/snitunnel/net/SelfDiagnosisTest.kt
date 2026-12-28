@@ -19,7 +19,7 @@ class SelfDiagnosisTest {
     private val refs = List(2) { Probe(To.REFERENCE) }
     private val cf = Probe(To.CLOUDFLARE, "r.other", sure = 0.9)
 
-    /** حارات زي اللي الصيّاد بيجهّزها: أسماء كتير من نفس النوع، ومنافذ بديلة، وCloudflare */
+    /** حارات زي اللي مستكشف المسارات بيجهّزها: أسماء كتير من نفس النوع، ومنافذ بديلة، وCloudflare */
     private val pool = List(6) { direct("r.yt") } + List(8) { direct("r.other") } + direct("r.same") + List(5) { direct("r.same.alt", 0.6) } +
         listOf("r.other+tiny2", "r.other+tiny", "r.other+slow", "r.other+std", "r.same+tiny2", "r.same+tiny", "r.same+slow", "r.same+std").map { direct(it) } +
         List(2) { direct("hy") } + List(4) { direct("hy.alt", 0.8) } + direct("awg", 0.85) + List(6) { cf }

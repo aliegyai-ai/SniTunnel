@@ -58,7 +58,7 @@ object SimilarFinder {
     }
 
     /**
-     * [prefilter] (2.70): فلتر سريع قبل الفحص الحقيقي (Nmap من الصيّاد) — بيرجّع العناوين اللي تستاهل.
+     * [prefilter] (2.70): فلتر سريع قبل الفحص الحقيقي (Nmap من مستكشف المسارات) — بيرجّع العناوين اللي تستاهل.
      * لو رجّع null (Nmap فشل) بنفحص الكل زي الأول.
      */
     suspend fun find(ctx: Context, host: String, prefilter: ((List<String>) -> Set<String>?)? = null,

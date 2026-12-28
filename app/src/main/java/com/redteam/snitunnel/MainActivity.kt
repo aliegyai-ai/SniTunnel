@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
 private val TABS = listOf(
     com.redteam.snitunnel.ui.components.NavItem("home", "اتصال", com.redteam.snitunnel.ui.components.NavGlyph.RADAR),
     com.redteam.snitunnel.ui.components.NavItem("servers", "طرقي", com.redteam.snitunnel.ui.components.NavGlyph.SERVERS),
-    com.redteam.snitunnel.ui.components.NavItem("hunt", "الصيّاد", com.redteam.snitunnel.ui.components.NavGlyph.HUNT),
+    com.redteam.snitunnel.ui.components.NavItem("hunt", "مستكشف المسارات", com.redteam.snitunnel.ui.components.NavGlyph.HUNT),
     com.redteam.snitunnel.ui.components.NavItem("lab", "الأدوات", com.redteam.snitunnel.ui.components.NavGlyph.TOOLS)
 )
 
@@ -234,8 +234,6 @@ fun AppNav() {
             composable("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
             composable("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }) }
             composable("lab/scanner") { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/metergate") { com.redteam.snitunnel.metergate.CalibrationScreen(onBack = { nav.popBackStack() }) }   // Stage 0.0 — redesign.md §3.4
-            composable("lab/meter") { com.redteam.snitunnel.metergate.meter.MeterScreen(onBack = { nav.popBackStack() }) }   // Stage 0.3 — Meter v2 observation tool
             composable("lab/rde") { com.redteam.snitunnel.ui.screens.lab.RdeStatusScreen(onBack = { nav.popBackStack() }) }   // RDE scaffold status
             composable("lab/masque") { com.redteam.snitunnel.ui.screens.lab.MasqueTestScreen(onBack = { nav.popBackStack() }) }   // RDE Phase 4 — MASQUE handshake test
             composable("lab/udpcamo") { com.redteam.snitunnel.ui.screens.lab.UdpCamoTestScreen(onBack = { nav.popBackStack() }) }   // RDE Phase 4 — UDP camouflage probe

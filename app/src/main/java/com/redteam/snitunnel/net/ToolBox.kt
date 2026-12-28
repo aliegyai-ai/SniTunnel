@@ -9,13 +9,13 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * أدوات الصيّاد الجديدة (2.71) — كل أداة برنامج منفصل جوه jniLibs (arm64 بس)، مبني من مصدره الرسمي في GitHub Actions:
+ * أدوات مستكشف المسارات الجديدة (2.71) — كل أداة برنامج منفصل جوه jniLibs (arm64 بس)، مبني من مصدره الرسمي في GitHub Actions:
  *  - Xray TLS ping: جوه libxray.so أصلاً — بيجرّب مصافحة TLS باسم معيّن على عنوان معيّن.
  *  - 2.78: محرك الفحص (libsnscan.so — Rust بتاعنا، native/snscan) بدل CloudflareSpeedTest وdnsx:
  *      «فحص Cloudflare» بيمسح عناوين Cloudflare ويرتّبها بالسرعة، و«فحص DNS» بيسأل سيرفرات DNS مختلفة ويكشف الإجابات المزيّفة.
  *  - iperf3 (libiperf3.so): بيقيس سرعة الطريق الشغّال (من جوه النفق لحد السيرفر).
  * التطبيق مستثنى من الـ VPN، فالأدوات دي بتطلع من الشبكة الحقيقية.
- * [Log] بيسجّل كل أداة اشتغلت ولا فشلت ولا مش موجودة — والصيّاد بيعرضه للمستخدم.
+ * [Log] بيسجّل كل أداة اشتغلت ولا فشلت ولا مش موجودة — ومستكشف المسارات بيعرضه للمستخدم.
  */
 object ToolBox {
     private const val TAG = "Tools"
@@ -29,14 +29,14 @@ object ToolBox {
     const val TLS_SCAN = "فحص TLS"
     const val QUIC_SCAN = "فحص QUIC"
 
-    // ---------- سجل الأدوات (اللي بيظهر في الصيّاد) ----------
+    // ---------- سجل الأدوات (اللي بيظهر في مستكشف المسارات) ----------
 
     enum class St(val mark: String) { RUNNING("⏳"), OK("✓"), FAIL("✗"), MISSING("—"), SKIP("·") }
     data class Row(val name: String, val st: St, val note: String = "", val at: Long = System.currentTimeMillis())
 
     /** الترتيب اللي بيظهر بيه */
     val ORDER = listOf("Xray TLS ping", CF_SCAN, DNS_SCAN, TLS_SCAN, QUIC_SCAN, "طبيب الشبكة",
-        "Lynis (الخادم)", "Nuclei (الخادم)", "tcpdump (الخادم)", "RealiTLScanner (الخادم)", "iperf3")
+        "Lynis (الخادم)", "tcpdump (الخادم)", "iperf3")
 
     object Log {
         private val _rows = MutableStateFlow<Map<String, Row>>(emptyMap())
@@ -63,15 +63,14 @@ object ToolBox {
         fun reset(ctx: Context, serverHave: List<String>?) {
             val local = mapOf("Xray TLS ping" to "xray", CF_SCAN to ENGINE, DNS_SCAN to ENGINE,
                 TLS_SCAN to ENGINE, QUIC_SCAN to ENGINE, "iperf3" to "iperf3")
-            val server = mapOf("Lynis (الخادم)" to "lynis", "Nuclei (الخادم)" to "nuclei", "tcpdump (الخادم)" to "tcpdump",
-                "RealiTLScanner (الخادم)" to "rts")
+            val server = mapOf("Lynis (الخادم)" to "lynis", "tcpdump (الخادم)" to "tcpdump")
             val m = LinkedHashMap<String, Row>()
             for (n in ORDER) {
                 val lib = local[n]; val srv = server[n]
                 m[n] = when {
                     lib != null && !has(ctx, lib) -> Row(n, St.MISSING, "غير موجودة في هذه النسخة")
                     srv != null && serverHave != null && srv !in serverHave ->
-                        Row(n, St.MISSING, if (srv == "lynis") "لا يوجد تقرير — شغّله من «أمان الخادم»" else "غير مثبّتة على الخادم — من بطاقة «أدوات الصيّاد على الخادم»")
+                        Row(n, St.MISSING, if (srv == "lynis") "لا يوجد تقرير — شغّله من «أمان الخادم»" else "غير مثبّتة على الخادم — من بطاقة «أدوات التشخيص على الخادم»")
                     n == "iperf3" && serverHave != null && "iperf3" !in serverHave -> Row(n, St.MISSING, "غير مثبّت على الخادم")
                     else -> Row(n, St.SKIP, "لم يحن دورها بعد")
                 }

@@ -296,7 +296,7 @@ class SshVpnService : VpnService() {
         com.redteam.snitunnel.forceLatinDigits()
         super.onCreate()
         AppLog.init(this)
-        com.redteam.snitunnel.net.ServerTester.appContext = applicationContext   // 2.99.52: عناوين CfDeep لنقل الوسيط حتى لو الصيّاد مااتفتحش
+        com.redteam.snitunnel.net.ServerTester.appContext = applicationContext   // 2.99.52: عناوين CfDeep لنقل الوسيط حتى لو مستكشف المسارات مااتفتحش
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -543,7 +543,7 @@ class SshVpnService : VpnService() {
         // (من مفكرة الشبكة)، نبدأ بأحسن طريقة TCP نجحت في نفس الساعة، والمختار بعدها على طول
         val base = listOf(profile) + others
         // 2.99.53 (problems.md #108): حكم المحقّق و«لا تعمل هنا» بيرتّبوا الزرار كمان. قبلها كان بيجرّب Reality (6 ثواني لكل اسم) والمحقّق
-        // عارف إن TCP للخادم مقفول، وبيبدأ بالمختارة حتى لو عمرها ما نجحت هنا. اللي المستخدم داس عليها بعينها، أو الصيّاد لسه مجرّبها، الأول دايماً
+        // عارف إن TCP للخادم مقفول، وبيبدأ بالمختارة حتى لو عمرها ما نجحت هنا. اللي المستخدم داس عليها بعينها، أو مستكشف المسارات لسه مجرّبها، الأول دايماً
         val picked = startedBy == BY_USER || startedBy == BY_HUNTER || startedBy == BY_WIFI
         val expect = base.associate { it.id to com.redteam.snitunnel.net.ConnectionHunter.expected(this, net, it) }
         val byId = base.associateBy { it.id }
@@ -556,7 +556,7 @@ class SshVpnService : VpnService() {
             else hourPlan(profile, net, store)?.takeIf { com.redteam.snitunnel.net.ConnectionHunter.expected(this, net, it) < 2 }
         val ordered = if (first == null) plan else listOf(first) + plan.filter { it.id != first.id }
         // Reality تلقائي: كل خادم بيتجرّب بأكتر من اسم يوتيوب (3 للمختار، 2 للبديل) بترتيب الشبكة دي
-        // 2.99.52: الواي فاي — أسرع طريق قاسه الصيّاد هنا الأول (بإعداده بالظبط)، و(2.99.56) احتياطي سريع مختلف عنه، والمختار بعدهم
+        // 2.99.52: الواي فاي — أسرع طريق قاسه مستكشف المسارات هنا الأول (بإعداده بالظبط)، و(2.99.56) احتياطي سريع مختلف عنه، والمختار بعدهم
         val fast = when (startedBy) {
             BY_HUNTER -> listOf(profile)
             BY_WIFI -> (listOf(profile) + com.redteam.snitunnel.net.WifiHunter.forConnect(this, net, profile)).distinct().take(3)
@@ -755,10 +755,10 @@ class SshVpnService : VpnService() {
                 // اتقفل بإيد المستخدم
             } catch (e: Exception) {
                 val mine = synchronized(this) { if (!shouldRun) return@synchronized false
-                    if (e is HuntHandoff) AppLog.w(TAG, "انقطع الاتصال ولم يعد — أسلّم الأمر إلى الصيّاد")
+                    if (e is HuntHandoff) AppLog.w(TAG, "انقطع الاتصال ولم يعد — أسلّم الأمر إلى مستكشف المسارات")
                     else AppLog.e(TAG, "فشل الاتصال", e)
                     recordFailure(e)
-                    setState(VpnStatus.ERROR, if (e is HuntHandoff) "انقطع الاتصال — الصيّاد يبحث عن طريق | Hunting…" else "خطأ: ${e.userMessage()}")
+                    setState(VpnStatus.ERROR, if (e is HuntHandoff) "انقطع الاتصال — مستكشف المسارات يبحث عن طريق | Hunting…" else "خطأ: ${e.userMessage()}")
                     stopTunnel(keepErrorState = true); true
                 }
                 if (mine) handOffToHunter(memProfileId.ifBlank { profile.id })
@@ -767,15 +767,15 @@ class SshVpnService : VpnService() {
         worker?.start()
     }
 
-    /** الاتصال وقع ومحاولات الإعادة والبدائل فشلت — الصيّاد يكمّل */
+    /** الاتصال وقع ومحاولات الإعادة والبدائل فشلت — مستكشف المسارات يكمّل */
     private class HuntHandoff : Exception("reconnect exhausted")
 
-    /** حارس الاتصال: بعد الفشل، الصيّاد يدوّر على تركيبة شغالة للسيرفر ده (لو مفعّل) */
+    /** حارس الاتصال: بعد الفشل، مستكشف المسارات يدوّر على تركيبة شغالة للسيرفر ده (لو مفعّل) */
     private fun handOffToHunter(profileId: String) {
         if (!com.redteam.snitunnel.AppSettings(this).autoHunt || pinned() != null) return
         val key = com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(this, profileId) ?: return
         if (com.redteam.snitunnel.net.ConnectionHunter.isRunning()) return
-        AppLog.i(TAG, "الصيّاد بدأ تلقائياً بعد فشل الاتصال")
+        AppLog.i(TAG, "مستكشف المسارات بدأ تلقائياً بعد فشل الاتصال")
         com.redteam.snitunnel.net.ConnectionHunter.startAndConnect(applicationContext, key)
     }
 
@@ -1400,7 +1400,7 @@ class SshVpnService : VpnService() {
                         continue
                     }
                 }
-                // 2.72 (#2): لطريقة الصيّاد — التركيبة اللي فشلت 3 مرات ترتاح، والاتصال يتنقل لتركيبة تانية محفوظة
+                // 2.72 (#2): لطريقة مستكشف المسارات — التركيبة اللي فشلت 3 مرات ترتاح، والاتصال يتنقل لتركيبة تانية محفوظة
                 // على نفس السيرفر (والـ VPN لسه شغّال) قبل ما نروح لسيرفر تاني
                 if (failsHere >= 3) {
                     curCombo?.let { com.redteam.snitunnel.net.ComboLife.rest(this, memNet, it, "3 محاولات إعادة اتصال فشلت") }
@@ -1421,7 +1421,7 @@ class SshVpnService : VpnService() {
                     if (!pause(1000L)) return cfg
                     continue
                 }
-                // 8 محاولات من غير ما يرجع ولا بديل نفع: الصيّاد ياخد الدور (لو مفعّل وفيه طرق يقدر يجرّبها)
+                // 8 محاولات من غير ما يرجع ولا بديل نفع: مستكشف المسارات ياخد الدور (لو مفعّل وفيه طرق يقدر يجرّبها)
                 if (attempt >= 8 && com.redteam.snitunnel.AppSettings(this).autoHunt &&
                     com.redteam.snitunnel.net.ConnectionHunter.serverKeyFor(this, memProfileId) != null) throw HuntHandoff()
                 setState(VpnStatus.CONNECTING, "إعادة المحاولة بعد ${delayMs / 1000} ث... (${e.hint() ?: "فشل"})")
@@ -1445,7 +1445,7 @@ class SshVpnService : VpnService() {
         if (tunnelManager?.usesTeam == true) { comboSince = 0; com.redteam.snitunnel.net.ComboLife.resetLive(); return }
         val p = curCombo ?: com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.also { curCombo = it } ?: return
         comboSince = System.currentTimeMillis(); showWay()
-        // 2.89: الـ VPN اتصل عبر Cloudflare ← حكم الصيّاد «Cloudflare مغلق» على الشبكة دي بيتشال فوراً
+        // 2.89: الـ VPN اتصل عبر Cloudflare ← حكم مستكشف المسارات «Cloudflare مغلق» على الشبكة دي بيتشال فوراً
         if (com.redteam.snitunnel.net.ConnectionHunter.isCfRoute(p)) runCatching { com.redteam.snitunnel.net.ConnectionHunter.cfWorks(this, memNet) }
         val life = com.redteam.snitunnel.net.ComboLife.stat(this, memNet, p).lifeMs
         com.redteam.snitunnel.net.ComboLife.update { it.copy(current = com.redteam.snitunnel.net.ComboLife.label(p), since = comboSince, lifeMs = life,
@@ -1500,7 +1500,7 @@ class SshVpnService : VpnService() {
     /**
      * #2 و#3: لو في احتياطي جاهز (اتجرّب ونجح من أقل من 10 دقايق) بننقل عليه على طول.
      * لو مفيش، وكانت التركيبة دخلت راحة ([rested])، بننقل لأطول تركيبة عمراً مش مرتاحة.
-     * بس لطرق الصيّاد (هي اللي ليها تركيبات محفوظة). الـ TUN مابيتقفلش — reconnect بيغيّر المحرّك بس.
+     * بس لطرق مستكشف المسارات (هي اللي ليها تركيبات محفوظة). الـ TUN مابيتقفلش — reconnect بيغيّر المحرّك بس.
      * بيرجّع الإعداد الجديد، أو null لو هنفضل على نفس التركيبة.
      */
     private fun comboSwitch(rested: Boolean, why: String): TunnelConfig? {
@@ -1541,7 +1541,7 @@ class SshVpnService : VpnService() {
             if (rested) AppLog.w(TAG, "التركيبة موقوفة مؤقتاً ولا توجد تركيبة أخرى محفوظة على هذه الشبكة — سنعيد المحاولة عليها")
             return null
         }
-        // نفس هوية طريقة الصيّاد (الاسم والـ id والسيرفر) بإعداد التركيبة الجديدة — والعناوين الاحتياطي لو مالهاش
+        // نفس هوية طريقة مستكشف المسارات (الاسم والـ id والسيرفر) بإعداد التركيبة الجديدة — والعناوين الاحتياطي لو مالهاش
         val np = next.copy(id = active.id, name = active.name, credId = active.credId,
             backupAddresses = if (next.protocol.isXray && next.backupAddresses.isBlank())
                 active.backupAddresses.lines().map { it.trim() }.filter { it.isNotBlank() && it != next.vServer.trim() }.joinToString("\n")
@@ -1559,7 +1559,7 @@ class SshVpnService : VpnService() {
     }
 
     /**
-     * #3: الاحتياطي — وانت متصل بطريقة الصيّاد، تركيبة تانية محفوظة بتتجرّب في الخلفية (اختبار كامل عبرها، ~60 كيلو):
+     * #3: الاحتياطي — وانت متصل بطريقة مستكشف المسارات، تركيبة تانية محفوظة بتتجرّب في الخلفية (اختبار كامل عبرها، ~60 كيلو):
      * كل 5 دقايق في أول نص ساعة من الجلسة، وبعدين كل 15 دقيقة. لو فشلت، اللي بعدها بعد دقيقة.
      * التطبيق مستثنى من الـ VPN، فالاختبار بيطلع على الشبكة مباشرة ومابيلمسش الاتصال الشغّال.
      */
@@ -1582,7 +1582,7 @@ class SshVpnService : VpnService() {
             .filter { com.redteam.snitunnel.net.ComboLife.sig(it) != curSig && com.redteam.snitunnel.net.ComboLife.sig(it) !in standbySkip.keys })
             .firstOrNull { !com.redteam.snitunnel.net.ComboLife.stat(this, net, it).resting(now) }
         if (cand == null) {
-            com.redteam.snitunnel.net.ComboLife.update { it.copy(standbyNote = "لا توجد تركيبة أخرى محفوظة على هذه الشبكة بعد — يحفظ الصيّاد احتياطياً حين يجد أكثر من واحدة") }
+            com.redteam.snitunnel.net.ComboLife.update { it.copy(standbyNote = "لا توجد تركيبة أخرى محفوظة على هذه الشبكة بعد — يحفظ مستكشف المسارات احتياطياً حين يجد أكثر من واحدة") }
             standbyNextAt = now + 10 * 60_000
             return
         }
@@ -1857,7 +1857,7 @@ class SshVpnService : VpnService() {
     @Volatile private var teamReady = false
     @Volatile private var teamAsking = false
 
-    /** «أسرع 4 مع بعض» متاحة للشبكة دي وإحنا على طريق واحد؟ (اللي المستخدم داس عليه بعينه أو الصيّاد بيجرّبه مابيتنقلش) */
+    /** «أسرع 4 مع بعض» متاحة للشبكة دي وإحنا على طريق واحد؟ (اللي المستخدم داس عليه بعينه أو مستكشف المسارات بيجرّبه مابيتنقلش) */
     private fun teamHere(): List<com.redteam.snitunnel.net.TeamLane> {
         if (com.redteam.snitunnel.net.SpeedLimit.isActive()) return emptyList()
         val fixed = pinned()

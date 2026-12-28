@@ -32,7 +32,7 @@ import org.json.JSONObject
 import java.util.Random
 
 /**
- * الصيّاد: «دوّر لحد ما يشتغل» لسيرفر واحد.
+ * مستكشف المسارات: «دوّر لحد ما يشتغل» لسيرفر واحد.
  *
  * بيجرّب تركيبات (طريقة × عنوان × منفذ) بترتيب ذكي، وكل تركيبة بتعدّي على 3 مراحل من الأرخص للأغلى:
  *   1) فتح المنفذ (TCP)   2) المصافحة (TLS/WebSocket/XHTTP)   3) اتصال كامل + صفحة HTTPS حقيقية من جوه النفق
@@ -41,13 +41,13 @@ import java.util.Random
  *
  * 2.53: طرق Xray اللي بتعدّي عبر Cloudflare (VLESS / Trojan / VMess — WebSocket وXHTTP وغيرهم).
  * 2.54: + Hysteria2 (أسماء SNI) وAmneziaWG (أسماء I1) وDNSTT وGooseRelay (آخر حل) — دول بيروحوا للمرحلة 3 على طول.
- * 2.57: DNSTT اتشال من الصيّاد (اتقفل على السيرفر)، وHysteria2 بيتجرّب كمان على UDP 53.
- * 2.56: حيل TLS — لو المنفذ مفتوح والمصافحة اتقطعت (غالباً فلتر على الـ SNI)، بيعيد نفس التركيبة بـ
- *       Fragment، وFragment + حروف SNI مختلطة، وبصمة TLS عشوائية (مرحلة 3 على طول لأن الفحص العادي مابيطبّقش الحيل).
+ * 2.57: DNSTT اتشال من مستكشف المسارات (اتقفل على السيرفر)، وHysteria2 بيتجرّب كمان على UDP 53.
+ * 2.56: تقنيات TLS — لو المنفذ مفتوح والمصافحة اتقطعت (غالباً فلتر على الـ SNI)، بيعيد نفس التركيبة بـ
+ *       Fragment، وFragment + حروف SNI مختلطة، وبصمة TLS عشوائية (مرحلة 3 على طول لأن الفحص العادي مابيطبّقش التقنيات).
  * 2.69: فحص المنافذ أول خطوة — قبل الجولة الأولى على كل شبكة (وكل 30 دقيقة) بيفحص منافذ Cloudflare الـ 13
  *       على عنوان Cloudflare واحد (والتاني للي مارِدّش بس)، ومنافذ السيرفر المباشرة (22 و443 و9443).
  *       منافذ Cloudflare المقفولة بتتشال من الجولة، والنتيجة بتتحفظ لكل شبكة. UDP مالوش فحص (Hysteria2 وAWG زي ما هم).
- * 2.70: أدوات الصيّاد (HunterTools): طبيب الشبكة + Nmap قبل الجولة، صحة السيرفر، أسماء أوسع بذاكرة لكل شبكة،
+ * 2.70: أدوات مستكشف المسارات (HunterTools): طبيب الشبكة + Nmap قبل الجولة، صحة السيرفر، أسماء أوسع بذاكرة لكل شبكة،
  *       وبعد النجاح: عناوين احتياطي والسيرفر شاهد. الطرق اللي هتقع بتتأخر في الترتيب (مابتتشالش).
  * 2.72: (1) **النجاح الحقيقي** — المرحلة 4: أي تركيبة بتعدّي المرحلة 3 بتتأكد 90 ثانية (5 مواقع مختلفة + تنزيل 200 كيلو كل مرة)
  *       قبل ما تتحسب. اللي تفشل في التأكيد بترتاح ساعتين. (2) **العمر**: التركيبات المحفوظة بتتجرّب بالأطول عمراً، والمرتاحة آخر حاجة.
@@ -57,10 +57,10 @@ import java.util.Random
  *       كل 50 ميجا بدل ما يقف ويسأل. الطريقة الوحيدة للوقوف: المستخدم يدوس. ولو فحص المنافذ طلع كله مقفول، بيجرّب
  *       عنوانين كمان من اللي نجحوا من قبل قبل ما يحكم.
  * 2.75: **فحص سريع للقديم + بحث عن الجديد بس** (قرار علي «ب»):
- *       (1) أول ما يبدأ على شبكة: كل طريقة اشتغلت من قبل (الطرق المجرَّبة + نجاحات الصيّاد) بتتجرّب مرة سريعة
- *           (المرحلة 3 بس). الشغّالة بتتعلّم «شغّالة الآن»، والواقفة «توقفت على هذه الشبكة». ده **مش نجاح** للصيّاد.
+ *       (1) أول ما يبدأ على شبكة: كل طريقة اشتغلت من قبل (الطرق المجرَّبة + نجاحات مستكشف المسارات) بتتجرّب مرة سريعة
+ *           (المرحلة 3 بس). الشغّالة بتتعلّم «شغّالة الآن»، والواقفة «توقفت على هذه الشبكة». ده **مش نجاح** لمستكشف المسارات.
  *       (2) بعدها بيدوّر على تركيبات **مالهاش سجل** بس (أي بصمة معروفة بيتخطّاها)، والطرق الأساس من مفاتيح «خادمي».
- *       (3) كل جديد بيعدّي التأكيد (90 ثانية) بيتحفظ «جديدة ✨» في الطرق المجرَّبة + إشعار، و**يواصل الصيّاد البحث** من غير
+ *       (3) كل جديد بيعدّي التأكيد (90 ثانية) بيتحفظ «جديدة ✨» في الطرق المجرَّبة + إشعار، و**يواصل مستكشف المسارات البحث** من غير
  *           ما يتصل ولا يقف. الوقوف من المستخدم بس.
  * 2.77: **دواير البحث** (طلب علي — [HuntRings]): كل جولة = دايرة، من الأضيق للأوسع (فودافون ← خدماتها ← الاتصالات المصرية ←
  *       مواقع مصرية ← حكومية ← عربية ← اتصالات عربية ← عالمية ← البحث الواسع القديم). في كل دايرة: Cloudflare = كل مواقعها
@@ -69,10 +69,10 @@ import java.util.Random
  *       (طريق وقف هنا أو اشتغل على شبكة تانية بيتدوّر له). حد يومي لكل شبكة ([HuntRings.DAY_BUDGET]). بعد ما كل الدواير تخلص: بحث واسع
  *       بفترات بتطول (5 ← 15 ← 30 دقيقة)، وأي تغيير في الشبكة بيرجّعه للسرعة العادية.
  * 2.79: **نمسك في أي حاجة ممكن تنجح** (فكرة علي): (1) **بصمة الفشل** — كل فشل بيتصنّف (لا ردّ / رفض / قطع عند الاسم /
- *       وصل ولم يكمل…) والصيّاد بيرد على السبب: فلتر بالاسم ← حيل TLS بدري، وصل ولم يكمل ← نقل أو منفذ تاني على نفس
+ *       وصل ولم يكمل…) ومستكشف المسارات بيرد على السبب: فلتر بالاسم ← تقنيات TLS بدري، وصل ولم يكمل ← نقل أو منفذ تاني على نفس
  *       العنوان. (2) **أنصاف النجاح بذرة** — التركيبة اللي قرّبت (عدّت المصافحة ووقعت بعدها، أو فشلت في التأكيد) بتتولّد
- *       منها نسخ بتغيير حاجة واحدة (منفذ / طريقة / حيلة) أول الجولة الجاية. (3) **مفيش ميت للأبد** — [HuntOdds]: درجة
- *       احتمال لكل عنوان ومنفذ واسم وحيلة على كل شبكة، بنجاح جزئي ونسيان وخريطة بالساعة، والترتيب بعيّنة عشوائية منها.
+ *       منها نسخ بتغيير حاجة واحدة (منفذ / طريقة / تقنية) أول الجولة الجاية. (3) **مفيش ميت للأبد** — [HuntOdds]: درجة
+ *       احتمال لكل عنوان ومنفذ واسم وتقنية على كل شبكة، بنجاح جزئي ونسيان وخريطة بالساعة، والترتيب بعيّنة عشوائية منها.
  * 2.80: النجاح القصير والجزئي بيتحفظوا (قسم لوحده) والخدمة بتجدّد الاتصال قبل الانقطاع المتوقع.
  * 2.81: **التلقيح المتبادل** — اللي نجح (أو شغّال الآن على الشبكة) في طريقة بيتجرّب في الطرق التانية: عنوان Cloudflare
  *       مع باقي البروتوكولات، واسم تمويه Hysteria2 ↔ AmneziaWG. و«الدائرة صفر» ([PhoneRing]) قبل كل الدواير، والدرجات
@@ -80,23 +80,23 @@ import java.util.Random
  * 2.82: **الخادم شاهد قبل البحث** (فكرة 2) — مرة كل 6 ساعات لكل شبكة: هل الطلب بيوصل للخادم والرد بيتحجب، ولا مابيوصلش؟
  *       و**منافذ مباشرة بديلة لـ Reality** (2053 2083 2087 2096 من setup-cf-ports.sh، و5228 5223 993 995 465 587 8883 من
  *       server/direct-ports.sh لو اتشغّل) — بفحص منفذ رخيص الأول، فالمنفذ المقفول مابيكلّفش.
- * 2.83 (طلبات علي): (1) **الصيّاد والاتصال مع بعض** — الصيّاد مابيقفلش الـ VPN (التطبيق مستثنى منه، فتجاربه بتطلع على الشبكة
+ * 2.83 (طلبات علي): (1) **مستكشف المسارات والاتصال مع بعض** — مستكشف المسارات مابيقفلش الـ VPN (التطبيق مستثنى منه، فتجاربه بتطلع على الشبكة
  *       الحقيقية، وكل تجربة ليها منفذ وملفات لوحدها). (2) **عدّاد للانتظار + «ابحث الآن»** ([searchNow]) وانتظار أقصر
  *       (2 ← 5 ← 15 دقيقة)، وبيصحى لوحده لو الشبكة اتغيّرت أو Cloudflare رجع يفتح. (3) **GooseRelay بدري** (مع أول دايرة)،
  *       و**سبب التخطّي ظاهر**. (4) **عنوان ناجح = تركيبة واحدة** — أول تركيبة تنجح على عنوان Cloudflare بتقفله في البحث على
  *       الشبكة دي، والنسخ الاحتياطي من عناوين تانية بس (ومفيش نسخ احتياطي بأسماء تمويه لـ UDP).
  * 2.84 (Rust — خطة علي): **فحص TLS** — قبل الجولة، محرك الفحص بيعمل مصافحة TLS خام باسمنا على كل عناوين Cloudflare في
  *       الجولة مرة واحدة (48 مع بعض)، واللي مابيوصلش بيتشال قبل ما ياخد دوره (وبصمته بتتسجّل، واللي اتقطع عند الاسم بيروح
- *       للحيل). **فحص QUIC** — منافذ Hysteria2 (الأساسي و53 و80 و8080 وعيّنة من نطاق التنقّل) بتتفحص بحزمة QUIC صغيرة
+ *       للتقنيات). **فحص QUIC** — منافذ Hysteria2 (الأساسي و53 و80 و8080 وعيّنة من نطاق التنقّل) بتتفحص بحزمة QUIC صغيرة
  *       قبل المحرّك الكامل: اللي بيرد يتقدّم، واللي مابيردّش يتأخر (مابيتشالش).
  * 2.86: Hysteria2 بيتجرّب كمان على UDP 80 و8080 (الخادم بيحوّلهم لـ 443).
- * 2.89 (من تقرير فودافون 2026-12-16 — الصيّاد قال «Cloudflare مغلق» والـ VPN اتصل عبر Cloudflare بعدها بدقيقة):
+ * 2.89 (من تقرير فودافون 2026-12-16 — مستكشف المسارات قال «Cloudflare مغلق» والـ VPN اتصل عبر Cloudflare بعدها بدقيقة):
  *       (1) حكم «Cloudflare مغلق» بيتشال فوراً لو أي اتصال عبر Cloudflare نجح ([cfWorks] — من الـ VPN أو من تجربة)، ومابيتحكمش
  *       بيه غير بعد تأكيد تاني بعد دقيقتين (وبفحص TLS باسمنا لو محرك الفحص موجود). (2) الفحص السريع: لو كل الطرق فشلت مع بعض
  *       = عطل شبكة لحظي — مابيتسجّلش «توقفت» لحد، وإعادة بعد دقيقة. (3) «فحص هادي» على داتا الموبايل (توازي أقل، وفاصل بين
  *       الدفعات، ومن غير عناوين إضافية في فحص المنافذ). وكل قفلة/فتحة لـ Cloudflare بتتسجّل بالوقت ([cfFlips]).
  *       (4) «عنوان ناجح = تركيبة واحدة» للمباشر كمان: Reality أو Hysteria2 شغّال على عنوان الخادم ← باقي منافذه مابتتجرّبش
- *       لحد ما يقف. (5) «كفاية كده»: 3 أنواع طرق شغّالة على الشبكة (Cloudflare والمباشر وUDP…) ← الصيّاد يستنى 30 دقيقة
+ *       لحد ما يقف. (5) «كفاية كده»: 3 أنواع طرق شغّالة على الشبكة (Cloudflare والمباشر وUDP…) ← مستكشف المسارات يستنى 30 دقيقة
  *       ويتأكد منها بس.
  * 2.99.52: **السباق** ([RaceRun]) مكان الدفعات: كل الأشكال مع بعض (8 حارات على الداتا)، والميتة بتتعرف في 3 ثواني بدل 24. أول جولة
  *       ([Racer.opening]) = اللي اشتغل قبل كده + كل أشكال الطريق المباشر + عناوين Cloudflare جديدة ([CfDeep])، والترتيب من
@@ -123,7 +123,7 @@ object ConnectionHunter {
         val error: String? = null,
         /** نتيجة فحص المنافذ قبل الجولة (سطر للعرض) */
         val preCheck: String = "",
-        /** 2.70: سطر أدوات الصيّاد (الشبكة والسيرفر واللي اتأخر) */
+        /** 2.70: سطر أدوات مستكشف المسارات (الشبكة والسيرفر واللي اتأخر) */
         val tools: String = "",
         /** 2.72: التأكيد الشغّال دلوقتي (المرحلة 4) */
         val verify: Verify? = null,
@@ -156,12 +156,12 @@ object ConnectionHunter {
         val waitWhy: String = "",
         /** 2.83: سبب التخطّي في الجولة للعرض */
         val skipped: String = "",
-        /** 2.99.31: سطر «عقل الصيّاد» للعرض (اتعلّم من كام تجربة، أوضح إشارة، تغيّر الحجب، وقف الجولة بدري) */
+        /** 2.99.31: سطر «عقل مستكشف المسارات» للعرض (اتعلّم من كام تجربة، أوضح إشارة، تغيّر الحجب، وقف الجولة بدري) */
         val brain: String = "",
         /** 2.99.50: سطر «المحقّق» (نوع الحجب على الشبكة دي)، وتفاصيله لزرار ⓘ */
         val detective: String = "",
         val detectiveMore: String = "",
-        /** 2.99.53: أول طريقة شغّالة اتأكد منها في البحث ده (محفوظة وردّت، أو جديدة واتأكدت) — زرار «اتصل» بعد ما الصيّاد يقف */
+        /** 2.99.53: أول طريقة شغّالة اتأكد منها في البحث ده (محفوظة وردّت، أو جديدة واتأكدت) — زرار «اتصل» بعد ما مستكشف المسارات يقف */
         val ready: ServerProfile? = null
     )
 
@@ -252,24 +252,24 @@ object ConnectionHunter {
     /** UPGRADE (2.79): المصافحة عدّت باسمنا والخادم ماكمّلش — قرّب جداً (مش فلتر بالاسم) */
     private enum class Outcome { PORT, HANDSHAKE, UPGRADE, FULL, WIN }
 
-    /** حيل TLS لتركيبة اتقطعت عند المصافحة */
+    /** تقنيات TLS لتركيبة اتقطعت عند المصافحة */
     private fun trickVariants(c: Cand): List<Cand> = listOf(
-        Cand(c.base, c.profile.copy(vFragment = true), "${c.label} · Fragment", "حيلة TLS", false, c.host, c.port, trick = true),
-        Cand(c.base, c.profile.copy(vFragment = true, vSniMixed = true), "${c.label} · Fragment + SNI مختلط", "حيلة TLS", false, c.host, c.port, trick = true),
-        Cand(c.base, c.profile.copy(vFp = "randomized"), "${c.label} · بصمة عشوائية", "حيلة TLS", false, c.host, c.port, trick = true)
+        Cand(c.base, c.profile.copy(vFragment = true), "${c.label} · Fragment", "تقنية TLS", false, c.host, c.port, trick = true),
+        Cand(c.base, c.profile.copy(vFragment = true, vSniMixed = true), "${c.label} · Fragment + SNI مختلط", "تقنية TLS", false, c.host, c.port, trick = true),
+        Cand(c.base, c.profile.copy(vFp = "randomized"), "${c.label} · بصمة عشوائية", "تقنية TLS", false, c.host, c.port, trick = true)
     ) + (
-        // 2.99.36 (أدوات الصيّاد): أشكال تقسيم أكتر — العقل بيعرف لوحده أنهي بيعدّي على كل شبكة
+        // 2.99.36 (أدوات مستكشف المسارات): أشكال تقسيم أكتر — العقل بيعرف لوحده أنهي بيعدّي على كل شبكة
         TlsTricks.FRAG_MODES.keys.map { m ->
-            Cand(c.base, c.profile.copy(vFragment = true, vFragMode = m), "${c.label} · Fragment ($m)", "حيلة TLS", false, c.host, c.port, trick = true)
+            Cand(c.base, c.profile.copy(vFragment = true, vFragMode = m), "${c.label} · Fragment ($m)", "تقنية TLS", false, c.host, c.port, trick = true)
         } +
         // ECH: Cloudflare بس (الاسم الحقيقي بيتشفّر جوه اسم Cloudflare العام)
-        listOfNotNull(Cand(c.base, c.profile.copy(vEch = true), "${c.label} · ECH", "حيلة TLS", false, c.host, c.port, trick = true)
+        listOfNotNull(Cand(c.base, c.profile.copy(vEch = true), "${c.label} · ECH", "تقنية TLS", false, c.host, c.port, trick = true)
             .takeIf { c.cf && c.profile.vSecurity.equals("tls", true) && !isH3(c.profile) })
     )
 
     /**
      * 2.99.8: XHTTP على HTTP/3 عبر Cloudflare — QUIC بشكل Chrome على UDP (زي Hysteria2) بس لعنوان Cloudflare. Cloudflare بيسمع
-     * QUIC على 443 بس، وحيل TLS (Fragment / SNI مختلط) بتاعة TCP مالهاش معنى هنا، ولو UDP مقفول على الشبكة بتستنى زي Hysteria2
+     * QUIC على 443 بس، وتقنيات TLS (Fragment / SNI مختلط) بتاعة TCP مالهاش معنى هنا، ولو UDP مقفول على الشبكة بتستنى زي Hysteria2
      */
     private fun isH3(p: ServerProfile) = p.vNetwork == "xhttp" && p.vAlpn.trim() == "h3"
 
@@ -282,11 +282,11 @@ object ConnectionHunter {
     private val AWG_NAMES = listOf("yt3.ggpht.com", "i.ytimg.com", "www.youtube.com", "s.ytimg.com")
     private val HY_SNIS = listOf("www.youtube.com", "yt3.ggpht.com", "s.ytimg.com", "i.ytimg.com")
 
-    /** الطرق اللي الصيّاد يقدر يدوّر لها في الإصدار ده */
+    /** الطرق اللي مستكشف المسارات يقدر يدوّر لها في الإصدار ده */
     fun eligible(p: ServerProfile): Boolean = !p.name.startsWith(HUNTER_PREFIX) &&
         (isCf(p) || p.protocol.isHysteria || p.protocol.isAwg || p.protocol.isGoose || isDirectTcp(p))
 
-    /** 2.75.2: طرق TCP مباشرة للخادم (Reality وSSH-TLS) — كانت موجودة على الخادم والصيّاد مش شايفها */
+    /** 2.75.2: طرق TCP مباشرة للخادم (Reality وSSH-TLS) — كانت موجودة على الخادم ومستكشف المسارات مش شايفها */
     private fun isDirectTcp(p: ServerProfile) =
         (p.protocol.isXray && p.vSecurity.equals("reality", true)) || p.protocol == ProtocolType.SSH_TLS
 
@@ -303,8 +303,8 @@ object ConnectionHunter {
      * لازم تكون متصل. بترجع null لو بدأت، أو سبب لو ماينفعش.
      */
     fun runAfterWin(ctx: Context): String? {
-        val w = lastWin ?: return "لا يوجد نجاح حديث للصيّاد"
-        if (isRunning()) return "انتظر حتى يتوقف الصيّاد"
+        val w = lastWin ?: return "لا يوجد نجاح حديث لمستكشف المسارات"
+        if (isRunning()) return "انتظر حتى يتوقف مستكشف المسارات"
         if (!vpnConnected()) return "اتصل أولاً ثم أعد المحاولة"
         val app = ctx.applicationContext
         val group = ServerGroups.group(ProfileStore.get(app).profiles.value, CredentialsRepository(app).loadAll())
@@ -330,7 +330,7 @@ object ConnectionHunter {
         }.distinctBy { ComboLife.sig(it) }
     }
 
-    /** السيرفر اللي الطريقة دي تبعه (لو الصيّاد يقدر يشتغل عليه) */
+    /** السيرفر اللي الطريقة دي تبعه (لو مستكشف المسارات يقدر يشتغل عليه) */
     fun serverKeyFor(ctx: Context, profileId: String): String? {
         val app = ctx.applicationContext
         return ServerGroups.group(ProfileStore.get(app).profiles.value, CredentialsRepository(app).loadAll())
@@ -339,11 +339,11 @@ object ConnectionHunter {
 
     @Volatile private var wantLink = false
 
-    /** 2.99.52: من **زر الاتصال** (مش من كارت الصيّاد): يتصل على أول طريقة تردّ، والتأكيد والبحث يكمّلوا وانت متصل ([HuntLink]) */
+    /** 2.99.52: من **زر الاتصال** (مش من كارت مستكشف المسارات): يتصل على أول طريقة تردّ، والتأكيد والبحث يكمّلوا وانت متصل ([HuntLink]) */
     @Synchronized
     fun startAndConnect(ctx: Context, serverKey: String, blocked: Boolean = false) { wantLink = true; try { start(ctx, serverKey, blocked = blocked) } finally { wantLink = false } }
 
-    /** أول سيرفر يقدر الصيّاد يشتغل عليه */
+    /** أول سيرفر يقدر مستكشف المسارات يشتغل عليه */
     fun firstHuntable(ctx: Context): String? {
         val app = ctx.applicationContext
         return ServerGroups.group(ProfileStore.get(app).profiles.value, CredentialsRepository(app).loadAll())
@@ -356,8 +356,8 @@ object ConnectionHunter {
     }
 
     /**
-     * [budgetBytes]: كل قد إيه يطلع إشعار الاستهلاك (2.73: الصيّاد مابيقفش عنده).
-     * [blocked] = الواي فاي ده فيه حجب فعلاً (صيّاد السرعة مالقاش حاجة) ← صيد الحجب نفسه، مش التحويل لصيّاد السرعة
+     * [budgetBytes]: كل قد إيه يطلع إشعار الاستهلاك (2.73: مستكشف المسارات مابيقفش عنده).
+     * [blocked] = الواي فاي ده فيه حجب فعلاً (مستكشف السرعة مالقاش حاجة) ← استكشاف الحجب نفسه، مش التحويل لمستكشف السرعة
      * [fresh] (2.99.53) = المستخدم طلب طرق **جديدة** بالذات ← الدواير بتكمّل حتى لو طريقة محفوظة ردّت. من غيرها بيقف عندها (problems.md #107)
      */
     fun start(ctx: Context, serverKey: String, budgetBytes: Long = BUDGET_BYTES, blocked: Boolean = false, fresh: Boolean = false) {
@@ -377,7 +377,7 @@ object ConnectionHunter {
             try { hunt(app, serverKey, carried + budgetBytes, link, fresh) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
-                AppLog.e("Hunter", "الصيّاد انقطع", e)
+                AppLog.e("Hunter", "مستكشف المسارات انقطع", e)
                 _state.value = _state.value.copy(running = false, error = e.message ?: e.toString())
             }
             finally { saveBrain(app); runCatching { NetworkMemory.current(app).first.let { account(app, it); HuntLog.end(app, HuntLog.live.value.net.ifBlank { it }) } } }
@@ -389,7 +389,7 @@ object ConnectionHunter {
     private fun push(a: Attempt) = update { s -> s.copy(recent = (listOf(a) + s.recent).take(6)) }
 
     private suspend fun hunt(app: Context, serverKey: String, budget: Long, wantLink: Boolean, fresh: Boolean) {
-        // 2.83: مابنقفلش الـ VPN — التطبيق مستثنى منه، فتجارب الصيّاد بتطلع على الشبكة الحقيقية حتى والمستخدم متصل
+        // 2.83: مابنقفلش الـ VPN — التطبيق مستثنى منه، فتجارب مستكشف المسارات بتطلع على الشبكة الحقيقية حتى والمستخدم متصل
         val store = ProfileStore.get(app)
         val group = ServerGroups.group(store.profiles.value, CredentialsRepository(app).loadAll())
             .firstOrNull { it.key == serverKey }
@@ -398,16 +398,16 @@ object ConnectionHunter {
         val bases = keyBases.ifEmpty { group?.profiles.orEmpty().filter(::eligible) }
         if (keyBases.isNotEmpty()) AppLog.i("Hunter", "الطرق الأساس من مفاتيح «خادمي»: ${keyBases.size}")
         if (bases.isEmpty() || group == null) {
-            update { it.copy(running = false, error = "لا توجد طريقة يستطيع الصيّاد تجربتها لهذا الخادم. اربط خادمك من «خادمي والصيّاد» ثم اجلب الطرق.") }
+            update { it.copy(running = false, error = "لا توجد طريقة يستطيع مستكشف المسارات تجربتها لهذا الخادم. اربط خادمك من «خادمي ومستكشف المسارات» ثم اجلب الطرق.") }
             return
         }
-        AppLog.i("Hunter", "بدأ الصيّاد لـ ${group.name}: ${bases.size} طريقة أساس")
-        // 2.99.39 (قرار علي: «مش عاوز الصيّاد يشتغل غير لما أنا أشغّله»): بيقف لوحده — لقى طرق، أو اتصلت، أو خلصت الدواير
+        AppLog.i("Hunter", "بدأ مستكشف المسارات لـ ${group.name}: ${bases.size} طريقة أساس")
+        // 2.99.39 (قرار علي: «مش عاوز مستكشف المسارات يشتغل غير لما أنا أشغّله»): بيقف لوحده — لقى طرق، أو اتصلت، أو خلصت الدواير
         val startedConnected = vpnConnected()
         val link = if (wantLink) HuntLink(app) { NetworkMemory.current(app).first } else null
         fun connectedSinceStart() = !startedConnected && vpnConnected() && link?.active != true
         fun finish(msg: String) {
-            AppLog.i("Hunter", "توقّف الصيّاد: $msg")
+            AppLog.i("Hunter", "توقّف مستكشف المسارات: $msg")
             update { it.copy(running = false, status = msg) }
         }
         // IP السيرفر: من ملف السيرفر، أو من عنوان Hysteria2/AmneziaWG (دول بيروحوا للسيرفر مباشرة) — في الذاكرة بس
@@ -435,7 +435,7 @@ object ConnectionHunter {
         var racer: Racer? = null
         var resumed = false
         while (currentCoroutineContext().isActive) {
-            if (connectedSinceStart()) { finish("تم الاتصال — توقّف الصيّاد"); return }
+            if (connectedSinceStart()) { finish("تم الاتصال — توقّف مستكشف المسارات"); return }
             if (!online(app)) {
                 update { it.copy(status = "لا يوجد اتصال بالإنترنت — في الانتظار") }
                 delay(2_000); continue
@@ -450,12 +450,12 @@ object ConnectionHunter {
                 update { it.copy(traits = "", nearMiss = 0, detective = "", detectiveMore = "", ready = null) }
             }
             account(app, netKey)
-            // 2.77: الحد اليومي لكل شبكة (2.99.52: 300 ميجا) — بعده الصيّاد بيستنى لحد بكرة أو لما الشبكة تتغيّر
+            // 2.77: الحد اليومي لكل شبكة (2.99.52: 300 ميجا) — بعده مستكشف المسارات بيستنى لحد بكرة أو لما الشبكة تتغيّر
             if (HuntRings.overBudget(app, netKey)) {
                 val mb = HuntRings.DAY_BUDGET / (1024 * 1024)
                 update { it.copy(net = netLabel, ring = "", dayBytes = HuntRings.spentToday(app, netKey),
                     status = "بلغ البحث على $netLabel حد $mb ميغابايت لهذا اليوم — يُستأنف غداً أو عند تغيّر الشبكة") }
-                finish("بلغ البحث على $netLabel حد $mb ميغابايت لهذا اليوم — توقّف الصيّاد")
+                finish("بلغ البحث على $netLabel حد $mb ميغابايت لهذا اليوم — توقّف مستكشف المسارات")
                 return
             }
             val bytes0 = _state.value.bytes
@@ -479,7 +479,7 @@ object ConnectionHunter {
                     account(app, netKey)
                     if (end == RaceRun.End.DONE) HuntRings.markOpened(app, netKey)
                     if (end == RaceRun.End.NO_INTERNET) {
-                        if (!waitInternet(app, netKey, netLabel)) { finish("لا يوجد اتصال بالإنترنت على $netLabel — توقّف الصيّاد"); return }
+                        if (!waitInternet(app, netKey, netLabel)) { finish("لا يوجد اتصال بالإنترنت على $netLabel — توقّف مستكشف المسارات"); return }
                         round = 0; continue
                     }
                     // الشبكة غابت لحظة والسباق وقف في نصه: لما ترجع نبدأه من الأول، مش نعدّي للدواير من غيره
@@ -487,14 +487,14 @@ object ConnectionHunter {
                     if (end == RaceRun.End.STOPPED) continue   // اتصل، أو الشبكة اتغيّرت، أو كفاية — أول الدايرة بتقرّر
                     val total = _state.value.found.size
                     if (total > 0) {
-                        finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «طرقي»)")
+                        finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف مستكشف المسارات (تجدها في «طرقي»)")
                         return
                     }
                     // 2.99.53 (#107): طريقة محفوظة ردّت رد حقيقي = المستخدم عنده طريق شغّال. قبلها كان بيلف على كل الدواير (في المعمل 5–6 دقايق)
                     // ويقول «دون طرق جديدة» من غير ما يذكرها
                     val works = racer!!.oldWorking()
                     if (works.isNotEmpty() && !fresh) {
-                        finish("تعمل الآن على $netLabel: ${works.joinToString(" و")} — توقّف الصيّاد")
+                        finish("تعمل الآن على $netLabel: ${works.joinToString(" و")} — توقّف مستكشف المسارات")
                         return
                     }
                     if (racer!!.serverDown) {
@@ -538,7 +538,7 @@ object ConnectionHunter {
             if (fams.size >= ENOUGH_FAMILIES || race.enough) {
                 val names = fams.joinToString(" و") { FAMILY_NAMES[it] ?: it }
                 update { it.copy(net = netLabel, round = round, status = "على $netLabel تعمل $names — يكفي؛ يتأكد منها كل 30 دقيقة") }
-                finish("على $netLabel تعمل $names — يكفي، توقّف الصيّاد")
+                finish("على $netLabel تعمل $names — يكفي، توقّف مستكشف المسارات")
                 return
             }
             // الخطوة الأولى: فحص المنافذ على الشبكة دي (رخيص — أقل من 10 كيلو)
@@ -669,11 +669,11 @@ object ConnectionHunter {
                 return end == RaceRun.End.STOPPED
             }
             if (runList(cands)) continue
-            // حيل TLS على أول 6 تركيبات اتقطعت عند المصافحة
+            // تقنيات TLS على أول 6 تركيبات اتقطعت عند المصافحة
             if (blocked.isNotEmpty()) {
                 val tricks = blocked.take(6).flatMap(::trickVariants).filter { key(it) !in triedThisNet && !skipped(it, known, winHosts) }
                 if (tricks.isNotEmpty()) {
-                    update { it.copy(status = "تنقطع المصافحة — جارٍ تجربة حيل TLS (${tricks.size})") }
+                    update { it.copy(status = "تنقطع المصافحة — جارٍ تجربة تقنيات TLS (${tricks.size})") }
                     AppLog.i("Hunter", "${blocked.size} تركيبة انقطعت عند المصافحة — تجربة Fragment وSNI المختلط والبصمة العشوائية")
                     if (runList(tricks)) continue
                 }
@@ -683,7 +683,7 @@ object ConnectionHunter {
                 udpDead = true
                 AppLog.i("Hunter", "الجولة $round: فشلت جميع تجارب UDP ($udpTried) — ستُجرَّب Hysteria2 وAWG كل $UDP_EVERY جولات")
             }
-            // 2.79: بصمة الحجب + فلتر بالاسم ← حيل TLS بدري لمدة 6 ساعات
+            // 2.79: بصمة الحجب + فلتر بالاسم ← تقنيات TLS بدري لمدة 6 ساعات
             val wc = whyCount.toMap()
             val sniFails = (wc[AddressPool.Why.TLS_RESET] ?: 0) + (wc[AddressPool.Why.TLS_TIMEOUT] ?: 0)
             val stage2 = sniFails + (wc[AddressPool.Why.NO_UPGRADE] ?: 0) + (wc[AddressPool.Why.TLS_CERT] ?: 0)
@@ -715,14 +715,14 @@ object ConnectionHunter {
             // 2.99.39 (قرار علي): مفيش «بحث على فترات» — لقى طرق ← يقف؛ خلصت الدواير (جولة البحث الواسع) ← يقف
             val total = _state.value.found.size
             if (foundNow > 0 || total > 0) {
-                finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف الصيّاد (تجدها في «طرقي»)")
+                finish("وُجدت $total ${if (total == 1) "طريقة جديدة" else "طرق جديدة"} على $netLabel — توقّف مستكشف المسارات (تجدها في «طرقي»)")
                 return
             }
             if (wide) {
                 // 2.99.53: بحث عن الجديد بالذات ومالقاش — اللي شغّال أصلاً يتقال برضه (2.99.72: ولو السباق ماتعادش، من «الطرق المجرَّبة»)
                 val works = racer?.oldWorking().orEmpty().ifEmpty { if (!resumed) emptyList() else
                     TriedMethods.load(app).filter { it.netKey == netKey && it.live() }.map { ComboLife.routeLabel(it.profile) }.distinct() }
-                finish("انتهت كل المجموعات على $netLabel دون طرق جديدة — توقّف الصيّاد. " +
+                finish("انتهت كل المجموعات على $netLabel دون طرق جديدة — توقّف مستكشف المسارات. " +
                     if (works.isEmpty()) "شغّله ثانيةً لتبدأ من جديد" else "ما زالت تعمل: ${works.joinToString(" و")}")
                 return
             }
@@ -740,7 +740,7 @@ object ConnectionHunter {
     // ---------- 2.99.52: السباق ----------
 
     /**
-     * صيد شبكة واحدة بـ [RaceRun]: حارات كتير مع بعض بدل دفعات من 2، والنتايج بتروح لنفس الذاكرة القديمة (العقل، الدرجات، الدفتر، التوأم).
+     * استكشاف شبكة واحدة بـ [RaceRun]: حارات كتير مع بعض بدل دفعات من 2، والنتايج بتروح لنفس الذاكرة القديمة (العقل، الدرجات، الدفتر، التوأم).
      * اللي بيعدّي طلب حقيقي بيتسجّل «تعمل الآن» **فوراً** (تقدر تتصل بيه)، والتأكيد الطويل بيكمّل جنب السباق على الأنواع التانية.
      */
     private class Racer(private val app: Context, private val group: ServerGroup, private val netKey: String, private val netLabel: String,
@@ -849,7 +849,7 @@ object ConnectionHunter {
             sp(app).edit().putString("pre_$netKey", JSONObject().put("at", System.currentTimeMillis()).put("cfBlocked", true).toString()).apply()
         }
 
-        /** اللي اشتغل قبل كده: لسه شغّال هنا ولا وقف (مش نجاح جديد للصيّاد) */
+        /** اللي اشتغل قبل كده: لسه شغّال هنا ولا وقف (مش نجاح جديد لمستكشف المسارات) */
         private fun keepOlds() {
             val done = olds.map { (id, ok) -> cands.getValue(id).profile to ok }
             done.filter { !it.second }.forEach { (p, _) -> TriedMethods.markCheck(app, p, netKey, netLabel, false) }
@@ -1154,13 +1154,13 @@ object ConnectionHunter {
     }
 
     private fun table(app: Context): Twin.Table = twinTable ?: runCatching { Twin.parse(app.assets.open("twin.tsv").bufferedReader().use { it.readText() }) }
-        .onFailure { AppLog.w("Hunter", "التوأم: تعذّرت قراءة الجدول — يكمل الصيّاد من غيره", it) }
+        .onFailure { AppLog.w("Hunter", "التوأم: تعذّرت قراءة الجدول — يكمل مستكشف المسارات من غيره", it) }
         .getOrElse { Twin.Table(1, emptyList(), emptyList()) }.also { twinTable = it }
 
     /** النت نفسه واقع: سؤال صغير كل كام ثانية، ويكمّل أول ما يرجع. false = فات [OFFLINE_MS] */
     private suspend fun waitInternet(app: Context, netKey: String, netLabel: String): Boolean {
         update { it.copy(net = netLabel, status = "لا إنترنت على $netLabel الآن — يكمل البحث فور عودته", detective = "التشخيص الذاتي: لا إنترنت على هذه الشبكة الآن") }
-        AppLog.w("Hunter", "لا يردّ أي عنوان على $netLabel — الإنترنت نفسه متوقف، والصيّاد ينتظر عودته")
+        AppLog.w("Hunter", "لا يردّ أي عنوان على $netLabel — الإنترنت نفسه متوقف، ومستكشف المسارات ينتظر عودته")
         val t0 = System.currentTimeMillis(); var gap = 1500L
         while (System.currentTimeMillis() - t0 < OFFLINE_MS) {
             delay(gap); gap = (gap * 3 / 2).coerceAtMost(10_000)
@@ -1180,7 +1180,7 @@ object ConnectionHunter {
         if (b > accounted) { HuntRings.spend(app, netKey, b - accounted); accounted = b; _state.value = _state.value.copy(dayBytes = HuntRings.spentToday(app, netKey)) }
     }
 
-    // ---------- 2.99.31: عقل الصيّاد (HunterBrain — docs/hunter-brain.md) ----------
+    // ---------- 2.99.31: عقل مستكشف المسارات (HunterBrain — docs/hunter-brain.md) ----------
 
     @Volatile private var brainObj: HunterBrain? = null
     /** فشل الوصول بيستنى لآخر الجولة (لو مفيش حاجة وصلت خالص يبقى النت نفسه واقف — مابنتعلّمش منه) */
@@ -1216,7 +1216,7 @@ object ConnectionHunter {
         }.onFailure { AppLog.w("Hunter", "العقل: تعذّر حفظ ذاكرته", it) }
     }
 
-    /** التركيبة بعيون العقل: النوع، العنوان، المنفذ، الحيلة، الاسم، المصدر، والمراحل اللي بتعدّيها فعلاً في [tryCand] */
+    /** التركيبة بعيون العقل: النوع، العنوان، المنفذ، التقنية، الاسم، المصدر، والمراحل اللي بتعدّيها فعلاً في [tryCand] */
     private fun armOf(c: Cand): HunterBrain.Arm {
         val p = c.profile
         val fam = when {
@@ -1472,7 +1472,7 @@ object ConnectionHunter {
 
     /**
      * 2.79: ترتيب بعيّنة من درجات [HuntOdds] (بتتحسب مرة واحدة لكل تركيبة قبل الترتيب).
-     * Cloudflare: العنوان × المنفذ × الحيلة، والعنصر الجديد بيبدأ من درجة على حسب مصدره. UDP: اسم التمويه. الباقي: 0.5.
+     * Cloudflare: العنوان × المنفذ × التقنية، والعنصر الجديد بيبدأ من درجة على حسب مصدره. UDP: اسم التمويه. الباقي: 0.5.
      */
     private fun byOdds(app: Context, netKey: String, list: List<Cand>, rnd: Random): List<Cand> {
         if (list.size < 2) return list
@@ -1561,7 +1561,7 @@ object ConnectionHunter {
         AddressPool.Why.OTHER -> "سبب آخر"
     }
 
-    /** سطر بصمة الحجب: أكتر 3 أسباب + معناها واللي الصيّاد بيعمله + الانقطاع في التأكيد */
+    /** سطر بصمة الحجب: أكتر 3 أسباب + معناها واللي مستكشف المسارات بيعمله + الانقطاع في التأكيد */
     private fun traitsLine(): String {
         val m = whyCount.toMap()
         if (m.isEmpty() && dropSecs.isEmpty() && witnessNote.isBlank()) return ""
@@ -1573,7 +1573,7 @@ object ConnectionHunter {
         val mx = maxOf(sni, ip, rej, up)
         val hint = when {
             mx == 0 -> ""
-            sni == mx -> "الشبكة تفلتر باسم الموقع — تُجرَّب حيل TLS أولاً"
+            sni == mx -> "الشبكة تفلتر باسم الموقع — تُجرَّب تقنيات TLS أولاً"
             up == mx -> "العناوين تصل والخادم لا يكمل — يُجرَّب نقل أو منفذ آخر على العنوان نفسه"
             rej == mx -> "الشبكة ترفض المنافذ — تُبدَّل المنافذ"
             else -> "الشبكة تحجب العناوين نفسها — تُبدَّل العناوين والنطاقات"
@@ -1602,7 +1602,7 @@ object ConnectionHunter {
         val on = try {
             Investigator.beforeHunt(app, group, bases, netKey, serverIp, changed) { if (NetworkMemory.current(app).first == netKey) show() }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (e: Exception) { AppLog.w("Hunter", "المحقّق: تعذّر العمل — يكمل الصيّاد كالمعتاد", e); false }
+        } catch (e: Exception) { AppLog.w("Hunter", "المحقّق: تعذّر العمل — يكمل مستكشف المسارات كالمعتاد", e); false }
         if (on) {
             Investigator.last(app, netKey)?.takeIf { it.at >= t0 }?.let { f -> update { it.copy(bytes = it.bytes + (f.kb * 1024).toLong()) } }
             show()
@@ -1618,7 +1618,7 @@ object ConnectionHunter {
         twin = runCatching {
             val t = twinTable ?: Twin.parse(app.assets.open("twin.tsv").bufferedReader().use { it.readText() }).also { twinTable = it }
             Twin.belief(t, v)
-        }.onFailure { AppLog.w("Hunter", "التوأم: تعذّرت قراءة الجدول — يكمل الصيّاد بترتيب المحقّق", it) }.getOrNull()
+        }.onFailure { AppLog.w("Hunter", "التوأم: تعذّرت قراءة الجدول — يكمل مستكشف المسارات بترتيب المحقّق", it) }.getOrNull()
         twin?.let { b -> twinTries.forEach { (m, r) -> r.forEach { b.see(m, it == '✓') } } }
     }
 
@@ -1756,7 +1756,7 @@ object ConnectionHunter {
 
     /**
      * 2.79: نسخ من محاولة قرّبت، كل نسخة متغيّر فيها حاجة واحدة: منفذ تاني من نفس النوع، أو طريقة تانية (نقل أو بروتوكول)
-     * على نفس العنوان والمنفذ، أو حيل TLS.
+     * على نفس العنوان والمنفذ، أو تقنيات TLS.
      */
     private fun mutate(app: Context, c: Cand, bases: List<ServerProfile>, netKey: String): List<Cand> {
         val out = ArrayList<Cand>()
@@ -1849,12 +1849,12 @@ object ConnectionHunter {
                 }
                 udp += Cand(b, b, "AmneziaWG · ${b.awgI1Mode}", "إعداد الطريقة", false)
             }
-            // DNSTT اتقفل على السيرفر ومنفذه راح لـ Hysteria2 (2026-12-14) — الصيّاد مابيجرّبهوش
+            // DNSTT اتقفل على السيرفر ومنفذه راح لـ Hysteria2 (2026-12-14) — مستكشف المسارات مابيجرّبهوش
             // 2.75.2: TCP مباشر للخادم — مرحلة 3 على طول
             isDirectTcp(b) -> direct += directCands(b)
         }
         // الترتيب: اللي نجح هنا ← أول 8 من Cloudflare ← UDP (Hysteria2/AWG) ← باقي Cloudflare ← DNSTT وGoose
-        // 2.75: أي تركيبة ليها سجل (بصمة معروفة) بتتخطّى — الصيّاد بيدوّر على الجديد بس
+        // 2.75: أي تركيبة ليها سجل (بصمة معروفة) بتتخطّى — مستكشف المسارات بيدوّر على الجديد بس
         val fresh = { l: List<Cand> -> l.filter { key(it) !in tried && !skipped(it, known, winHosts) } }
         // 2.79: الترتيب بعيّنة من درجة كل عنوان ومنفذ (اللي قرّب ينجح الأول، والجديد بعشوائية)
         val cfF = byOdds(app, netKey, fresh(cf), rnd)
@@ -1866,9 +1866,9 @@ object ConnectionHunter {
             (qk[c.profile.hyPort] == false && InvestigatorRules.rank(verdict, wayOf(c.profile)) != 0))) || (c.base.protocol.isAwg && "awg" in later)
         val udpF = if (includeUdp) byOdds(app, netKey, fresh(udp), rnd) else emptyList()
         val udpEarly = udpF.filterNot(::lateUdp); val udpLate = udpF.filter(::lateUdp)
-        // فلتر أسماء (SNI) على الشبكة: حيل TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
+        // فلتر أسماء (SNI) على الشبكة: تقنيات TLS على أول 3 عناوين Cloudflare على طول بدل ما نستنى المصافحة تتقطع
         val sniTricks = if (HunterTools.netResult(app, netKey)?.optString("sni") == "FAIL" || HunterTools.tlsBlocked(app, netKey) ||
-            sniFilter(app, netKey) || CensorLocator.nameFilter(app, netKey) || InvestigatorRules.nameFilter(verdict))   // 2.99.36: محدِّد الرقيب
+            sniFilter(app, netKey) || CensorLocator.nameFilter(app, netKey) || InvestigatorRules.nameFilter(verdict))   // 2.99.36: مكان الحجب
             cfF.filter { it.base.vSecurity.equals("tls", true) }.take(3).flatMap(::trickVariants).filter { key(it) !in tried && !skipped(it, known, winHosts) }
         else emptyList()
         val directF = fresh(direct)
@@ -2085,7 +2085,7 @@ object ConnectionHunter {
         }
     }
 
-    // ---------- 2.70: أدوات الصيّاد ----------
+    // ---------- 2.70: أدوات مستكشف المسارات ----------
 
     private val LATER_LABEL = mapOf("hy" to "Hysteria2", "hy53" to "UDP 53", "awg" to "AmneziaWG", "goose" to "GooseRelay", "cf" to "Cloudflare")
 
@@ -2103,7 +2103,7 @@ object ConnectionHunter {
     /**
      * بعد النجاح: يستنى الـ VPN يوصل (40 ثانية بالكتير)، و2.71: يستنى الاتصال يفضل واصل دقيقتين متواصلين
      * (لو وقع في النص الأدوات مابتشتغلش عشان ماتزحمش الاتصال وهو بيقوم)، وبعدين عناوين احتياطي + صحة السيرفر +
-     * السيرفر شاهد + iperf3. بيشتغل لوحده (مش جوه job الصيّاد) عشان الصيّاد خلص فعلاً.
+     * السيرفر شاهد + iperf3. بيشتغل لوحده (مش جوه job مستكشف المسارات) عشان مستكشف المسارات خلص فعلاً.
      */
     private fun afterWin(app: Context, group: com.redteam.snitunnel.profile.ServerGroup, c: Cand, netKey: String, serverIp: String,
                          stableSec: Int = STABLE_SEC) {
@@ -2134,7 +2134,7 @@ object ConnectionHunter {
         }
     }
 
-    /** 2.75 (3): طريقة جديدة عدّت التأكيد — بتتحفظ + إشعار، ويواصل الصيّاد البحث */
+    /** 2.75 (3): طريقة جديدة عدّت التأكيد — بتتحفظ + إشعار، ويواصل مستكشف المسارات البحث */
     private fun newFound(app: Context, serverKey: String, c: Cand, netKey: String, netLabel: String) {
         val credId = if (serverKey == ServerGroups.OTHER) c.base.credId else serverKey
         val p = c.profile.copy(credId = credId, backupAddresses = "")
@@ -2148,7 +2148,7 @@ object ConnectionHunter {
             val arr = JSONArray(); (listOf(e) + old.filterNot { it.optString("key") == key(c) }).take(8).forEach { arr.put(it) }
             sp(app).edit().putString("win_$netKey", arr.toString()).apply()
         }
-        AppLog.i("Hunter", "✨ طريقة جديدة على $netLabel: ${c.label} (${c.why}) — يواصل الصيّاد البحث")
+        AppLog.i("Hunter", "✨ طريقة جديدة على $netLabel: ${c.label} (${c.why}) — يواصل مستكشف المسارات البحث")
         val rl = ComboLife.routeLabel(c.profile)
         update { it.copy(found = it.found + rl, winner = rl, status = "✨ وُجدت طريقة جديدة: $rl — البحث مستمر عن طرق مختلفة") }
         runCatching {
@@ -2158,10 +2158,10 @@ object ConnectionHunter {
             val tap = com.redteam.snitunnel.vpn.HuntService.tap(app, 8)
             val n = _state.value.found.size
             val text = "$rl على $netLabel" + (if (ringName.isNotBlank()) " (من مجموعة: $ringName)" else "") +
-                ". محفوظة في «طرقي». الصيّاد مستمر في البحث عن طرق مختلفة."
+                ". محفوظة في «طرقي». مستكشف المسارات مستمر في البحث عن طرق مختلفة."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
-            nm.notify(4712, b.setContentTitle("الصيّاد وجد طريقة جديدة ($n)").setContentText(text)
+            nm.notify(4712, b.setContentTitle("مستكشف المسارات وجد طريقة جديدة ($n)").setContentText(text)
                 .setStyle(android.app.Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentIntent(tap).setAutoCancel(true).build())
         }
@@ -2172,17 +2172,17 @@ object ConnectionHunter {
     private const val ENOUGH_FAMILIES = 3
     private val FAMILY_NAMES = mapOf("cf" to "Cloudflare", "direct" to "المباشر", "udp" to "UDP", "goose" to "GooseRelay")
 
-    /** 2.73: إشعار الاستهلاك (بدل ما الصيّاد يقف عند الحد) */
+    /** 2.73: إشعار الاستهلاك (بدل ما مستكشف المسارات يقف عند الحد) */
     private fun notifyUsage(app: Context, mb: Long, netLabel: String) {
         runCatching {
             val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
                 nm.createNotificationChannel(android.app.NotificationChannel("hunter", "Hunter", android.app.NotificationManager.IMPORTANCE_LOW))
             val tap = com.redteam.snitunnel.vpn.HuntService.tap(app, 7)
-            val text = "استهلك الصيّاد $mb ميغابايت على $netLabel وما زال يبحث — اضغط الزر في التطبيق إن أردت إيقافه."
+            val text = "استهلك مستكشف المسارات $mb ميغابايت على $netLabel وما زال يبحث — اضغط الزر في التطبيق إن أردت إيقافه."
             val b = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.app.Notification.Builder(app, "hunter")
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(app)
-            nm.notify(4711, b.setContentTitle("الصيّاد: $mb ميغابايت").setContentText(text)
+            nm.notify(4711, b.setContentTitle("مستكشف المسارات: $mb ميغابايت").setContentText(text)
                 .setStyle(android.app.Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.stat_sys_download).setContentIntent(tap).setAutoCancel(true).build())
         }
@@ -2223,9 +2223,9 @@ object ConnectionHunter {
     @Volatile private var connSeenAt = 0L
 
     /**
-     * 2.95 (تصميم علي «زر الاتصال والصيّاد شغّال»): الـ VPN بيتصل دلوقتي ← الصيّاد يستنى قبل الدفعة الجاية عشان مايزاحمش
+     * 2.95 (تصميم علي «زر الاتصال ومستكشف المسارات شغّال»): الـ VPN بيتصل دلوقتي ← مستكشف المسارات يستنى قبل الدفعة الجاية عشان مايزاحمش
      * الاتصال على النت (خصوصاً الداتا). 60 ثانية بالكتير من أول ما شاف «جارٍ الاتصال» — لو الخدمة فضلت تعيد المحاولة
-     * أكتر من كده (اتصال بيفشل) الصيّاد بيكمّل عادي.
+     * أكتر من كده (اتصال بيفشل) مستكشف المسارات بيكمّل عادي.
      */
     private suspend fun yieldToConnect() {
         fun connecting() = com.redteam.snitunnel.VpnStateHolder.status.value == com.redteam.snitunnel.VpnStatus.CONNECTING
@@ -2235,16 +2235,16 @@ object ConnectionHunter {
         if (t0 - connSeenAt >= 60_000) return
         val prev = _state.value.status
         update { it.copy(status = "متوقف مؤقتاً حتى ينتهي الاتصال") }
-        AppLog.i("Hunter", "الـ VPN يتصل — الصيّاد متوقف مؤقتاً")
+        AppLog.i("Hunter", "الـ VPN يتصل — مستكشف المسارات متوقف مؤقتاً")
         while (connecting() && System.currentTimeMillis() - connSeenAt < 60_000) delay(500)
         if (!connecting()) connSeenAt = 0L
         update { it.copy(status = prev) }
-        AppLog.i("Hunter", "الصيّاد يكمل بعد ${(System.currentTimeMillis() - t0) / 1000} ثانية")
+        AppLog.i("Hunter", "مستكشف المسارات يكمل بعد ${(System.currentTimeMillis() - t0) / 1000} ثانية")
     }
 
     /**
-     * 2.89: اتصال عبر Cloudflare نجح على الشبكة دي (الـ VPN أو تجربة من الصيّاد) ← حكم «Cloudflare مغلق» بيتشال فوراً،
-     * والصيّاد لو مستني بيصحى.
+     * 2.89: اتصال عبر Cloudflare نجح على الشبكة دي (الـ VPN أو تجربة من مستكشف المسارات) ← حكم «Cloudflare مغلق» بيتشال فوراً،
+     * ومستكشف المسارات لو مستني بيصحى.
      */
     fun cfWorks(ctx: Context, netKey: String? = null) {
         val k = netKey ?: NetworkMemory.current(ctx).first

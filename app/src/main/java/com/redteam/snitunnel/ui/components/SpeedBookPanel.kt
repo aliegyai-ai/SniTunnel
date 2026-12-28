@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 private const val PAGE = 25
 
 /**
- * 2.99.57 «دفتر السرعة» (problems.md #114): مواقع الشبكة دي بأسرعها. الصيّاد بيملاه لوحده، والدوسة على موقع = اتصال بيه أو قياسه.
+ * 2.99.57 «دفتر السرعة» (problems.md #114): مواقع الشبكة دي بأسرعها. مستكشف المسارات بيملاه لوحده، والدوسة على موقع = اتصال بيه أو قياسه.
  * [connecting] = وصّلنا، افتح قسم «الواي فاي».
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,7 +68,7 @@ fun SpeedBookPanel(serverKey: String?, netKey: String, here: Boolean, connecting
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column {
             Text("الأسرع على هذه الشبكة", style = big(32))
-            Text("يملؤه الصيّاد تلقائياً أثناء البحث، ولكل شبكة ترتيبها. السرعة بوحدة ${ltr("Mbps")}.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
+            Text("يملؤه مستكشف المسارات تلقائياً أثناء البحث، ولكل شبكة ترتيبها. السرعة بوحدة ${ltr("Mbps")}.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((k, name) in listOf(SpeedBook.Kind.FAST to "ناجح", SpeedBook.Kind.SLOW to "بطيء", SpeedBook.Kind.NEW to "لم يُقَس")) {

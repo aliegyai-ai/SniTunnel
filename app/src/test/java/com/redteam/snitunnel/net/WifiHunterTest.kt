@@ -12,7 +12,7 @@ import java.util.Random
 import kotlin.math.exp
 import kotlin.math.min
 
-/** «صيّاد الواي فاي» على خطوط وهمية مليانة ضوضاء (الوقت وهمي، فالاختبار بيخلص في ثانيتين) */
+/** «مستكشف الواي فاي» على خطوط وهمية مليانة ضوضاء (الوقت وهمي، فالاختبار بيخلص في ثانيتين) */
 class WifiHunterTest {
 
     /** الحقيقة عن طريق واحد: [cap] حد المشغّل للنوع ده (Mbps)، [eff] كفاءة البروتوكول، [free] ميجا بتعدّي قبل الخنق */
@@ -97,7 +97,7 @@ class WifiHunterTest {
                 if (x > 1.5 && System.getProperty("wf") == "why") { val b = ways.minBy { sim.page(it.id) }
                     println("$kind $line #$i x=$x pick=${o.best?.way?.id} ${o.best?.runs} best=${b.id} -> ${o.scores.firstOrNull { it.way.id == b.id }} n=${o.scores.size} line=${o.line.mbps} ms=${o.ms}") }
                 ms += o.ms; mb += o.bytes / 1e6
-                // الصيّاد القديم: أول طريق شغّال بأقل زمن رد، من غير قياس سرعة
+                // مستكشف المسارات القديم: أول طريق شغّال بأقل زمن رد، من غير قياس سرعة
                 old += sim.page(ways.filter { !w.getValue(it.id).dead }.take(8).minBy { w.getValue(it.id).rtt }.id) / best
             }
             out.append(String.format(java.util.Locale.US, "%-6s line %4.0f: right %3d%%  page/best p50 %.2f p90 %.2f max %.2f | %3ds %4.0f MB | old p50 %.2f\n",
@@ -390,7 +390,7 @@ class WifiHunterTest {
         assertTrue(WifiHunter.headline(st(30.0, true, null, emptyList()).copy(verdict = Verdict.NONE)).startsWith("لم يفتح Hysteria2"))
     }
 
-    // ---------- 2.99.63: «صيّاد العناوين» (problems.md #125) ----------
+    // ---------- 2.99.63: «مستكشف العناوين» (problems.md #125) ----------
 
     /** عناوين Cloudflare وهمية: تلتهم بطيء، والباقي من 1.5 لحد سرعة الخط. وكل نوع له كفاءته */
     private class Cloud(val r: Random) {

@@ -66,13 +66,13 @@ class XrayBridge(
     private val multi: Boolean = false,
     /** Fragment: Xray بيقسّم الـ ClientHello (TLS وReality) */
     private val fragment: Boolean = false,
-    /** SNI بحروف مختلطة (أو لو مفعّل للكل من حيل TLS) */
+    /** SNI بحروف مختلطة (أو لو مفعّل للكل من تقنيات TLS) */
     private val sniMixed: Boolean = false,
     /** 2.99.36: شكل التقسيم (فاضي = الإعداد العام) */
     private val fragMode: String = "",
     /** 2.99.36: ECH (TLS بس، مش Reality) */
     private val ech: Boolean = false,
-    /** 2.94: النسخة بتاعة الـ VPN بس بتلتزم بـ «حد السرعة» ([SpeedLimit]) — الصيّاد وأدوات القياس لأ */
+    /** 2.94: النسخة بتاعة الـ VPN بس بتلتزم بـ «حد السرعة» ([SpeedLimit]) — مستكشف المسارات وأدوات القياس لأ */
     private val limited: Boolean = false
 ) {
     companion object {
@@ -463,7 +463,7 @@ class XrayBridge(
     internal fun configForTest(relay: Int): String { relayPort = relay; return buildConfig() }
 
     private fun buildConfig(): String {
-        // 2.99.18: حاجب الإعلانات — نسخة الـ VPN بس (الصيّاد والاختبارات مابتحجبش)
+        // 2.99.18: حاجب الإعلانات — نسخة الـ VPN بس (مستكشف المسارات والاختبارات مابتحجبش)
         val adRule = if (limited) AdBlock.rule() else null
         val inbound = JSONObject()
             .put("tag", "socks-in")

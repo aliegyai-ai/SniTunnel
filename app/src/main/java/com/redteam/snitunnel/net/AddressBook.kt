@@ -145,7 +145,7 @@ object AddressBook {
         val l = _items.value.toMutableList(); f(l); commit(ctx, l)
     }
 
-    /** أول تشغيل: نجيب العناوين القديمة (working_addrs) ونتايج الصيد المحفوظة لكل شبكة */
+    /** أول تشغيل: نجيب العناوين القديمة (working_addrs) ونتايج الاستكشاف المحفوظة لكل شبكة */
     private fun migrate(ctx: Context) {
         val old = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("working_addrs", "").orEmpty()
             .split("\n").filter { it.isNotBlank() }

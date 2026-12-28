@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 2.99.36 (#86): حسابات «محدِّد الرقيب» */
+/** 2.99.36 (#86): حسابات «مكان الحجب» */
 class CensorMathTest {
     private fun ttl(vararg r: Reply) = r.withIndex().associate { (i, v) -> i + 1 to v }
 

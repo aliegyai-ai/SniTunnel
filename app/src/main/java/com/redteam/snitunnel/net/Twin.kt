@@ -120,9 +120,9 @@ object Twin {
             return when { c >= 0.7 -> 0; c <= 0.3 -> 2; else -> 1 }
         }
 
-        /** سطور ⓘ في كارت الصيّاد والتقرير الشامل (فصحى) */
+        /** سطور ⓘ في كارت مستكشف المسارات والتقرير الشامل (فصحى) */
         fun text(): String {
-            if (!trusted) return "التوأم: نتائج التجارب لا تطابق أي شكل في المحاكاة، فعاد الصيّاد إلى ترتيب المحقّق وحده."
+            if (!trusted) return "التوأم: نتائج التجارب لا تطابق أي شكل في المحاكاة، فعاد مستكشف المسارات إلى ترتيب المحقّق وحده."
             val v = verdict
             val shown = listOf("Reality" to Way(Path.DIRECT_TLS, v.tcpPort, v.name),
                 "Reality باسم حر" to Way(Path.DIRECT_TLS, v.tcpPort, YtNames.GOOGLE.first(), frag = "tiny2"),

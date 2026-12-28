@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.Random
 
-/** «صيّاد الأرقام»: عالم وهمي — سرعة كل عنوان من مجموعته، والمجموعات القريبة شبه بعض شوية */
+/** «مستكشف الأرقام»: عالم وهمي — سرعة كل عنوان من مجموعته، والمجموعات القريبة شبه بعض شوية */
 class NumberHuntTest {
     private fun ip(s: String) = AddressPool.v4(s)!!
     private val center = "104.18.15.7"
@@ -39,7 +39,7 @@ class NumberHuntTest {
             learned += play(w, 60, h)
             val r = Random(s); blind += AddressPool.randomCloudflare(60, r).count { w.mbps(ip(it)) > 10 }
         }
-        println("صيّاد الأرقام: ${learned / 12} من 60 · عشوائي: ${blind / 12} من 60")
+        println("مستكشف الأرقام: ${learned / 12} من 60 · عشوائي: ${blind / 12} من 60")
         assertTrue("$learned / $blind", learned > blind * 5 && learned / 12 >= 30)
     }
 

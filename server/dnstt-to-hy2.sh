@@ -118,7 +118,7 @@ ufw allow 53/udp >/dev/null 2>&1 || true
 echo
 if iptables -t nat -S PREROUTING 2>/dev/null | grep -E -- '--dport 53 ' | grep -q -- '--to-ports 443'; then
   echo "✅ UDP 53 بيروح لـ Hysteria2 (UDP 443) — وDNSTT واقف"
-  echo "   في التطبيق: طريقة Hysteria2 بنفس البيانات وبورت 53، أو سيب الصيّاد يجرّبها."
+  echo "   في التطبيق: طريقة Hysteria2 بنفس البيانات وبورت 53، أو سيب مستكشف المسارات يجرّبها."
 else
   echo "!! قاعدة UDP 53 مااتضافتش — شغّل: systemctl status hy2-hop"; exit 1
 fi

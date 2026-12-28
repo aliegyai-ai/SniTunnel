@@ -67,7 +67,7 @@ fun HunterScreen(onBack: () -> Unit) {
     var applyIp by com.redteam.snitunnel.ui.components.rememberKept<String?>("PerfHunter.applyIp") { null }
     val running = job != null
 
-    LabScaffold("صيّاد Cloudflare", onBack, info = "يبحث على الشبكة الحالية فقط، ويبني على ما نجح هنا من قبل (جيرانه ونطاقه) بدل العشوائي. يرشّح بسرعة، ثم يتأكد أن أفضل العناوين تصل إلى خادمك فعلاً، ويختبر ثباتها 3 مرات.") {
+    LabScaffold("مستكشف Cloudflare", onBack, info = "يبحث على الشبكة الحالية فقط، ويبني على ما نجح هنا من قبل (جيرانه ونطاقه) بدل العشوائي. يرشّح بسرعة، ثم يتأكد أن أفضل العناوين تصل إلى خادمك فعلاً، ويختبر ثباتها 3 مرات.") {
         Text("الشبكة: ${netState.label}", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CloudflareHunter.Mode.values().forEach { m ->
@@ -92,7 +92,7 @@ fun HunterScreen(onBack: () -> Unit) {
             if (running) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp))
                 Text("${progress.stage} ${progress.done}/${progress.total} · إيقاف")
-            } else { Icon(Icons.Filled.TravelExplore, null); Spacer(Modifier.width(6.dp)); Text("ابدأ الصيد") }
+            } else { Icon(Icons.Filled.TravelExplore, null); Spacer(Modifier.width(6.dp)); Text("ابدأ الاستكشاف") }
         }
         if (running && progress.total > 0) LinearProgressIndicator(progress = { progress.done.toFloat() / progress.total }, Modifier.fillMaxWidth())
 
@@ -139,7 +139,7 @@ fun HunterScreen(onBack: () -> Unit) {
                 }
                 Hint("السرعة هنا هي سرعة Cloudflare من هذا العنوان (مؤشر) — وليست سرعة خادمك نفسه.")
             }
-        } else if (!running) Hint("لا توجد عناوين عاملة مسجّلة على ${netState.label} بعد — ابدأ الصيد.")
+        } else if (!running) Hint("لا توجد عناوين عاملة مسجّلة على ${netState.label} بعد — ابدأ الاستكشاف.")
         Spacer(Modifier.height(16.dp))
     }
 
@@ -341,7 +341,7 @@ fun EngineBenchScreen(onBack: () -> Unit) {
     val hunting = hunt.running
 
     LabScaffold("قياس المحرّكات", onBack, info = SPEED_INFO) {
-        if (hunting) Text("الصيّاد يعمل الآن — أوقفه أولاً حتى لا تختلط تجاربه بالقياس.", fontSize = 13.sp, color = BrandWarn)
+        if (hunting) Text("مستكشف المسارات يعمل الآن — أوقفه أولاً حتى لا تختلط تجاربه بالقياس.", fontSize = 13.sp, color = BrandWarn)
         else if (vpn == com.redteam.snitunnel.VpnStatus.CONNECTED)
             Text("للدقة: افصل الـ VPN أثناء القياس (حركة التطبيقات الأخرى تشارك الخط).", fontSize = 13.sp, color = BrandWarn)
         SectionCard("الطرق", Icons.Filled.Dns, subtitle = "${selected.size} مختارة") {

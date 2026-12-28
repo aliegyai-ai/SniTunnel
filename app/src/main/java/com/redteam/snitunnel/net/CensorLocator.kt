@@ -23,12 +23,12 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 
 /**
- * 2.99.36 (#86): «محدِّد الرقيب» — فين بالظبط الحجب، وبيحجب بإيه.
+ * 2.99.36 (#86): «مكان الحجب» — فين بالظبط الحجب، وبيحجب بإيه.
  *
  *  1) عنوان Cloudflare شغّال + اسم عادي ← نقيس بُعد الخادم بالقفزات (TTL من 1 لـ 20، كل واحد اتصال لوحده).
  *  2) أسماء معروف إنها محجوبة + نطاقك ← أول اسم الاتصال بيه بيتقطع وهو بالاسم العادي شغّال = حجب بالاسم.
- *  3) نفس الاسم المحجوب بـ TTL من 1 لـ 20 ← أول قفزة بيبدأ عندها القطع = مكان الرقيب.
- *  4) بعدها اسم عادي تاني على نفس العنوان ← لو اتقطع = «حجب متبقٍّ» (الرقيب بيعاقب العنوان كله لفترة).
+ *  3) نفس الاسم المحجوب بـ TTL من 1 لـ 20 ← أول قفزة بيبدأ عندها القطع = مكان الحجب.
+ *  4) بعدها اسم عادي تاني على نفس العنوان ← لو اتقطع = «حجب متبقٍّ» (جهاز الحجب بيعاقب العنوان كله لفترة).
  *  + IP الخادم المباشر (443/22) ← حجب بالعنوان، وTLS نفسه لكل عناوين Cloudflare ← حجب بالبروتوكول.
  *
  * من غير root: TTL بيتظبط على السوكيت بعد الاتصال (setsockopt IP_TTL) قبل ما تتبعت الرسالة.
@@ -74,13 +74,13 @@ object CensorLocator {
         }
     }
 
-    // ───────────────────────── الذاكرة (للصيّاد) ─────────────────────────
+    // ───────────────────────── الذاكرة (لمستكشف المسارات) ─────────────────────────
 
     fun last(ctx: Context, netKey: String = NetworkMemory.current(ctx).first): Result? =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("r_$netKey", null)
             ?.let { runCatching { Result.from(JSONObject(it)) }.getOrNull() }
 
-    /** الشبكة دي بتحجب بالاسم (فحص في آخر 12 ساعة) — الصيّاد بيقدّم حيل الاسم (تقسيم/ECH/حروف مختلطة) */
+    /** الشبكة دي بتحجب بالاسم (فحص في آخر 12 ساعة) — مستكشف المسارات بيقدّم تقنيات الاسم (تقسيم/ECH/حروف مختلطة) */
     fun nameFilter(ctx: Context, netKey: String): Boolean =
         last(ctx, netKey)?.let { System.currentTimeMillis() - it.at < FRESH && (it.byName == true || it.byProto == true) } == true
 
@@ -185,8 +185,8 @@ object CensorLocator {
             return@withContext save(ctx, netKey, r)
         }
 
-        // 4) مكان الرقيب
-        onStep("تحديد مكان الرقيب…")
+        // 4) مكان الحجب
+        onStep("تحديد مكان الحجب…")
         val censorHop = CensorMath.censorHop(sweep(net, target, blocked))
         val mode = when (fullReply) { Reply.RESET -> "reset"; Reply.CLOSED -> "closed"; else -> "silent" }
 
@@ -233,19 +233,19 @@ object CensorLocator {
         r.serverHop?.let { appendLine("بُعد الخادم: \u2066$it\u2069 قفزة") }
         if (r.byName == true) {
             appendLine(when (r.mode) {
-                "reset" -> "طريقة القطع: حقن RST (الرقيب يقطع الاتصال فوراً)"
+                "reset" -> "طريقة القطع: حقن RST (جهاز الحجب يقطع الاتصال فوراً)"
                 "closed" -> "طريقة القطع: إغلاق الاتصال"
                 else -> "طريقة القطع: إسقاط صامت (الرسائل تختفي)"
             })
-            append("مكان الرقيب: ")
+            append("مكان الحجب: ")
             appendLine(r.censorHop?.let { CensorMath.where(it, r.serverHop) }
                 ?: if (r.mode == "silent") "لا يمكن تحديده — الإسقاط الصامت لا يترك أثراً بالقفزات" else "لم يتحدد (القطع غير ثابت)")
-            if (r.residual == true) appendLine("⚠ حجب متبقٍّ: بعد اسم محجوب يُقطع العنوان كله لفترة — الصيّاد يبدّل العناوين بعد كل فشل")
+            if (r.residual == true) appendLine("⚠ حجب متبقٍّ: بعد اسم محجوب يُقطع العنوان كله لفترة — مستكشف المسارات يبدّل العناوين بعد كل فشل")
         }
         append("الخلاصة: ")
         append(when {
-            r.byProto == true -> "TLS نفسه محجوب — الصيّاد يقدّم حيل الاسم، وطرق UDP (Hysteria2 وAmneziaWG) أنسب."
-            r.byName == true -> "الصيّاد يقدّم حيل الاسم: تقسيم ClientHello بأشكال مختلفة وحروف مختلطة و\u2068ECH\u2069."
+            r.byProto == true -> "TLS نفسه محجوب — مستكشف المسارات يقدّم تقنيات الاسم، وطرق UDP (Hysteria2 وAmneziaWG) أنسب."
+            r.byName == true -> "مستكشف المسارات يقدّم تقنيات الاسم: تقسيم ClientHello بأشكال مختلفة وحروف مختلطة و\u2068ECH\u2069."
             r.byIp == true && r.udpOk == true -> "طرق TCP المباشرة (Reality) لن تعمل الآن، أما Hysteria2 وAmneziaWG فتعمل — هي الأنسب."
             r.byIp == true && r.udpOk == false -> "العنوان مغلق على TCP وUDP — طرق Cloudflare هي الباقية."
             r.byIp == true -> "طرق TCP المباشرة (Reality) لن تعمل الآن — جرّب UDP وCloudflare."

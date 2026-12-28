@@ -14,7 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.redteam.snitunnel.net.ConnectionHunter
 import com.redteam.snitunnel.ui.theme.*
 
-/** تفاصيل صيّاد فودافون وهو شغّال (2.87، ومن 2.99.61 مشتركة بين «اتصال» و«الصيّاد»). [now] = الساعة، عشان عدّاد الانتظار. [inHunter] = لوح الصيّاد فوق عارض الأزرار والمجموعة خلاص */
+/** تفاصيل مستكشف فودافون وهو شغّال (2.87، ومن 2.99.61 مشتركة بين «اتصال» و«مستكشف المسارات»). [now] = الساعة، عشان عدّاد الانتظار. [inHunter] = لوح مستكشف المسارات فوق عارض الأزرار والمجموعة خلاص */
 @Composable
 fun HuntDetails(hunt: ConnectionHunter.State, now: Long, modifier: Modifier = Modifier, inHunter: Boolean = false, onOpenWays: () -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -37,13 +37,13 @@ fun HuntDetails(hunt: ConnectionHunter.State, now: Long, modifier: Modifier = Mo
         }
         if (hunt.ring.isNotBlank()) Text(hunt.ring, fontSize = 13.sp, color = SigMuted)
         }
-        // 2.99.50: المحقّق — نوع الحجب هنا وبأي طرق سيبدأ الصيّاد
+        // 2.99.50: المحقّق — نوع الحجب هنا وبأي طرق سيبدأ مستكشف المسارات
         if (hunt.detective.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(hunt.detective, fontSize = 13.sp, lineHeight = 19.sp, color = SigLime, modifier = Modifier.weight(1f))
             InfoButton("المحقّق", hunt.detectiveMore)
         }
         if (hunt.traits.isNotBlank()) Text(hunt.traits, fontSize = 13.sp, color = BrandWarn, maxLines = 3)
-        // 2.99.31: عقل الصيّاد — اتعلّم إيه على الشبكة دي
+        // 2.99.31: عقل مستكشف المسارات — اتعلّم إيه على الشبكة دي
         if (hunt.brain.isNotBlank()) Text(hunt.brain, fontSize = 13.sp, color = Tone.Olive, maxLines = 4)
         if (hunt.nearMiss > 0) Text("${hunt.nearMiss} نسخة معدّلة من محاولات اقتربت من النجاح", fontSize = 13.sp, color = SigMuted)
         if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
@@ -70,7 +70,7 @@ fun HuntDetails(hunt: ConnectionHunter.State, now: Long, modifier: Modifier = Mo
 }
 
 /**
- * 2.71: أدوات الصيّاد — الأداة اللي شغّالة دلوقتي + حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · لسه/اتخطّت)،
+ * 2.71: أدوات مستكشف المسارات — الأداة اللي شغّالة دلوقتي + حالة كل أداة (✓ اشتغلت · ✗ فشلت · — مش موجودة · · لسه/اتخطّت)،
  * عشان تتأكد إن كل الأدوات اللي نزلت شغّالة.
  */
 @Composable

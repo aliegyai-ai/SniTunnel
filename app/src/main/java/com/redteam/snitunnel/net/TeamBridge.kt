@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-/** طريق في الفريق: اسمه وسرعته من الصيّاد، وإعداده الكامل. [lead] = المستخدم اختار يبدأ بيه من دفتر السرعة، و[guest] = أبطأ من الحد، لـ «السرب» بس */
+/** طريق في الفريق: اسمه وسرعته من مستكشف المسارات، وإعداده الكامل. [lead] = المستخدم اختار يبدأ بيه من دفتر السرعة، و[guest] = أبطأ من الحد، لـ «السرب» بس */
 class TeamLane(val way: WifiWay, val mbps: Double, val profile: ServerProfile, val lead: Boolean = false, val guest: Boolean = false) { val cfg: TunnelConfig = ConfigBuilder.build(profile) }
 
 /** اللي الشاشة بتعرضه وهو متصل بالفريق */

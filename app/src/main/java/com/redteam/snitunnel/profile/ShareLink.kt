@@ -254,7 +254,7 @@ object ShareLink {
     /** اللينك القياسي اللي التطبيقات التانية بتفهمه، أو null لو النوع ده مالوش لينك قياسي */
     fun plain(p: ServerProfile): String? = standard(p)
 
-    /** 2.99.67 (problems.md #131): حيل مالهاش مكان في اللينك القياسي. من غيرها الطريق ممكن مايفتحش عند اللي استلمه */
+    /** 2.99.67 (problems.md #131): تقنيات مالهاش مكان في اللينك القياسي. من غيرها الطريق ممكن مايفتحش عند اللي استلمه */
     fun tricky(p: ServerProfile) = p.vFragment || p.vSniMixed || p.vEch || p.vPayload.isNotBlank()
 
     fun exportFull(p: ServerProfile): String {

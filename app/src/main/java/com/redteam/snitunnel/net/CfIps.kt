@@ -97,7 +97,7 @@ object CfIps {
             .sortedByDescending { m[it]?.lastOk ?: 0 }
     }
 
-    /** 2.99.38: عناوين Cloudflare اللي نجحت على الشبكة دي ومش مستبعدة دلوقتي (الأحدث الأول) — لمحدِّد الرقيب */
+    /** 2.99.38: عناوين Cloudflare اللي نجحت على الشبكة دي ومش مستبعدة دلوقتي (الأحدث الأول) — لمحدِّد جهاز الحجب */
     fun goodNow(n: Int = 5): List<String> {
         val m = map() ?: return emptyList()
         val now = System.currentTimeMillis()

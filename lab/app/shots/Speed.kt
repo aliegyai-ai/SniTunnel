@@ -41,7 +41,7 @@ object Speed { @JvmStatic fun main(a: Array<String>) {
         "d6found" to { bv(null, true, true); TeamBridge.view.value = null })
     fun shot(name: String, w: Int = 780, font: Float = 1f, tap: androidx.compose.ui.geometry.Offset? = null, body: @Composable () -> Unit) {
         val sc = ImageComposeScene(w, 2300, Density(2f, font)) { CompositionLocalProvider(LocalContext provides ctx, LocalLayoutDirection provides LayoutDirection.Rtl) { SniTunnelTheme {
-            Column(Modifier.fillMaxSize().camoBackground().padding(16.dp)) { SectionCard("الصيّاد") { body() } } } } }
+            Column(Modifier.fillMaxSize().camoBackground().padding(16.dp)) { SectionCard("مستكشف المسارات") { body() } } } } }
         var img = sc.render(0); for (i in 1..8) { Thread.sleep(40); img = sc.render(i * 10_000_000L) }
         if (tap != null) { sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, tap); sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, tap) }
         for (i in 1..12) { Thread.sleep(40); img = sc.render(i * 100_000_000L) }

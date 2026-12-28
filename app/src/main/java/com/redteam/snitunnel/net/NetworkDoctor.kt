@@ -118,7 +118,7 @@ object NetworkDoctor {
                 "أي طريقة تتصل بالخادم مباشرة (Hysteria2 وAmneziaWG وSSH) لن تعمل هنا. استخدم طرق VLESS التي تمرّ عبر Cloudflare، أو غيّر عنوان IP الخادم.", lines)
             dirR.first == State.OK || dirR.first == State.WARN -> Verdict(Cause.METHOD_BLOCKED, "الخادم واصل — الطريقة هي المغلقة",
                 if (udpMethod && quicR.first != State.OK) "الشبكة تقيّد UDP، لذا غالباً ستُغلق Hysteria2 وAmneziaWG. جرّب طريقة TCP (VLESS أو Trojan) أو اضغط «ابحث عن طريق يعمل»."
-                else "اضغط «ابحث عن طريق يعمل» وسيجرّب الصيّاد طرقاً وعناوين ومنافذ أخرى.", lines)
+                else "اضغط «ابحث عن طريق يعمل» وسيجرّب مستكشف المسارات طرقاً وعناوين ومنافذ أخرى.", lines)
             else -> Verdict(Cause.UNKNOWN, "السبب غير واضح",
                 "شغّل Network Doctor من الأدوات للفحص الكامل، أو أرسل «تقريراً شاملاً».", lines)
         }
@@ -127,7 +127,7 @@ object NetworkDoctor {
     }
 
     /**
-     * للصيّاد (2.70): فحوصات طبيب الشبكة اللي بتأثر على اختيار الطرق — DNS وCloudflare TLS وفلتر الأسماء
+     * لمستكشف المسارات (2.70): فحوصات طبيب الشبكة اللي بتأثر على اختيار الطرق — DNS وCloudflare TLS وفلتر الأسماء
      * وIP السيرفر المباشر وUDP وQUIC. بياخد ثواني وكام كيلو. الناتج: اسم الفحص ← الحالة.
      */
     suspend fun forHunter(ctx: Context): Map<String, State> = withContext(Dispatchers.IO) {

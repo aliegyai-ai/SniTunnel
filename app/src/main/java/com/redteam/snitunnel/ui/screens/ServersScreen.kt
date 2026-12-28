@@ -312,7 +312,7 @@ fun ServersScreen(
                     if (sh != WayShelf.OFF || all.isNotEmpty()) item(key = "s_$sh") { ShelfHeader(name, sub, all.size, open) { shut[sh] = open } }
                     if (!open) return@forEach
                     if (all.isEmpty()) { if (sh != WayShelf.OFF) item(key = "none_$sh") {
-                        Hint(if (fam != null) "لا طرق من ${fam.label} هنا بعد." else if (sh == WayShelf.WIFI) "لا طرق للواي فاي بعد. شغّل البحث من «الصيّاد»." else "لا طرق لبيانات الجوال بعد. شغّل البحث من «الصيّاد» والواي فاي مغلق.")
+                        Hint(if (fam != null) "لا طرق من ${fam.label} هنا بعد." else if (sh == WayShelf.WIFI) "لا طرق للواي فاي بعد. شغّل البحث من «مستكشف المسارات»." else "لا طرق لبيانات الجوال بعد. شغّل البحث من «مستكشف المسارات» والواي فاي مغلق.")
                     }; return@forEach }
                     val few = if (full[sh] == true || all.size <= FEW + 2) all else all.take(FEW)
                     itemsIndexed(few, key = { _, w -> w.id }) { i, w ->
@@ -450,7 +450,7 @@ private fun WayMore(w: MyWay, result: TestResult?, testing: Boolean, onTest: () 
 @Composable
 private fun ShareDialog(p: ServerProfile, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    // القياسي بيفتح في التطبيقات التانية، بس لو الطريق فيه حيلة الكامل هو الافتراضي عشان ماتضيعش (2.99.67، problems.md #131)
+    // القياسي بيفتح في التطبيقات التانية، بس لو الطريق فيه تقنية الكامل هو الافتراضي عشان ماتضيعش (2.99.67، problems.md #131)
     val plain = remember(p) { ShareLink.plain(p) }
     var full by remember(p) { mutableStateOf(plain == null || ShareLink.tricky(p)) }
     val link = remember(p, full) { plain?.takeIf { !full } ?: ShareLink.exportFull(p) }

@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 2.99.65 (problems.md #128، علي: «لماذا يجب أن أترك صفحة الصيّاد مفتوحة أثناء البحث»): البحث بيكمّل والشاشة مقفولة أو وإنت في تطبيق تاني.
+ * 2.99.65 (problems.md #128، علي: «لماذا يجب أن أترك صفحة مستكشف المسارات مفتوحة أثناء البحث»): البحث بيكمّل والشاشة مقفولة أو وإنت في تطبيق تاني.
  *
  * البحث نفسه مكانه [WifiHunter] و[ConnectionHunter] زي ما هو. الخدمة دي بتعمل تلات حاجات بس طول ما واحد منهم شغّال: بتقول للنظام إن
  * فيه شغل (فمايجمّدش التطبيق)، وبتمنع المعالج ينام، وبتعرض التقدّم وزرار الإيقاف. البحث خلص؟ بتقفل لوحدها. **مابتبدأش بحث أبداً.**
@@ -51,7 +51,7 @@ class HuntService : Service() {
         private val _refused = MutableStateFlow(false)
         /** النظام رفض الخدمة للبحث ده: الصفحة لازم تفضل مفتوحة زي قبل كده */
         val refused: StateFlow<Boolean> = _refused
-        /** صفحة «الصيّاد» قدّام المستخدم؟ ساعتها النتيجة قدّامه ومش محتاج إشعار */
+        /** صفحة «مستكشف المسارات» قدّام المستخدم؟ ساعتها النتيجة قدّامه ومش محتاج إشعار */
         @Volatile var seen = false
 
         /** بيتنادى أول كل بحث. من الخلفية أندرويد ممكن يرفض: البحث بيكمّل زي قبل كده */
@@ -63,7 +63,7 @@ class HuntService : Service() {
             }.onFailure { _refused.value = true; AppLog.w(TAG, "يعمل البحث دون خدمة في الخلفية: ${it.message}") }
         }
 
-        /** إشعار النتيجة. الدوسة عليه بتفتح تاب «الصيّاد» */
+        /** إشعار النتيجة. الدوسة عليه بتفتح تاب «مستكشف المسارات» */
         fun announce(ctx: Context, wasWifi: Boolean) {
             if (seen) return
             val t = (if (wasWifi) HuntNotice.wifiDone(WifiHunter.state.value)
@@ -98,7 +98,7 @@ class HuntService : Service() {
         lastId = id
         // النظام بيستنى الإشعار خلال ثواني من كل نداء، حتى لو هنقفل على طول
         val up = runCatching {
-            val n = live(text() ?: HuntNotice.Text("الصيّاد يبحث", "جارٍ التجهيز…"))
+            val n = live(text() ?: HuntNotice.Text("مستكشف المسارات يبحث", "جارٍ التجهيز…"))
             if (Build.VERSION.SDK_INT >= 34) startForeground(LIVE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(LIVE_ID, n)
         }.onFailure { AppLog.w(TAG, "رفض النظام خدمة البحث: ${it.message}") }.isSuccess
         if (i?.action == ACTION_STOP) { AppLog.i(TAG, "إيقاف البحث من الإشعار"); WifiHunter.stop(); ConnectionHunter.stop() }
@@ -123,7 +123,7 @@ class HuntService : Service() {
                 // مستني جولة بعد ربع ساعة؟ المعالج ينام براحته
                 if (ConnectionHunter.state.value.waitUntil > now) { unlock(); lockAt = 0 } else if (now - lockAt > LOCK_MS / 4) { lock(); lockAt = now }
                 if (t != shown) { shown = t; runCatching { nm(this)?.notify(LIVE_ID, live(t)) } }
-            } else if (++idle >= 3) {   // صيّاد الواي فاي ممكن يسلّم للتاني: مانقفلش بينهم
+            } else if (++idle >= 3) {   // مستكشف الواي فاي ممكن يسلّم للتاني: مانقفلش بينهم
                 val id = lastId
                 if (stopSelfResult(id)) { announce(this, wasWifi); return }
             }

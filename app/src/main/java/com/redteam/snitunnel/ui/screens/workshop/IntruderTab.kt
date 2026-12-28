@@ -89,7 +89,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                     tpl = TextFieldValue(n, TextRange(s.max + 2))
                 }, enabled = !running) { Icon(Icons.Filled.Bookmark, null); Spacer(Modifier.width(4.dp)); Text("علّم §") }
                 OutlinedButton(onClick = { tpl = TextFieldValue(Intruder.strip(tpl.text)) }, enabled = !running) { Text("أزل العلامات") }
-                TextButton(onClick = { tpl = TextFieldValue(basePayload) }, enabled = !running) { Text("من Repeater") }
+                TextButton(onClick = { tpl = TextFieldValue(basePayload) }, enabled = !running) { Text("من «إعادة إرسال»") }
             }
             parseErr?.let { Text(it, fontSize = 13.sp, color = if (tpl.text.contains('§')) BAD else MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -139,7 +139,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
         if (results.isNotEmpty()) {
             val sorted = results.sortedByDescending { Intruder.score(it.result) }
             val ok = results.count { it.result.outcome == Outcome.REACHED_SSH }
-            SectionCard("النتائج", Icons.Filled.Leaderboard, subtitle = "نجح $ok من ${results.size} · الأفضل فوق · اضغط لكي تفتحها في Repeater") {
+            SectionCard("النتائج", Icons.Filled.Leaderboard, subtitle = "نجح $ok من ${results.size} · الأفضل فوق · اضغط لكي تفتحها في «إعادة إرسال»") {
                 sorted.take(60).forEach { row ->
                     val r = row.result
                     Column(Modifier.fillMaxWidth().clickable { onUse(row.attempt.payload, r) }.padding(vertical = 6.dp)) {

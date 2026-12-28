@@ -34,7 +34,7 @@ object CfDeep {
     private const val GOOD_MS = 24 * 3600_000L
     /**
      * داتا الموبايل: [WAVE] عنوان، ونستنى أول رد [WAVE_NS]، وبعد أول ناجح [CALM] في الثانية بس — على شبكة مفتوحة 16 كفاية، والـ 30 اللي كانوا
-     * بيطلعوا قبل أول رد كانوا بيوصّلوا الصيد لـ 41 اتصال في 10 ثواني (معمل: قفل Cloudflare كله دقيقتين)
+     * بيطلعوا قبل أول رد كانوا بيوصّلوا الاستكشاف لـ 41 اتصال في 10 ثواني (معمل: قفل Cloudflare كله دقيقتين)
      */
     private const val WAVE = 16
     private const val WAVE_NS = 600_000_000L
@@ -114,7 +114,7 @@ object CfDeep {
     fun closed(ctx: Context, netKey: String, ip: String) = listOf(true, false).forEach { tls -> edit(ctx, netKey, tls) { it.close(ip, System.currentTimeMillis()) } }
 
     /**
-     * 2.99.64 «صيّاد الأرقام» (#127): [hunt] هو اللي بيختار العناوين. الصبر على قد الخط: مشوار 300 مللي ثانية مايتعاملش زي 30. والخط اتزحم وإحنا
+     * 2.99.64 «مستكشف الأرقام» (#127): [hunt] هو اللي بيختار العناوين. الصبر على قد الخط: مشوار 300 مللي ثانية مايتعاملش زي 30. والخط اتزحم وإحنا
      * بنفحص؟ اللي ماردّش مايتحسبش عليه ([NumberHunt.forgive]).
      */
     suspend fun around(ctx: Context, ask: Ask, netKey: String, hunt: NumberHunt, want: Int, maxMs: Long = 25_000, onPass: (Good) -> Unit = {}): Found = withContext(Dispatchers.IO) {
@@ -126,7 +126,7 @@ object CfDeep {
         if (after == null || after > lim.tcpMs * .6 || r != null && after > r * 4 + 200) { hunt.forgive(); AppLog.i(TAG, "الخط مزدحم الآن (زمن الرد ${after ?: "—"} مللي ثانية) — ما لم يردّ يُعاد فحصه لاحقاً") }
         if (f.good.isNotEmpty()) edit(ctx, netKey, ask.tls) { it.add(f.good, System.currentTimeMillis()) }
         f.good.forEach { CfIps.ok(it.ip, it.ms.toLong()) }
-        AppLog.i(TAG, "صيّاد الأرقام: ${f.line()}")
+        AppLog.i(TAG, "مستكشف الأرقام: ${f.line()}")
         f
     }
     /** مهلة فتح الاتصال من زمن رد الخط نفسه */

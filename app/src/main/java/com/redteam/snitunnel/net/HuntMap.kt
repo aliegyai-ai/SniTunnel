@@ -6,7 +6,7 @@ import java.util.Calendar
 import java.util.Locale
 
 /**
- * 2.99.61 — «خريطة الصيّاد» (طلب علي، problems.md #122): كل مجموعة عناوين محطة، بحالتها وعناوينها ونتيجة كل واحد. فودافون من [HuntLog]
+ * 2.99.61 — «خريطة مستكشف المسارات» (طلب علي، problems.md #122): كل مجموعة عناوين محطة، بحالتها وعناوينها ونتيجة كل واحد. فودافون من [HuntLog]
  * (محطة بعد محطة بالترتيب)، والواي فاي من [SpeedBook] (البحث بيختار الأعلى فرصة، فالمحطات بتتملي مع بعض). الحساب صافي، و[load] بيقرا الحفظ.
  */
 object HuntMap {
@@ -43,7 +43,7 @@ object HuntMap {
         val done = now - end < HuntRings.EXHAUST_MS
         val seen = log[r.id]?.takeIf { done || !HuntLog.stale(it.at, end, now) }?.hosts.orEmpty()
         val names = r.hosts.toSet()
-        // اللي اشتغل الأول، وبعده ترتيب المجموعة نفسه، وبعده اللي الصيّاد لقاه حواليها (أسماء فرعية وجيران)
+        // اللي اشتغل الأول، وبعده ترتيب المجموعة نفسه، وبعده اللي مستكشف المسارات لقاه حواليها (أسماء فرعية وجيران)
         val hosts = (r.hosts.map { Host(it, seen[it]) } + seen.filterKeys { it !in names }.map { (h, x) -> Host(h, x) }.asReversed()).sortedBy { if (it.res == HuntLog.Res.OK) 0 else 1 }
         val ok = hosts.count { it.res == HuntLog.Res.OK }
         val isDb = r.id == HuntRings.DB && db != null
@@ -138,9 +138,9 @@ object HuntMap {
     fun report(ctx: Context, serverKey: String?): String = buildString {
         fun l(title: String, stops: List<Stop>) { appendLine("--- $title ---"); stops.forEachIndexed { i, s ->
             appendLine("${i + 1}. ${s.name}: ${s.say}" + s.hosts.filter { it.res == HuntLog.Res.OK && AddressPool.v4(it.name) == null }.take(5).joinToString("، ") { it.name }.let { if (it.isEmpty()) "" else " ($it)" }) } }
-        l("خريطة الصيّاد: فودافون", loadCell(ctx, cellNet(ctx)))
+        l("خريطة مستكشف المسارات: فودافون", loadCell(ctx, cellNet(ctx)))
         val k = NetworkMemory.current(ctx).first
-        if (WifiHunter.handles(k)) l("خريطة الصيّاد: الواي فاي", loadWifi(ctx, serverKey, k, WifiHunter.udpOnly(ctx)))
+        if (WifiHunter.handles(k)) l("خريطة مستكشف المسارات: الواي فاي", loadWifi(ctx, serverKey, k, WifiHunter.udpOnly(ctx)))
     }.trimEnd()
 
     fun loadWifi(ctx: Context, serverKey: String?, netKey: String, udpOnly: Boolean): List<Stop> {

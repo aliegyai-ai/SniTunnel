@@ -328,7 +328,7 @@ type verdict struct {
 	Alts   [][]string      `json:"alts,omitempty"` // مايتفرقوش عن بعض باللي اتشاف
 	P      float64         `json:"p,omitempty"`
 	Group  [][]string      `json:"group,omitempty"` // المعمل بس: كل اللي نفس التفسير، حتى الأعقد
-	Pass   map[string]bool `json:"pass,omitempty"`  // التجارب اللي بتعدّي رايح جاي — ده اللي الصيّاد بيرتّب بيه
+	Pass   map[string]bool `json:"pass,omitempty"`  // التجارب اللي بتعدّي رايح جاي — ده اللي مستكشف المسارات بيرتّب بيه
 }
 
 func judge(obs []seen) (v verdict) {

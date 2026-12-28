@@ -47,7 +47,7 @@ import java.util.Locale
 
 /** لوحة السجل والاستقرار: إحصائيات الاتصال + سجل الأحداث مع نسخ/مشاركة/مسح */
 /** 2.88: أسماء عربي لفئات السجل الشائعة (الباقي بيظهر زي ما هو: HY2، XRAY، AWG…) */
-private val TAG_NAMES = mapOf("Service" to "الخدمة", "Tunnel" to "النفق", "Hunter" to "الصيّاد", "Combo" to "التركيبة",
+private val TAG_NAMES = mapOf("Service" to "الخدمة", "Tunnel" to "النفق", "Hunter" to "مستكشف المسارات", "Combo" to "التركيبة",
     "Control" to "التحكم", "Bench" to "القياس", "Doctor" to "الطبيب", "Backup" to "النسخ الاحتياطي")
 
 @Composable

@@ -34,7 +34,7 @@ class HuntServiceLab {
         assertEquals(android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, s.get().foregroundServiceType)
         w.value = w.value.copy(phase = WifiHunterRace.Phase.MORE, fresh = 12, tried = 30, sec = 300)
         until("تقدّم") { t(live()).contains("12 من 25") }; println("في النص: " + t(live()))
-        // سلّم لصيّاد فودافون: الخدمة ماتقفلش
+        // سلّم لمستكشف فودافون: الخدمة ماتقفلش
         w.value = w.value.copy(running = false); c.value = ConnectionHunter.State(running = true, ring = "مواقع", tried = 7)
         until("التسليم") { t(live()).contains("جُرّب 7") }; println("التاني: " + t(live())); assertFalse(Shadows.shadowOf(s.get()).isStoppedBySelf)
         c.value = c.value.copy(running = false, status = "انتهت كل المجموعات")

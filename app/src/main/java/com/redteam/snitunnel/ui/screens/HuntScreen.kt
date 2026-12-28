@@ -38,12 +38,12 @@ import com.redteam.snitunnel.ui.components.BackgroundNote
 import com.redteam.snitunnel.vpn.HuntService
 import kotlinx.coroutines.withContext
 
-/** «ابحث لهذا الخادم» من ملف خادم: تاب الصيّاد بيشتغل عليه لحد ما التطبيق يقفل */
+/** «ابحث لهذا الخادم» من ملف خادم: تاب مستكشف المسارات بيشتغل عليه لحد ما التطبيق يقفل */
 object HuntTarget { var key by mutableStateOf<String?>(null) }
 
 /**
- * تاب «الصيّاد» (2.99.61، problems.md #122): البحث كله في مكان واحد. «فودافون» = محطات بالترتيب، بيكمّل من مكان ما وقف.
- * «الواي فاي» = مين الأسرع، ومحطاته بتتملي مع بعض. (كان جوه «خادمي والصيّاد» وفي ملف كل خادم.)
+ * تاب «مستكشف المسارات» (2.99.61، problems.md #122): البحث كله في مكان واحد. «فودافون» = محطات بالترتيب، بيكمّل من مكان ما وقف.
+ * «الواي فاي» = مين الأسرع، ومحطاته بتتملي مع بعض. (كان جوه «خادمي ومستكشف المسارات» وفي ملف كل خادم.)
  */
 @Composable
 fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWays: () -> Unit, onHome: () -> Unit) {
@@ -63,13 +63,13 @@ fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWa
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("الصيّاد", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            InfoButton("الصيّاد", "يبحث عن طرق جديدة إلى خادمك، ويحفظ كل طريق يعمل في «طرقي».\n\n" +
+            Text("مستكشف المسارات", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            InfoButton("مستكشف المسارات", "يبحث عن طرق جديدة إلى خادمك، ويحفظ كل طريق يعمل في «طرقي».\n\n" +
                 "«فودافون»: يبحث عن طريق يتجاوز الحجب على بيانات الجوال. العناوين مقسومة إلى مجموعات، يمر عليها واحدة بعد الأخرى، ويكمل كل مرة من حيث وقف. المجموعة المنتهية تُترك يوماً كاملاً.\n\n" +
                 "«الواي فاي»: يبحث عن عناوين رقمية كثيرة تصل إلى خادمك حول عنوان سريع تعرفه، ويتجه إلى المجموعات الأسرع، ويحفظ كل عنوان سرعته ${ltr("1 Mbps")} أو أكثر. أسرع أربعة تعمل معاً، والباقي احتياطي. كل بحث يضيف إلى المحفوظ، ولا يعيد عنواناً قيس خلال 3 أيام.\n\n" +
                 "اضغط أي مجموعة لترى عناوينها ونتيجة كل عنوان.")
         }
-        if (key == null && turn > 0) SectionCard("يحتاج الصيّاد خادماً", Icons.Filled.Dns, subtitle = "اربط خادمك مرة واحدة، ثم ابحث من هنا.") {
+        if (key == null && turn > 0) SectionCard("يحتاج مستكشف المسارات خادماً", Icons.Filled.Dns, subtitle = "اربط خادمك مرة واحدة، ثم ابحث من هنا.") {
             Button(onClick = onPair, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("اربط خادمي") }
         }
         SegmentedTabs(listOf("فودافون", "الواي فاي"), tab) { tab = it }
@@ -173,7 +173,7 @@ private fun CellHunt(key: String?, wifiNow: Boolean, onRings: () -> Unit, onWays
         }
     }
 
-    // الأرقام اللي بتشرح البحث لينا لما حاجة تقف: مقفولة، ومش لازم حد يفهمها عشان يستخدم الصيّاد
+    // الأرقام اللي بتشرح البحث لينا لما حاجة تقف: مقفولة، ومش لازم حد يفهمها عشان يستخدم مستكشف المسارات
     if (hunt.serverKey.isNotBlank()) {
         var more by rememberKept("Hunt.more") { false }
         TextButton(onClick = { more = !more }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (more) "أخفِ تفاصيل البحث" else "تفاصيل البحث") }

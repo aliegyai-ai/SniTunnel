@@ -22,15 +22,15 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * أدوات الصيّاد (2.70) — كل حاجة هنا هدفها واحد: الصيّاد يلاقي طريقة شغّالة أسرع.
+ * أدوات مستكشف المسارات (2.70) — كل حاجة هنا هدفها واحد: مستكشف المسارات يلاقي طريقة شغّالة أسرع.
  *
  *  1) طبيب الشبكة قبل الجولة: إيه المحجوب على الشبكة دي (DNS، TLS لـ Cloudflare، فلتر الأسماء، IP السيرفر، UDP، QUIC)
- *     + Nmap بيشوف شهادة Cloudflare (لو في حد بيفك TLS في النص). الطرق اللي هتقع بتتأخر (مابتتشالش).
- *  2) عناوين احتياطي: بعد النجاح، Nmap بيفحص جيران العنوان الناجح بسرعة، والتأكيد بـ AddressProbe، والكويس بيدخل الدفتر.
+ *     + قراءة شهادة Cloudflare (لو في حد بيفك TLS في النص). الطرق اللي هتقع بتتأخر (مابتتشالش).
+ *  2) عناوين احتياطي: بعد النجاح، بيتأكد من عناوين Cloudflare القريبة من العنوان الناجح بـ AddressProbe، والكويس بيدخل الدفتر.
  *  3) أسماء أوسع لـ Hysteria2 (SNI) وAmneziaWG (I1) مع ذاكرة لكل شبكة (+2 نجاح، −1 فشل).
  *  4) السيرفر شاهد: من جوه النفق بيشغّل tcpdump على السيرفر، والموبايل بيخبط على منافذه مباشرة —
  *     فبنعرف لكل منفذ: وصل؟ ولا اتقفل في السكة؟ الـ IP بتاعك مابيتحفظش في أي حتة.
- *  5) صحة السيرفر: الخدمات شغالة؟ المنافذ فاتحة؟ + آخر تقرير Lynis، وNmap وNuclei على السيرفر (لو متثبّتين).
+ *  5) صحة السيرفر: الخدمات شغالة؟ المنافذ فاتحة؟ + آخر تقرير Lynis.
  *
  * كل ده من غير ما يثبّت حاجة على السيرفر — التثبيت بيحصل بس من شاشة أمان السيرفر بعد ما توافق.
  * لا IP السيرفر ولا IP الموبايل بيتحفظ: النتايج كلها منافذ وحالات بس.
@@ -70,7 +70,7 @@ object HunterTools {
         return o.optString("direct") == "FAIL" && !cf && dns53
     }
 
-    /** [cfHost]: عنوان Cloudflare اتأكدنا إنه بيرد (من فحص المنافذ) — لفحص الشهادة بـ Nmap */
+    /** [cfHost]: عنوان Cloudflare اتأكدنا إنه بيرد (من فحص المنافذ) — لقراءة شهادته */
     suspend fun netCheck(app: Context, netKey: String, cfHost: String?): JSONObject = withContext(Dispatchers.IO) {
         val m = runCatching { NetworkDoctor.forHunter(app) }.getOrElse {
             AppLog.w(TAG, "لم يكتمل طبيب الشبكة", it); emptyMap()
@@ -78,7 +78,7 @@ object HunterTools {
         val o = JSONObject().put("at", System.currentTimeMillis())
         m.forEach { (k, v) -> o.put(k, v.name) }
         val domain = domain(app)
-        // 2.96: قراية الشهادة بقت من غير Nmap (TLS بتاع أندرويد) — فبتشتغل حتى لو Nmap مش موجود
+        // 2.96: قراية الشهادة بـ TLS بتاع أندرويد
         if (cfHost != null && domain != null) {
             val issuer = runCatching { certIssuer(cfHost, domain) }.getOrNull()
             if (issuer != null) {
@@ -214,7 +214,7 @@ object HunterTools {
     data class After(val backups: Int, val healthLine: String, val witnessLine: String, val mbps: Double? = null)
 
     /**
-     * بيشتغل بعد ما الصيّاد ينجح والـ VPN يفضل واصل دقيقتين. الاحتياطي والكشف مرة لكل شبكة كل 6 ساعات،
+     * بيشتغل بعد ما مستكشف المسارات ينجح والـ VPN يفضل واصل دقيقتين. الاحتياطي والكشف مرة لكل شبكة كل 6 ساعات،
      * وiperf3 (سرعة الطريق الناجح، 3 ميجا) كل مرة.
      * [host]: العنوان الناجح لو كان عنوان Cloudflare (للاحتياطي). [serverIp]: في الذاكرة بس.
      */
@@ -241,31 +241,27 @@ object HunterTools {
             // 2.72: السبب الحقيقي (باسوورد ناقص، منفذ 22 مش واصل من جوه النفق، …) من آخر محاولة
             val why = lastOpenWhy ?: "لوحة الخادم محتاجة تسجيل دخول مرة"
             hLine = "الخادم: تعذّر الدخول إليه عبر النفق — $why"
-            ServerFail.record(app, "الصيّاد", "الدخول للخادم من النفق", why)
+            ServerFail.record(app, "مستكشف المسارات", "الدخول للخادم من النفق", why)
             listOf("Lynis (الخادم)", "tcpdump (الخادم)", "iperf3").forEach {
                 ToolBox.Log.set(it, ToolBox.St.FAIL, "تعذّر الدخول إلى الخادم عبر النفق: $why")
             }
         } else try {
             onLine("جارٍ الكشف على الخادم من داخل النفق…")
             val h = if (full || health(app, group.key) == null) runCatching { readHealth(sh) }
-                .onFailure { ServerFail.record(app, "الصيّاد", "صحة الخادم", ServerFail.of(it)) }.getOrNull() else health(app, group.key)
+                .onFailure { ServerFail.record(app, "مستكشف المسارات", "صحة الخادم", ServerFail.of(it)) }.getOrNull() else health(app, group.key)
             if (h != null) {
                 if (full) sp(app).edit().putString("health_${group.key}", h.toString()).apply()
                 hLine = healthLine(h)
                 val have = arr(h, "have")
                 ToolBox.Log.set("Lynis (الخادم)", if ("lynis" in have) ToolBox.St.OK else ToolBox.St.MISSING,
                     if ("lynis" in have) "قُرئ التقرير (${arr(h, "lynis").size} ملاحظة تخص الأنفاق)" else "لا يوجد تقرير — شغّله من «أمان الخادم»")
-                if ("nuclei" !in have) ToolBox.Log.set("Nuclei (الخادم)", ToolBox.St.MISSING, "غير مثبّت على الخادم")
-                if ("rts" !in have) ToolBox.Log.set("RealiTLScanner (الخادم)", ToolBox.St.MISSING, "غير مثبّت على الخادم")
-                else ToolBox.Log.set("RealiTLScanner (الخادم)", ToolBox.St.OK, "متثبّت — زر «دوّر على أسماء Reality» في بطاقة الأدوات")
-                if (full) runCatching { refreshTools(sh, h) }
                 // iperf3: سرعة الطريق الناجح
                 if ("iperf3" !in have) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "غير مثبّت على الخادم")
                 else if (!ToolBox.has(app, "iperf3")) ToolBox.Log.set("iperf3", ToolBox.St.MISSING, "غير موجود في هذه النسخة")
                 else {
                     onLine("iperf3 يقيس سرعة الطريق…")
                     mbps = ToolBox.Log.track("iperf3", "جارٍ قياس السرعة (3 ميغابايت)", { "%.1f ميجابت/ث".format(it) }) {
-                        runCatching { iperfRun(app, sh) }.onFailure { ServerFail.record(app, "الصيّاد", "iperf3", ServerFail.of(it)) }.getOrNull()
+                        runCatching { iperfRun(app, sh) }.onFailure { ServerFail.record(app, "مستكشف المسارات", "iperf3", ServerFail.of(it)) }.getOrNull()
                     }
                     onBytes(3_200_000)
                 }
@@ -275,7 +271,7 @@ object HunterTools {
                 onLine("الخادم يشاهد: يجرّب منافذه مباشرة…")
                 ToolBox.Log.set("tcpdump (الخادم)", ToolBox.St.RUNNING, "الخادم شاهد")
                 val w = runCatching { witnessRun(sh, serverIp) }
-                    .onFailure { ServerFail.record(app, "الصيّاد", "الخادم شاهد", ServerFail.of(it)) }.getOrNull()
+                    .onFailure { ServerFail.record(app, "مستكشف المسارات", "الخادم شاهد", ServerFail.of(it)) }.getOrNull()
                 if (w != null) {
                     sp(app).edit().putString("wit_$netKey", w.toString()).apply()
                     wLine = witnessLine(w)
@@ -322,7 +318,7 @@ object HunterTools {
                     AppLog.i(TAG, "كشف الخادم قبل الجولة: ${healthLine(it)}")
                 }
             } catch (e: Exception) {
-                ServerFail.record(app, "الصيّاد", "كشف الخادم قبل الجولة (سنكمل بآخر نتيجة)", ServerShell.explain(e, user, key != null))
+                ServerFail.record(app, "مستكشف المسارات", "كشف الخادم قبل الجولة (سنكمل بآخر نتيجة)", ServerShell.explain(e, user, key != null))
                 Unit
             } finally { runCatching { sh.close() } }
         }
@@ -416,18 +412,15 @@ object HunterTools {
     // ---------- 5) صحة السيرفر ----------
 
     const val UNITS = "hysteria-server xray xray-xhttp xray-reality ws-bridge ws80 nginx caddy goose-relay awg-quick@awg0"
-    private const val HDIR = "/root/.snt-hunter"
     const val TOOLS_DIR = "/opt/snt-tools"
 
-    /** أمر واحد بيرجّع كل اللي الصيّاد محتاجه عن السيرفر — قراءة بس */
+    /** أمر واحد بيرجّع كل اللي مستكشف المسارات محتاجه عن السيرفر — قراءة بس */
     internal fun healthCmd() = """
         echo '#UNITS'; for u in $UNITS; do printf '%s %s %s\n' "${'$'}u" "${'$'}(systemctl show -p LoadState --value ${'$'}u 2>/dev/null)" "${'$'}(systemctl is-active ${'$'}u 2>/dev/null)"; done
         echo '#LISTEN'; ss -Hlntu 2>/dev/null | awk '{n=${'$'}5; sub(/.*:/,"",n); print ${'$'}1, n}' | sort -u
         echo '#SYS'; echo "ipfwd ${'$'}(sysctl -n net.ipv4.ip_forward 2>/dev/null)"; echo "tcpfwd ${'$'}(sshd -T 2>/dev/null | awk '/^allowtcpforwarding/{print ${'$'}2}')"
         echo '#LYNIS'; grep -E '^(warning|suggestion)\[\]=' /root/.snt-lynis/report.dat 2>/dev/null | head -80
-        echo '#NMAP'; grep -o 'Ports: .*' $HDIR/nmap.gnmap 2>/dev/null | head -3; [ -f $HDIR/nmap.gnmap ] && echo "age ${'$'}(( ${'$'}(date +%s) - ${'$'}(stat -c %Y $HDIR/nmap.gnmap) ))"
-        echo '#NUCLEI'; grep -o '"template-id":"[^"]*"' $HDIR/nuclei.jsonl 2>/dev/null | sort -u | head -20
-        echo '#HAVE'; [ -S /run/snitunnel-witness/sock ] && echo witness; command -v nmap >/dev/null 2>&1 && echo nmap; [ -x $TOOLS_DIR/nuclei ] && echo nuclei; command -v tcpdump >/dev/null 2>&1 && echo tcpdump; command -v iperf3 >/dev/null 2>&1 && echo iperf3; [ -x $TOOLS_DIR/RealiTLScanner ] && echo rts; [ -f /root/.snt-lynis/report.dat ] && echo lynis; true
+        echo '#HAVE'; [ -S /run/snitunnel-witness/sock ] && echo witness; command -v tcpdump >/dev/null 2>&1 && echo tcpdump; command -v iperf3 >/dev/null 2>&1 && echo iperf3; [ -x $TOOLS_DIR/RealiTLScanner ] && echo rts; [ -f /root/.snt-lynis/report.dat ] && echo lynis; true
     """.trimIndent()
 
     private fun readHealth(sh: ServerShell): JSONObject? {
@@ -461,19 +454,10 @@ object HunterTools {
             if (text.contains("AllowTcpForwarding", true) || text.contains("forwarding", true) || id.startsWith("FIRE") ||
                 text.contains("PermitTunnel", true)) lynis.put("$id ${text.take(60)}")
         }
-        val nmapPorts = JSONArray()
-        sec["NMAP"].orEmpty().filter { it.startsWith("Ports:") }.forEach { l ->
-            l.removePrefix("Ports:").split(",").map { it.trim() }.forEach { e ->
-                val f = e.split('/')
-                if (f.size >= 5 && f[1] == "open") nmapPorts.put("${f[0]}/${f[2]} ${f[4]}".trim())
-            }
-        }
-        val nmapAge = sec["NMAP"].orEmpty().firstOrNull { it.startsWith("age ") }?.removePrefix("age ")?.toLongOrNull()
-        val nuclei = JSONArray(); sec["NUCLEI"].orEmpty().forEach { nuclei.put(it.substringAfter(":\"").removeSuffix("\"")) }
         val have = JSONArray(); sec["HAVE"].orEmpty().forEach { have.put(it) }
         return JSONObject().put("at", System.currentTimeMillis()).put("units", units).put("listen", listen)
             .put("ipfwd", sys["ipfwd"].orEmpty()).put("tcpfwd", sys["tcpfwd"].orEmpty())
-            .put("lynis", lynis).put("nmap", nmapPorts).put("nmapAge", nmapAge ?: -1).put("nuclei", nuclei).put("have", have)
+            .put("lynis", lynis).put("have", have)
     }
 
     fun health(app: Context, serverKey: String): JSONObject? =
@@ -494,32 +478,8 @@ object HunterTools {
             append(if (down.isEmpty()) "كل الخدمات تعمل (${units.length()})" else "متوقف: ${down.joinToString(" ")}")
             if (h.optString("tcpfwd") == "no") append(" · ⚠ تمرير SSH مغلق")
             if (h.optString("ipfwd") == "0") append(" · ⚠ تمرير IP مغلق")
-            val nuc = arr(h, "nuclei"); if (nuc.isNotEmpty()) append(" · Nuclei: ${nuc.joinToString(" ")}")
             val ly = arr(h, "lynis"); if (ly.isNotEmpty()) append(" · Lynis: ${ly.size} ملاحظة تخص الأنفاق")
         }
-    }
-
-    /**
-     * Nmap وNuclei على السيرفر في الخلفية (لو متثبّتين بس، بـ nice وtimeout) لو نتيجتهم أقدم من 6 ساعات.
-     * Nmap على IP السيرفر نفسه (-sT -sV)، وNuclei بقوالب الشهادات اللي التطبيق رافعها (من غير تحديث من النت).
-     */
-    private fun refreshTools(sh: ServerShell, h: JSONObject) {
-        val have = arr(h, "have")
-        if ("nmap" !in have && "nuclei" !in have) return
-        val age = h.optLong("nmapAge", -1)
-        if (age in 0 until 6 * 3600) {
-            if ("nuclei" in have) ToolBox.Log.set("Nuclei (الخادم)", ToolBox.St.OK,
-                arr(h, "nuclei").let { if (it.isEmpty()) "آخر فحص نضيف" else "وجد: ${it.joinToString(" ")}" })
-            return
-        }
-        val cmd = buildString {
-            append("mkdir -p $HDIR; IP=\$(hostname -I | awk '{print \$1}'); [ -n \"\$IP\" ] || exit 0; ")
-            if ("nmap" in have) append("timeout 300 nice -n 15 nmap -sT -sV -Pn -n --top-ports 200 -oG $HDIR/nmap.tmp \$IP >/dev/null 2>&1 && mv $HDIR/nmap.tmp $HDIR/nmap.gnmap; ")
-            if ("nuclei" in have) append("[ -d $HDIR/tpl ] && HOME=$HDIR timeout 300 nice -n 15 $TOOLS_DIR/nuclei -duc -silent -nc -jsonl -t $HDIR/tpl -u \$IP:443 -o $HDIR/nuclei.tmp >/dev/null 2>&1; [ -f $HDIR/nuclei.tmp ] && mv $HDIR/nuclei.tmp $HDIR/nuclei.jsonl; ")
-        }
-        sh.execRoot("nohup sh -c ${q(cmd)} >/dev/null 2>&1 &", 10)
-        if ("nuclei" in have) ToolBox.Log.set("Nuclei (الخادم)", ToolBox.St.OK, "عمل في الخلفية على الخادم — نتيجته في الجولة الجاية")
-        AppLog.i(TAG, "Nmap/Nuclei اشتغلوا في الخلفية على الخادم")
     }
 
     // ---------- 4) السيرفر شاهد ----------
@@ -629,7 +589,7 @@ object HunterTools {
 
     /**
      * Xray TLS ping: مصافحة TLS حقيقية بكل اسم (SNI) على عنوان Cloudflare اتأكدنا إنه بيرد.
-     * لو الاسم بيتقطع والمنفذ مفتوح = فلتر أسماء → حيل TLS بتتقدّم في الجولة.
+     * لو الاسم بيتقطع والمنفذ مفتوح = فلتر أسماء → تقنيات TLS بتتقدّم في الجولة.
      */
     suspend fun tlsCheck(app: Context, netKey: String, cfHost: String, snis: List<String>, port: Int): JSONObject? = withContext(Dispatchers.IO) {
         if (!ToolBox.has(app, "xray") || snis.isEmpty()) return@withContext null

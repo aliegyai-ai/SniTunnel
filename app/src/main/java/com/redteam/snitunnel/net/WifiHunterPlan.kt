@@ -133,7 +133,7 @@ object WifiHunterPlan {
     fun cfWays(bases: List<ServerProfile>): List<ServerProfile> = cfBases(bases)
 
     /**
-     * 2.99.63 «صيّاد العناوين»: أول سباق. [found] = عناوين وصلت لخادمك فعلاً ([CfDeep])، وكل واحد طريق واحد. أول عنوان بيتقاس بكل الأنواع
+     * 2.99.63 «مستكشف العناوين»: أول سباق. [found] = عناوين وصلت لخادمك فعلاً ([CfDeep])، وكل واحد طريق واحد. أول عنوان بيتقاس بكل الأنواع
      * عشان نعرف الأسرع منهم هنا، وعنوان الخادم المباشر ليه كام طريق بس (كلهم عنوان واحد).
      */
     fun buildAddr(bases: List<ServerProfile>, found: List<Pair<String, Int>>, mine: List<String> = emptyList(), seen: Set<String> = emptySet()): List<WifiItem> {
@@ -152,7 +152,7 @@ object WifiHunterPlan {
         return out.distinctBy { it.way.id }
     }
 
-    /** 2.99.64 «صيّاد الأرقام»: عناوين رقمية بس. أول واحد (مركز البحث) بكل الأنواع عشان نعرف الأسرع منهم هنا، والباقي بالنوع الأول */
+    /** 2.99.64 «مستكشف الأرقام»: عناوين رقمية بس. أول واحد (مركز البحث) بكل الأنواع عشان نعرف الأسرع منهم هنا، والباقي بالنوع الأول */
     fun buildNums(bases: List<ServerProfile>, found: List<Pair<String, Int>>): List<WifiItem> {
         val t = cfBases(bases).take(TYPES)
         return found.take(FIRST_NUMS).flatMapIndexed { i, (ip, port) -> (if (i == 0) t else t.take(1)).map { cf(it, ip, port) } }.distinctBy { it.way.id }

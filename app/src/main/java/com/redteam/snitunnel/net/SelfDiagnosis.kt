@@ -162,7 +162,7 @@ class SelfDiagnosis(private val t: Twin.Table, private val own: String, private 
 
     private fun rule(g: String) = if (g == NAMES) (if (silent[1] > silent[0]) "sni_reset" else "sni_drop") else g
 
-    /** سطر كارت الصيّاد (فصحى) */
+    /** سطر كارت مستكشف المسارات (فصحى) */
     fun line(): String = "التشخيص الذاتي: " + when (state) {
         State.UNKNOWN -> if (seen < 3) "يجمع النتائج" else "نوع الحجب غير واضح بعد"
         State.OPEN -> (if (groups().first().second < 0.85) "غالباً " else "") + "لا حجب على الطريق المباشر إلى خادمك"

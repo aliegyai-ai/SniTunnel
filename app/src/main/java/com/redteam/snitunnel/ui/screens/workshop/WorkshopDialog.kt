@@ -49,7 +49,7 @@ internal object HistoryStore {
 
 /**
  * ورشة البايلود — شاشة كاملة فوق تعديل السيرفر أو من المختبر.
- * التبويبات: Repeater · Intruder · التطوير · السجل · المكتبة.
+ * التبويبات: إعادة إرسال · تجربة متعددة · التطوير · السجل · المكتبة.
  * onApply بيرجّع السيرفر بالبايلود والعنوان اللي اخترته.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,7 +85,7 @@ fun WorkshopDialog(
         setPayload(payload); result = r; resultPayload = payload; tab = 0
     }
 
-    val tabs = listOf("Repeater", "Intruder", "تطوير", "السجل", "المكتبة")
+    val tabs = listOf("إعادة إرسال", "تجربة متعددة", "تطوير", "السجل", "المكتبة")
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
@@ -233,12 +233,12 @@ private fun RepeaterTab(
 @Composable
 private fun HistoryTab(history: List<WorkshopHistory.Entry>, onUse: (WorkshopHistory.Entry) -> Unit, onClear: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (history.isEmpty()) { Hint2("لا توجد تجارب بعد. يُسجَّل هنا كل إرسال من Repeater أو Intruder."); return@Column }
+        if (history.isEmpty()) { Hint2("لا توجد تجارب بعد. يُسجَّل هنا كل إرسال من «إعادة إرسال» أو «تجربة متعددة»."); return@Column }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("آخر ${history.size} تجربة", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(onClick = onClear) { Text("مسح") }
         }
-        Hint2("اضغط أي تجربة لتستعيد حمولتها في Repeater.")
+        Hint2("اضغط أي تجربة لتستعيد حمولتها في «إعادة إرسال».")
         history.forEach { e ->
             Card(Modifier.fillMaxWidth().clickable { onUse(e) }) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

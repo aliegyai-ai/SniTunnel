@@ -31,7 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 2.99.36 (#86): «محدِّد الرقيب» — نوع الحجب ومكانه بالقفزات */
+/** 2.99.36 (#86): «مكان الحجب» — نوع الحجب ومكانه بالقفزات */
 @Composable
 fun CensorScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -50,13 +50,13 @@ fun CensorScreen(onBack: () -> Unit) {
         }
     }
 
-    LabScaffold("محدِّد الرقيب", onBack, info = "يرسل رسالة بداية TLS باسم موقع محجوب، لكن بعمر محدود (عدد قفزات): " +
-        "قفزة واحدة، ثم اثنتان… حتى 20. الرسالة تموت قبل أن تصل إلى الرقيب ما دام عمرها قصيراً، فأول عمر يُقطع عنده الاتصال هو مكان الرقيب.\n\n" +
+    LabScaffold("مكان الحجب", onBack, info = "يرسل رسالة بداية TLS باسم موقع محجوب، لكن بعمر محدود (عدد قفزات): " +
+        "قفزة واحدة، ثم اثنتان… حتى 20. الرسالة تموت قبل أن تصل إلى جهاز الحجب ما دام عمرها قصيراً، فأول عمر يُقطع عنده الاتصال هو مكان الحجب.\n\n" +
         "ويقارن: اسم عادي يمرّ واسم محجوب يُقطع = حجب بالاسم، وعنوان خادمك لا يصل = حجب بالعنوان، وTLS لا يمرّ إطلاقاً = حجب بالبروتوكول.\n\n" +
-        "النتيجة تُحفظ لكل شبكة ويستخدمها الصيّاد ليبدأ بالحيلة المناسبة. يستغرق حوالي 20 ثانية ويستهلك أقل من 100 كيلوبايت، ولا يحفظ أي عنوان IP.") {
+        "النتيجة تُحفظ لكل شبكة ويستخدمها مستكشف المسارات ليبدأ بالتقنية المناسبة. يستغرق حوالي 20 ثانية ويستهلك أقل من 100 كيلوبايت، ولا يحفظ أي عنوان IP.") {
         Button(onClick = { start() }, enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ التحديد…") }
-            else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (result == null) "حدِّد الرقيب" else "تحديد مجدداً") }
+            else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (result == null) "حدِّد جهاز الحجب" else "تحديد مجدداً") }
         }
         if (running && step.isNotBlank()) Text(step, fontSize = 13.sp, color = SigMuted)
         result?.let { r ->
@@ -74,7 +74,7 @@ fun CensorScreen(onBack: () -> Unit) {
 }
 
 /**
- * الطريق من الموبايل (يسار) للخادم (يمين) قفزة قفزة — الرقيب نقطة حمرا بعين.
+ * الطريق من الموبايل (يسار) للخادم (يمين) قفزة قفزة — جهاز الحجب نقطة حمرا بعين.
  * دايماً من الشمال لليمين زي أي خريطة طريق، حتى في الواجهة العربية.
  */
 @Composable
@@ -90,7 +90,7 @@ private fun HopPath(censor: Int?, server: Int?) {
                 // الطريق
                 drawLine(SigLine, Offset(pad, y), Offset(size.width - pad, y), strokeWidth = 2.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
-                // اللي عدّاه الرقيب بيتلوّن (الطريق لحد ما بيتقطع)
+                // اللي عدّاه جهاز الحجب بيتلوّن (الطريق لحد ما بيتقطع)
                 censor?.let { c -> drawLine(BrandError, Offset(pad, y), Offset(pad + stepX * c, y), strokeWidth = 3.dp.toPx()) }
                 for (i in 0..total) {
                     val x = pad + stepX * i
@@ -112,7 +112,7 @@ private fun HopPath(censor: Int?, server: Int?) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                 Text("أنت", fontSize = 13.sp, color = SigMuted)
                 Spacer(Modifier.weight(1f))
-                censor?.let { Text("الرقيب: القفزة \u2066$it\u2069", fontSize = 13.sp, color = BrandError, fontWeight = FontWeight.SemiBold) }
+                censor?.let { Text("جهاز الحجب: القفزة \u2066$it\u2069", fontSize = 13.sp, color = BrandError, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.weight(1f))
                 Text(if (server != null) "الخادم" else "…", fontSize = 13.sp, color = SigMuted)
             }

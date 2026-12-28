@@ -73,7 +73,7 @@ internal fun LibraryTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
         SectionCard("المكتبة", Icons.Filled.LibraryBooks, subtitle = "${library.size} حمولة محفوظ") {
-            if (library.isEmpty()) Hint2("فارغة. احفظ من Repeater، أو استورد من الأسفل.")
+            if (library.isEmpty()) Hint2("فارغة. احفظ من «إعادة إرسال»، أو استورد من الأسفل.")
             library.forEach { (name, body) ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,7 +106,7 @@ internal fun LibraryTab(
                     pr.notes.forEach { Text("• $it", fontSize = 13.sp, color = WARN) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { addAll(pr.items); preview = null; importText = "" }) { Text("أضف إلى المكتبة") }
-                        if (pr.items.size == 1) OutlinedButton(onClick = { onUse(pr.items[0].payload) }) { Text("جرّبه في Repeater") }
+                        if (pr.items.size == 1) OutlinedButton(onClick = { onUse(pr.items[0].payload) }) { Text("جرّبه في «إعادة إرسال»") }
                     }
                 }
             }

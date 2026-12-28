@@ -57,8 +57,8 @@ internal class LinkPlan {
 }
 
 /**
- * 2.99.52: الصيد اللي بدأ من **زر الاتصال** — المستخدم عاوز يتصل، مش عاوز قايمة: بيتوصّل على أول طريقة ردّت، والصيّاد بيكمّل التأكيد
- * والبحث وهو متصل. لو الطريقة وقعت بيتنقل للي بعدها ([LinkPlan]). الصيد اليدوي من كارت الصيّاد مابيعدّيش من هنا (مابيتصلش لوحده).
+ * 2.99.52: الاستكشاف اللي بدأ من **زر الاتصال** — المستخدم عاوز يتصل، مش عاوز قايمة: بيتوصّل على أول طريقة ردّت، ومستكشف المسارات بيكمّل التأكيد
+ * والبحث وهو متصل. لو الطريقة وقعت بيتنقل للي بعدها ([LinkPlan]). الاستكشاف اليدوي من كارت مستكشف المسارات مابيعدّيش من هنا (مابيتصلش لوحده).
  */
 internal class HuntLink(private val app: Context, private val netKey: () -> String) {
     private val plan = LinkPlan()
@@ -72,7 +72,7 @@ internal class HuntLink(private val app: Context, private val netKey: () -> Stri
     val willing get() = !plan.off
     private fun holds(p: ServerProfile) = active && plan.mine == ComboLife.sig(p)
 
-    /** 2.99.54 (#110): المستخدم مثبّت طريقة ← الصيّاد يدوّر ويحفظ بس، ومايوصّلش بغيرها */
+    /** 2.99.54 (#110): المستخدم مثبّت طريقة ← مستكشف المسارات يدوّر ويحفظ بس، ومايوصّلش بغيرها */
     private fun pinned() = (ProfileStore.get(app).pinnedId.value != null).also { if (it) plan.giveUp() }
 
     @Synchronized fun offer(p: ServerProfile) { if (pinned()) return; val k = ComboLife.sig(p); ways[k] = netKey() to p; act(plan.offer(k, st)) }
@@ -94,7 +94,7 @@ internal class HuntLink(private val app: Context, private val netKey: () -> Stri
             AppLog.i("Hunter", "يتصل الآن بأول طريقة ردّت: ${ComboLife.routeLabel(p)} — والتأكيد مستمر")
             i.setAction(SshVpnService.ACTION_CONNECT).putExtra("profileJson", p.toJson().toString()).putExtra(SshVpnService.EXTRA_BY, SshVpnService.BY_HUNTER)
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) app.startForegroundService(i) else app.startService(i)
-        }.onFailure { plan.giveUp(); AppLog.w("Hunter", "تعذّر الاتصال التلقائي — الصيّاد يكمل البحث", it) }
+        }.onFailure { plan.giveUp(); AppLog.w("Hunter", "تعذّر الاتصال التلقائي — مستكشف المسارات يكمل البحث", it) }
     }
 
     /**

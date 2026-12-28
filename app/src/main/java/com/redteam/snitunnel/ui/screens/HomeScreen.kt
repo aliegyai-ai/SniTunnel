@@ -114,7 +114,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     LaunchedEffect(stats.connectedSinceMs) {
         while (stats.connectedSinceMs > 0) { now = System.currentTimeMillis(); delay(1000) }
     }
-    // 2.83: عدّاد انتظار الصيّاد
+    // 2.83: عدّاد انتظار مستكشف المسارات
     LaunchedEffect(hunt.waitUntil) {
         while (hunt.waitUntil > System.currentTimeMillis()) { now = System.currentTimeMillis(); delay(1000) }
         now = System.currentTimeMillis()
@@ -139,7 +139,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         if (prep != null) vpnPrepareLauncher.launch(prep) else launchService()
     }
 
-    // 2.99.52: من غير طريقة محفوظة، الزرار بيصطاد ويتصل بأول طريقة تردّ — فإذن الـ VPN الأول. رفض الإذن = صيد وحفظ بس
+    // 2.99.52: من غير طريقة محفوظة، الزرار بيصطاد ويتصل بأول طريقة تردّ — فإذن الـ VPN الأول. رفض الإذن = استكشاف وحفظ بس
     fun huntAndConnect() {
         com.redteam.snitunnel.net.ConnectionHunter.firstHuntable(ctx)?.let { com.redteam.snitunnel.net.ConnectionHunter.startAndConnect(ctx, it) }
     }
@@ -158,10 +158,10 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
 
     val (netLabel, netStat, bestHere) = netInfo
     val hunting = hunt.running
-    // 2.99.52: على الواي فاي الصيّاد بيدوّر على الأسرع (WifiHunter)
+    // 2.99.52: على الواي فاي مستكشف المسارات بيدوّر على الأسرع (WifiHunter)
     val wifiHunt by com.redteam.snitunnel.net.WifiHunter.state.collectAsStateWithLifecycle()
-    // 2.95 (علي: «الصياد بيكون شغال وبدوس علي زر الاتصال… مببقاش عارف ولا باين اني ضغطت» — والتصميم اللي وافق عليه):
-    // حالة الاتصال بتسبق الصيّاد في الشاشة؛ والضغطة بتغيّر الشكل على طول (قبل ما الخدمة تبلّغ — [pendingAt])؛
+    // 2.95 (علي: «مستكشف المسارات بيكون شغال وبدوس علي زر الاتصال… مببقاش عارف ولا باين اني ضغطت» — والتصميم اللي وافق عليه):
+    // حالة الاتصال بتسبق مستكشف المسارات في الشاشة؛ والضغطة بتغيّر الشكل على طول (قبل ما الخدمة تبلّغ — [pendingAt])؛
     // ودوسة عادية وهو بيتصل ماتلغيش (رسالة)، والإلغاء بدوسة مطوّلة (حلقة حمرا ثانية).
     val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
@@ -182,7 +182,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         connected -> "متصل"
         holding -> "جارٍ الإلغاء…"
         connecting -> "جارٍ الاتصال…"
-        hunting -> "الصيّاد يبحث…"
+        hunting -> "مستكشف المسارات يبحث…"
         wifiHunt.running -> "يبحث عن الأسرع…"
         status == VpnStatus.ERROR -> "لم يتصل"
         active == null && profiles.isEmpty() -> "أضف خادماً للبدء"
@@ -213,7 +213,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     fun orbTap() {
         view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
         when {
-            // 2.83: من غير طريقة: الزرار بيشغّل الصيّاد أو يوقفه
+            // 2.83: من غير طريقة: الزرار بيشغّل مستكشف المسارات أو يوقفه
             active == null && !connected && !busy -> {
                 if (hunting) com.redteam.snitunnel.net.ConnectionHunter.stop()
                 else if (wifiHunt.running) com.redteam.snitunnel.net.WifiHunter.stop()
@@ -230,20 +230,20 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
     }
     val backupDue = remember(profiles.size) { backupReminder(ctx) != null }
 
-    // 2.87: الصيّاد = سطر واحد، والتفاصيل بالضغط عليه
+    // 2.87: مستكشف المسارات = سطر واحد، والتفاصيل بالضغط عليه
     @Composable
     fun HuntLine() {
         var open by rememberKept("Home.huntOpen") { false }
         SigCard(Modifier.fillMaxWidth(), onClick = { open = !open }) {
             Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                // 2.95: وهو بيتصل الصيّاد بيستنى (ConnectionHunter.yieldToConnect)، وبعد الاتصال بيكمّل في الخلفية
+                // 2.95: وهو بيتصل مستكشف المسارات بيستنى (ConnectionHunter.yieldToConnect)، وبعد الاتصال بيكمّل في الخلفية
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (connecting) SigMuted.copy(alpha = 0.6f) else BrandWarn))
                 Spacer(Modifier.width(10.dp))
                 Text(when {
-                    connecting -> "الصيّاد متوقف مؤقتاً حتى ينتهي الاتصال"
-                    hunt.waitUntil > now && hunt.waitWhy == "enough" -> "الصيّاد: يكفي"
-                    connected -> "الصيّاد يكمل في الخلفية"
-                    else -> "الصيّاد يبحث"
+                    connecting -> "مستكشف المسارات متوقف مؤقتاً حتى ينتهي الاتصال"
+                    hunt.waitUntil > now && hunt.waitWhy == "enough" -> "مستكشف المسارات: يكفي"
+                    connected -> "مستكشف المسارات يكمل في الخلفية"
+                    else -> "مستكشف المسارات يبحث"
                 }, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
                 val right = if (connecting) "" else if (hunt.waitUntil > now) {
                     val left = ((hunt.waitUntil - now) / 1000).coerceAtLeast(0)
@@ -279,7 +279,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             ?: ways?.ways?.firstOrNull { it.key == runKey }?.family
         val skin = com.redteam.snitunnel.ui.components.animatedSkin(lead?.look()?.skin ?: com.redteam.snitunnel.ui.components.ChameleonArt.KhakiSkin)
         // ---- 2.99.29 (التمويه — المرحلة 3): مشهد الحرباية هو زرار الاتصال ----
-        // واقفة بلون الخادم ← بتجرّب ألوان (بيتصل/الصيّاد) ← مستخبية (متصل) ← مغمّضة ثابتة (الجلسة الدائمة ماسكة)
+        // واقفة بلون الخادم ← بتجرّب ألوان (بيتصل/مستكشف المسارات) ← مستخبية (متصل) ← مغمّضة ثابتة (الجلسة الدائمة ماسكة)
         // ← مكشوفة (فشل) ← شفافة (مفيش خوادم). نفس الضغطات: دوسة = اتصال/قطع، ومطوّلة وهو بيتصل = إلغاء.
         val mood = when {
             connected && held -> ChameleonMood.HOLD
@@ -488,13 +488,13 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Text((if (wifiHunt.running) "يقيس أسرع طريق على الواي فاي" else if ((wifiHunt.best?.mbps ?: 0.0) > 0.05) "✓ أسرع طريق على الواي فاي" else "✓ طريق يعمل على الواي فاي") + top, fontSize = 13.sp,
                 color = SigLime, maxLines = 2, modifier = Modifier.fillMaxWidth().clickable { onOpenHunt() })
         }
-        // ---- الصيّاد: سطر واحد ----
+        // ---- مستكشف المسارات: سطر واحد ----
         if (hunting) {
             Spacer(Modifier.height(10.dp))
             HuntLine()
         } else if (hunt.winner != null && hunt.serverKey.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Text("✓ وجد الصيّاد: ${hunt.winner}", fontSize = 13.sp, color = SigLime, maxLines = 1,
+            Text("✓ وجد مستكشف المسارات: ${hunt.winner}", fontSize = 13.sp, color = SigLime, maxLines = 1,
                 modifier = Modifier.fillMaxWidth().clickable { onOpenHunt() })
         }
         // 2.99.39 (قرار علي): أدوات ما بعد النجاح (عناوين احتياطية/صحة الخادم/الشاهد/iperf) بزرار بس

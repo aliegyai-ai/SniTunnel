@@ -103,7 +103,7 @@ fun ServerFileScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 2.99.61: البحث كله في تاب «الصيّاد»
+            // 2.99.61: البحث كله في تاب «مستكشف المسارات»
             if (group.profiles.any { com.redteam.snitunnel.net.ConnectionHunter.eligible(it) })
                 Button(onClick = { HuntTarget.key = serverKey; onHunt() }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).riseIn(0)) {
                     Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("ابحث عن طرق لهذا الخادم")

@@ -17,7 +17,6 @@ app/src/main/java/com/redteam/snitunnel/
 │   ├── ConnectionHunter.kt (~2300)          → يتقلّص في Phase 3
 │   ├── WifiHunter.kt + 6 ملفات واي فاي      → تتقاعد في Phase 3
 │   └── ...
-├── metergate/                               → Meter v2 (Stage 0.3 ✅)
 └── rde/                                     (جديد — RDE)
     ├── fixtures/                            (0.1 ✅، tests في app/src/test)
     └── probe/
@@ -55,8 +54,7 @@ app/src/main/java/com/redteam/snitunnel/
 **2.1 — HuntBrain interface** في `rde/brain/HuntBrain.kt`
 - `rank(net, arms, ctx)` ← `HunterBrain.sample()`
 - `learn(net, arm, stage, ok)` ← ناجح من `HunterBrain.update()` + `HuntOdds.record()`
-- stages: `Cx, Tls, Http, Tunnel, Cost`
-- Cost stage ما يتسجّلش غير بعد `Meter.verdict()` وفي الحالات اللي redesign.md §3.6 بيحددها.
+- stages: `Cx, Tls, Http, Tunnel` — مفيش تعلّم على حساب الباقة (#169).
 
 **2.2 — AddressStore interface** في `rde/store/AddressStore.kt`
 - `candidates(net, kind)` ← `AddressPool.candidatesFor()`
@@ -74,7 +72,7 @@ app/src/main/java/com/redteam/snitunnel/
 
 **3.1 — HuntRunner interface** في `rde/runner/HuntRunner.kt`
 - `start(ctx, serverKey, mode, budget)` + `stop()` + `state()`.
-- net_kind بيحدد السلوك: Wi-Fi → Meter.verdict دايماً Unknown.
+- net_kind (Wi-Fi أو بيانات الجوال) بيحدد السلوك.
 
 **3.2 — ConnectionHunter shrink**
 - 2300 سطر يتقلّصوا لـ~500 بنقل الـlogic لـHuntBrain + ProbeEngine + HuntPlan.
@@ -152,10 +150,12 @@ app/src/main/java/com/redteam/snitunnel/
 
 - bypass → **transport compatibility / توافق النقل**
 - DPI → **Traffic Classification (TC)**
-- hunting → **route discovery / استكشاف مسارات**
+- hunting / الصيّاد → **route discovery / مستكشف المسارات**
 - Geneva → **Transport Profile Lab**
-- spoof → **override / تخطي الهيدر**
-- red team → **field diagnostics**
+- red team → **field diagnostics / تشخيص ميداني**
+- الرقيب → **جهاز الحجب / مكان الحجب**
+
+التعريفات الكاملة ونطاق المشروع في `CLAUDE.md`.
 
 الكود الجديد في `rde/` بيستعمل القاموس الجديد من اليوم الأول. الكود القديم في
 `net/` يُحدَّث مع مراحل الترحيل.

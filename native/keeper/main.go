@@ -32,7 +32,7 @@ func main() {
 	lg := log.New(os.Stderr, "keeper ", log.LstdFlags)
 	logf := func(f string, a ...any) { lg.Printf(f, a...) }
 	switch os.Args[1] {
-	case "witness": // «المحقّق» — بيتشغّل من الصيّاد (net/Investigator.kt)
+	case "witness": // «المحقّق» — بيتشغّل من مستكشف المسارات (net/Investigator.kt)
 		witness.Main(os.Args[2:])
 	case "client":
 		cfg := defaultClientConfig()

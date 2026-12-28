@@ -28,7 +28,7 @@ class TwinTest {
 
     @Test fun keysMatchTheTable() {
         for ((k, w) in ways) { assertEquals(k, Twin.methodOf(w, v("none"))); assertTrue(k, k in table) }
-        // اللي مش في التوأم: Cloudflare، منافذ بتتنقّل، SSH-TLS، حيل تانية
+        // اللي مش في التوأم: Cloudflare، منافذ بتتنقّل، SSH-TLS، تقنيات تانية
         for (w in listOf(Way(Path.OTHER), Way(Path.HYSTERIA, 0), tls().copy(reality = false), tls().copy(trick = true), tls(""), Way(Path.AWG, 51443, cut = 3), Way(Path.AWG, 51443, cut = 1, mtu = 576)))
             assertNull(Twin.methodOf(w, v("none")))
     }
@@ -39,7 +39,7 @@ class TwinTest {
         for (x in listOf(null, Verdict("unknown", emptyList(), own), v("new_rule"), v("sni_drop").copy(name = "example.com"))) assertNull(Twin.belief(table, x))
     }
 
-    /** كلام المحقّق المؤكد والجدول مايتعارضوش، ماعدا رقيب بيقرا أول حزمة بس */
+    /** كلام المحقّق المؤكد والجدول مايتعارضوش، ماعدا جهاز حجب بيقرا أول حزمة بس */
     @Test fun agreesWithTheInvestigator() {
         for (w in table.worlds.filter { ".L1" !in it.id }) for (r in w.rules) for ((k, way) in ways) {
             val said = InvestigatorRules.blocked(setOf(r), way, v(r)) ?: continue

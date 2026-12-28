@@ -20,7 +20,7 @@ class TeamBrain(
     enum class St { ON, SPARE, DEAD, SLOW }
     enum class Ask { ALIVE, SPEED }
 
-    class Lane(val id: String, /** سرعته عند الصيّاد */ val mbps: Double) {
+    class Lane(val id: String, /** سرعته عند مستكشف المسارات */ val mbps: Double) {
         var st = St.SPARE; internal set
         /** السرعة دلوقتي (بت/ثانية) */
         var bps = 0.0; internal set

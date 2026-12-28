@@ -50,7 +50,7 @@ fun LabPayloadScreen(onBack: () -> Unit) {
         ?: store.profiles.value.firstOrNull(usable)?.id) }
     var open by remember { mutableStateOf(false) }
 
-    LabScaffold("ورشة الحمولات", onBack, info = "اختبار الحمولات (Payload) على خادم SSH + Payload: Repeater وIntruder وتطوير جيني.\n\nزر Apply داخل الورشة يحفظ الحمولة والمنفذ في الخادم المختار فوراً.") {
+    LabScaffold("ورشة الحمولات", onBack, info = "اختبار الحمولات (Payload) على خادم SSH + Payload: «إعادة إرسال» و«تجربة متعددة» وتطوير جيني.\n\nزر Apply داخل الورشة يحفظ الحمولة والمنفذ في الخادم المختار فوراً.") {
         SectionCard("الخادم", Icons.Filled.Dns) {
             ServerPicker("الخادم", usable, selId) { selId = it }
             Button(onClick = { open = true }, enabled = selId != null, modifier = Modifier.fillMaxWidth()) {

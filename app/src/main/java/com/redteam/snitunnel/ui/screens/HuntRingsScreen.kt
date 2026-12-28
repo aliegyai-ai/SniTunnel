@@ -30,7 +30,7 @@ import com.redteam.snitunnel.ui.components.SectionCard
 import com.redteam.snitunnel.ui.screens.lab.LabScaffold
 import com.redteam.snitunnel.ui.theme.*
 
-/** «عناويني» (2.90، طلب علي): عناوين يضيفها بنفسه، والصيّاد بيبدأ بيها قبل كل المجموعات */
+/** «عناويني» (2.90، طلب علي): عناوين يضيفها بنفسه، ومستكشف المسارات بيبدأ بيها قبل كل المجموعات */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HuntRingsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}) {
@@ -54,7 +54,7 @@ fun HuntRingsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}) {
     fun add(text: String) {
         val n = HuntRings.addMine(ctx, text)
         mine = HuntRings.mine(ctx)
-        toast(if (n > 0) "أُضيف $n عنواناً — يبدأ الصيّاد بها في الجولة التالية" else "لا توجد عناوين جديدة صالحة")
+        toast(if (n > 0) "أُضيف $n عنواناً — يبدأ مستكشف المسارات بها في الجولة التالية" else "لا توجد عناوين جديدة صالحة")
         if (n > 0) input = ""
     }
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -63,13 +63,13 @@ fun HuntRingsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}) {
         }.getOrNull()?.let { add(it) } ?: run { if (uri != null) toast("تعذّرت قراءة الملف") }
     }
 
-    LabScaffold("عناويني", onBack, info = "أسماء مواقع أو عناوين IP تضيفها أنت، ويبدأ الصيّاد بها قبل أي مجموعة أخرى. " +
+    LabScaffold("عناويني", onBack, info = "أسماء مواقع أو عناوين IP تضيفها أنت، ويبدأ مستكشف المسارات بها قبل أي مجموعة أخرى. " +
         "الاسم الذي على Cloudflare يُجرَّب كعنوان اتصال، وأي اسم موقع يُجرَّب كاسم تمويه (SNI) لـ Hysteria2 وAmneziaWG. " +
-        "عنوان IP خارج Cloudflare لا يفيد الصيّاد.\n\n" +
+        "عنوان IP خارج Cloudflare لا يفيد مستكشف المسارات.\n\n" +
         "• الصق عنواناً في كل سطر (أو بينها فاصلة)، أو استورد ملف نص. الروابط الكاملة تُقبل (يُؤخذ الاسم منها).\n\n" +
         "• اضغط مطوّلاً على عنوان لحذفه.") {
 
-        SectionCard("عناويني", Icons.Filled.Bookmarks, subtitle = if (mine.isEmpty()) "لا توجد عناوين بعد" else "${mine.size} عنواناً — يبدأ الصيّاد بها") {
+        SectionCard("عناويني", Icons.Filled.Bookmarks, subtitle = if (mine.isEmpty()) "لا توجد عناوين بعد" else "${mine.size} عنواناً — يبدأ مستكشف المسارات بها") {
             OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp),
                 label = { Text("أسماء مواقع أو عناوين IP") },
                 placeholder = { Text("www.example.com.eg\n104.16.1.1") })
@@ -93,20 +93,20 @@ fun HuntRingsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}) {
             }
         }
 
-        // ابدأ/أعد البحث فوراً (الصيّاد بيبدأ بـ «عناويني»)
+        // ابدأ/أعد البحث فوراً (مستكشف المسارات بيبدأ بـ «عناويني»)
         if (mine.isNotEmpty()) {
             val key = remember { MyServer.credId(ctx) ?: ConnectionHunter.firstHuntable(ctx) }
             if (key != null) Button(onClick = {
                 if (hunt.running) ConnectionHunter.searchNow() else ConnectionHunter.start(ctx, key, fresh = true)
-                toast("الصيّاد يبدأ بعناوينك")
+                toast("مستكشف المسارات يبدأ بعناوينك")
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                 Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                Text(if (hunt.running) "ابحث في عناويني الآن" else "ابدأ الصيّاد بعناويني")
+                Text(if (hunt.running) "ابحث في عناويني الآن" else "ابدأ مستكشف المسارات بعناويني")
             }
         }
 
-        // 2.99.61: المجموعات نفسها (تشغيل وإيقاف وعدد القاعدة) راحت تاب «الصيّاد»، جوه كل محطة
-        TextButton(onClick = onHunt, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("كل مجموعات البحث في «الصيّاد»") }
+        // 2.99.61: المجموعات نفسها (تشغيل وإيقاف وعدد القاعدة) راحت تاب «مستكشف المسارات»، جوه كل محطة
+        TextButton(onClick = onHunt, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("كل مجموعات البحث في «مستكشف المسارات»") }
         Spacer(Modifier.height(12.dp))
     }
 

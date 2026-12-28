@@ -57,7 +57,7 @@ data class MyWay(
 }
 
 /**
- * 2.99.60 — صفحة «طرقي» (طلب علي، problems.md #121): كل الطرق اللي التطبيق يعرفها كانت متفرقة في 3 أماكن (نتيجة صيّاد الواي فاي، و«المجرَّبة»،
+ * 2.99.60 — صفحة «طرقي» (طلب علي، problems.md #121): كل الطرق اللي التطبيق يعرفها كانت متفرقة في 3 أماكن (نتيجة مستكشف الواي فاي، و«المجرَّبة»،
  * و«الخوادم») وبتتكرر بينهم. هنا بتتجمع في 3 رفوف، ونفس الطريق على نفس الشبكة = سطر واحد. مفيش حاجة بتتنقل ولا بتتمسح من أماكنها:
  * التجميع وقت العرض بس، والاسم اللي المستخدم بيكتبه محفوظ لوحده ([rename]).
  */
@@ -104,7 +104,7 @@ object MyWays {
         else -> p.serverIp
     }.trim().lowercase()
 
-    /** نفس المفتاح = نفس الطريق، مهما كان محفوظ فين أو اتلقى إزاي (الحيل الصغيرة زي Fragment مش طريق جديد) */
+    /** نفس المفتاح = نفس الطريق، مهما كان محفوظ فين أو اتلقى إزاي (التقنيات الصغيرة زي Fragment مش طريق جديد) */
     fun key(p: ServerProfile): String = "${kind(p)}|${addr(p).lowercase()}|${server(p)}"
 
     /** اسم سهل من عنوان الطريق: «يوتيوب»، «Cloudflare»، «خادمي» */
@@ -165,7 +165,7 @@ object MyWays {
     }
     private val ORDER = listOf(WayState.ON, WayState.OK, WayState.PAST, WayState.PART, WayState.NEW, WayState.OFF)
 
-    /** مجموعة البحث اللي صيّاد الواي فاي لقى فيها الطريق */
+    /** مجموعة البحث اللي مستكشف الواي فاي لقى فيها الطريق */
     internal fun wifiGroup(w: WifiWay, mine: List<String>): String = when {
         w.family == WifiHunterPlan.CF -> "عناوين Cloudflare"
         w.site.isBlank() -> "الاسم المكتوب على الخادم"
@@ -242,19 +242,19 @@ object MyWays {
         val app = ctx.applicationContext; val at = System.currentTimeMillis()
         val tried = TriedMethods.load(app); val n = nets(app, tried)
         val seen = ArrayList<WaySeen>()
-        // 1) نتيجة صيّاد الواي فاي: المقبولة والأولى. 2.99.63: عنوان Cloudflare = سطر واحد بأسرع طريق عليه، واللي شغّال دلوقتي
+        // 1) نتيجة مستكشف الواي فاي: المقبولة والأولى. 2.99.63: عنوان Cloudflare = سطر واحد بأسرع طريق عليه، واللي شغّال دلوقتي
         val on = TeamBridge.view.value?.lanes?.map { it.way.id }.orEmpty()
         val mine = HuntRings.mine(app)
         WifiHunter.saved(app, n.wifi)?.let { s ->
             val made = WifiHunter.profiles(app, s)
             val top = WifiHunterMath.onePer(s.rows).map { it.way.id }.toSet()
             s.rows.filterIndexed { i, r -> i == 0 && r.ok || r.accepted && (r.way.addr == WifiWay.SERVER || r.way.id in top || r.way.id in on) }.forEach { r ->
-                made[r.way.id]?.let { seen += WaySeen(it, n.wifi, n.wifiLabel, "صيّاد الواي فاي، مجموعة ${wifiGroup(r.way, mine)}", 0, okAt = maxOf(r.at, 1), mbps = r.mbps, wifiId = r.way.id) }
+                made[r.way.id]?.let { seen += WaySeen(it, n.wifi, n.wifiLabel, "مستكشف الواي فاي، مجموعة ${wifiGroup(r.way, mine)}", 0, okAt = maxOf(r.at, 1), mbps = r.mbps, wifiId = r.way.id) }
             }
         }
         // 2) اللي نجحت أو وقفت على أي شبكة
         tried.forEach { e ->
-            val who = if (shelfOf(e.netKey) == WayShelf.WIFI) "صيّاد الواي فاي" else "صيّاد فودافون"
+            val who = if (shelfOf(e.netKey) == WayShelf.WIFI) "مستكشف الواي فاي" else "مستكشف فودافون"
             val from = when {
                 e.ring.isNotBlank() && e.ring != "الواي فاي" -> "$who، مجموعة ${e.ring}"
                 e.isNew || e.partialAt > 0 -> who
@@ -266,10 +266,10 @@ object MyWays {
         // 3) المحفوظات: الطرق الأساسية من الخادم، واللي المستخدم ضافها، واللي التطبيق جهّزها للاتصال
         ProfileStore.get(app).profiles.value.filter { it.protocol.implemented }.forEach { p ->
             val server = p.name.startsWith(MyServer.PREFIX); val made = p.name.startsWith(TriedMethods.PREFIX) || p.name.startsWith(ConnectionHunter.HUNTER_PREFIX)
-            val base = WaySeen(p, "", "", if (server) "من خادمك (الإعداد الأساسي)" else if (made) "صيّاد التطبيق" else "أضفتها أنت", if (server) 4 else if (made) 5 else 3, profileId = p.id, baseName = ownName(p))
+            val base = WaySeen(p, "", "", if (server) "من خادمك (الإعداد الأساسي)" else if (made) "مستكشف التطبيق" else "أضفتها أنت", if (server) 4 else if (made) 5 else 3, profileId = p.id, baseName = ownName(p))
             val where = listOf(n.wifi, n.cell).mapNotNull { k ->
                 val st = NetworkMemory.stat(app, p.id, k)
-                // الطريقة الأساسية بتتسجّل عليها نتايج كل أسمائها، فمحاولات الصيّاد مش دليل عليها هي
+                // الطريقة الأساسية بتتسجّل عليها نتايج كل أسمائها، فمحاولات مستكشف المسارات مش دليل عليها هي
                 if (!st.tried) null else base.copy(net = k, netLabel = if (k == n.wifi) n.wifiLabel else n.cellLabel, okAt = st.lastOkAt, deadAt = if (NetworkMemory.isDead(app, p.id, k)) st.lastFailAt else 0)
                     .takeIf { it.okAt > 0 || it.deadAt > 0 }
             }
@@ -290,7 +290,7 @@ object MyWays {
 
     // ---------- الأفعال ----------
 
-    /** يجهّز الطريق في المحفوظات ويخليه النشط، وبيرجّع رقمه (null = بيتوصّل من صيّاد الواي فاي على طول) */
+    /** يجهّز الطريق في المحفوظات ويخليه النشط، وبيرجّع رقمه (null = بيتوصّل من مستكشف الواي فاي على طول) */
     private fun ready(ctx: Context, w: MyWay): String {
         val store = ProfileStore.get(ctx)
         w.profileIds.firstOrNull { store.get(it) != null }?.let { store.setActive(it); return it }
@@ -302,7 +302,7 @@ object MyWays {
         return TriedMethods.prepare(ctx, w.profile.copy(name = w.title))
     }
 
-    /** يخلّيها الطريقة المختارة. true = صيّاد الواي فاي بدأ الاتصال بنفسه؛ false = الشاشة تعيد الاتصال بالنشطة */
+    /** يخلّيها الطريقة المختارة. true = مستكشف الواي فاي بدأ الاتصال بنفسه؛ false = الشاشة تعيد الاتصال بالنشطة */
     fun choose(ctx: Context, w: MyWay): Boolean {
         val id = w.seen.firstOrNull { it.wifiId != null && it.net == NetworkMemory.current(ctx).first }?.wifiId
         if (id != null && WifiHunter.connect(ctx, id)) return true

@@ -3,7 +3,7 @@ package com.redteam.snitunnel.net
 import com.redteam.snitunnel.profile.AwgShapes
 
 /**
- * 2.99.50 (problems.md #100): حكم «المحقّق» ← كلام مفهوم وترتيب للصيّاد. Kotlin صافي من غير أندرويد عشان يتختبر في CI.
+ * 2.99.50 (problems.md #100): حكم «المحقّق» ← كلام مفهوم وترتيب لمستكشف المسارات. Kotlin صافي من غير أندرويد عشان يتختبر في CI.
  * الحكم نفسه بيتحسب في native/witness/brain.go (نفس أسماء الأنواع).
  *
  * الترتيب بس: المتوقّع يعدّي الأول، وبعده اللي مانعرفش عنه (Cloudflare)، والمتوقّع يتحجب في الآخر. **مفيش طريقة بتتلغي.**
@@ -100,16 +100,16 @@ object InvestigatorRules {
     private fun sayAll(s: Set<String>, v: Verdict): String =
         if ("tcp_up" in s && "udp_up" in s) "عنوان خادمك محجوب بالكامل على هذه الشبكة" else s.joinToString("، و") { say(it, v) }
 
-    /** السطر اللي بيظهر في كارت الصيّاد */
+    /** السطر اللي بيظهر في كارت مستكشف المسارات */
     fun line(v: Verdict): String {
         if (v.status == "wait") return "المحقّق: ينتظر تقرير الخادم — يصل مع أول اتصال ناجح"
-        if (!v.usable) return "المحقّق: نوع الحجب غير معروف — يعمل الصيّاد وفق ترتيبه المعتاد"
+        if (!v.usable) return "المحقّق: نوع الحجب غير معروف — يعمل مستكشف المسارات وفق ترتيبه المعتاد"
         val hy = rank(v, Way(Path.HYSTERIA, v.udpPort)); val awg = rank(v, Way(Path.AWG, 51443))
         val tls = rank(v, Way(Path.DIRECT_TLS, v.tcpPort, v.name)); val tlsAlt = rank(v, Way(Path.DIRECT_TLS, -1, v.name))
         val first = listOfNotNull(
             "Hysteria2".takeIf { hy == 0 }, "AmneziaWG".takeIf { awg == 0 },
             when { tls == 0 -> "Reality"; tlsAlt == 0 -> "Reality على منفذ آخر"; nameFilter(v) -> "Reality باسم آخر"; else -> null })
-        val go = if (first.isEmpty()) "سيبدأ الصيّاد بطرق Cloudflare" else "سيبدأ الصيّاد بـ ${first.joinToString(" و") { iso(it) }}"
+        val go = if (first.isEmpty()) "سيبدأ مستكشف المسارات بطرق Cloudflare" else "سيبدأ مستكشف المسارات بـ ${first.joinToString(" و") { iso(it) }}"
         return "المحقّق: " + v.sets.joinToString("، أو ") { sayAll(it, v) } + ". $go."
     }
 

@@ -20,7 +20,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * موبايل المعمل: بيشغّل كود الصيّاد الحقيقي على JVM عادي جوه namespace شبكته هي «فودافون المزيّفة».
+ * موبايل المعمل: بيشغّل كود مستكشف المسارات الحقيقي على JVM عادي جوه namespace شبكته هي «فودافون المزيّفة».
  * الموبايل هنا = Context فيه إعدادات في الذاكرة وملفات في مجلد، والمحرّكات lib*.so بنسخة لينكس. الباقي كله كود التطبيق زي ما هو.
  */
 class Prefs(private val file: File) : SharedPreferences {
@@ -103,7 +103,7 @@ private fun pair(ctx: Phone, c: JSONObject): String {
     return cred.id
 }
 
-/** نقطة بداية تانية غير الصيّاد: "com.x.Object.method" بتاخد (Context, String) أو (Context) */
+/** نقطة بداية تانية غير مستكشف المسارات: "com.x.Object.method" بتاخد (Context, String) أو (Context) */
 private fun call(entry: String, ctx: Context, key: String) {
     val k = Class.forName(entry.substringBeforeLast('.')); val n = entry.substringAfterLast('.')
     val me = k.fields.firstOrNull { it.name == "INSTANCE" }?.get(null)
@@ -114,9 +114,9 @@ private fun call(entry: String, ctx: Context, key: String) {
         Int::class.java -> if (i == m.parameterCount - 2) 0b1111100 else 0; Long::class.java -> 0L; Boolean::class.java -> false; else -> if (i == 0) me else null } })
 }
 
-/** صيّاد الواي فاي (2.99.52) له حالة لوحده — النسخ القديمة مافيهاش الكلاس */
+/** مستكشف الواي فاي (2.99.52) له حالة لوحده — النسخ القديمة مافيهاش الكلاس */
 private val wifi = runCatching { Class.forName("com.redteam.snitunnel.net.WifiHunter") }.getOrNull()
-/** اللي صيّاد الواي فاي نفسه بيقول إنه استهلكه (WifiHunter.state.bytes) */
+/** اللي مستكشف الواي فاي نفسه بيقول إنه استهلكه (WifiHunter.state.bytes) */
 private fun wifiBytes(): Long = wifi?.let { runCatching {
     val s = (it.getMethod("getState").invoke(it.getField("INSTANCE").get(null)) as kotlinx.coroutines.flow.StateFlow<*>).value!!
     s.javaClass.getMethod("getBytes").invoke(s) as Long }.getOrNull() } ?: 0L
@@ -132,7 +132,7 @@ fun main(a: Array<String>) {
     fun t() = Math.round((System.nanoTime() - t0) / 1e7) / 100.0
     fun ev(e: String, vararg kv: Pair<String, Any?>) = synchronized(out) {
         out.write(JSONObject().put("t", t()).put("e", e).also { o -> kv.forEach { (k, v) -> o.put(k, v) } }.toString()); out.newLine(); out.flush() }
-    // نفس ترتيب SniApp.onCreate في اللي الصيّاد محتاجه
+    // نفس ترتيب SniApp.onCreate في اللي مستكشف المسارات محتاجه
     AppLog.init(ctx)
     listOf("TlsTricks.load", "HyQuic.load", "CfIps.init", "CfSaver.init").forEach { runCatching { call("com.redteam.snitunnel.net.$it", ctx, "") }.onFailure { e -> println("$it: $e") } }
     ServerTester.nativeLibDir = c.getString("native"); ServerTester.appContext = ctx
@@ -178,7 +178,7 @@ fun main(a: Array<String>) {
     out.close(); Runtime.getRuntime().halt(0)
 }
 
-/** بعد الصيد: كل طريقة اتقال عليها شغّالة بتتفتح تاني بمحرّك التطبيق نفسه، وبتفضل متصلة [sec] ثانية (نجاح كاذب = مابتكملش) */
+/** بعد الاستكشاف: كل طريقة اتقال عليها شغّالة بتتفتح تاني بمحرّك التطبيق نفسه، وبتفضل متصلة [sec] ثانية (نجاح كاذب = مابتكملش) */
 private fun hold(live: List<TriedMethods.Entry>, sec: Int, ev: (String, Array<out Pair<String, Any?>>) -> Unit) {
     for (e in live) runCatching {
         val r = kotlinx.coroutines.runBlocking { ServerTester.verify(e.profile, sec) { } }
@@ -206,7 +206,7 @@ private fun speed(ctx: Context, p: ServerProfile): Double = runCatching {
     } finally { runCatching { m.disconnect() } }
 }.getOrElse { println("speed: $it"); -1.0 }
 
-/** «الحقيقة»: سرعة كل طريقة ممكنة على اليوم ده من غير صيّاد — عشان نعرف أحسن حاجة كانت متاحة */
+/** «الحقيقة»: سرعة كل طريقة ممكنة على اليوم ده من غير مستكشف — عشان نعرف أحسن حاجة كانت متاحة */
 private fun truth(ctx: Context, hosts: JSONArray, ev: (String, Array<out Pair<String, Any?>>) -> Unit) {
     val all = ProfileStore.get(ctx).profiles.value; fun by(n: String) = all.first { it.name == MyServer.PREFIX + n }
     val r = by("VLESS · Reality"); val h = by("Hysteria2"); val t = by("Trojan · WS · TLS")

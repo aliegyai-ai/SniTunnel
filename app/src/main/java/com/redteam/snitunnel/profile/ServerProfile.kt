@@ -170,7 +170,7 @@ data class ServerProfile(
     val vFragment: Boolean = false,
     /** حروف الـ SNI كبيرة وصغيرة مختلطة (yT3.GgPhT.cOm) — الفلتر اللي بيقارن الاسم حرفياً مابيتعرفش عليه */
     val vSniMixed: Boolean = false,
-    /** 2.99.36: شكل التقسيم ("" = إعداد الحيل العام، أو tiny/slow/split/tiny2 — [com.redteam.snitunnel.net.TlsTricks.FRAG_MODES]) */
+    /** 2.99.36: شكل التقسيم ("" = إعداد التقنيات العام، أو tiny/slow/split/tiny2 — [com.redteam.snitunnel.net.TlsTricks.FRAG_MODES]) */
     val vFragMode: String = "",
     /** 2.99.36: ECH — اسم الموقع الحقيقي يتشفّر (بيشتغل مع Cloudflare)، وXray بيجيب الإعداد من DoH */
     val vEch: Boolean = false,

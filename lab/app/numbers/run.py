@@ -1,4 +1,4 @@
-# numbers <اسم> <بذرة> <مركز أو -> <كام بحث> <NUMBERS|ALL> <few|deep> [v] : الصيّاد الحقيقي ومحرّكاته على Cloudflare وهمي (edge/main.go)
+# numbers <اسم> <بذرة> <مركز أو -> <كام بحث> <NUMBERS|ALL> <few|deep> [v] : مستكشف المسارات الحقيقي ومحرّكاته على Cloudflare وهمي (edge/main.go)
 # الخط: UPM رفع (10) · DN تنزيل (40) Mbps · RTT ملي (70) · WARM نسبة المجموعات السريعة (.12) · REAL مركز السرعة · STOP=ملي يوقف البحث بعدها
 import os,sys,time,subprocess as sp
 H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,H+'/../../upload-pacer')

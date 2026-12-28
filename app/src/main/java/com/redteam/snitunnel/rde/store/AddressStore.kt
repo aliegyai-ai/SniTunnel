@@ -2,7 +2,7 @@ package com.redteam.snitunnel.rde.store
 
 // RDE Phase 2 — AddressStore interface
 // بيوحّد AddressBook + AddressPool(data) + HuntRings(hosts/DB).
-// التخزين: SQLite محلي + planprofiles/<mcc>-<mnc>.json للـMeter v2 context.
+// التخزين: SQLite محلي.
 
 import com.redteam.snitunnel.rde.brain.NetId
 
@@ -16,7 +16,6 @@ interface AddressStore {
 
     fun db(): HostsDb
 
-    fun profile(net: NetId): PlanProfile?
 }
 
 // ---- types ----
@@ -37,7 +36,6 @@ data class Candidate(
     val suspect: Boolean = false,     // UdpSni دايماً true
     val firstSeen: Long,              // epoch ms
     val lastAlive: Long,
-    val lastUnmetered: Long?,         // من Meter — null لو مفيش قياس
 )
 
 data class Outcome(
@@ -53,17 +51,6 @@ interface HostsDb {
     fun groups(): List<String>
 }
 
-// PlanProfile من redesign.md §2.2
-data class PlanProfile(
-    val mcc: String,                      // "602"
-    val mnc: String,                      // "02"
-    val name: String,                     // "Vodafone EG"
-    val unmeteredDomains: List<String>,   // مراجع معايرة مؤكدة
-    val freeServices: List<String>,
-    val verifiedAt: String,               // ISO-8601
-    val notes: String?,
-)
-
 // ---- stub ----
 class NotYetWiredAddressStore : AddressStore {
     override fun candidates(net: NetId, kind: CandidateKind): List<Candidate> =
@@ -74,6 +61,4 @@ class NotYetWiredAddressStore : AddressStore {
         throw NotImplementedError("AddressStore.ranked: المرحلة 2 لم تُوصل بعد")
     override fun db(): HostsDb =
         throw NotImplementedError("AddressStore.db: المرحلة 2 لم تُوصل بعد")
-    override fun profile(net: NetId): PlanProfile? =
-        throw NotImplementedError("AddressStore.profile: المرحلة 2 لم تُوصل بعد")
 }

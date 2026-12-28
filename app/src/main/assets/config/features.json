@@ -1,10 +1,6 @@
 {
   "_comment": "RDE feature flags — redesign.md §2.3. كل flag افتراضي false. أي bug في مديول جديد → flag=false (rollback بدون rebuild).",
 
-  "meter.enabled": false,
-  "meter_gate.visible": true,
-  "billing_manual.enabled": false,
-
   "probe_engine.enabled": false,
   "snscan.v2.enabled": false,
 

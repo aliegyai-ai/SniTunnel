@@ -24,7 +24,7 @@ private val wifi = HuntMap.wifi(HuntMap.groups(emptyList(), listOf("www.youtube.
     listOf(e(w("Hysteria2", "www.youtube.com"), 11.8), e(w("Hysteria2", "i.ytimg.com", 53), 9.6), e(w("AmneziaWG", "www.whatsapp.com"), 2.2), e(w("Hysteria2", "www.google.com"), 6.1)), w("Hysteria2", "www.netflix.com"), now)
 
 @Composable private fun Cell(open: String, run: Boolean) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Text("الصيّاد", style = MaterialTheme.typography.headlineLarge)
+    Text("مستكشف المسارات", style = MaterialTheme.typography.headlineLarge)
     if (run) HuntBoard("يبحث الآن في", "مواقع حكومية مصرية", "psm.gov.eg", "4/10", "أوقف البحث", true, true, {})
     else HuntBoard("وقف عند 3 من 7، ويكمل من هنا", "مواقع حكومية مصرية", "", "4/10", "أكمل البحث", false, true, {}, listOf("ابدأ من المجموعة الأولى" to {}))
     if (run) FoundNote("Reality باسم tansik", "فودافون") {}

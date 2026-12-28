@@ -110,7 +110,7 @@ class AwgBridge(
                 reader.join(1000)
                 return out.toString()
             } finally {
-                proc?.destroyForcibly()   // لو الصيّاد وقف في النص
+                proc?.destroyForcibly()   // لو مستكشف المسارات وقف في النص
                 f.delete()
             }
         }

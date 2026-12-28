@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
  *   ويعمل منهم الطرق كلها باسم يبدأ بـ [PREFIX]. لو اتمسحت أو باظت، الجلب بيرجّعها.
  * - الربط نفسه بيدخل في النسخة الاحتياطية (ملف my_server + مفتاح اللوحة في server_panel).
  *
- * الصيّاد مالوش علاقة بالجزء ده (قرار علي 2026-12-16).
+ * مستكشف المسارات مالوش علاقة بالجزء ده (قرار علي 2026-12-16).
  */
 object MyServer {
     private const val TAG = "MyServer"
@@ -356,7 +356,7 @@ object MyServer {
         AppLog.i(TAG, "أُضيفت طريقة «VLESS · XHTTP · HTTP/3» (عبر Cloudflare) من بيانات XHTTP الموجودة")
     }
 
-    /** الطرق من بيانات الخادم (من غير تجربة — التجربة بالاتصال أو بالصيّاد) */
+    /** الطرق من بيانات الخادم (من غير تجربة — التجربة بالاتصال أو بمستكشف المسارات) */
     private fun build(cred: ServerCredentials, card: ServerCard?, hasHy: Boolean, awg: ServerProfile?): List<ServerProfile> {
         val out = mutableListOf<ServerProfile>()
         if (hasHy && cred.serverIp.isNotBlank()) out += ServerProfile(name = PREFIX + "Hysteria2", protocol = ProtocolType.HYSTERIA2,

@@ -18,7 +18,7 @@ fun hy(sni: String, port: Int = 443, hop: String = "") = ServerProfile(protocol 
 fun awg(sni: String) = ServerProfile(protocol = ProtocolType.AMNEZIAWG, awgEndpoint = "srv:51820", awgI1Mode = AwgPresets.SNI, awgI1Sni = sni)
 fun cf(ip: String, n: String = "ws", al: String = "") = ServerProfile(protocol = ProtocolType.VLESS, vServer = ip, vPort = 443, vHost = "a.b", vSni = "a.b", vNetwork = n, vSecurity = "tls", vAlpn = al)
 fun re(sni: String) = cf("s").copy(vSecurity = "reality", vSni = sni)
-fun saw(p: ServerProfile, net: String, ok: Long = 0, dead: Long = 0, part: Long = 0, mbps: Double = 0.0) = WaySeen(p, net, "", "صيّاد الواي فاي، مجموعة مواقع مشهورة", 1, okAt = ok, deadAt = dead, partAt = part, mbps = mbps)
+fun saw(p: ServerProfile, net: String, ok: Long = 0, dead: Long = 0, part: Long = 0, mbps: Double = 0.0) = WaySeen(p, net, "", "مستكشف الواي فاي، مجموعة مواقع مشهورة", 1, okAt = ok, deadAt = dead, partAt = part, mbps = mbps)
 val seen = listOf(saw(hy("www.youtube.com", hop = "20000-50000"), "wifi:x", now, mbps = 11.8), saw(hy("i.ytimg.com", 27015), "wifi:x", now, mbps = 9.6), saw(awg("www.whatsapp.com"), "wifi:x", now, mbps = 8.2),
     saw(re("tansik.digital.gov.eg"), "wifi:x", now, mbps = 6.4), saw(cf("104.16.132.229", "xhttp", "h3"), "wifi:x", now, mbps = 5.1), saw(hy("very-long-subdomain-name.updates.cdn.playstation-network.com"), "wifi:x", now, mbps = 105.3), saw(hy("web.vodafone.com.eg"), "wifi:x", part = now),
     saw(cf("104.18.2.7"), "cell:Vodafone", now), saw(cf("172.67.10.4", "xhttp"), "cell:Vodafone", now - 99 * 3600_000L), saw(re("www.vodafone.com.eg"), ""), saw(hy("www.google.com"), "wifi:x", dead = now))

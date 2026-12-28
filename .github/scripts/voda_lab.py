@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""«فودافون المزيّفة»: بيشغّل كود الصيّاد الحقيقي (ConnectionHunter زي ما هو) على JVM جوه شبكة مقفولة شبه داتا فودافون،
+"""«فودافون المزيّفة»: بيشغّل كود مستكشف المسارات الحقيقي (ConnectionHunter زي ما هو) على JVM جوه شبكة مقفولة شبه داتا فودافون،
 وبيقيس: أول طريقة شغّالة بعد كام ثانية، وكام ميجا اتصرفت على السلك فعلاً، وكام طريقة، وكام نجاح كاذب.
 
     voda_lab.py build  --repo <نسخة الشغل>                         ← يبني المعمل وكود التطبيق (مرة لكل تعديل)
@@ -135,7 +135,7 @@ SCENES.update({
     "w.tcp": home("كل اتصال TCP لوحده ليه حد ~1 ميجا مع فقد 1% (وقت الذروة)، وUDP سليم", lambda r: [dict(on="all", proto="tcp", flow=r.uniform(.7, 1.4), loss=.01, buf=150)]),
     "w.path": home("الطريق المباشر للخادم زحمة (1–2 ميجا، +60 ملي، فقد 1.5%)، وعناوين Cloudflare: جزء بطيء وجزء سريع",
                    lambda r: [dict(on="server", mbps=r.uniform(1, 2), extra=60, loss=.015), dict(on="cf", mbps=r.uniform(.8, 1.6), part=r.uniform(.4, .7), buf=200)]),
-    "w.line": home("الخط كله بطيء (~2 ميجا): مفيش أي طريقة هتفرق، والصيّاد لازم يقول كده", lambda r: [], down=2.2, up=.8, buf=900),
+    "w.line": home("الخط كله بطيء (~2 ميجا): مفيش أي طريقة هتفرق، ومستكشف المسارات لازم يقول كده", lambda r: [], down=2.2, up=.8, buf=900),
     "w.busy": home("حد في البيت واخد أغلب الخط + طابور طويل", lambda r: [], busy=[{"from": 0, "to": 0, "mbps": 24}], buf=700),
     # مقفولين عن الظبط
     "h.w.port": home("UDP على 443 بيتقصّ بس، ومنافذ UDP التانية سريعة، وTCP بأسماء يوتيوب بطيء",
@@ -145,11 +145,11 @@ SCENES.update({
 
 
 def blocked_wifi(seed):
-    """شبكة كافيه/شركة: واي فاي، بس عنوان الخادم مقفول وجزء صغير من Cloudflare مفتوح ← لازم قسم الواي فاي يسلّم لصيّاد الحجب"""
+    """شبكة كافيه/شركة: واي فاي، بس عنوان الخادم مقفول وجزء صغير من Cloudflare مفتوح ← لازم قسم الواي فاي يسلّم لمستكشف الحجب"""
     c = home("", lambda r: [])(seed); c["rules"] = base_rules(random.Random(seed)) + [{"r": "closed"}]; c["cf"].update(good24=.12, in_good=.7, in_bad=.01, site=.3); return c
 
 
-blocked_wifi.note, blocked_wifi.hard = "واي فاي بيحجب الخادم فعلاً: قسم الواي فاي لازم يسلّم لصيّاد الحجب لوحده", False
+blocked_wifi.note, blocked_wifi.hard = "واي فاي بيحجب الخادم فعلاً: قسم الواي فاي لازم يسلّم لمستكشف الحجب لوحده", False
 SCENES["w.block"] = blocked_wifi
 
 
@@ -352,7 +352,7 @@ def run(o):
         with World(p, scene, T, o.seed) as w:
             w.server["awg"] = w.server["awg"].replace("%I1%", i1(p))
             os.makedirs(f"{T}/phone")
-            if o.state: shutil.copytree(o.state, f"{T}/phone", dirs_exist_ok=True)      # موبايل فيه ذاكرة من صيد قبل كده
+            if o.state: shutil.copytree(o.state, f"{T}/phone", dirs_exist_ok=True)      # موبايل فيه ذاكرة من استكشاف قبل كده
             json.dump(dict(dir=f"{T}/phone", native=f"{T}/native", events=f"{T}/ev.jsonl", server=w.server, limit=o.limit, hold=o.hold, entry=o.entry, speed=o.speed or scene["net"] == "wifi",
                            **({"truth": TRUTH_HOSTS} if o.truth else {})), open(f"{T}/phone.json", "w"))
             q = w.spawn(w.a, *java(p, w, T, scene, dict(repo=os.path.abspath(o.repo))), log="jvm.log", env=clean_env(**w.ca, HOME=T, TMPDIR=T, LAB_XRAY=os.path.realpath(p["xray"]), LAB_SNSCAN=os.path.realpath(p["snscan"])))
@@ -379,7 +379,7 @@ def fam(p):
 
 
 def fam_of(text):
-    """نفس النوع من اسم الطريقة اللي الصيّاد بيعلنه في found"""
+    """نفس النوع من اسم الطريقة اللي مستكشف المسارات بيعلنه في found"""
     return "udp" if text.startswith(("Hysteria", "AmneziaWG")) else "direct" if "Reality" in text else "cf"
 
 
@@ -387,7 +387,7 @@ def rows(f): return [json.loads(x) for x in open(f)] if os.path.exists(f) else [
 
 
 def measure(ev, nev):
-    """المقاييس اللي معناها واحد للقديم والجديد (الوقت من بداية الصيد بالثانية):
+    """المقاييس اللي معناها واحد للقديم والجديد (الوقت من بداية الاستكشاف بالثانية):
     t1      أول رد HTTPS كامل طلبه الخادم من جوه النفق — من سجل «الإنترنت» في المعمل، مش من كلام التطبيق
     connect أول طريقة التطبيق حفظها «تعمل الآن» (أول لحظة زرار الاتصال يلاقي حاجة يتصل بيها)
     t2      أول طريقة عدّت تأكيد التسعين ثانية (found) · t3 تلات أنواع مؤكدة
@@ -425,7 +425,7 @@ def summary(o, scene, T, st, wall):
 
 
 def hunt_mb(ev, nev, end):
-    """الصيدة نفسها بس، من غير قياس السرعة والثبات اللي المعمل بيعمله بعدها"""
+    """النتيجة نفسها بس، من غير قياس السرعة والثبات اللي المعمل بيعمله بعدها"""
     u0 = next((x.get("u") for x in ev if x["e"] == "start"), None); t = end.get("t") or 1e9; fl = [x for x in nev if x["e"] == "flow"]
     if u0: return round(max([x["b"] for x in nev if x["e"] == "sum" and x["u"] - u0 <= t + 1] or [0]) / 1e6, 2)
     o0 = min((x["t"] for x in fl), default=0); return round(sum(sum(x["bytes"]) for x in fl if x["t"] <= t + o0) / 1e6, 2)
@@ -445,7 +445,7 @@ def line(r):
     f = lambda x: "—" if x is None else f"{x:.0f}ث"
     return (f"{r['tag']} · {r['scene']}#{r['seed']}: أول رد حقيقي {f(r['t1'])} ({r['mb1']} ميجا) · ينفع يتصل {f(r['connect'])} · مؤكدة {f(r['t2'])} ({r['mb2']} ميجا) · 3 أنواع {f(r['t3'])} {r['confirmed_fams']} · "
             f"مؤكد {r['confirmed_n']} · ثبت {r['held']} من {r['checked']} · {'سرعة أول طريقة %s وأحسن اللي لقاه %s ميجابت · ' % (r['speed_first'], r['speed_best']) if r['speed_best'] else ''}"
-            f"الصيدة {r['hunt_mb']} ميجا (التطبيق قال {r['app_mb']}) · جرّب {r['tried']} · خلص {f(r['end'])} ({r['why_end']}) · تأخير المعالج>5ملي {100 * r['late5'] / max(1, r['pkts']):.1f}%")
+            f"النتيجة {r['hunt_mb']} ميجا (التطبيق قال {r['app_mb']}) · جرّب {r['tried']} · خلص {f(r['end'])} ({r['why_end']}) · تأخير المعالج>5ملي {100 * r['late5'] / max(1, r['pkts']):.1f}%")
 
 
 def table(o):
@@ -455,8 +455,8 @@ def table(o):
         for f in glob.glob(d + "/truth.*.txt") if os.path.isdir(d) else []:
             _, sc, *mid, seed, _ = os.path.basename(f).split("."); tr[".".join([sc, *mid]), int(seed)] = max(json.load(open(f)).values())
     g = lambda x: "✗" if x is None else f"{x:.1f}" if x < 10 else f"{x:.0f}"
-    print("كل خانة: رقم لكل seed بالترتيب. ✗ = ماحصلش لحد آخر الصيد. ميجا = على السلك فعلاً.\n")
-    print("| اليوم | مين | seeds | أول رد حقيقي (ث) | ينفع يتصل (ث) | مؤكدة 90ث (ث) | 3 أنواع (ث) | مؤكد | نجاح كاذب | ميجا: أول رد / مؤكدة / الصيدة | خلص (ث) | ميجابت: اللي هيتصل بيها ← أحسن اللي لقاها ← أحسن ممكن | تأخير المعالج % |\n|" + "---|" * 13)
+    print("كل خانة: رقم لكل seed بالترتيب. ✗ = ماحصلش لحد آخر الاستكشاف. ميجا = على السلك فعلاً.\n")
+    print("| اليوم | مين | seeds | أول رد حقيقي (ث) | ينفع يتصل (ث) | مؤكدة 90ث (ث) | 3 أنواع (ث) | مؤكد | نجاح كاذب | ميجا: أول رد / مؤكدة / النتيجة | خلص (ث) | ميجابت: اللي هيتصل بيها ← أحسن اللي لقاها ← أحسن ممكن | تأخير المعالج % |\n|" + "---|" * 13)
     for sc in SCENES:
         for tag in sorted({r["tag"] for r in rs}):
             v = sorted((r for r in rs if r["scene"] == sc and r["tag"] == tag), key=lambda r: r["seed"])
@@ -476,8 +476,8 @@ def main():
         if c == "run":
             x.add_argument("--scene", default="normal", choices=SCENES); x.add_argument("--seed", type=int, default=1); x.add_argument("--out", default=f"{team}/labout/runs")
             x.add_argument("--limit", type=float, default=900); x.add_argument("--hold", type=int, default=0); x.add_argument("--entry", default=""); x.add_argument("--tag", default="")
-            x.add_argument("--speed", action="store_true", help="قيس سرعة الطرق بعد الصيد (تلقائي في الواي فاي)")
-            x.add_argument("--truth", action="store_true", help="من غير صيد: سرعة كل طريقة ممكنة على اليوم ده"); x.add_argument("--state", default="", help="مجلد .state من تشغيلة قبل كده"); x.add_argument("--keep", action="store_true", help="احفظ حالة الموبايل بعد الصيد")
+            x.add_argument("--speed", action="store_true", help="قيس سرعة الطرق بعد الاستكشاف (تلقائي في الواي فاي)")
+            x.add_argument("--truth", action="store_true", help="من غير استكشاف: سرعة كل طريقة ممكنة على اليوم ده"); x.add_argument("--state", default="", help="مجلد .state من تشغيلة قبل كده"); x.add_argument("--keep", action="store_true", help="احفظ حالة الموبايل بعد الاستكشاف")
     s.add_parser("scenes"); [s.add_parser(c).add_argument("dirs", nargs="+") for c in ("table", "redo")]; o = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
     if o.cmd == "scenes": [print(f"{k:14}{'(مقفول عن الظبط) ' if f.hard else ''}{f.note}") for k, f in SCENES.items()]

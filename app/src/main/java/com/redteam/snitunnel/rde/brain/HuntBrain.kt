@@ -2,12 +2,8 @@ package com.redteam.snitunnel.rde.brain
 
 // RDE Phase 2 — HuntBrain interface (العقل الواحد)
 // بيوحّد HunterBrain + HuntOdds + HunterMemory + NumberHunt.
-// Thompson sampling للترتيب، 5 stages منفصلة للتعلّم (Cx, Tls, Http, Tunnel, Cost).
-//
-// قاعدة إلزامية (redesign.md §2.2):
-//   مرحلة Cost مفصولة عن Cx/Tls/Http/Tunnel. الـarm اللي بيكسب في الاتصال
-//   مش بالضرورة اللي بيكسب في التكلفة. learn بيتسجّل على Cost بعد Meter.verdict()،
-//   مش على Cx.
+// Thompson sampling للترتيب، 4 stages منفصلة للتعلّم (Cx, Tls, Http, Tunnel).
+// بيتعلّم على نجاح الاتصال وثباته وسرعته بس — مفيش أي تعلّم على حساب الباقة (#169).
 
 interface HuntBrain {
 
@@ -16,8 +12,6 @@ interface HuntBrain {
 
     /**
      * التعلّم per-stage. `ok` معناه نجاح في الـstage دي بالذات.
-     * ملحوظة: Cost stage ما يتسجّلش غير بعد Meter.verdict() وفي الحالات اللي
-     * redesign.md §3.6 بيحددها (BILLING_MANUAL confirmation أو موافقة صريحة).
      */
     fun learn(net: NetId, arm: Arm, stage: Stage, ok: Boolean)
 
@@ -35,7 +29,6 @@ enum class Stage {
     Tls,      // TLS handshake
     Http,     // HTTP(/3) request/response
     Tunnel,   // VPN tunnel established + traffic flowing
-    Cost,     // الحركة اتحسبت من الباقة ولا لأ (بعد Meter.verdict)
 }
 
 data class Ctx(

@@ -39,7 +39,7 @@ data class LabTool(val route: String, val title: String, val desc: String, val i
 val LAB_TOOLS = listOf(
     // تشخيص
     LabTool("lab/doctor", "طبيب الشبكة", "فحص الشبكة، واختبار كل الطرق، وتشخيص Cloudflare", Icons.Outlined.MedicalServices, com.redteam.snitunnel.ui.theme.Tone.Green),
-    LabTool("lab/censor", "محدِّد الرقيب", "أين يقع الحجب بالقفزات، وهل هو بالاسم أم بالعنوان أم بالبروتوكول", Icons.Outlined.MyLocation, com.redteam.snitunnel.ui.theme.Tone.Rose),
+    LabTool("lab/censor", "مكان الحجب", "أين يقع الحجب بالقفزات، وهل هو بالاسم أم بالعنوان أم بالبروتوكول", Icons.Outlined.MyLocation, com.redteam.snitunnel.ui.theme.Tone.Rose),
     LabTool(HEALTH_ROUTE, "صحة التطبيق", "إعدادات الهاتف التي توقف الاتصال والشاشة مغلقة، ومتى أُغلق التطبيق ولماذا", Icons.Outlined.HealthAndSafety, com.redteam.snitunnel.ui.theme.Tone.Green),   // 2.99.59
     LabTool("lab/diary", "مفكرة الشبكة", "أي طريقة تعمل في أي ساعة", Icons.Outlined.CalendarMonth, com.redteam.snitunnel.ui.theme.Tone.Green),
     LabTool("lab/speed", "اختبار السرعة", "سرعة الشبكة، وترتيب الخوادم، والمحرّكات", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Sea),
@@ -55,17 +55,13 @@ val LAB_TOOLS = listOf(
     LabTool("lab/data", "مراقب البيانات", "أي تطبيق يستهلك باقتك أكثر", Icons.Outlined.DataUsage, com.redteam.snitunnel.ui.theme.Tone.Rose),
     // معامل
     LabTool("lab/auto", "الإعداد التلقائي", "يعمل الطرق من بطاقة الخادم", Icons.Outlined.AutoFixHigh, com.redteam.snitunnel.ui.theme.Tone.Teal),
-    LabTool("lab/payload", "ورشة الحمولات", "Repeater وIntruder وتطوير جيني", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
+    LabTool("lab/payload", "ورشة الحمولات", "إعادة إرسال، وتجربة متعددة، وتطوير تلقائي", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
     LabTool("lab/awg", "اختبار AmneziaWG", "حزم تمويه AmneziaWG", Icons.Outlined.VpnLock, com.redteam.snitunnel.ui.theme.Tone.Magenta),
     LabTool("lab/gtun", "اختبار نفق جوجل", "نفق عبر Google Cloud Run على حسابك: هل يصل، وهل يمر التمويه باسم جوجل، وكم سرعته", Icons.Outlined.Cloud, com.redteam.snitunnel.ui.theme.Tone.Sea),   // 2.99.49
     LabTool(PRUNE_ROUTE, "التقليم", "ما لم تستخدمه من الأدوات والطرق، وإخفاؤه", Icons.Outlined.ContentCut, com.redteam.snitunnel.ui.theme.Tone.Slate),   // 2.99.48
     LabTool("lab/reality", "Reality: تجربة الأسماء", "أي اسم (يوتيوب، جوجل، مواقع أخرى) يعبر بـ Reality على هذه الشبكة", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Olive),
-    // Stage 0.0 (docs/redesign.md §3.4) — بوابة معايرة Meter. مخفية لو meter_gate.visible=false.
-    LabTool("lab/metergate", "بوابة المعايرة (Meter)", "تجربة لمرة واحدة: هل تعكس TrafficStats باقة المشغل؟ (قبل المرحلة 1a)", Icons.Outlined.Science, com.redteam.snitunnel.ui.theme.Tone.Plum),
-    // Stage 0.3 (docs/redesign.md §3 v2) — Meter v2 observation tool
-    LabTool("lab/meter", "Meter v2", "أداة مراقبة: 3 منهجيات + تاريخ + تجاوز + محاكاة. مخفية لو meter_gate.visible=false.", Icons.Outlined.Insights, com.redteam.snitunnel.ui.theme.Tone.Plum),
     // RDE — route-diagnostics-engine branch status screen
-    LabTool("lab/rde", "محرك تشخيص المسارات", "حالة إعادة هيكلة الصيّاد: المراحل الجاهزة، الهياكل، والعقود (فرع route-diagnostics-engine)", Icons.Outlined.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal),
+    LabTool("lab/rde", "محرك تشخيص المسارات", "حالة إعادة هيكلة مستكشف المسارات: المراحل الجاهزة، الهياكل، والعقود (فرع route-diagnostics-engine)", Icons.Outlined.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal),
     // RDE Phase 4 — MASQUE handshake test (scaffold)
     LabTool("lab/masque", "اختبار مصافحة MASQUE", "فحص QUIC + ALPN h3 على خادم مستهدف. scaffold — لا يُنشئ نفقاً كاملاً.", Icons.Outlined.NetworkCheck, com.redteam.snitunnel.ui.theme.Tone.Teal),
     // RDE Phase 4 — UDP camouflage probe
@@ -73,7 +69,7 @@ val LAB_TOOLS = listOf(
     LabTool("lab/scope", "مسح الوصول", "أي المواقع يصل من شبكتك وأيها محجوب، وأين يقع الحجب (الاسم، الاتصال، أم DNS)", Icons.Outlined.Public, com.redteam.snitunnel.ui.theme.Tone.Sea),
 )
 
-/** 2.99.62: الأسئلة الأربعة وترتيب أدواتها (زي المعاينة). العناوين كلها مكانها «الصيّاد» */
+/** 2.99.62: الأسئلة الأربعة وترتيب أدواتها (زي المعاينة). العناوين كلها مكانها «مستكشف المسارات» */
 private val GROUPS = listOf(
     "لا يعمل؟" to listOf("lab/doctor", "logs", HEALTH_ROUTE, "lab/report"),
     "بطيء؟" to listOf("lab/speed", "lab/diary", NUMBER_ROUTE),
@@ -92,8 +88,6 @@ fun LabScreen(onOpen: (String) -> Unit) {
         t.route !in hidden && when (t.route) {
             "lab/payload" -> profiles.any { it.protocol.usesPayload }
             "lab/awg" -> profiles.any { it.protocol.isAwg }
-            "lab/metergate" -> com.redteam.snitunnel.metergate.Features.meterGateVisible(ctx)   // Stage 0.0
-            "lab/meter" -> com.redteam.snitunnel.metergate.Features.meterGateVisible(ctx)   // Stage 0.3 — نفس flag
             else -> true
         }
     }.associateBy { it.route }
@@ -129,7 +123,7 @@ fun LabScreen(onOpen: (String) -> Unit) {
     }
 }
 
-private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/metergate", "lab/meter", "lab/rde", "lab/masque", "lab/udpcamo", "lab/scope")
+private val LAB_ROUTES = listOf("lab/censor", "lab/gtun", "lab/cflanes", "lab/awg", "lab/reality", "lab/payload", "lab/rde", "lab/masque", "lab/udpcamo", "lab/scope")
 
 /** صف الأداة: القراءة لو فيه، وإلا وصف قصير. اللون للحاجة اللي محتاجة نظرة بس */
 private fun row(t: LabTool, p: ToolPulse.Pulse?, loud: Pair<Int, Int>, share: com.redteam.snitunnel.net.TunnelShare.State, new: Boolean): com.redteam.snitunnel.ui.components.ToolRow {
