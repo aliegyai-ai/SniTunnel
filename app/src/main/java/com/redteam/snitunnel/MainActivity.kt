@@ -235,8 +235,6 @@ fun AppNav() {
             composable("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }) }
             composable("lab/scanner") { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) }
             composable("lab/rde") { com.redteam.snitunnel.ui.screens.lab.RdeStatusScreen(onBack = { nav.popBackStack() }) }   // RDE scaffold status
-            composable("lab/masque") { com.redteam.snitunnel.ui.screens.lab.MasqueTestScreen(onBack = { nav.popBackStack() }) }   // RDE Phase 4 — MASQUE handshake test
-            composable("lab/udpcamo") { com.redteam.snitunnel.ui.screens.lab.UdpCamoTestScreen(onBack = { nav.popBackStack() }) }   // RDE Phase 4 — UDP camouflage probe
             composable("lab/scope") { com.redteam.snitunnel.ui.screens.lab.ScopeScreen(onBack = { nav.popBackStack() }) }   // مسح الوصول — reachability scan via snscan tls
             composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }

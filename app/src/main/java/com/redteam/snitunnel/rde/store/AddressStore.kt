@@ -28,7 +28,7 @@ enum class CandidateKind {
 
 data class Candidate(
     val id: String,              // stable identifier
-    val transport: String,       // "reality" | "hysteria2" | "masque" | ...
+    val transport: String,       // "reality" | "hysteria2" | ...
     val host: String,
     val port: Int,
     val sni: String?,

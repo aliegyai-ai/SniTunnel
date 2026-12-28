@@ -9,6 +9,49 @@
 #
 # تشغيل:   bash setup-xhttp.sh <الدومين> [المسار=/xh] [عنوان Cloudflare في اللينك=www.payfort.com]
 set -euo pipefail
+
+# 2.99.91 (problems.md #171): الإعداد بيتكتب من جديد، فـ carry بترجّع كل اللي سكربتات تانية حطّته في الإعداد القديم
+# (الجلسة الدائمة، WARP، تسريع الخادم، تهدية الفيديو، وأي حاجة تتضاف بعد كده). السكربت ده بيغيّر مداخله هو بس.
+# carry <القديم> <الجديد> <أول اسم مداخل السكربت>
+carry() {
+python3 - "$@" <<'PY'
+import json, sys
+# carry OLD NEW OWN : يرجّع لـ NEW كل اللي في OLD ومش بتاع السكربت ده (#171)
+old_p, new_p, own = sys.argv[1:4]
+try:
+    old = json.load(open(old_p))
+except Exception:
+    print("  (الإعداد القديم مش مقروء — هيتكتب من جديد)"); sys.exit(0)
+new = json.load(open(new_p))
+def mine(i):
+    t = i.get("tag") or ""
+    return t.startswith(own) or (not t and i.get("protocol") == "vless" and i.get("listen") == "127.0.0.1"
+                                 and any(n.get("listen") == "127.0.0.1" and n.get("port") == i.get("port") for n in new["inbounds"]))
+ins, placed, kept_in = [], False, 0
+for i in old.get("inbounds", []):
+    if mine(i):
+        if not placed: ins += new["inbounds"]; placed = True
+    else: ins.append(i); kept_in += 1
+if not placed: ins = new["inbounds"] + ins
+out = dict(old); out["inbounds"] = ins
+obs = list(old.get("outbounds", [])); tags = {o.get("tag") for o in obs}
+for o in new.get("outbounds", []):
+    if o.get("tag") in tags: continue
+    if o.get("tag") == "direct": obs.insert(0, o)   # أول مخرج = الافتراضي
+    else: obs.append(o)
+out["outbounds"] = obs
+r = old.get("routing") or new.get("routing") or {}
+rules = list(r.get("rules", []))
+priv = [x for x in new.get("routing", {}).get("rules", []) if x.get("outboundTag") == "block"]
+if priv and not any(x.get("outboundTag") == "block" and "127.0.0.0/8" in (x.get("ip") or []) for x in rules): rules += priv
+r = dict(r); r["rules"] = rules; out["routing"] = r
+json.dump(out, open(new_p, "w"), indent=2, ensure_ascii=False)
+mine_in = len(new["inbounds"])
+print(f"  ✓ اتحفظ من الإعداد القديم: {kept_in} مدخل، {len(obs) - len(new.get('outbounds', []))} مخرج زيادة، {len(rules)} قاعدة توجيه"
+      + "".join(f"، {k}" for k in sorted(set(old) - {'log', 'inbounds', 'outbounds', 'routing'})))
+PY
+}
+
 [ "$(id -u)" -eq 0 ] || { echo "Run as root | شغّله كـ root"; exit 1; }
 
 DOMAIN="${1:?usage: bash setup-xhttp.sh <domain> [path=/xh] [cf_address=www.payfort.com]}"
@@ -41,11 +84,12 @@ fi
 echo "$UUID" > "$DIR/uuid"; chmod 600 "$DIR/uuid"
 
 # ---- 3) إعداد Xray-XHTTP ----
+OLDCFG=""; if [ -f "$DIR/config.json" ]; then OLDCFG="$DIR/config.json.before-$(date +%s)"; cp -a "$DIR/config.json" "$OLDCFG"; fi
 cat > "$DIR/config.json" <<EOF
 {
   "log": { "loglevel": "warning" },
   "inbounds": [{
-    "listen": "127.0.0.1", "port": $LPORT, "protocol": "vless",
+    "tag": "xhttp-in", "listen": "127.0.0.1", "port": $LPORT, "protocol": "vless",
     "settings": { "clients": [{ "id": "$UUID" }], "decryption": "none" },
     "streamSettings": {
       "network": "xhttp", "security": "none",
@@ -62,6 +106,15 @@ cat > "$DIR/config.json" <<EOF
     "outboundTag": "block" }] }
 }
 EOF
+cp -a "$DIR/config.json" "$DIR/config.fresh.json"
+if [ -n "$OLDCFG" ]; then
+  echo "↻ برجّع اللي سكربتات تانية حطّته في الإعداد…"
+  carry "$OLDCFG" "$DIR/config.json" xhttp-in || cp -a "$DIR/config.fresh.json" "$DIR/config.json"
+  if ! $XRAY run -test -c "$DIR/config.json" >/dev/null 2>&1; then
+    echo "⚠ الإعداد مع القديم مااشتغلش — هكتبه من جديد (والخطوات اللي تحت بترجّع الإضافات المعروفة):"; $XRAY run -test -c "$DIR/config.json" 2>&1 | tail -3
+    cp -a "$DIR/config.fresh.json" "$DIR/config.json"
+  fi
+fi
 $XRAY run -test -c "$DIR/config.json" >/dev/null || { $XRAY run -test -c "$DIR/config.json"; exit 1; }
 
 cat > /etc/systemd/system/xray-xhttp.service <<EOF

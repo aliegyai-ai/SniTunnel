@@ -22,6 +22,8 @@ class SniApp : Application() {
         com.redteam.snitunnel.net.ServerTester.nativeLibDir = applicationInfo.nativeLibraryDir
         // 2.99.8: طريقة «XHTTP · HTTP/3» للي جلب طرق خادمه قبل النسخة دي (من غير جلب جديد)
         Thread({ runCatching { com.redteam.snitunnel.net.MyServer.addH3Variant(this) } }, "add-h3").apply { isDaemon = true; start() }
+        // 2.99.91 (#171): تنضيف «طرقي» من الطرق اللي ما نجحتش أبداً — مرة في اليوم بالكتير
+        Thread({ runCatching { com.redteam.snitunnel.net.WayPrune.maybe(this) }.onFailure { AppLog.w("WayPrune", "التنضيف", it) } }, "way-prune").apply { isDaemon = true; start() }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

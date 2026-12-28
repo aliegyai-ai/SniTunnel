@@ -221,6 +221,14 @@ object NetworkMemory {
         return n.keys().asSequence().associateWith { Stat.from(n.getJSONObject(it)) }
     }
 
+    /** 2.99.91 (#171): مجموع الطريقة على كل الشبكات (من غير فترات اليوم) — «نجحت ولو مرة؟» لتنضيف «طرقي» */
+    fun totals(ctx: Context, profileId: String): Stat {
+        val root = load(ctx)
+        return root.keys().asSequence().filter { !it.contains('@') }.mapNotNull { root.optJSONObject(it)?.optJSONObject(profileId)?.let(Stat::from) }
+            .fold(Stat()) { a, b -> Stat(a.ok + b.ok, a.fail + b.fail, a.drops + b.drops, maxOf(a.avgConnectMs, b.avgConnectMs), a.uptimeMs + b.uptimeMs,
+                maxOf(a.lastOkAt, b.lastOkAt), maxOf(a.lastFailAt, b.lastFailAt)) }
+    }
+
     fun stat(ctx: Context, profileId: String, net: String = current(ctx).first): Stat =
         stats(ctx, net)[profileId] ?: Stat()
 

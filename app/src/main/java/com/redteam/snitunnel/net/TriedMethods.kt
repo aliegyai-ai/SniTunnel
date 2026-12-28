@@ -228,6 +228,9 @@ object TriedMethods {
 
     fun remove(ctx: Context, sig: String) = store(ctx, load(ctx).filter { it.sig != sig })
 
+    /** 2.99.91 (#171): «استرجاع» آخر تنضيف لـ «طرقي» */
+    fun restore(ctx: Context, back: List<Entry>) { if (back.isNotEmpty()) store(ctx, (load(ctx) + back).distinctBy { it.sig }) }
+
     fun clear(ctx: Context) = store(ctx, emptyList())
 
     /**

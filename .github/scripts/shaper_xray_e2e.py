@@ -214,6 +214,12 @@ wait_port(YT_PORT)
 start("xray-server", [XRAY, "run", "-c", cfg])
 start("xray-client", [XRAY, "run", "-c", w("client.json")])
 wait_port(KOUT), wait_port(XSOCKS)
+# #171: لو حد ماسك 7443 قبلنا، wait_port بيعدّي على الغلط والفيديو بيطلع 0.0 ثانية من غير سبب واضح (#161)
+try:
+    socket.create_connection(("127.0.0.1", KSERVER), 0.3).close()
+    fail(f"المنفذ {KSERVER} محجوز قبل keeper الخادم: اختبار قبل ده ساب حاجة شغّالة")
+except OSError:
+    pass
 start("keeper-server", [KEEPER, "server", "-listen", f"127.0.0.1:{KSERVER}", "-out", f"127.0.0.1:{KOUT}", "-allow-private"])
 wait_port(KSERVER)
 start("keeper-client", [KEEPER, "client", "-listen", f"127.0.0.1:{KCLIENT}", "-route", w("route"), "-noquic"])
