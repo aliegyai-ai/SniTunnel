@@ -147,6 +147,9 @@ fn resolve(target: &str) -> Option<SocketAddr> {
 pub fn run(args: &[String]) -> i32 {
     let o = Opts::parse(args);
     let sni = o.str("sni", "");
+    // --sni-from-host 1 → كل عنوان يستخدم اسمه (الجزء قبل :port) كـSNI.
+    // مفيد لـ«مسح الوصول»: نختبر كل نطاق باسمه الحقيقي مرة واحدة بخيوط snscan.
+    let sni_from_host = o.u64("sni-from-host", 0) == 1;
     let timeout = Duration::from_millis(o.u64("timeout-ms", 3000).clamp(300, 15_000));
     let threads = o.u64("threads", 32).clamp(1, 128) as usize;
     let targets: Vec<String> = o.rest.iter().map(|t| t.trim().to_string()).filter(|t| t.contains(':')).collect();
@@ -159,8 +162,13 @@ pub fn run(args: &[String]) -> i32 {
         hs.push(std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
             let mut rng = Rng::new();
             while let Some(t) = q.lock().ok().and_then(|mut g| g.pop_front()) {
+                let eff_sni = if sni_from_host {
+                    t.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or_else(|| t.clone())
+                } else {
+                    sni.clone()
+                };
                 let (r, ms) = match resolve(&t) {
-                    Some(a) => probe(a, &sni, timeout, &mut rng),
+                    Some(a) => probe(a, &eff_sni, timeout, &mut rng),
                     None => ("dns", None),
                 };
                 let line = match ms {

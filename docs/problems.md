@@ -1819,3 +1819,13 @@
   2. من التطبيق: المختبر → «اختبار مصافحة MASQUE» → Host=IP الخادم، Port=443، SNI=www.google.com، insecure=on، probe=on → ابدأ.
   3. بعد التجربة: `sudo bash masque-server-install.sh --undo` ثم `sudo systemctl start hysteria-server`.
 - **الجاية:** لو `probe_ok` → فودافون تعدّي QUIC الحقيقي، نبني **المرحلة 2** (HTTP/3 CONNECT-UDP relay) فوقه. لو `probe_fail`/timeout → فودافون تفحص أعمق (JA3/حجم ClientHello) ونحتاج محاكاة بصمة أدق.
+
+### 166. «مسح الوصول» — أداة فحص وصول النطاقات في المختبر (2026-12-28)
+- **الطلب (علي):** أضاف سكربت Python خارجي («NEXUS VODAFONE SCOPE») يختبر قائمة نطاقات (DNS→TCP→TLS→HTTP على 443) ويكتب CSV، وطلب إضافته كأداة في المختبر.
+- **القرار المعماري:** بدل تكرار منطق socket/TLS في Kotlin (يخالف مبدأ «`native/snscan` هو مالك الـsocket»)، أُعيد استخدام `snscan tls` الموجود — وهو **أدق** من السكربت: يصنّف أول رد TLS إلى `hello` (الاسم عدّى والخادم ردّ) / `alert` (وصل لكن رُفض الاسم) / `other` (وسيط/صفحة) / `tls_reset`+`tls_timeout` (فلترة بالاسم) / `timeout`+`refused`+`reset`+`unreach`+`dns` (فشل الاتصال). هذا بالضبط ما يلزم لتشخيص حجب فودافون (بالاسم أم بالعنوان أم DNS).
+- **اللي اتعمل:**
+  1. `native/snscan/src/tls.rs`: خيار `--sni-from-host 1` — كل عنوان `host:port` يستخدم `host` كـSNI، فاستدعاء واحد يفحص كل النطاقات بخيوط snscan الداخلية (أسرع من استدعاء لكل نطاق). backward-compatible (الافتراضي 0 = السلوك القديم). 23 اختبار snscan ✅.
+  2. `app/.../ui/screens/lab/ScopeScreen.kt`: شاشة `lab/scope` «مسح الوصول». حقل نطاقات متعدد الأسطر (20 نطاق افتراضي: google/youtube/wikipedia/github/cloudflare/facebook/instagram/whatsapp/telegram/microsoft/apple/amazon/reddit/stackoverflow/mozilla/python/archive/openstreetmap/bbc/example). يشغّل `libsnscan.so tls --sni-from-host 1 --timeout-ms 5000 d:443 ...`، يقرأ JSON لحظياً، جدول نتائج ملوّن + تفسير عربي لكل رمز + عدّاد «وصل X من Y».
+  3. `LabScreen.kt` (+ `LAB_ROUTES`) و`MainActivity.kt`: إدخال الأداة وتوجيهها.
+- **ملاحظة:** الأداة تتوقف عند أول رد TLS (لا تُكمل HTTP GET مثل السكربت الأصلي) — كافٍ ومقصود: نجاح/فشل TLS هو إشارة الحجب، والرموز تعطي تفاصيل أدق من مجرد HTTP status.
+- **المطلوب من علي:** حدّث لـ2.99.88، المختبر → «مسح الوصول» → ابدأ المسح (على داتا فودافون) → شوف أي النطاقات «وصل» وأيها «حجب بالاسم».
