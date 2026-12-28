@@ -243,6 +243,23 @@ jobs:
           file app/src/main/jniLibs/arm64-v8a/libsnscan.so
           ls -la app/src/main/jniLibs/arm64-v8a/libsnscan.so
 
+      # RDE Phase 4 — MASQUE client (native/masque): QUIC + HTTP/3 + rustls/ring
+      # scaffold: QUIC handshake + SOCKS5 server stub. التكامل الكامل يأتي لاحقاً.
+      - name: Build masque (Rust) for android (arm64)
+        if: steps.engines.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          rustup target add aarch64-linux-android
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
+          cargo build --locked --manifest-path native/masque/Cargo.toml --release --target aarch64-linux-android
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp native/masque/target/aarch64-linux-android/release/masque app/src/main/jniLibs/arm64-v8a/libmasque.so
+          file app/src/main/jniLibs/arm64-v8a/libmasque.so
+          ls -la app/src/main/jniLibs/arm64-v8a/libmasque.so
+
       - uses: actions/cache/save@v4
         if: steps.engines.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -253,6 +270,7 @@ jobs:
             app/src/main/jniLibs/arm64-v8a/libawg.so
             app/src/main/jniLibs/arm64-v8a/libkeeper.so
             app/src/main/jniLibs/arm64-v8a/libsnscan.so
+            app/src/main/jniLibs/arm64-v8a/libmasque.so
             app/src/main/jniLibs/arm64-v8a/libdnsttclient.so
           key: ${{ steps.ekey.outputs.k }}
 

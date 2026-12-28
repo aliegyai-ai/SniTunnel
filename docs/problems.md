@@ -11,6 +11,25 @@
 
 ## إعادة هيكلة
 
+### 163. 2.99.85 — libmasque.so + شاشة اختبار مصافحة MASQUE (2026-12-28) ⚠️ scaffold، لم يُجرَّب على جوال علي
+- **السياق:** علي قال «ما في جديد مرئي في التطبيق» و«اعملها» — تفعيل MASQUE بشكل مرئي.
+- **اللي اتعمل:**
+  1. **`.github/workflows/build.yml`:** step جديدة «Build masque (Rust) for android (arm64)» بعد snscan. متطلبات ring تم ضبطها: `CC_aarch64_linux_android`, `AR_aarch64_linux_android`, `CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER` من NDK clang24. ناتج `native/masque/target/aarch64-linux-android/release/masque` يُنسخ إلى `jniLibs/arm64-v8a/libmasque.so`. أُضيف إلى cache save list.
+  2. **`ui/screens/lab/MasqueTestScreen.kt`:** شاشة Compose بحقول host/port/sni + زر ابدأ. تُشغِّل libmasque.so بـProcessBuilder، تمرِّر الـconfig على stdin، تعرض سطور JSON على stdout لحظة بلحظة. timeout 15s. تتحقق من وجود الملف قبل التشغيل.
+  3. **`LabScreen.kt`:** entry جديد `lab/masque` في LAB_TOOLS + LAB_ROUTES.
+  4. **`MainActivity.kt`:** composable جديد.
+  5. **`app/build.gradle`:** versionCode 218, versionName 2.99.85.
+- **المتوقع:** sent `{"status":"listening","socks_port":N}` → `{"status":"connected","rtt_ms":N}` إذا نجحت مصافحة QUIC + ALPN h3. أو `{"status":"error","reason":"..."}` إذا فشلت.
+- **ما لم يُنفَّذ (scaffold):** H3 CONNECT-UDP request (RFC 9298)، Capsule protocol (RFC 9297)، SOCKS5 UDP ASSOCIATE forwarding، server-side (Caddy MASQUE handler على Contabo).
+- **الـcommit:** بـ`[quick]` → ينشر `v2.99.85-quick` عبر publish_quick (test + security مُتجاوَزَين حسب #162).
+- **فائدة فورية لعلي:**
+  - الشاشة مرئية في «المختبر» → تجارب → «اختبار مصافحة MASQUE».
+  - يمكن تجربة المصافحة على أي خادم QUIC/H3 (Cloudflare, Google, snitunnel.site).
+  - يُثبت أن libmasque.so مبني ومُدمج فعلاً في الـAPK.
+- **الجاية:** إذا المصافحة ناجحة، الخطوة التالية تنفيذ H3 CONNECT-UDP + capsule protocol + SOCKS5 forwarding (أيام عمل). ثم إعداد Caddy على Contabo.
+
+---
+
 ### 162. تمكين [quick] على route-diagnostics-engine (2026-12-28) ✅ قرار علي: نفّذ 2
 - **السياق:** #161 حجب نشر 2.99.84 بسبب race في اختبار video shaper (ليس RDE-related). علي اختار الخيار (ب): تمكين `[quick]` على الفرع.
 - **التعديل:** `.github/workflows/build.yml` — 5 شروط في 5 أماكن (QUICK env + test + publish test + publish_quick + security). كل `startsWith(github.ref, 'refs/heads/phase-')` → `(startsWith(github.ref, 'refs/heads/phase-') || github.ref == 'refs/heads/route-diagnostics-engine')`.
