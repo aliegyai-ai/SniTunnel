@@ -225,6 +225,28 @@ if [ -f /usr/local/etc/warp/outbound.json ]; then
   else echo "⚠ WARP كان متركّب واتشال — شغّل warp-outbound.sh تاني"; fi
 fi
 
+# ---- 9) «الجلسة الدائمة» تاني لو متركّبة (problems.md #168) ----
+# keeper الخادم بيطلع للنت من مدخل keeper-out (127.0.0.1:7444) جوه xray-reality، والإعداد اتكتب من جديد فاتشال منه.
+# من غيره كل الطرق بتقول «متصل» (فحص التطبيق بيعدّي من المحرّك على طول) والتطبيقات مفيش نت.
+if [ -f /etc/systemd/system/keeper.service ]; then
+  K=$(dirname "$0")/keeper-setup.sh; [ -f "$K" ] || K=/root/keeper-setup.sh
+  if [ ! -f "$K" ]; then
+    K=/root/keeper-setup.sh
+    curl -fsSL https://raw.githubusercontent.com/aliegyai-ai/SniTunnel/route-diagnostics-engine/server/keeper-setup.sh -o "$K" || rm -f "$K"
+  fi
+  if [ -f "$K" ]; then
+    echo; echo "↻ إضافة الجلسة الدائمة تاني…"
+    cp -a "$DIR/config.json" "$DIR/config.json.bak-keeper-$(date +%s)"
+    bash "$K" --patch add "$DIR/config.json" yes
+    if "$XRAY" run -test -c "$DIR/config.json" >/dev/null 2>&1; then
+      systemctl restart xray-reality && sleep 1 && echo "✓ xray-reality: keeper مسموح ومدخل 7444 رجع"
+    else
+      echo "❌ إعداد keeper فيه مشكلة — رجّعت النسخة:"; "$XRAY" run -test -c "$DIR/config.json" 2>&1 | tail -3
+      cp -a "$(ls -t "$DIR"/config.json.bak-keeper-* | head -1)" "$DIR/config.json"; systemctl restart xray-reality
+    fi
+  else echo "⚠ الجلسة الدائمة كانت متركّبة واتشالت من xray-reality — شغّل keeper-setup.sh تاني"; fi
+fi
+
 # تسريع الخادم تاني لو متركّب (problems.md #116)
 if [ -x /usr/local/sbin/speed-boost ]; then SPEED_BG=1 /usr/local/sbin/speed-boost --repatch || true; fi
 # تهدية الفيديو تاني لو متركّبة — السكربت ده بيغيّر إعداد Xray (problems.md #99)
