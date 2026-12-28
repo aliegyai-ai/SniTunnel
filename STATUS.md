@@ -2,17 +2,17 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-28 09:55** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-28 10:23** (توقيت القاهرة)
 
 ## الخلاصة
 
-- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.85** (versionCode 218)، آخر تعديل 2026-12-28 09:44.
+- **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.86** (versionCode 219)، آخر تعديل 2026-12-28 10:23.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
 - **أحدث نسخة تجريبية** (Pre-release): **v2.99.85-quick** — 2026-12-28 09:54.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
-  - `route-diagnostics-engine` قدّام main بـ 369 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
-- **رقم المشكلة الجاي في `docs/problems.md`:** **164** (أعلى رقم مستخدم في كل الفروع: 163).
+  - `route-diagnostics-engine` قدّام main بـ 371 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
+- **رقم المشكلة الجاي في `docs/problems.md`:** **165** (أعلى رقم مستخدم في كل الفروع: 164).
 
 ## ⚠️ تنبيهات
 
@@ -23,7 +23,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.85 (218) | 2026-12-28 09:44 | 2.99.85: libmasque.so + شاشة اختبار مصافحة MASQUE (#163) [quick] | +369 / −2 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52250402010) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.86 (219) | 2026-12-28 10:23 | chore: ignore native/udpcamo/target/ (دخلت في #164 بالغلط) [skip ci] | +371 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52256054546) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
@@ -58,6 +58,8 @@
 
 ## آخر التعديلات على `route-diagnostics-engine`
 
+- 2026-12-28 10:23 · `9b87a4d` · chore: ignore native/udpcamo/target/ (دخلت في #164 بالغلط) [skip ci]
+- 2026-12-28 10:22 · `4df73a2` · 2.99.86: udpcamo — طبقة تمويه UDP XOR + اختبار نفق فودافون (#164) [quick]
 - 2026-12-28 09:44 · `2bed8be` · 2.99.85: libmasque.so + شاشة اختبار مصافحة MASQUE (#163) [quick]
 - 2026-12-28 08:50 · `c210f9d` · ci: تمكين [quick] على route-diagnostics-engine لتجاوز #161 (#162) [quick]
 - 2026-12-28 02:16 · `b309702` · docs: #161 ⚠️ video shaper harness race يحجب 2.99.84 release [skip ci]
@@ -68,8 +70,6 @@
 - 2026-12-27 23:23 · `87033ac` · 2.99.83: تدقيق مدخلات التحقق وتصحيح حالة مكونات المختبر المعطلة (#157)
 - 2026-12-27 18:17 · `415ad59` · RDE Phase 4: MASQUE SOCKS5 handshake (#154 followup) [skip ci]
 - 2026-12-27 18:16 · `990b845` · RDE Phase 4.5 tooling: generate-key + build-envelope + publish-gist + publish-doh (#156) [skip ci]
-- 2026-12-27 18:13 · `3aa655d` · 2.99.82: RDE Status Screen + Arabic fixes (#155)
-- 2026-12-27 17:57 · `3c8a65b` · RDE 1b.2 + 4 (MASQUE) + 4.5 (Rendezvous) implementations (#154) [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `route-diagnostics-engine`)
 
