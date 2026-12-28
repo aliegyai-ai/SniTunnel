@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-28 10:23** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-28 10:36** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.86** (versionCode 219)، آخر تعديل 2026-12-28 10:23.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.85-quick** — 2026-12-28 09:54.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.86-quick** — 2026-12-28 10:36.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-27 06:46.
   - `route-diagnostics-engine` قدّام main بـ 371 commit ووراه بـ 2 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **165** (أعلى رقم مستخدم في كل الفروع: 164).
@@ -23,7 +23,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.86 (219) | 2026-12-28 10:23 | chore: ignore native/udpcamo/target/ (دخلت في #164 بالغلط) [skip ci] | +371 / −2 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52256054546) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.86 (219) | 2026-12-28 10:23 | chore: ignore native/udpcamo/target/ (دخلت في #164 بالغلط) [skip ci] | +371 / −2 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52256054546) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-harmony` | 2.99.82 (215) | 2026-12-27 22:51 | ci: run existing APK checks on the chameleon UI branch | +363 / −2 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-27 06:46 | docs: صياغة أوضح واحترافية (تقنيات TLS، تغيير اسم SNI) + سطر هدف المش… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
@@ -47,6 +47,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.86-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.86-quick) | تجريبي (Pre-release) | 2026-12-28 10:36 |
 | [v2.99.85-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.85-quick) | تجريبي (Pre-release) | 2026-12-28 09:54 |
 | [v2.99.84-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.84-quick) | تجريبي (Pre-release) | 2026-12-28 09:00 |
 | [v2.99.81-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.81-quick) | تجريبي (Pre-release) | 2026-12-27 14:34 |
@@ -54,7 +55,6 @@
 | [v2.99.79-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.79-quick) | تجريبي (Pre-release) | 2026-12-27 12:35 |
 | [v2.99.78-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.78-quick) | تجريبي (Pre-release) | 2026-12-26 00:19 |
 | [v2.99.77-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.77-quick) | تجريبي (Pre-release) | 2026-12-25 23:35 |
-| [v2.99.76-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.76-quick) | تجريبي (Pre-release) | 2026-12-25 22:50 |
 
 ## آخر التعديلات على `route-diagnostics-engine`
 
