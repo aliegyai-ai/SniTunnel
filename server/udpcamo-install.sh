@@ -68,11 +68,13 @@ BIN_URL="https://github.com/$REPO/releases/download/$VERSION/udpcamo-linux-amd64
 SHA_URL="$BIN_URL.sha256"
 
 echo "📥 downloading udpcamo from $BIN_URL ..."
-curl -fsSL "$BIN_URL" -o /tmp/udpcamo
-curl -fsSL "$SHA_URL" -o /tmp/udpcamo.sha256
-(cd /tmp && sha256sum -c udpcamo.sha256) || { echo "❌ sha256 mismatch"; exit 1; }
-install -m 755 /tmp/udpcamo /usr/local/bin/udpcamo
-rm /tmp/udpcamo /tmp/udpcamo.sha256
+# الـsha256 file يحتوي اسم `udpcamo-linux-amd64` فنحفظ به نفس الاسم
+cd /tmp
+curl -fsSL "$BIN_URL" -o udpcamo-linux-amd64
+curl -fsSL "$SHA_URL" -o udpcamo-linux-amd64.sha256
+sha256sum -c udpcamo-linux-amd64.sha256 || { echo "❌ sha256 mismatch"; exit 1; }
+install -m 755 udpcamo-linux-amd64 /usr/local/bin/udpcamo
+rm udpcamo-linux-amd64 udpcamo-linux-amd64.sha256
 
 # env file
 cat > /etc/udpcamo.env <<EOF
