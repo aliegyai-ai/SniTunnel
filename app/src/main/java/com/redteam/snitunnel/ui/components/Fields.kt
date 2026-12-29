@@ -73,7 +73,7 @@ fun ComboField(
                 trailingIcon = {
                     Row {
                         if (secret) IconButton(onClick = { reveal = !reveal }) {
-                            Icon(if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "إظهار")
+                            Icon(if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (reveal) "إخفاء القيمة" else "إظهار القيمة")
                         }
                         if (options.isNotEmpty()) IconButton(onClick = { expanded = true }) {
                             Icon(Icons.Filled.ArrowDropDown, "اقتراحات")
@@ -148,7 +148,7 @@ fun SecretField(label: String, value: String, onChange: (String) -> Unit, hint: 
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { show = !show }) {
-                Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, null)
+                Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (show) "إخفاء القيمة" else "إظهار القيمة")
             }
         },
         modifier = Modifier.fillMaxWidth()
