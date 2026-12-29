@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,9 +43,7 @@ fun AppPickerScreen(onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("اختيار التطبيقات (${selected.size})") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-        })
+        com.redteam.snitunnel.ui.components.CamoBand("اختيار التطبيقات (${selected.size})", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = false, compact = true)
     }) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
             OutlinedTextField(query, { query = it }, label = { Text("بحث") }, singleLine = true,

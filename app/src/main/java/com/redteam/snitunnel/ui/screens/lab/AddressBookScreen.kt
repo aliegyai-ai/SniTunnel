@@ -11,7 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,8 +65,7 @@ fun AddressBookScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
 fun AddressBookDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(topBar = {
-            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("دفتر العناوين") },
-                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, null) } })
+            com.redteam.snitunnel.ui.components.CamoBand("دفتر العناوين", onDismiss, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = true, compact = true)
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -139,7 +138,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             val r = o.addr; val mb = o.mbps
             testing = testing - h
             val addr = when (r.verdict) {
-                AddressProbe.Verdict.SERVER -> "كعنوان: خادمك رد ✓ ${r.ms}ms${mb?.let { " · %.1f Mbps".format(java.util.Locale.US, it) } ?: ""}"
+                AddressProbe.Verdict.SERVER -> "كعنوان: خادمك رد ✓ \u2066${r.ms} ms\u2069${mb?.let { " · %.1f Mbps".format(java.util.Locale.US, it) } ?: ""}"
                 AddressProbe.Verdict.CF_ONLY -> "كعنوان: " + (if (r.colo.isNotBlank()) "Cloudflare يردّ فقط" else "ردّ الموقع لكنه لن يوصلك إلى خادمك") + " — ${r.reason}"
                 AddressProbe.Verdict.DEAD -> "كعنوان: ${r.reason}"
             }
@@ -148,7 +147,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 "ipdown" -> "\nكـ SNI: لم يُجرَّب — ${sr.reason}"
                 else -> "\nكـ SNI: ✗ ${sr.reason}"
             } } ?: if (AddressPool.v4(h) == null && AddressBook.serverIp(ctx).isBlank())
-                "\nكـ SNI: لم يُجرَّب — أدخل عنوان IP الخادم في ملف الخادم (My Server)" else ""
+                "\nكـ SNI: لم يُجرَّب — أدخل عنوان IP الخادم في ملف «خادمي»" else ""
             val msg = "$h\n$addr$sni"
             Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
         }
@@ -183,7 +182,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     else -> ""
                 }
                 Toast.makeText(ctx, (if (r.server + r.cf + r.sniOk > 0)
-                    "كعنوان: 🟢 ${r.server} ردّ خادمك · 🟡 ${r.cf} Cloudflare فقط · 🔴 ${r.dead} لا يصل"
+                    "كعنوان: ردّ خادمك ${r.server} · Cloudflare فقط ${r.cf} · لا يصل ${r.dead}"
                     else "لم يردّ أي عنوان — غالباً الإنترنت متوقف، لذلك لم أسجّل فشلاً") + sniLine, Toast.LENGTH_LONG).show()
             } catch (_: kotlinx.coroutines.CancellationException) {
                 Toast.makeText(ctx, "توقّف — سُجّل ما فُحص", Toast.LENGTH_SHORT).show()
@@ -201,16 +200,16 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 Text(netName, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text("${items.size} عنوان", style = mono("ع"), fontSize = 13.sp, color = SigMuted)
                 if (pick == null) Box {
-                    IconButton(onClick = { bookMenu = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, "خيارات الدفتر", tint = SigMuted) }
+                    IconButton(onClick = { bookMenu = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.MoreVert, "خيارات الدفتر", tint = SigMuted) }
                     DropdownMenu(bookMenu, { bookMenu = false }) {
-                        DropdownMenuItem(text = { Text("تحديد عناوين") }, leadingIcon = { Icon(Icons.Filled.Checklist, null) },
+                        DropdownMenuItem(text = { Text("تحديد عناوين") }, leadingIcon = { Icon(Icons.Outlined.Checklist, null) },
                             onClick = { bookMenu = false; selecting = true; selected = emptySet() })
                         DropdownMenuItem(text = { Text("احذف كل ما في «${listOf("تعمل هنا", "تحتاج فحصاً", "مقطوعة")[tab]}» (${list.size})") },
-                            leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) }, enabled = list.isNotEmpty(),
+                            leadingIcon = { Icon(Icons.Outlined.DeleteSweep, null) }, enabled = list.isNotEmpty(),
                             onClick = { bookMenu = false; withPinned = false
                                 askDelete = list.map { it.host } to "هل تريد مسح كل عناوين «${listOf("تعمل هنا", "تحتاج فحصاً", "مقطوعة")[tab]}»؟" })
                         DropdownMenuItem(text = { Text("امسح الدفتر كله (${items.size})", color = BrandError) },
-                            leadingIcon = { Icon(Icons.Filled.DeleteForever, null, tint = BrandError) }, enabled = items.isNotEmpty(),
+                            leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = BrandError) }, enabled = items.isNotEmpty(),
                             onClick = { bookMenu = false; withPinned = false
                                 askDelete = items.map { it.host } to "هل تريد مسح دفتر العناوين كله؟" })
                     }
@@ -218,7 +217,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showAdd = true }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
-                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("إضافة", fontWeight = FontWeight.Bold)
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("إضافة", fontWeight = FontWeight.Bold)
                 }
                 if (bulk != null) OutlinedButton(onClick = { bulkJob?.cancel() }, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, BrandError),
@@ -229,11 +228,11 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                     // التبويب الحالي (والمثبّت) بس — أسرع وأوفر في الباقة
                     testAllNow((pinned + list).map { it.host })
                 }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
-                    Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("افحص هذه")
+                    Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("افحص هذه")
                 }
             }
             if (onFinder != null) OutlinedButton(onClick = onFinder, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Icon(Icons.Outlined.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                 Text("ابحث عن عناوين جديدة")
             }
             similar?.let { Text("بدوّر على شبيه $it…", style = mono("ع"), fontSize = 13.sp, color = SigLime) }
@@ -245,12 +244,12 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
             placeholder = { Text("دوّر على عنوان…", fontSize = 13.sp) },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = SigMuted) },
-            trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, null) } }) else null,
+            leadingIcon = { Icon(Icons.Outlined.Search, null, tint = SigMuted) },
+            trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, null) } }) else null,
             textStyle = MonoStyle.copy(fontSize = 13.sp))
         val label = when (filter) { "ip" -> "IP"; "domain" -> "نطاق"; else -> "الكل" }
-        Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
-            .border(1.dp, if (filter == "all") SigLine else SigLime, RoundedCornerShape(12.dp))
+        Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
+            .border(1.dp, if (filter == "all") SigLine else SigLime, RoundedCornerShape(14.dp))
             .clickable { filter = when (filter) { "all" -> "ip"; "ip" -> "domain"; else -> "all" } }
             .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
             Text(label, style = mono(label), fontSize = 13.sp, fontWeight = FontWeight.Bold,
@@ -260,7 +259,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
 
     // ── التبويبات ──
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, SigLine, RoundedCornerShape(14.dp)).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf("تعمل هنا", "تحتاج فحصاً", "مقطوعة").forEachIndexed { i, t ->
             val sel = tab == i
             val bg by androidx.compose.animation.animateColorAsState(if (sel) SigLime else Color.Transparent, label = "tb")
@@ -288,8 +287,8 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
                 IconButton(enabled = selected.isNotEmpty(), onClick = {
                     withPinned = true   // الذي اتحدد بالإيد بيتمسح حتى لو مثبّت
                     askDelete = selected.toList() to "هل تريد مسح ${com.redteam.snitunnel.net.HuntMap.addresses(selected.size)}؟"
-                }) { Icon(Icons.Filled.Delete, "حذف", tint = if (selected.isNotEmpty()) BrandError else SigMuted) }
-                IconButton(onClick = { selecting = false; selected = emptySet() }) { Icon(Icons.Filled.Close, "إلغاء", tint = SigMuted) }
+                }) { Icon(Icons.Outlined.Delete, "حذف", tint = if (selected.isNotEmpty()) BrandError else SigMuted) }
+                IconButton(onClick = { selecting = false; selected = emptySet() }) { Icon(Icons.Outlined.Close, "إلغاء", tint = SigMuted) }
             }
         }
     }
@@ -322,7 +321,7 @@ fun ColumnScope.AddressBookContent(pick: ((String) -> Unit)?, onFinder: (() -> U
         query.isNotBlank() -> "لا يوجد عنوان فيه \"$query\" في هذا التبويب."
         tab == 0 -> "لا توجد عناوين تأكدنا من عملها على هذه الشبكة بعد — افتح «تحتاج فحصاً» واضغط «افحص هذه»."
         tab == 1 -> "فُحصت جميع العناوين على هذه الشبكة ✓"
-        else -> "لا يوجد عناوين مقطوعة 👌"
+        else -> "لا يوجد عناوين مقطوعة"
     })
     else SigCard(Modifier.fillMaxWidth()) {
         units.take(limit).forEachIndexed { i, u ->
@@ -521,11 +520,11 @@ private fun AddressRow(
         verticalAlignment = Alignment.CenterVertically) {
         if (selecting) Checkbox(selected, { onClick() }, colors = CheckboxDefaults.colors(checkedColor = SigLime, checkmarkColor = SigOnLime))
         else { HealthDot(h); Spacer(Modifier.width(10.dp)) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(e.host, style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (e.pinned) { Spacer(Modifier.width(4.dp)); Icon(Icons.Filled.Star, null, Modifier.size(13.dp), tint = BrandWarn) }
+                if (e.pinned) { Spacer(Modifier.width(4.dp)); Icon(Icons.Outlined.Star, null, Modifier.size(13.dp), tint = BrandWarn) }
             }
             val tags = buildList {
                 if (!e.isIp) when (sh) {
@@ -548,11 +547,11 @@ private fun AddressRow(
         }
         when {
             testing -> CircularProgressIndicator(Modifier.padding(horizontal = 6.dp).size(14.dp), strokeWidth = 1.5.dp, color = SigLime)
-            ms != null -> Text("${ms}ms", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            ms != null -> Text("\u2066${ms} ms\u2069", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 color = if (h == AddressBook.Health.GREEN) SigLime else SigMuted, modifier = Modifier.padding(start = 6.dp))
         }
         if (selecting) Spacer(Modifier.width(12.dp))
-        else IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "تفاصيل", tint = SigMuted) }
+        else IconButton(onClick = onMore) { Icon(Icons.Outlined.MoreVert, "تفاصيل", tint = SigMuted) }
     }
 }
 
@@ -578,9 +577,9 @@ private fun GroupRow(u: RowUnit, netKey: String, open: Boolean,
             Text("${u.members.size} عناوين" + (if (ok > 0) " · $ok تعمل" else "") +
                 (if (selecting && selCount > 0) " · $selCount محدد" else ""), fontSize = 13.sp, color = SigMuted)
         }
-        best?.let { Text("${it}ms", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        best?.let { Text("\u2066${it} ms\u2069", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             color = if (ok > 0) SigLime else SigMuted) }
-        Icon(Icons.Filled.ExpandMore, null, tint = SigMuted,
+        Icon(Icons.Outlined.ExpandMore, null, tint = SigMuted,
             modifier = Modifier.padding(horizontal = 12.dp).graphicsLayer { rotationZ = rot })
     }
 }
@@ -616,19 +615,19 @@ private fun AddressSheet(
                 Text("استخدم هذا العنوان", fontWeight = FontWeight.Bold)
             }
             val actions = buildList {
-                add(Triple("افحص", Icons.Filled.NetworkPing, onTest))
-                add(Triple("السرعة (5 ميغابايت)", Icons.Filled.Speed, onSpeed))
-                onSimilar?.let { add(Triple("دوّر على شبيه", Icons.Filled.TravelExplore, it)) }
-                onUseAsSni?.let { add(Triple("SNI في Hysteria2", Icons.Filled.Shield, it)) }
-                add(Triple("نسخ", Icons.Filled.ContentCopy, onCopy))
-                add(Triple(if (e.pinned) "إلغاء التثبيت" else "تثبيت", if (e.pinned) Icons.Filled.Star else Icons.Filled.StarBorder, onPin))
+                add(Triple("افحص", Icons.Outlined.NetworkPing, onTest))
+                add(Triple("السرعة (5 ميغابايت)", Icons.Outlined.Speed, onSpeed))
+                onSimilar?.let { add(Triple("دوّر على شبيه", Icons.Outlined.TravelExplore, it)) }
+                onUseAsSni?.let { add(Triple("SNI في Hysteria2", Icons.Outlined.Shield, it)) }
+                add(Triple("نسخ", Icons.Outlined.ContentCopy, onCopy))
+                add(Triple(if (e.pinned) "إلغاء التثبيت" else "تثبيت", if (e.pinned) Icons.Outlined.Star else Icons.Outlined.StarBorder, onPin))
             }
             actions.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (t, ic, f) ->
                         SigCard(Modifier.weight(1f).heightIn(min = 76.dp), onClick = f) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(ic, null, tint = SigLime, modifier = Modifier.size(20.dp))
                                 Text(t, fontSize = 13.sp, maxLines = 1)
                             }
@@ -640,7 +639,7 @@ private fun AddressSheet(
             OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, BrandError),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandError)) {
-                Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("حذف العنوان")
+                Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("حذف العنوان")
             }
         }
     }

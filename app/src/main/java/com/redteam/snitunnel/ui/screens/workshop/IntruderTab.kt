@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,14 +80,14 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        SectionCard("القالب", Icons.Filled.Edit, subtitle = "حدّد جزءاً من الحمولة واضغط «علّم» — ستجرّب الورشة قيماً مختلفة مكانه") {
+        SectionCard("القالب", Icons.Outlined.Edit, subtitle = "حدّد جزءاً من الحمولة واضغط «علّم» — ستجرّب الورشة قيماً مختلفة مكانه") {
             PayloadEditor(tpl, { tpl = it }, label = "الحمولة بالعلامات §")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = {
                     val s = tpl.selection
                     val n = Intruder.wrap(tpl.text, s.min, s.max)
                     tpl = TextFieldValue(n, TextRange(s.max + 2))
-                }, enabled = !running) { Icon(Icons.Filled.Bookmark, null); Spacer(Modifier.width(4.dp)); Text("علّم §") }
+                }, enabled = !running) { Icon(Icons.Outlined.Bookmark, null); Spacer(Modifier.width(4.dp)); Text("علّم §") }
                 OutlinedButton(onClick = { tpl = TextFieldValue(Intruder.strip(tpl.text)) }, enabled = !running) { Text("أزل العلامات") }
                 TextButton(onClick = { tpl = TextFieldValue(basePayload) }, enabled = !running) { Text("من «إعادة إرسال»") }
             }
@@ -95,7 +95,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
         }
 
         if (parsed != null) {
-            SectionCard("القيم", Icons.Filled.List, subtitle = "${parsed.positions.size} مكان") {
+            SectionCard("القيم", Icons.Outlined.List, subtitle = "${parsed.positions.size} مكان") {
                 parsed.positions.forEachIndexed { i, pos ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("§${i + 1}: «${pos.original.ifEmpty { "(فارغ)" }}»", fontFamily = FontFamily.Monospace, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -109,7 +109,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                 }
             }
 
-            SectionCard("التشغيل", Icons.Filled.Tune) {
+            SectionCard("التشغيل", Icons.Outlined.Tune) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Intruder.Mode.values().forEach { m -> FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) }, enabled = !running) }
                 }
@@ -128,9 +128,9 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                             scope.launch { results += HitRow(a, r) }
                         }
                     }
-                }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("ابدأ") }
+                }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("ابدأ") }
                 else OutlinedButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف (${results.size}/$total)")
+                    Icon(Icons.Outlined.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف (${results.size}/$total)")
                 }
                 if (running) LinearProgressIndicator(progress = { if (total == 0) 0f else results.size.toFloat() / total }, modifier = Modifier.fillMaxWidth())
             }
@@ -139,7 +139,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
         if (results.isNotEmpty()) {
             val sorted = results.sortedByDescending { Intruder.score(it.result) }
             val ok = results.count { it.result.outcome == Outcome.REACHED_SSH }
-            SectionCard("النتائج", Icons.Filled.Leaderboard, subtitle = "نجح $ok من ${results.size} · الأفضل فوق · اضغط لكي تفتحها في «إعادة إرسال»") {
+            SectionCard("النتائج", Icons.Outlined.Leaderboard, subtitle = "نجح $ok من ${results.size} · الأفضل فوق · اضغط لكي تفتحها في «إعادة إرسال»") {
                 sorted.take(60).forEach { row ->
                     val r = row.result
                     Column(Modifier.fillMaxWidth().clickable { onUse(row.attempt.payload, r) }.padding(vertical = 6.dp)) {
@@ -148,7 +148,7 @@ internal fun IntruderTab(p: ServerProfile, basePayload: String, onUse: (String, 
                             Spacer(Modifier.width(6.dp))
                             Text(row.attempt.changed, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text((r.code?.toString() ?: r.outcome.name.lowercase()) + " · ${r.totalMs}ms", fontSize = 13.sp)
+                            Text((r.code?.toString() ?: r.outcome.name.lowercase()) + " · \u2066${r.totalMs} ms\u2069", fontSize = 13.sp)
                         }
                         Text(r.verdict, fontSize = 13.sp, color = r.outcome.color(), modifier = Modifier.padding(start = 22.dp))
                     }

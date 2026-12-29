@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,25 +75,21 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
 
     val tabs = com.redteam.snitunnel.ui.screens.lab.LocalToolTabs.current
     Scaffold(topBar = {
-        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            title = { Text(tabs?.title ?: "التشخيص") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
-            actions = {
+        com.redteam.snitunnel.ui.components.CamoBand(tabs?.title ?: "التشخيص", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), compact = true, actions = {
                 // 2.87: الشرح ورا ⓘ
                 com.redteam.snitunnel.ui.components.InfoButton("اختبار كل الطرق", "يختبر كل البروتوكولات على هذه الشبكة بنفس طريقة الاتصال الفعلي، ويقيس الزمن والسرعة. يستغرق دقيقة إلى ثلاث دقائق.\n\n• أعد الاختبار على الواي فاي وعلى بيانات الجوال.")
                 if (items.isNotEmpty() && !running) {
                     IconButton(onClick = {
                         val cm = ctx.getSystemService(ClipboardManager::class.java)
                         cm.setPrimaryClip(ClipData.newPlainText("SNI Tunnel report", report(header, items)))
-                    }) { Icon(Icons.Filled.ContentCopy, "نسخ") }
+                    }) { Icon(Icons.Outlined.ContentCopy, "نسخ") }
                     IconButton(onClick = {
                         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report(header, items))
                         }, "مشاركة التقرير"))
-                    }) { Icon(Icons.Filled.Share, "مشاركة") }
+                    }) { Icon(Icons.Outlined.Share, "مشاركة") }
                 }
-            }
-        )
+            })
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (tabs != null) com.redteam.snitunnel.ui.screens.lab.ToolTabsRowPublic(tabs)
@@ -101,7 +97,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                 if (running) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.width(8.dp)); Text("جارٍ الاختبار ${current + 1} / ${items.size}…")
-                } else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("تشغيل التشخيص") }
+                } else { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("تشغيل التشخيص") }
             }
             if (header.isNotBlank()) Text(header, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (items.isEmpty() && !running) com.redteam.snitunnel.ui.components.IdleNote("لم تُختبر الطرق بعد", "يجرّب كل بروتوكول على هذه الشبكة بنفس طريقة الاتصال الفعلي، ويقيس زمنه وسرعته. يستغرق دقيقة إلى ثلاث دقائق.")
@@ -133,8 +129,8 @@ private fun DiagRow(d: DiagItem, active: Boolean) {
             }
             when {
                 active -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                r?.ok == true -> Icon(Icons.Filled.CheckCircle, null, tint = BrandSuccess)
-                r != null -> Icon(Icons.Filled.Cancel, null, tint = BrandError)
+                r?.ok == true -> Icon(Icons.Outlined.CheckCircle, null, tint = BrandSuccess)
+                r != null -> Icon(Icons.Outlined.Cancel, null, tint = BrandError)
             }
         }
     }
@@ -210,9 +206,9 @@ private fun report(header: String, items: List<DiagItem>): String = buildString 
         val r = d.result
         val line = when {
             r == null -> "⏸ ${d.title} — not run"
-            r.ok -> "✅ ${d.title} — ${r.latencyMs} ms" + (r.mbps?.let { " · ${String.format(java.util.Locale.US, "%.1f", it)} Mbps" } ?: "") +
+            r.ok -> "✓ ${d.title} — ${r.latencyMs} ms" + (r.mbps?.let { " · ${String.format(java.util.Locale.US, "%.1f", it)} Mbps" } ?: "") +
                 (if (r.via.isNotBlank()) " · ${r.via}" else "")
-            else -> "❌ ${d.title} — ${r.steps.lastOrNull()?.text ?: "فشل"}"
+            else -> "✗ ${d.title} — ${r.steps.lastOrNull()?.text ?: "فشل"}"
         }
         appendLine(line)
     }

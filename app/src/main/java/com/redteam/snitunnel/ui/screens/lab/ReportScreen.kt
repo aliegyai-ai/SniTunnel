@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,19 +54,19 @@ fun ReportScreen(onBack: () -> Unit) {
     }
 
     LabScaffold("تقرير شامل", onBack, info = "الشبكة والحالة ونتائج كل طريقة هنا ومستكشف المسارات وآخر فحص والسجل — في نص واحد تلصقه في Claude أو أي نموذج حين يتعطّل شيء.\n\nيُزال من التقرير تلقائياً: عنوان IP الخادم والنطاق وكلمات المرور والمفاتيح.", actions = {
-        IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "تحديث") }
+        IconButton(onClick = { tick++ }) { Icon(Icons.Outlined.Refresh, "تحديث") }
     }) {
-        Text("🔒 بلا عنوان الخادم ولا كلمات المرور ولا المفاتيح", fontSize = 13.sp, color = SigLime)
+        Text("بلا عنوان الخادم ولا كلمات المرور ولا المفاتيح", fontSize = 13.sp, color = SigLime)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(withLogs, { withLogs = it })
             Text("ضمّ السجل (أحدث السطور)", fontSize = 13.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { copy() }, enabled = text != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("نسخ")
+                Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("نسخ")
             }
             OutlinedButton(onClick = { share() }, enabled = text != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("مشاركة")
+                Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("مشاركة")
             }
         }
         val t = text

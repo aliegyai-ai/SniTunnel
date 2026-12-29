@@ -4,9 +4,9 @@ import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
 import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,7 +63,7 @@ fun LightTestScreen(onBack: () -> Unit) {
                 val r = ServerTester.lightTest(p)
                 results = results + (label to r)
                 AppLog.i("LightTest", "$net · $label: " + if (r.ok)
-                    "✓ ${r.latencyMs}ms · ${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)} Mbps · ${mb(r.bytes)} ميغابايت"
+                    "✓ \u2066${r.latencyMs} ms\u2069 · ${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)} Mbps · ${mb(r.bytes)} ميغابايت"
                     else "✗ ${r.note}")
             }
             running = false
@@ -72,7 +72,7 @@ fun LightTestScreen(onBack: () -> Unit) {
 
     LabScaffold("اختبار خفيف", onBack, info = "يقيس زمن الاستجابة والسرعة عبر تنزيل 2 ميغابايت فقط لكل خادم عبر نفق تجريبي، " +
         "فلا يستهلك الباقة كاختبارات السرعة العادية. النتائج تُكتب في السجل والتقرير الشامل.") {
-        SectionCard("القياس", Icons.Filled.Speed, subtitle = "حوالي 2 ميغابايت لكل خادم") {
+        SectionCard("القياس", Icons.Outlined.Speed, subtitle = "حوالي 2 ميغابايت لكل خادم") {
             Button(onClick = { active?.let { run(listOf(it)) } }, enabled = !running && active != null,
                 modifier = Modifier.fillMaxWidth()) { Text("اختبر الخادم الحالي" + (active?.let { " (${it.name})" } ?: "")) }
             if (compare.size > 1)
@@ -82,12 +82,12 @@ fun LightTestScreen(onBack: () -> Unit) {
             if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
             results.forEach { (label, r) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (r.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null,
+                    Icon(if (r.ok) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null,
                         tint = if (r.ok) BrandSuccess else BrandError, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(label, fontSize = 14.sp)
-                        Text(if (r.ok) "زمن الاستجابة ${r.latencyMs}ms · السرعة ${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)} Mbps · استُهلك ${mb(r.bytes)} ميغابايت"
+                        Text(if (r.ok) "زمن الاستجابة \u2066${r.latencyMs} ms\u2069 · السرعة ${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)} Mbps · استُهلك ${mb(r.bytes)} ميغابايت"
                              else r.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

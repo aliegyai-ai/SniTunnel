@@ -8,7 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -87,9 +87,9 @@ internal fun CaptureCard(sh: ServerShell) {
         }
     }
 
-    SectionCard("التقاط الحركة", Icons.Filled.NetworkCheck, subtitle = "مثل Wireshark — من وصل إلى الخادم ومن أُغلق", collapsible = true, initiallyExpanded = false) {
+    SectionCard("التقاط الحركة", Icons.Outlined.NetworkCheck, subtitle = "مثل Wireshark — من وصل إلى الخادم ومن أُغلق", collapsible = true, initiallyExpanded = false) {
         Hint("يلتقط ترويسات حزم فتح الاتصال وإغلاقه وطلبات DNS فقط (بلا محتوى). شغّله ثم جرّب من الجوال " +
-            "(اتصل أو Auto Setup)، وارجع اعرض النتيجة. ينفع تقفل اللوحة — الالتقاط يعمل على الخادم.")
+            "(اتصل أو شغّل الإعداد التلقائي)، ثم ارجع واعرض النتيجة. يمكنك إغلاق اللوحة، فالالتقاط يعمل على الخادم.")
         error?.let { Hint(it, error = true) }
         when (state) {
             CapState.CHECKING, CapState.STARTING, CapState.ANALYZING, CapState.INSTALLING -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -98,7 +98,7 @@ internal fun CaptureCard(sh: ServerShell) {
             }
             CapState.MISSING -> {
                 Hint("tcpdump غير مثبّت على الخادم.", error = true)
-                Button(onClick = { confirmInstall = true }) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("تثبيت tcpdump") }
+                Button(onClick = { confirmInstall = true }) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(6.dp)); Text("تثبيت tcpdump") }
             }
             CapState.IDLE, CapState.READY -> {
                 Text("المدة", fontSize = 13.sp)
@@ -112,7 +112,7 @@ internal fun CaptureCard(sh: ServerShell) {
                         if (out.contains("STARTED")) { startedAt = System.currentTimeMillis(); state = CapState.RUNNING }
                         else { error = "تعذّر البدء — " + why("بدء الالتقاط", r, fallback = out.take(200).ifBlank { "لا يوجد رد من الخادم" }); state = CapState.IDLE }
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.FiberManualRecord, null); Spacer(Modifier.width(6.dp)); Text("ابدأ الالتقاط") }
+                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FiberManualRecord, null); Spacer(Modifier.width(6.dp)); Text("ابدأ الالتقاط") }
                 if (state == CapState.READY) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = {
                         state = CapState.ANALYZING
@@ -122,9 +122,9 @@ internal fun CaptureCard(sh: ServerShell) {
                             summary = withContext(Dispatchers.Default) { ServerCapture.summarize(out.lines()) }
                             state = CapState.READY
                         }
-                    }) { Icon(Icons.Filled.Analytics, null); Spacer(Modifier.width(6.dp)); Text("اعرض النتيجة") }
+                    }) { Icon(Icons.Outlined.Analytics, null); Spacer(Modifier.width(6.dp)); Text("اعرض النتيجة") }
                     OutlinedButton(onClick = { saveFile.launch("snitunnel-capture.pcap") }) {
-                        Icon(Icons.Filled.SaveAlt, null); Spacer(Modifier.width(6.dp)); Text("ملف pcap")
+                        Icon(Icons.Outlined.SaveAlt, null); Spacer(Modifier.width(6.dp)); Text("ملف pcap")
                     }
                 }
                 if (state == CapState.READY) Text("الالتقاط المحفوظ: ${size / 1024}KB", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -134,9 +134,9 @@ internal fun CaptureCard(sh: ServerShell) {
                 Text(if (startedAt > 0) "جارٍ الالتقاط… ${elapsed}ث من $seconds" else "فيه التقاط يعمل على الخادم", fontWeight = FontWeight.Medium, color = BrandWarn)
                 if (startedAt > 0) LinearProgressIndicator(progress = { (elapsed.toFloat() / seconds).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 Text("الحجم حتى الآن: ${size / 1024}KB", fontSize = 13.sp)
-                Hint("الآن روح جرّب من الجوال: اتصل بالخادم، أو شغّل Auto Setup أو Doctor، وارجع هنا.")
+                Hint("الآن جرّب من الهاتف: اتصل بالخادم، أو شغّل الإعداد التلقائي أو طبيب الشبكة، ثم ارجع هنا.")
                 OutlinedButton(onClick = { scope.launch { run(ServerCapture.stopCmd()); val (_, sz) = poll(); size = sz; state = if (sz > 24) CapState.READY else CapState.IDLE } }) {
-                    Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف الآن")
+                    Icon(Icons.Outlined.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف الآن")
                 }
             }
         }
@@ -165,7 +165,7 @@ private fun SummaryView(s: ServerCapture.Summary) {
     Text("النتيجة: ${s.packets} حزمة في ${"%.0f".format(s.seconds)}ث", fontWeight = FontWeight.SemiBold)
     s.insights.forEach { t ->
         Row(verticalAlignment = Alignment.Top) {
-            Icon(if (t.contains("✓")) Icons.Filled.CheckCircle else Icons.Filled.Info, null,
+            Icon(if (t.contains("✓")) Icons.Outlined.CheckCircle else Icons.Outlined.Info, null,
                 tint = if (t.contains("✓")) BrandSuccess else BrandWarn, modifier = Modifier.size(16.dp).padding(top = 2.dp))
             Spacer(Modifier.width(6.dp)); Text(t, fontSize = 13.sp)
         }

@@ -1,7 +1,7 @@
 package com.redteam.snitunnel.ui.screens.lab
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VpnLock
+import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,7 +20,7 @@ fun AwgLabScreen(onBack: () -> Unit) {
     val p = awg.firstOrNull { it.id == selId }
 
     LabScaffold("اختبار AmneziaWG", onBack, info = "يختبر المصافحة وDNS داخل نفق AmneziaWG على الشبكة الحالية من غير تشغيل الـ VPN، ويقارن أسماء المواقع (I1) لاختيار أفضل تمويه.") {
-        SectionCard("الخادم", Icons.Filled.VpnLock) {
+        SectionCard("الخادم", Icons.Outlined.VpnLock) {
             if (awg.isEmpty()) Hint("لا يوجد خادم AmneziaWG بعد — أضفه من شاشة الخوادم (استيراد ملف .conf أو «From Server»).", error = true)
             else ComboField("خادم AmneziaWG", selId ?: "", awg.map { Opt(it.id, it.name, it.awgEndpoint) },
                 { selId = it }, allowCustom = false)

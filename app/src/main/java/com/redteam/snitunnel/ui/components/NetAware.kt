@@ -2,7 +2,7 @@ package com.redteam.snitunnel.ui.components
 
 import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Close
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -19,7 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -109,7 +109,7 @@ fun WifiNamePrompt(state: NetState) {
     }
     com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth(), border = com.redteam.snitunnel.ui.theme.SigLine) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Wifi, null, tint = com.redteam.snitunnel.ui.theme.BrandWarn, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.Wifi, null, tint = com.redteam.snitunnel.ui.theme.BrandWarn, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(if (!asked) "اسم الواي فاي غير معروف" else "فعّل الموقع (GPS) من الأعلى",
                 fontSize = 13.sp, modifier = Modifier.weight(1f).clickable { info = true }, maxLines = 1)
@@ -120,7 +120,7 @@ fun WifiNamePrompt(state: NetState) {
             IconButton(onClick = {
                 val until = System.currentTimeMillis() + 7L * 24 * 3600 * 1000
                 prefs.edit().putLong("wifiPromptHiddenUntil", until).apply(); hiddenUntil = until
-            }) { Icon(Icons.Filled.Close, "إخفاء", tint = com.redteam.snitunnel.ui.theme.SigMuted, modifier = Modifier.size(18.dp)) }
+            }) { Icon(Icons.Outlined.Close, "إخفاء", tint = com.redteam.snitunnel.ui.theme.SigMuted, modifier = Modifier.size(18.dp)) }
         }
     }
     if (info) AlertDialog(onDismissRequest = { info = false },

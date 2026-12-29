@@ -60,7 +60,7 @@ fun DiaryScreen(onBack: () -> Unit) {
         // 2.88: نفس شكل التبويبات في كل الصفحات (لو الشبكات كتير: شرائح بتتسحب)
         if (nets.size in 2..3) com.redteam.snitunnel.ui.screens.SegmentedTabs(
             nets.map { n -> AddressBook.netLabel(n) + if (n == curNet) " · الحالية" else "" }, nets.indexOf(net).coerceAtLeast(0)) { net = nets[it]; picked = null }
-        else if (nets.size > 3) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        else if (nets.size > 3) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             nets.forEach { n ->
                 FilterChip(n == net, { net = n; picked = null }, { Text(AddressBook.netLabel(n) + if (n == curNet) " · الحالية" else "") })
             }
@@ -87,7 +87,7 @@ fun DiaryScreen(onBack: () -> Unit) {
                 SigCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         rows.forEach { (p, cells) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     ProtoTag(p.protocol.style().short)
                                     Spacer(Modifier.width(6.dp))
@@ -95,7 +95,7 @@ fun DiaryScreen(onBack: () -> Unit) {
                                     val ok = cells.sumOf { it.ok }; val all = cells.sumOf { it.total }
                                     Text("$ok/$all", style = MonoStyle, fontSize = 13.sp, color = SigMuted)
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     cells.forEachIndexed { h, c ->
                                         val col = when {
                                             c.total == 0 -> SigSurface2

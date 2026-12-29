@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,7 +47,7 @@ internal fun ServerSecurityEntry(sh: ServerShell) {
     var open by remember { mutableStateOf(false) }
     var last by remember { mutableStateOf(SecurityHistory.lastLynis(ctx)) }
     var lastPorts by remember { mutableStateOf(SecurityHistory.lastPorts(ctx)) }
-    SectionCard("أمان الخادم", Icons.Filled.Security, subtitle = "Lynis والمنافذ — درجة من 100 والمشاكل بالعربي") {
+    SectionCard("أمان الخادم", Icons.Outlined.Security, subtitle = "Lynis والمنافذ — درجة من 100 والمشاكل بالعربي") {
         last?.let { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 e.score?.let { Text("$it / 100", fontWeight = FontWeight.Bold, color = scoreColor(it)); Spacer(Modifier.width(10.dp)) }
@@ -59,7 +59,7 @@ internal fun ServerSecurityEntry(sh: ServerShell) {
                 color = if (r.count(Severity.HIGH) > 0) BrandError else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Security, null); Spacer(Modifier.width(6.dp)); Text("افتح أمان الخادم")
+            Icon(Icons.Outlined.Security, null); Spacer(Modifier.width(6.dp)); Text("افتح أمان الخادم")
         }
     }
     if (open) ServerSecurityDialog(sh) { open = false; last = SecurityHistory.lastLynis(ctx); lastPorts = SecurityHistory.lastPorts(ctx) }
@@ -168,15 +168,14 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(topBar = {
-            TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), title = { Text("أمان الخادم") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, null) } })
+            com.redteam.snitunnel.ui.components.CamoBand("أمان الخادم", onClose, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = true, compact = true)
         }) { pad ->
             Column(
                 Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // ── الدرجة والفحص ──
-                SectionCard("الدرجة", Icons.Filled.Shield) {
+                SectionCard("الدرجة", Icons.Outlined.Shield) {
                     val r = report
                     val score = r?.score
                     if (r != null && score != null) {
@@ -209,11 +208,11 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                         LyState.MISSING -> {
                             Hint("Lynis غير مثبّت على الخادم.", error = true)
                             Button(onClick = { confirmInstall = true }, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("ثبّت Lynis وافحص")
+                                Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(6.dp)); Text("ثبّت Lynis وافحص")
                             }
                         }
                         LyState.IDLE -> Button(onClick = { scope.launch { start() } }, enabled = fixing == null, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.Security, null); Spacer(Modifier.width(6.dp)); Text(if (report == null) "افحص أمان الخادم" else "أعد الفحص")
+                            Icon(Icons.Outlined.Security, null); Spacer(Modifier.width(6.dp)); Text(if (report == null) "افحص أمان الخادم" else "أعد الفحص")
                         }
                         LyState.RUNNING -> {
                             val elapsed = if (startedAt > 0) ((tick - startedAt) / 1000).toInt() else -1
@@ -228,7 +227,7 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                 report?.let { r ->
                     val main = r.items.filter { it.severity != Severity.LOW }
                     val low = r.items.filter { it.severity == Severity.LOW }
-                    SectionCard("المشاكل", Icons.Filled.ReportProblem, subtitle = "${r.items.size} — الأخطر الأول") {
+                    SectionCard("المشاكل", Icons.Outlined.ReportProblem, subtitle = "${r.items.size} — الأخطر الأول") {
                         if (r.items.isEmpty()) Text("لا يوجد مشاكل ✓", color = BrandSuccess)
                         main.forEach { FindingRow(it, fixing, fixResult) { fixFor = it } }
                         if (low.isNotEmpty()) {
@@ -240,7 +239,7 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                 }
 
                 // ── المنافذ ──
-                SectionCard("المنافذ", Icons.Filled.Router, subtitle = "فحص من الجوال — أي المنافذ مفتوحة على الخادم من الخارج") {
+                SectionCard("المنافذ", Icons.Outlined.Router, subtitle = "فحص من الجوال — أي المنافذ مفتوحة على الخادم من الخارج") {
                     val r = ports
                     if (r != null) {
                         Text("آخر فحص: ${r.date} · ${r.scanned} منفذ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -267,12 +266,12 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                         Text("جارٍ الفحص… $portsDone / $portsTotal", fontWeight = FontWeight.Medium, color = BrandWarn)
                         LinearProgressIndicator(progress = { if (portsTotal > 0) portsDone / portsTotal.toFloat() else 0f }, modifier = Modifier.fillMaxWidth())
                     } else Button(onClick = { scope.launch { scanPorts() } }, enabled = wifi, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Filled.Router, null); Spacer(Modifier.width(6.dp)); Text(if (ports == null) "افحص المنافذ" else "أعد فحص المنافذ")
+                        Icon(Icons.Outlined.Router, null); Spacer(Modifier.width(6.dp)); Text(if (ports == null) "افحص المنافذ" else "أعد فحص المنافذ")
                     }
                 }
 
                 // ── السجل ──
-                if (history.isNotEmpty()) SectionCard("سجل الفحوصات", Icons.Filled.History, subtitle = "${history.size} فحص") {
+                if (history.isNotEmpty()) SectionCard("سجل الفحوصات", Icons.Outlined.History, subtitle = "${history.size} فحص") {
                     val rev = history.asReversed()
                     rev.forEachIndexed { i, e ->
                         // الفرق في الدرجة بيتحسب من فحص Lynis اللي قبله (فحص المنافذ مالوش درجة)
@@ -348,7 +347,7 @@ private fun ServerSecurityDialog(sh: ServerShell, onClose: () -> Unit) {
                                 fallback = com.redteam.snitunnel.net.ServerFail.hint(out, first.removePrefix("RC ").toIntOrNull()) ?: "انظر المخرجات أدناه") +
                                 ":\n" + out.lines().drop(1).joinToString("\n").trim().takeLast(400))
                     }
-                    fixResult = item.id to (result ?: "⚠️ الإصلاح ما زال يعمل على الخادم — عد لاحقاً ونفّذ «أعد الفحص».")
+                    fixResult = item.id to (result ?: "الإصلاح ما زال يعمل على الخادم — عد لاحقاً ونفّذ «أعد الفحص».")
                     fixing = null
                 }
             }) { Text("نفّذ") } },
@@ -370,7 +369,7 @@ private fun FindingRow(item: LynisAudit.Item, fixing: String?, fixResult: Pair<S
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Box(Modifier.padding(top = 4.dp).size(width = 4.dp, height = 36.dp).background(c, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.severity.label, fontSize = 13.sp, color = c, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(6.dp))
@@ -379,14 +378,14 @@ private fun FindingRow(item: LynisAudit.Item, fixing: String?, fixResult: Pair<S
             val extra = listOfNotNull(item.id.takeIf { it.isNotBlank() }, item.details.takeIf { it.isNotBlank() }).joinToString(" · ")
             if (extra.isNotBlank()) Text(extra, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             item.fix?.let { Text("الحل: $it", fontSize = 13.sp) }
-            if (item.tunnelRisk) Text("⚠️ لا تغيّر هذا الإعداد — يستخدمه النفق", fontSize = 13.sp, color = BrandError)
+            if (item.tunnelRisk) Text("لا تغيّر هذا الإعداد — يستخدمه النفق", fontSize = 13.sp, color = BrandError)
             if (fixResult != null && fixResult.first == item.id) Text(fixResult.second, fontSize = 13.sp,
                 color = if (fixResult.second.startsWith("✓")) BrandSuccess else BrandError)
             if (item.safeFixCmd != null) {
                 if (fixing == item.id) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)); Text("جارٍ الإصلاح…", fontSize = 13.sp)
                 } else OutlinedButton(onClick = onFix, enabled = fixing == null, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
-                    Icon(Icons.Filled.Build, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("صلّح", fontSize = 13.sp)
+                    Icon(Icons.Outlined.Build, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("صلّح", fontSize = 13.sp)
                 }
             }
         }
@@ -400,7 +399,7 @@ private fun PortFindingRow(f: PortAudit.Finding) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Box(Modifier.padding(top = 4.dp).size(width = 4.dp, height = 36.dp).background(c, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(f.sev.label, fontSize = 13.sp, color = c, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(6.dp))

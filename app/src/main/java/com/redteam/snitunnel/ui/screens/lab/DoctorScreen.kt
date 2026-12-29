@@ -13,7 +13,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,18 +63,18 @@ fun DoctorScreen(onBack: () -> Unit) {
                 val text = NetworkDoctor.reportText(r, netLabel)
                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("الطبيب", text))
                 Toast.makeText(ctx, "تم النسخ", Toast.LENGTH_SHORT).show()
-            }) { Icon(Icons.Filled.ContentCopy, "نسخ التقرير") }
+            }) { Icon(Icons.Outlined.ContentCopy, "نسخ التقرير") }
         }
     }) {
         Button(onClick = { start() }, enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ الفحص…") }
-            else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (report == null) "تشغيل الفحوص" else "تشغيل مجدداً") }
+            else { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (report == null) "تشغيل الفحوص" else "تشغيل مجدداً") }
         }
         // 2.99.30 (التمويه): وهو بيفحص، الحرباية بتجرّب ألوان
         androidx.compose.animation.AnimatedVisibility(running) {
             com.redteam.snitunnel.ui.components.ChameleonScene(com.redteam.snitunnel.ui.components.ChameleonMood.TRYING,
                 androidx.compose.ui.Modifier.fillMaxWidth().height(170.dp)
-                    .clip(RoundedCornerShape(22.dp)), description = "الحرباية تجرّب ألواناً — جارٍ الفحص", focus = 0.5f)
+                    .clip(RoundedCornerShape(20.dp)), description = "الحرباية تجرّب ألواناً — جارٍ الفحص", focus = 0.5f)
         }
         if (!running) Text(if (checks.isEmpty()) "الشبكة الحالية: $netLabel" else "آخر فحص على هذه الشبكة: ${ToolPulse.ago(lastAt)}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (checks.isEmpty() && !running) com.redteam.snitunnel.ui.components.IdleNote("لم تُفحص هذه الشبكة بعد", "يفحص الوصول إلى Cloudflare والخادم، والحجب بالاسم، وUDP وQUIC، ثم يقول السبب والحل.")
@@ -83,7 +83,7 @@ fun DoctorScreen(onBack: () -> Unit) {
             if (r.verdicts.isNotEmpty()) Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Lightbulb, null, tint = BrandWarn); Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Outlined.Lightbulb, null, tint = BrandWarn); Spacer(Modifier.width(8.dp))
                         Text("الملخص", fontWeight = FontWeight.SemiBold)
                     }
                     r.verdicts.forEach { Text("• $it", fontSize = 13.sp) }
@@ -104,10 +104,10 @@ fun DoctorScreen(onBack: () -> Unit) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                     when (c.state) {
                         State.RUNNING -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        State.OK -> Icon(Icons.Filled.CheckCircle, null, tint = BrandSuccess)
-                        State.WARN -> Icon(Icons.Filled.Warning, null, tint = BrandWarn)
-                        State.FAIL -> Icon(Icons.Filled.Cancel, null, tint = BrandError)
-                        State.SKIP -> Icon(Icons.Filled.RemoveCircleOutline, null, tint = MaterialTheme.colorScheme.outline)
+                        State.OK -> Icon(Icons.Outlined.CheckCircle, null, tint = BrandSuccess)
+                        State.WARN -> Icon(Icons.Outlined.Warning, null, tint = BrandWarn)
+                        State.FAIL -> Icon(Icons.Outlined.Cancel, null, tint = BrandError)
+                        State.SKIP -> Icon(Icons.Outlined.RemoveCircleOutline, null, tint = MaterialTheme.colorScheme.outline)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

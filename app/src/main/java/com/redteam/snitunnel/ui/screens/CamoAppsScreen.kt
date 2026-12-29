@@ -21,7 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -213,10 +213,7 @@ fun CamoAppsScreen(onBack: () -> Unit) {
     }
 
     Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
-        TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            title = { Text("خارج التمويه") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
-            actions = { com.redteam.snitunnel.ui.components.InfoButton("خارج التمويه",
+        com.redteam.snitunnel.ui.components.CamoBand("خارج التمويه", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), compact = true, actions = { com.redteam.snitunnel.ui.components.InfoButton("خارج التمويه",
                 "التطبيقات داخل النفق «متخفّية»: تظهر بلون التمويه، ويرى الإنترنت عنوان خادمك.\n\n" +
                 "التطبيقات «المكشوفة» تخرج من النفق بعنوانك الحقيقي وتظهر بألوانها.\n\n" +
                 "• لتحريك تطبيق: اضغط عليه، أو اضغط مطوّلاً واسحبه إلى المنطقة الأخرى.\n" +
@@ -257,7 +254,7 @@ fun CamoAppsScreen(onBack: () -> Unit) {
                                 Text(h.why, fontSize = 13.sp, color = SigMuted, lineHeight = 19.sp)
                             }
                             Spacer(Modifier.width(8.dp))
-                            Text("اكشفه", fontSize = 13.sp, color = SigOnLime, modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                            Text("اكشفه", fontSize = 13.sp, color = SigOnLime, modifier = Modifier.clip(RoundedCornerShape(14.dp))
                                 .background(SigLime).clickable { move(a.pkg, true) }.padding(horizontal = 12.dp, vertical = 5.dp))
                         }
                     }
@@ -301,7 +298,7 @@ private fun Zone(title: String, sub: String, bg: androidx.compose.ui.graphics.Co
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppGrid(apps: List<CamoApps.App>, camo: Boolean, moved: Set<String>, other: () -> Rect, onMove: (String) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         apps.forEach { a -> key(a.pkg) { AppCell(a, camo, a.pkg in moved, other, onMove, Modifier.weight(1f)) } }
         repeat((4 - apps.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
     }

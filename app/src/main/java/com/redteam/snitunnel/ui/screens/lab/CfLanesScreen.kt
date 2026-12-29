@@ -6,8 +6,8 @@ import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -64,7 +64,7 @@ fun CfLanesScreen(onBack: () -> Unit) {
 
         // 2.99.17: أحداث الإغلاق بسياقها والفرضيات
         if (x.events.isNotEmpty()) Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("أحداث الإغلاق", fontWeight = FontWeight.SemiBold)
                 x.events.forEach { Text(it, fontSize = 13.sp) }
             }
@@ -72,11 +72,11 @@ fun CfLanesScreen(onBack: () -> Unit) {
 
         if (x.experiment) {
             OutlinedButton(onClick = { CfSaver.stopExperiment(); v = CfSaver.view() }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text("إيقاف تجربة القياس")
+                Icon(Icons.Outlined.Stop, null); Spacer(Modifier.width(6.dp)); Text("إيقاف تجربة القياس")
             }
         } else {
             Button(onClick = { confirm = true }, enabled = x.engaged && !x.exhausted, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("تجربة قياس الحد")
+                Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("تجربة قياس الحد")
             }
             if (!x.engaged) Text("تعمل التجربة وأنت متصل بطريقة Cloudflare على بيانات الجوال.", fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,21 +56,20 @@ fun CredentialsScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("ملفات الخوادم") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } })
+            com.redteam.snitunnel.ui.components.CamoBand("ملفات الخوادم", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = false, compact = true)
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { editing = ServerCredentials(name = "Server ${list.size + 1}") },
-                icon = { Icon(Icons.Filled.Add, null) }, text = { Text("إضافة") })
+            ExtendedFloatingActionButton(onClick = { editing = ServerCredentials(name = "خادم ${list.size + 1}") },
+                icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("إضافة") })
         }
     ) { pad ->
         Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Hint("اكتب بيانات الخادم مرة واحدة هنا، ثم اخترها من قائمة Server Profile عند إنشاء أي إعداد اتصال.")
-            if (list.isEmpty()) Hint("لا توجد ملفات بعد. اضغط Add لإنشاء ملف.")
+            Hint("اكتب بيانات الخادم مرة واحدة هنا، ثم اخترها من قائمة «ملف الخادم» عند إنشاء أي إعداد اتصال.")
+            if (list.isEmpty()) Hint("لا توجد ملفات بعد. اضغط «إضافة» لإنشاء ملف.")
             list.forEach { c ->
                 Card(Modifier.fillMaxWidth().clickable { editing = c }) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Dns, null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.Dns, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.name, style = MaterialTheme.typography.titleMedium)
@@ -86,7 +85,7 @@ fun CredentialsScreen(onBack: () -> Unit) {
                             ).joinToString(" · ").ifBlank { "فارغ" }, fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.tertiary)
                         }
-                        IconButton(onClick = { pendingDelete = c }) { Icon(Icons.Filled.Delete, null) }
+                        IconButton(onClick = { pendingDelete = c }) { Icon(Icons.Outlined.Delete, null) }
                     }
                 }
             }
@@ -103,18 +102,17 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
     var fetchMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     Scaffold(topBar = {
-        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(c.name.ifBlank { "ملف الخادم" }) },
-            navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-            actions = { TextButton(onClick = { onSave(c) }) { Text("حفظ") } })
+        com.redteam.snitunnel.ui.components.CamoBand(c.name.ifBlank { "ملف الخادم" }, onCancel, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), compact = true,
+            actions = { TextButton(onClick = { onSave(c) }) { Text("حفظ", fontSize = 16.sp) } })
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionCard("الخادم", Icons.Filled.Dns) {
+            SectionCard("الخادم", Icons.Outlined.Dns) {
                 Field("الاسم", c.name) { c = c.copy(name = it) }
                 Field("النطاق", c.domain, "النطاق المربوط بـ Cloudflare، مثل snitunnel.site") { c = c.copy(domain = it.trim()) }
                 Field("عنوان IP الخادم", c.serverIp, "عنوان الخادم المباشر — يُستخدم لجلب Host Key") { c = c.copy(serverIp = it.trim()) }
             }
-            SectionCard("SSH", Icons.Filled.Terminal) {
+            SectionCard("SSH", Icons.Outlined.Terminal) {
                 Field("اسم المستخدم", c.sshUser) { c = c.copy(sshUser = it.trim()) }
                 SecretField("كلمة المرور", c.sshPass, { c = c.copy(sshPass = it) })
                 Field("بصمة الخادم (SHA256)", c.hostKey) { c = c.copy(hostKey = it.trim()) }
@@ -128,13 +126,13 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
                         fetching = false
                     }
                 }) {
-                    Icon(Icons.Filled.Key, null); Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Outlined.Key, null); Spacer(Modifier.width(8.dp))
                     Text(if (fetching) "جارٍ الجلب…" else "جلب بصمة الخادم")
                 }
                 if (c.serverIp.isBlank()) Hint("أدخل Server IP أولاً لجلب البصمة تلقائياً.")
                 fetchMsg?.let { (ok, m) -> Hint(m, error = !ok) }
             }
-            SectionCard("Xray", Icons.Filled.Bolt) {
+            SectionCard("Xray", Icons.Outlined.Bolt) {
                 SecretField("VLESS UUID", c.vlessUuid, { c = c.copy(vlessUuid = it.trim()) },
                     hint = "على الخادم: cat /etc/vless-ws-uuid.txt")
                 SecretField("كلمة مرور Trojan", c.trojanPass, { c = c.copy(trojanPass = it.trim()) },
@@ -142,7 +140,7 @@ private fun CredentialEditor(initial: ServerCredentials, onCancel: () -> Unit, o
                 SecretField("Shadowsocks 2022 Key", c.ssKey, { c = c.copy(ssKey = it.trim()) },
                     hint = "على الخادم: cat /etc/ss-ws-key.txt")
             }
-            SectionCard("Hysteria2", Icons.Filled.Speed, collapsible = true, initiallyExpanded = c.hyPassword.isBlank()) {
+            SectionCard("Hysteria2", Icons.Outlined.Speed, collapsible = true, initiallyExpanded = c.hyPassword.isBlank()) {
                 SecretField("كلمة المرور", c.hyPassword, { c = c.copy(hyPassword = it.trim()) },
                     hint = "آخر سطور hy2-setup.sh على الخادم (PASSWORD=…)")
                 Field("بصمة الشهادة (pinSHA256)", c.hyPin, "PIN=… من آخر hy2-setup.sh") { c = c.copy(hyPin = it.trim()) }

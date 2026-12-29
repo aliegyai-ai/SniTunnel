@@ -92,7 +92,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 fun StatBox(value: String, label: String, modifier: Modifier = Modifier, small: Boolean = false) {
     SigCard(modifier) {
         Column(Modifier.fillMaxWidth().padding(vertical = if (small) 8.dp else 12.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // الرقم والوحدة دايماً من الشمال لليمين («24.4 KB» مش «KB 24.4»)
             Text(value, style = MonoStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                 fontWeight = FontWeight.Bold, fontSize = if (small) 15.sp else 18.sp, color = SigText, maxLines = 1)

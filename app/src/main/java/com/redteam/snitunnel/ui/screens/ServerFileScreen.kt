@@ -13,8 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -84,16 +84,7 @@ fun ServerFileScreen(
     }
 
     Scaffold(topBar = {
-        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            title = { Text(group?.name ?: "الخادم", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-            actions = {
-                val list = group?.profiles.orEmpty()
-                TextButton(enabled = list.isNotEmpty() && testing.isEmpty(), onClick = { test(list) }) {
-                    Icon(Icons.Filled.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("اختبار")
-                }
-            }
-        )
+        com.redteam.snitunnel.ui.components.CamoBand(group?.name ?: "الخادم", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = false, compact = true, actions = { val list = group?.profiles.orEmpty(); TextButton(enabled = list.isNotEmpty() && testing.isEmpty(), onClick = { test(list) }) { Icon(Icons.Outlined.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("اختبار") } })
     }) { pad ->
         if (group == null) {
             Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { Hint("هذا الخادم لم يعد موجوداً.") }
@@ -106,7 +97,7 @@ fun ServerFileScreen(
             // 2.99.61: البحث كله في تاب «مستكشف المسارات»
             if (group.profiles.any { com.redteam.snitunnel.net.ConnectionHunter.eligible(it) })
                 Button(onClick = { HuntTarget.key = serverKey; onHunt() }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).riseIn(0)) {
-                    Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("ابحث عن طرق لهذا الخادم")
+                    Icon(Icons.Outlined.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("ابحث عن طرق لهذا الخادم")
                 }
 
             // ---- بيانات السيرفر ----
@@ -121,24 +112,24 @@ fun ServerFileScreen(
                         val feats = card?.features().orEmpty()
                         if (feats.isNotEmpty()) {
                             androidx.compose.foundation.layout.FlowRow(Modifier.padding(vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 feats.forEach { ProtoTag(it, active = true) }
                             }
                         } else Text("لا يوجد بطاقة خادم — اجلبها من لوحة الخادم", fontSize = 13.sp, color = SigMuted,
                             modifier = Modifier.padding(vertical = 12.dp))
                         TextButton(onClick = { onOpen("credentials") }) {
-                            Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("تعديل بيانات الخادم")
+                            Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("تعديل بيانات الخادم")
                         }
                     }
                 }
             } else {
-                Hint("طرق اتصال لا ترتبط بخادم محفوظ. أضف بيانات الخادم من Settings ← Server Profiles لتنتقل إلى ملفه.")
+                Hint("طرق اتصال لا ترتبط بخادم محفوظ. أضف بيانات الخادم من الإعدادات ← ملفات الخوادم لتنتقل إلى ملفه.")
             }
 
             // ---- طرق الاتصال ----
             SectionLabel("طرق الاتصال · ${group.profiles.size}", Modifier.padding(top = 6.dp))
             if (group.profiles.isEmpty()) {
-                Hint("لا توجد طرق اتصال بعد. شغّل Auto Setup لإنشائها من بطاقة الخادم، أو أضف طريقة يدوياً.")
+                Hint("لا توجد طرق اتصال بعد. شغّل «الإعداد التلقائي» لإنشائها من بطاقة الخادم، أو أضف طريقة يدوياً.")
             }
             group.profiles.forEachIndexed { i, p ->
                 Box(Modifier.riseIn(i + 2)) {
@@ -149,12 +140,12 @@ fun ServerFileScreen(
 
             // ---- السيرفر نفسه ----
             SectionLabel("الخادم نفسه", Modifier.padding(top = 6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (c != null) FileTile(Icons.Filled.Terminal, "لوحة الخادم", "الخدمات والسجلات وجلب البطاقة", Modifier.weight(1f)) { onOpen("lab/panel") }
-                FileTile(Icons.Filled.AutoFixHigh, "الإعداد التلقائي", "يعمل الطرق من البطاقة", Modifier.weight(1f)) { onOpen("lab/auto") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (c != null) FileTile(Icons.Outlined.Terminal, "لوحة الخادم", "الخدمات والسجلات وجلب البطاقة", Modifier.weight(1f)) { onOpen("lab/panel") }
+                FileTile(Icons.Outlined.AutoFixHigh, "الإعداد التلقائي", "يعمل الطرق من البطاقة", Modifier.weight(1f)) { onOpen("lab/auto") }
             }
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("إضافة طريقة يدوياً")
+                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("إضافة طريقة يدوياً")
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -165,7 +156,7 @@ fun ServerFileScreen(
 private fun FileTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String,
                      modifier: Modifier, onClick: () -> Unit) {
     SigCard(modifier.heightIn(min = 92.dp), onClick = onClick) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, null, tint = SigLime)
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(sub, fontSize = 13.sp, color = SigMuted)
@@ -189,7 +180,7 @@ private fun MethodRow(
 ) {
     SigCard(Modifier.fillMaxWidth(), border = if (active) SigLime else SigLine, onClick = onSelect) {
         Row(Modifier.padding(start = 14.dp, end = 2.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     KindChip(com.redteam.snitunnel.net.MyWays.kind(p), com.redteam.snitunnel.net.WayFamily.of(p)); Spacer(Modifier.width(8.dp))
                     Text(com.redteam.snitunnel.net.MyWays.nameOf(androidx.compose.ui.platform.LocalContext.current, p), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -202,7 +193,7 @@ private fun MethodRow(
                 result?.ok == true -> Text("\u2066${result.totalMs} ms\u2069", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SigLime)
                 result != null -> Text("✗", style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandError)
             }
-            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "تعديل", tint = SigMuted) }
+            IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "تعديل", tint = SigMuted) }
         }
     }
 }

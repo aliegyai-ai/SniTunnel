@@ -83,7 +83,7 @@ internal fun SiteText(name: String, size: Int, color: Color, modifier: Modifier,
 /** زرار الشاشة الأساسي */
 @Composable
 internal fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
-    Button(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)) {
+    Button(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)) {
         Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 
@@ -147,9 +147,9 @@ private fun HowMany(serverKey: String?, netKey: String, live: WifiHunter.State, 
         Text("يُقبل ${if (udpOnly) "الطريق" else "العنوان"} إذا وصل إلى خادمك بسرعة ${ltr("1 Mbps")} أو أكثر. الوقت والاستهلاك حد أقصى.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
         if (!udpOnly && saved > 0) Text("المحفوظ الآن ${HuntMap.addresses(saved)}، ويُضاف إليها الجديد.", fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = SigLime)
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         WifiHunter.Depth.entries.forEach { d ->
-            val on = d.ordinal == pick; val shape = RoundedCornerShape(18.dp); val ink = if (on) SigOnLime else SigText
+            val on = d.ordinal == pick; val shape = RoundedCornerShape(20.dp); val ink = if (on) SigOnLime else SigText
             Column(Modifier.weight(1f).heightIn(min = 124.dp).clip(shape).background(if (on) SigLime else SigSurface).border(2.dp, if (on) SigLime else SigLine, shape)
                 .selectable(selected = on, role = Role.RadioButton) { pick = d.ordinal }.padding(vertical = 10.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
@@ -205,7 +205,7 @@ internal fun BackgroundNote() {
 @Composable
 private fun Searching(s: WifiHunter.State) {
     val goal = s.depth?.goal
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val n = if (s.byAddr && s.depth != null) s.fresh else s.accepted
         val what = if (s.byAddr) if (goal == 10) "عناوين جديدة" else "عنواناً جديداً" else if (goal == 10) "طرق" else "طريقاً"
         Text("$n", style = big(72), color = SigLime, modifier = Modifier.alignByBaseline())
@@ -218,7 +218,7 @@ private fun Searching(s: WifiHunter.State) {
     if (s.paced) Text("رفع التطبيقات الأخرى منظَّم الآن، فتُقاس العناوين بسرعتها الحقيقية.", fontSize = 13.sp, lineHeight = 19.sp, color = SigLime)
     if (s.phase != WifiHunterRace.Phase.MORE && s.status.isNotBlank()) Text(s.status, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
     BackgroundNote()
-    OutlinedButton(onClick = { WifiHunter.stop() }, enabled = !s.quitting, shape = RoundedCornerShape(16.dp), border = BorderStroke(2.dp, if (s.quitting) SigLine else BrandError),
+    OutlinedButton(onClick = { WifiHunter.stop() }, enabled = !s.quitting, shape = RoundedCornerShape(14.dp), border = BorderStroke(2.dp, if (s.quitting) SigLine else BrandError),
         modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
         Text(if (s.quitting) "جارٍ الحفظ…" else if (s.accepted > 0) "يكفي، احفظ ما وُجد" else "أوقف البحث", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (s.quitting) SigMuted else BrandError)
     }
@@ -229,8 +229,8 @@ private fun Searching(s: WifiHunter.State) {
 private fun Dots(dots: List<WifiHunter.Dot>, at: WifiWay?) {
     val from = if (dots.size <= 60) 0 else (dots.size - 60 + 9) / 10 * 10
     val fast = dots.count { it == WifiHunter.Dot.FAST }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (at != null) "يقيس الآن" else "جارٍ التجهيز…", fontSize = 14.sp, color = SigLimeDim)
         SiteText(at?.let(::wayName).orEmpty(), 13, Gold, Modifier.weight(1f))
     }
@@ -264,14 +264,14 @@ private fun AddressList(s: WifiHunter.State, few: Int = 8) {
 @Composable
 private fun AddressCard(title: String, l: List<com.redteam.snitunnel.net.WifiScore>, few: Int, s: WifiHunter.State, times: Boolean) {
     var all by rememberSaveable(s.netKey, times) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Mbps", fontSize = 13.sp, color = SigMuted)
         }
         (if (all) l else l.take(few)).forEach { r ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = if (times) 5.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = if (times) 5.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KindChip(if (r.way.family == WifiHunterPlan.CF) WifiHunterPlan.kindOf(r.way).substringAfterLast(' ') else r.way.family, com.redteam.snitunnel.net.WayFamily.of(r.way))
                 Column(Modifier.weight(1f)) {
                     if (r.way.addr == WifiWay.SERVER) Text("عنوان خادمك المباشر", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -288,7 +288,7 @@ private fun AddressCard(title: String, l: List<com.redteam.snitunnel.net.WifiSco
 /** اللوح الغامق: رقم كبير فوق، وتحته كل طريق وشريط بسرعته */
 @Composable
 private fun LanesPanel(label: String, total: Double, spares: Int, lanes: List<TeamView.Row>, speed: (TeamView.Row) -> Double) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Night).padding(horizontal = 18.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(horizontal = 18.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.fillMaxWidth()) {
             Column {
                 Text(label, fontSize = 14.sp, lineHeight = 20.sp, color = SigLimeDim)
@@ -312,8 +312,8 @@ private fun LaneBar(l: TeamView.Row, mbps: Double, top: Double) {
     // المنفذ العادي مابيتكتبش: العنوان كله لازم يبان حتى مع الخط الكبير
     val name = l.way.site.ifBlank { "مباشر" } + if (l.way.port > 0 && l.way.port != 443) " :${l.way.port}" else ""
     val fam = com.redteam.snitunnel.net.WayFamily.of(l.way)
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KindChip(l.way.family, fam)
             SiteText(name, 13, NightText, Modifier.weight(1f))
             Text(f1(mbps), style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (l.ok) NightText else WeakText)
@@ -355,7 +355,7 @@ private fun Connected(t: TeamView, s: WifiHunter.State) {
 private fun CardSwitch(title: String, about: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (enabled) SigText else SigMuted)
             Text(about, fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
         }
@@ -371,7 +371,7 @@ private fun ParallelCard(t: TeamView?, s: WifiHunter.State) {
     var cell by remember { mutableStateOf(st.cellHelpOn) }
     var swarm by remember { mutableStateOf(st.swarmOn) }
     var cap by remember { mutableIntStateOf(st.cellHelpMb) }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CardSwitch("التنزيل المتوازي", "يقسم كل تنزيل على الطرق كلها معاً، بدلاً من طريق واحد لكل تنزيل.", on) {
             on = it; st.parallelOn = it
@@ -403,9 +403,9 @@ private fun ParallelCard(t: TeamView?, s: WifiHunter.State) {
             cell && on, enabled = on) { cell = it; st.cellHelpOn = it }
         if (cell && on) {
             Text("أقصى استهلاك في اليوم", fontSize = 13.sp, color = SigMuted)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PhoneCell.CAPS.forEach { mb ->
-                    val me = mb == cap; val s = RoundedCornerShape(12.dp)
+                    val me = mb == cap; val s = RoundedCornerShape(14.dp)
                     Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(s).background(if (me) SigLime else SigSurface).border(1.5.dp, if (me) SigLime else SigLine, s)
                         .selectable(selected = me, role = Role.RadioButton) { cap = mb; st.cellHelpMb = mb }, contentAlignment = Alignment.Center) {
                         Text(ltr(if (mb >= 1000) "${mb / 1000} GB" else "$mb MB"), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = if (me) SigOnLime else SigText)

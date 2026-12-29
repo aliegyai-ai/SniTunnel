@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,14 +60,14 @@ internal fun Outcome.color(): Color = when (this) {
 }
 
 internal fun Outcome.icon(): ImageVector = when (this) {
-    Outcome.REACHED_SSH -> Icons.Filled.CheckCircle
-    Outcome.HTTP_OK -> Icons.Filled.Info
-    Outcome.REJECTED -> Icons.Filled.Block
-    Outcome.CF_ERROR -> Icons.Filled.CloudOff
-    Outcome.CARRIER_PAGE -> Icons.Filled.Warning
-    Outcome.RESET -> Icons.Filled.LinkOff
-    Outcome.TIMEOUT -> Icons.Filled.HourglassBottom
-    else -> Icons.Filled.Error
+    Outcome.REACHED_SSH -> Icons.Outlined.CheckCircle
+    Outcome.HTTP_OK -> Icons.Outlined.Info
+    Outcome.REJECTED -> Icons.Outlined.Block
+    Outcome.CF_ERROR -> Icons.Outlined.CloudOff
+    Outcome.CARRIER_PAGE -> Icons.Outlined.Warning
+    Outcome.RESET -> Icons.Outlined.LinkOff
+    Outcome.TIMEOUT -> Icons.Outlined.HourglassBottom
+    else -> Icons.Outlined.Error
 }
 
 /** شرح مين قطع وإيه تعمل — حسب التصنيف والمرحلة اللي وقف عندها */
@@ -142,7 +142,7 @@ internal fun TextFieldValue.insert(t: String): TextFieldValue {
 
 @Composable
 internal fun TokenBar(onToken: (String) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PayloadScript.KNOWN.forEach { (t, desc) ->
             SuggestionChip(onClick = { onToken(t) }, label = { Text(t, fontFamily = FontFamily.Monospace, fontSize = 13.sp) })
         }
@@ -153,13 +153,13 @@ internal fun TokenBar(onToken: (String) -> Unit) {
 internal fun IssueList(issues: List<PayloadLab.Issue>) {
     if (issues.isEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.CheckCircle, null, tint = GOOD, modifier = Modifier.size(16.dp))
+            Icon(Icons.Outlined.CheckCircle, null, tint = GOOD, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp)); Text("لا يوجد أخطاء ظاهرة.", fontSize = 13.sp)
         }
     } else issues.forEach { i ->
         Row(verticalAlignment = Alignment.Top) {
             Icon(when (i.level) {
-                PayloadLab.Level.ERROR -> Icons.Filled.Error; PayloadLab.Level.WARN -> Icons.Filled.Warning; else -> Icons.Filled.Info
+                PayloadLab.Level.ERROR -> Icons.Outlined.Error; PayloadLab.Level.WARN -> Icons.Outlined.Warning; else -> Icons.Outlined.Info
             }, null, tint = when (i.level) {
                 PayloadLab.Level.ERROR -> BAD; PayloadLab.Level.WARN -> WARN; else -> MaterialTheme.colorScheme.onSurfaceVariant
             }, modifier = Modifier.size(16.dp).padding(top = 2.dp))
@@ -170,7 +170,7 @@ internal fun IssueList(issues: List<PayloadLab.Issue>) {
 
 @Composable
 internal fun MonoBox(text: String, maxLines: Int = 40) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)) {
         Text(text.ifBlank { "(فارغ)" }, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = maxLines, lineHeight = 19.sp)
     }
 }
@@ -180,13 +180,13 @@ internal fun MonoBox(text: String, maxLines: Int = 40) {
 @Composable
 internal fun VerdictBanner(r: EngineResult) {
     val c = r.outcome.color()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.12f)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.12f)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(r.outcome.icon(), null, tint = c, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
             Text(r.verdict, fontWeight = FontWeight.Bold, color = c, modifier = Modifier.weight(1f))
-            Text("${r.totalMs}ms", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("\u2066${r.totalMs} ms\u2069", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(explain(r), fontSize = 13.sp)
         r.connectedAddr?.let { Text("العنوان الفعلي: $it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -198,11 +198,11 @@ internal fun VerdictBanner(r: EngineResult) {
 internal fun Timeline(r: EngineResult) {
     val total = r.totalMs.coerceAtLeast(1)
     var prev = 0L
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         r.phases.forEach { ph ->
             val dur = (ph.atMs - prev).coerceAtLeast(0); prev = ph.atMs
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (ph.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null,
+                Icon(if (ph.ok) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null,
                     tint = if (ph.ok) GOOD else BAD, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(ph.name, fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.width(92.dp))
@@ -211,7 +211,7 @@ internal fun Timeline(r: EngineResult) {
                         .background(if (ph.ok) GOOD.copy(alpha = 0.7f) else BAD.copy(alpha = 0.7f)))
                 }
                 Spacer(Modifier.width(6.dp))
-                Text("+${dur}ms", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(62.dp))
+                Text("+\u2066${dur} ms\u2069", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(62.dp))
             }
             if (ph.detail.isNotBlank()) Text(ph.detail, fontSize = 13.sp, fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp), maxLines = 2)
@@ -222,7 +222,7 @@ internal fun Timeline(r: EngineResult) {
 @Composable
 internal fun ResultView(r: EngineResult, onPin: (() -> Unit)? = null) {
     var showRaw by remember(r) { mutableStateOf(r.outcome != Outcome.REACHED_SSH) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         VerdictBanner(r)
         Text("الخط الزمني", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Timeline(r)
@@ -230,7 +230,7 @@ internal fun ResultView(r: EngineResult, onPin: (() -> Unit)? = null) {
             TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "إخفاء الرد" else "عرض الرد كامل") }
             Spacer(Modifier.weight(1f))
             if (onPin != null) TextButton(onClick = onPin) {
-                Icon(Icons.Filled.PushPin, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("ثبّت للمقارنة")
+                Icon(Icons.Outlined.PushPin, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("ثبّت للمقارنة")
             }
         }
         if (showRaw) {
@@ -275,16 +275,16 @@ internal fun CompareView(a: Pair<String, EngineResult>, b: Pair<String, EngineRe
 
 @Composable
 private fun Cell(title: String, r: EngineResult, m: Modifier) {
-    Column(m.clip(RoundedCornerShape(12.dp)).background(r.outcome.color().copy(alpha = 0.12f)).padding(8.dp)) {
+    Column(m.clip(RoundedCornerShape(14.dp)).background(r.outcome.color().copy(alpha = 0.12f)).padding(8.dp)) {
         Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(r.verdict, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = r.outcome.color(), maxLines = 2)
-        Text("${r.totalMs}ms", fontSize = 13.sp)
+        Text("\u2066${r.totalMs} ms\u2069", fontSize = 13.sp)
     }
 }
 
 @Composable
 private fun PhaseCell(p: com.redteam.snitunnel.net.payload.Phase?, m: Modifier) {
-    Text(if (p == null) "—" else (if (p.ok) "✓ " else "✗ ") + "${p.atMs}ms", fontSize = 13.sp,
+    Text(if (p == null) "—" else (if (p.ok) "✓ " else "✗ ") + "\u2066${p.atMs} ms\u2069", fontSize = 13.sp,
         color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else if (p.ok) GOOD else BAD, modifier = m)
 }
 

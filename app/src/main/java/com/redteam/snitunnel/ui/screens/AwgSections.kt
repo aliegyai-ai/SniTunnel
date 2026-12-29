@@ -9,7 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,12 +79,12 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         onFetched = { got, m, warn -> onChange(p.withAwgFrom(got)); showFetch = false; notice = m to warn }
     )
 
-    SectionCard("الاتصال", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Outlined.Lan) {
         // 2.99.32: مربعات صغيرة بدل أزرار الكبسولة — الكلام كان بيتكسّر حرف حرف
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ActionTile("من الخادم", Icons.Filled.CloudDownload, Modifier.weight(1f)) { showFetch = true }
-            ActionTile("ملف .conf", Icons.Filled.FileOpen, Modifier.weight(1f)) { fileLauncher.launch(arrayOf("*/*")) }
-            ActionTile("لصق", Icons.Filled.ContentPaste, Modifier.weight(1f)) {
+            ActionTile("من الخادم", Icons.Outlined.CloudDownload, Modifier.weight(1f)) { showFetch = true }
+            ActionTile("ملف .conf", Icons.Outlined.FileOpen, Modifier.weight(1f)) { fileLauncher.launch(arrayOf("*/*")) }
+            ActionTile("لصق", Icons.Outlined.ContentPaste, Modifier.weight(1f)) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                 if (text.isBlank()) notice = "الحافظة فارغة" to true else applyText(text)
@@ -103,7 +103,7 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
         AwgConf.validate(p)?.let { Hint(it, error = true) }
     }
 
-    SectionCard("التعمية", Icons.Filled.Masks,
+    SectionCard("التعمية", Icons.Outlined.Masks,
         subtitle = "تمويه الحزم — يجب أن تطابق قيم Jc وS وH إعدادات الخادم تماماً") {
         ComboField("I1 — First packet", p.awgI1Mode, AWG_I1_OPTIONS,
             { onChange(p.copy(awgI1Mode = it)) }, allowCustom = false,
@@ -135,7 +135,7 @@ fun AwgSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
             "أي اختلاف عن الخادم يمنع الاتصال.")
     }
 
-    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Outlined.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.awgAddress, { onChange(p.copy(awgAddress = it.trim())) },
             label = { Text("العنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(p.awgDns, { onChange(p.copy(awgDns = it)) },
@@ -213,7 +213,7 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
         }
     }
 
-    SectionCard("اختبار المصافحة", Icons.Filled.NetworkCheck,
+    SectionCard("اختبار المصافحة", Icons.Outlined.NetworkCheck,
         subtitle = "يختبر المصافحة وDNS داخل النفق على الشبكة الحالية بدون تشغيل الـ VPN") {
         val invalid = AwgConf.validate(p)
         OutlinedTextField(names, { names = it }, label = { Text("أسماء للمقارنة (SNI)") },
@@ -241,11 +241,11 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
         if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
         results.forEach { (lbl, v, r) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (r.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null,
+                Icon(if (r.ok) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null,
                     tint = if (r.ok) BrandSuccess else BrandError, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(lbl + (r.handshakeMs?.let { " — مصافحة ${it}ms" } ?: "") + (r.dnsMs?.let { " · DNS ${it}ms" } ?: ""))
+                    Text(lbl + (r.handshakeMs?.let { " — مصافحة \u2066${it} ms\u2069" } ?: "") + (r.dnsMs?.let { " · DNS \u2066${it} ms\u2069" } ?: ""))
                     Text(r.message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (r.ok && onUse != null && (results.size > 1 || v.awgCut != p.awgCut || v.awgMtu != p.awgMtu || v.awgI1Mode != p.awgI1Mode))
@@ -255,7 +255,7 @@ fun AwgTestCard(p: ServerProfile, onUse: ((ServerProfile) -> Unit)? = null) {
         }
         if (!running && results.size > 1) {
             val best = results.filter { it.third.ok }.minByOrNull { it.third.handshakeMs ?: Long.MAX_VALUE }
-            Hint(best?.let { "الأسرع على هذه الشبكة: ${it.first} — اضغط Use لاعتماده" }
+            Hint(best?.let { "الأسرع على هذه الشبكة: ${it.first} — اضغط «استخدم» لاعتماده" }
                 ?: "لم تنجح أي حزمة — غالباً UDP محجوب على هذه الشبكة، جرّب Hysteria2 أو طريقة عبر Cloudflare.",
                 error = best == null)
         }
@@ -278,10 +278,10 @@ fun AwgFetchDialog(onDismiss: () -> Unit, onFetched: (ServerProfile, String, Boo
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        icon = { Icon(Icons.Filled.CloudDownload, null) },
+        icon = { Icon(Icons.Outlined.CloudDownload, null) },
         title = { Text("جلب من الخادم") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("يتصل بالخادم عبر SSH من نفس طريق خادم SSH المختار، ويقرأ الملف ${AwgFetch.CLIENT_PATH}.",
                     fontSize = 13.sp)
                 if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أولاً.", error = true)

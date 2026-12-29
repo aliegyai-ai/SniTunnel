@@ -4,10 +4,10 @@ import com.redteam.snitunnel.ui.components.SigOutlinedButton as OutlinedButton
 import com.redteam.snitunnel.ui.components.SigButton as Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.VpnLock
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,13 +50,13 @@ fun RealityLabScreen(onBack: () -> Unit) {
     LabScaffold("Reality: تجربة الأسماء", onBack, info = "يختبر خادم Reality بكل اسم (SNI): يوتيوب وجوجل ومواقع أخرى، على الشبكة الحالية، " +
         "من غير تشغيل الـ VPN. شغّله على الواي فاي ثم على بيانات الجوال، وانسخ النتيجة. " +
         "يجب أن يكون الخادم مضبوطاً على هذه الأسماء (setup-reality.sh)، وأي اسم غير مضبوط عليه يفشل.") {
-        SectionCard("الخادم", Icons.Filled.VpnLock) {
+        SectionCard("الخادم", Icons.Outlined.VpnLock) {
             if (reality.isEmpty()) Hint("لا يوجد خادم Reality بعد — استورد رابط Reality من الخادم (Servers ← استيراد).", error = true)
             else ComboField("خادم Reality", selId ?: "", reality.map { Opt(it.id, it.name, "SNI: ${it.vSni}") },
                 { selId = it }, allowCustom = false)
         }
         p?.let { prof ->
-            SectionCard("تجربة الأسماء", Icons.Filled.NetworkCheck, subtitle = "${YtNames.ALL.size} أسماء — كل اسم اتصال حقيقي عبر النفق") {
+            SectionCard("تجربة الأسماء", Icons.Outlined.NetworkCheck, subtitle = "${YtNames.ALL.size} أسماء — كل اسم اتصال حقيقي عبر النفق") {
                 Button(onClick = {
                     running = true; results = emptyList()
                     netLabel = NetworkMemory.current(ctx).second
@@ -70,7 +70,7 @@ fun RealityLabScreen(onBack: () -> Unit) {
                             val net = NetworkMemory.current(ctx).first
                             if (r.ok) com.redteam.snitunnel.net.RealitySni.ok(ctx, net, n, r.totalMs)
                             else com.redteam.snitunnel.net.RealitySni.fail(ctx, net, n)
-                            AppLog.i("RealityLab", "$n: ${if (r.ok) "✓ ${r.totalMs}ms" else "✗ ${r.summary}"}")
+                            AppLog.i("RealityLab", "$n: ${if (r.ok) "✓ \u2066${r.totalMs} ms\u2069" else "✗ ${r.summary}"}")
                         }
                         running = false
                     }
@@ -78,11 +78,11 @@ fun RealityLabScreen(onBack: () -> Unit) {
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
                 results.forEach { (n, r) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (r.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null,
+                        Icon(if (r.ok) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null,
                             tint = if (r.ok) BrandSuccess else BrandError, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(n + if (r.ok) " — ${r.totalMs}ms" else "", fontSize = 14.sp)
+                            Text(n + if (r.ok) " — \u2066${r.totalMs} ms\u2069" else "", fontSize = 14.sp)
                             if (!r.ok) Text(r.summary, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (r.ok && n != prof.vSni)
@@ -92,13 +92,13 @@ fun RealityLabScreen(onBack: () -> Unit) {
                 if (!running && results.isNotEmpty()) {
                     val ok = results.filter { it.second.ok }
                     val best = ok.minByOrNull { it.second.totalMs }
-                    Hint(best?.let { "نجح ${ok.size} من ${results.size} على $netLabel — الأسرع: ${it.first} (${it.second.totalMs}ms)" }
+                    Hint(best?.let { "نجح ${ok.size} من ${results.size} على $netLabel — الأسرع: ${it.first} (\u2066${it.second.totalMs} ms\u2069)" }
                         ?: "لم ينجح أي اسم على $netLabel — غالباً عنوان الخادم مغلق على TCP في هذه الشبكة، وليس الاسم.",
                         error = best == null)
                     OutlinedButton(onClick = {
                         val txt = buildString {
                             appendLine("Reality: تجربة الأسماء — $netLabel — ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}")
-                            results.forEach { (n, r) -> appendLine("$n: ${if (r.ok) "✓ ${r.totalMs}ms" else "✗ ${r.summary}"}") }
+                            results.forEach { (n, r) -> appendLine("$n: ${if (r.ok) "✓ \u2066${r.totalMs} ms\u2069" else "✗ ${r.summary}"}") }
                         }
                         clip.setText(AnnotatedString(txt))
                     }, modifier = Modifier.fillMaxWidth()) { Text("نسخ النتيجة") }

@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun VerifyBox(v: ConnectionHunter.Verify, modifier: Modifier = Modifier) {
     val frac by animateFloatAsState((v.sec.toFloat() / v.of.coerceAtLeast(1)).coerceIn(0f, 1f), tween(500), label = "verify")
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SigLimeDim.copy(alpha = 0.35f)).padding(12.dp),
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SigLimeDim.copy(alpha = 0.35f)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("المرحلة 4 · التأكيد", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SigLime, modifier = Modifier.weight(1f))
@@ -38,7 +38,7 @@ fun VerifyBox(v: ConnectionHunter.Verify, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(SigLine)) {
             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(SigLime))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // نقطة لكل موقع: ليموني = فتح، رمادي = لسه، أحمر = فشل
             repeat(5) { i ->
                 val c = when {
@@ -66,7 +66,7 @@ fun ComboCard(modifier: Modifier = Modifier) {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
     SigCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("التركيبة العاملة", fontSize = 13.sp, color = SigMuted)
             Text(live.current, style = mono(live.current), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val up = if (live.since > 0) now - live.since else 0

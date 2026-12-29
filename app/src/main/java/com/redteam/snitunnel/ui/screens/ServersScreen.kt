@@ -24,8 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -228,7 +228,7 @@ fun ServersScreen(
     pendingDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            icon = { Icon(Icons.Filled.Delete, null) },
+            icon = { Icon(Icons.Outlined.Delete, null) },
             title = { Text("حذف هذا الطريق؟") },
             text = { Text("سيُحذف «${d.title}» من كل مكان حُفظ فيه." + (if (d.profileIds.size > 1) " وتُحذف معه ${d.profileIds.size} نسخ متطابقة." else "") +
                 if (d.seen.any { it.rank == 4 }) " وهو من الإعداد الأساسي على خادمك، فيعود إذا جلبت الطرق من الخادم مرة أخرى." else "") },
@@ -243,15 +243,7 @@ fun ServersScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                title = { Text("طرقي", style = MaterialTheme.typography.headlineLarge) },
-                navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } } },
-                actions = {
-                    // 2.99.73 (#143): «إضافة» هنا بدل الزرار العايم، كان بيغطّي السرعة وأزرار السطر المفتوح
-                    IconButton(onClick = { addSheet = true }) { Icon(Icons.Filled.Add, "إضافة طريق") }
-                    IconButton(onClick = onSettings) { com.redteam.snitunnel.ui.components.SettingsGlyph("الإعدادات") }
-                }
-            )
+            com.redteam.snitunnel.ui.components.CamoBand("طرقي", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = false, compact = true, actions = { IconButton(onClick = { addSheet = true }) { Icon(Icons.Outlined.Add, "إضافة طريق") }; IconButton(onClick = onSettings) { com.redteam.snitunnel.ui.components.SettingsGlyph("الإعدادات") } })
         },
     ) { pad ->
         if (profiles.isEmpty() && creds.isEmpty()) {
@@ -276,14 +268,14 @@ fun ServersScreen(
         LazyColumn(
             Modifier.padding(pad), state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (showBackupHint) item(key = "backup_hint") {
                 Card(onClick = onSettings, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().riseIn(0),
                     colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     border = BorderStroke(1.dp, BrandWarn.copy(alpha = 0.7f))) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Backup, null, tint = BrandWarn)
+                        Icon(Icons.Outlined.Backup, null, tint = BrandWarn)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(com.redteam.snitunnel.ui.screens.backupAgeText(ctx), fontSize = 13.sp)
@@ -299,7 +291,7 @@ fun ServersScreen(
                 val fam = WayFamily.entries.firstOrNull { it.name == family }
                 // 2.99.91 (#171): الطرق اللي اتشالت لوحدها (ما نجحتش أبداً أو توقفت من شهر) ترجع بلمسة لمدة 7 أيام
                 if (pruned.undo) item(key = "pruned") {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SigSurface).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SigSurface).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("حُذفت ${pruned.count} طريقة لم تنجح أبداً أو توقفت منذ شهر", fontSize = 13.sp, color = SigMuted, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
@@ -359,7 +351,7 @@ fun ServersScreen(
             items(groups, key = { "h_${it.key}" }) { g ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SigSurface).clickable { onOpenServer(g.key) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Dns, null, tint = SigLime, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Outlined.Dns, null, tint = SigLime, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (g.key == com.redteam.snitunnel.profile.ServerGroups.OTHER) "خوادم أخرى" else g.name, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -374,31 +366,31 @@ fun ServersScreen(
     if (addSheet) {
         ModalBottomSheet(onDismissRequest = { addSheet = false }, containerColor = SigSurface2,
             shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("إضافة طريق", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AddTile("من خادمي", Icons.Filled.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("tried") }
-                    AddTile("الحافظة", Icons.Filled.ContentPaste, Modifier.weight(1f).riseIn(1)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddTile("من خادمي", Icons.Outlined.Terminal, Modifier.weight(1f).riseIn(0), highlight = true) { addSheet = false; onOpen("tried") }
+                    AddTile("الحافظة", Icons.Outlined.ContentPaste, Modifier.weight(1f).riseIn(1)) {
                         addSheet = false
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                         if (text.isBlank()) scope.launch { snackbar.showSnackbar("الحافظة فارغة") }
                         else importText(text)
                     }
-                    AddTile("ملف", Icons.Filled.FileOpen, Modifier.weight(1f).riseIn(2)) {
+                    AddTile("ملف", Icons.Outlined.FileOpen, Modifier.weight(1f).riseIn(2)) {
                         addSheet = false; confLauncher.launch(arrayOf("*/*"))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AddTile("مسح رمز QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f).riseIn(3)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddTile("مسح رمز QR", Icons.Outlined.QrCodeScanner, Modifier.weight(1f).riseIn(3)) {
                         addSheet = false
                         scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setPrompt("مسح رمز QR للخادم").setBeepEnabled(false).setOrientationLocked(false))
                     }
-                    AddTile("صورة QR", Icons.Filled.Image, Modifier.weight(1f).riseIn(4)) {
+                    AddTile("صورة QR", Icons.Outlined.Image, Modifier.weight(1f).riseIn(4)) {
                         addSheet = false; imageLauncher.launch("image/*")
                     }
-                    AddTile("يدوي", Icons.Filled.Edit, Modifier.weight(1f).riseIn(5)) { addSheet = false; onAdd() }
+                    AddTile("يدوي", Icons.Outlined.Edit, Modifier.weight(1f).riseIn(5)) { addSheet = false; onAdd() }
                 }
             }
         }
@@ -413,7 +405,7 @@ object AddSheetRequest {
 @Composable
 private fun AddTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier,
                     highlight: Boolean = false, onClick: () -> Unit) {
-    Card(onClick = onClick, shape = RoundedCornerShape(16.dp), modifier = modifier.heightIn(min = 92.dp),
+    Card(onClick = onClick, shape = RoundedCornerShape(14.dp), modifier = modifier.heightIn(min = 92.dp),
         colors = CardDefaults.cardColors(containerColor = if (highlight) SigLime else SigSurface,
             contentColor = if (highlight) SigOnLime else SigText),
         border = if (highlight) null else BorderStroke(1.dp, SigLine)) {

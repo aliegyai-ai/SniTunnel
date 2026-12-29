@@ -55,7 +55,7 @@ fun HealthPanel(checks: List<AppHealth.Check>, exits: List<AppHealth.Exit>, open
     }
     SectionLabel("متى أُغلق التطبيق؟", Modifier.padding(top = 6.dp))
     SigCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (exits.isEmpty()) Text("لا شيء مسجّل على هذا الهاتف", fontSize = 13.sp, color = SigMuted)
             val f = remember { SimpleDateFormat("d/M HH:mm", Locale.US) }
             exits.forEach { e ->

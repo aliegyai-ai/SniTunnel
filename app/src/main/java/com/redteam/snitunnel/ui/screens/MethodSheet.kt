@@ -9,9 +9,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,7 +90,7 @@ fun PinSheet(onAll: () -> Unit, onDismiss: () -> Unit, onConnect: () -> Unit) {
                             fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     }
                     items(list, key = { it.key }) { w ->
-                        val me = pinnedId != null && pinnedId in w.profileIds; val shape = RoundedCornerShape(16.dp)
+                        val me = pinnedId != null && pinnedId in w.profileIds; val shape = RoundedCornerShape(14.dp)
                         WayRow(w, Modifier.clip(shape).background(SigSurface).border(if (me) 2.dp else 1.dp, if (me) SigLime else SigLine, shape), selected = me) { pick(w) }
                     }
                 }

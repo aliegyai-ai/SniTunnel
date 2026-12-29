@@ -20,13 +20,13 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Build
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import com.redteam.snitunnel.ui.screens.HomeScreen
@@ -161,25 +161,25 @@ fun AppNav() {
                 else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
                     androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220)) { it / 30 }
             }) {
-            composable("home") {
+            page("home") {
                 HomeScreen(onOpenServers = { go("servers") }, onOpenLogs = { nav.navigate("logs") },
                     onOpenSettings = { nav.navigate("settings") },
                     onAdd = { com.redteam.snitunnel.ui.screens.AddSheetRequest.pending = true; go("servers") },
                     onOpenTried = { nav.navigate("tried") }, onOpenHunt = { go("hunt") }, onOpen = { nav.navigate(it) })
             }
-            composable("tried") {
+            page("tried") {
                 com.redteam.snitunnel.ui.screens.TriedMethodsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }, onOpenWays = { go("servers") })
             }
-            composable("hunt") {
+            page("hunt") {
                 com.redteam.snitunnel.ui.screens.HuntScreen(onRings = { nav.navigate("lab/rings") }, onBook = { nav.navigate("lab/book") }, onPair = { nav.navigate("tried") },
                     onWays = { go("servers") }, onHome = { go("home") })
             }
-            composable("servers") {
+            page("servers") {
                 ServersScreen(onAdd = { nav.navigate("edit") }, onEdit = { id -> nav.navigate("edit/$id") },
                     onOpenServer = { key -> nav.navigate("server/$key") }, onOpen = { nav.navigate(it) },
                     onSettings = { nav.navigate("settings") }, onHome = { go("home") })
             }
-            composable("server/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { b ->
+            page("server/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { b ->
                 com.redteam.snitunnel.ui.screens.ServerFileScreen(
                     serverKey = b.arguments?.getString("key").orEmpty(),
                     onBack = { nav.popBackStack() },
@@ -187,63 +187,65 @@ fun AppNav() {
                     onAdd = { nav.navigate("edit") },
                     onOpen = { nav.navigate(it) }, onHunt = { go("hunt") })
             }
-            composable("edit") {
+            page("edit") {
                 ServerEditScreen(profileId = null, onBack = { nav.popBackStack() }, onManageProfiles = { nav.navigate("credentials") })
             }
-            composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { b ->
+            page("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { b ->
                 ServerEditScreen(profileId = b.arguments?.getString("id"), onBack = { nav.popBackStack() },
                     onManageProfiles = { nav.navigate("credentials") })
             }
-            composable("lab") { com.redteam.snitunnel.ui.screens.lab.LabScreen(onOpen = { nav.navigate(it) }) }
-            composable("lab/auto") { com.redteam.snitunnel.ui.screens.lab.AutoSetupScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/doctor") {
+            page("lab") { com.redteam.snitunnel.ui.screens.lab.LabScreen(onOpen = { nav.navigate(it) }) }
+            page("lab/auto") { com.redteam.snitunnel.ui.screens.lab.AutoSetupScreen(onBack = { nav.popBackStack() }) }
+            page("lab/doctor") {
                 com.redteam.snitunnel.ui.screens.lab.TabbedTool("طبيب الشبكة", listOf("فحص الشبكة", "كل الطرق", "Cloudflare"),
                     { com.redteam.snitunnel.ui.screens.lab.DoctorScreen(onBack = { nav.popBackStack() }) },
                     { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) },
                     { com.redteam.snitunnel.ui.screens.lab.CfDiagScreen(onBack = { nav.popBackStack() }) })
             }
-            composable("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/book") { com.redteam.snitunnel.ui.screens.lab.AddressBookScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) }
-            composable("lab/finder") {
+            page("lab/payload") { com.redteam.snitunnel.ui.screens.lab.LabPayloadScreen(onBack = { nav.popBackStack() }) }
+            page("lab/book") { com.redteam.snitunnel.ui.screens.lab.AddressBookScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) }
+            page("lab/finder") {
                 com.redteam.snitunnel.ui.screens.lab.TabbedTool("باحث العناوين", listOf("جيران الناجحة", "فحص النطاقات"),
                     { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) },
                     { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) })
             }
-            composable("lab/diary") { com.redteam.snitunnel.ui.screens.lab.DiaryScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/report") { com.redteam.snitunnel.ui.screens.lab.ReportScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/hunter") { com.redteam.snitunnel.ui.screens.lab.HunterScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/speed") {
+            page("lab/diary") { com.redteam.snitunnel.ui.screens.lab.DiaryScreen(onBack = { nav.popBackStack() }) }
+            page("lab/report") { com.redteam.snitunnel.ui.screens.lab.ReportScreen(onBack = { nav.popBackStack() }) }
+            page("lab/speed") {
                 com.redteam.snitunnel.ui.screens.lab.TabbedTool("اختبار السرعة", listOf("خفيف", "الشبكة", "الخوادم", "المحرّكات"),
                     { com.redteam.snitunnel.ui.screens.lab.LightTestScreen(onBack = { nav.popBackStack() }) },   // 2.99.62: كان أداة لوحده
                     { com.redteam.snitunnel.ui.screens.lab.SpeedScreen(onBack = { nav.popBackStack() }) },
                     { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) },
                     { com.redteam.snitunnel.ui.screens.lab.EngineBenchScreen(onBack = { nav.popBackStack() }) })
             }
-            composable("lab/tournament") { com.redteam.snitunnel.ui.screens.lab.TournamentScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }
-            composable(com.redteam.snitunnel.ui.screens.lab.HEALTH_ROUTE) { com.redteam.snitunnel.ui.screens.lab.HealthScreen(onBack = { nav.popBackStack() }) }   // 2.99.59
-            composable("lab/censor") { com.redteam.snitunnel.ui.screens.lab.CensorScreen(onBack = { nav.popBackStack() }) }   // 2.99.36
-            composable("lab/camo") { com.redteam.snitunnel.ui.screens.CamoAppsScreen(onBack = { nav.popBackStack() }) }   // 2.99.34
-            composable(com.redteam.snitunnel.ui.screens.lab.PRUNE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.PruneScreen(onBack = { nav.popBackStack() }) }   // 2.99.48
-            composable("lab/gtun") { com.redteam.snitunnel.ui.screens.lab.GoogleTunnelScreen(onBack = { nav.popBackStack() }) }   // 2.99.49
-            composable("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
-            composable(com.redteam.snitunnel.ui.screens.lab.SHARE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.ShareScreen(onBack = { nav.popBackStack() }) }   // 2.99.62
-            composable(com.redteam.snitunnel.ui.screens.lab.NUMBER_ROUTE) { com.redteam.snitunnel.ui.screens.lab.NumberScreen(onBack = { nav.popBackStack() }) }   // 2.99.62
-            composable("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21
-            composable("lab/cflanes") { com.redteam.snitunnel.ui.screens.lab.CfLanesScreen(onBack = { nav.popBackStack() }) }   // 2.99.14
-            composable("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }) }
-            composable("lab/scanner") { com.redteam.snitunnel.ui.screens.lab.LabScannerScreen(onBack = { nav.popBackStack() }) }
-            composable("lab/rde") { com.redteam.snitunnel.ui.screens.lab.RdeStatusScreen(onBack = { nav.popBackStack() }) }   // RDE scaffold status
-            composable("lab/scope") { com.redteam.snitunnel.ui.screens.lab.ScopeScreen(onBack = { nav.popBackStack() }) }   // مسح الوصول — reachability scan via snscan tls
-            composable("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
-            composable("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
-            composable("settings") {
+            page("lab/data") { com.redteam.snitunnel.ui.screens.lab.DataMonitorScreen(onBack = { nav.popBackStack() }) }
+            page(com.redteam.snitunnel.ui.screens.lab.HEALTH_ROUTE) { com.redteam.snitunnel.ui.screens.lab.HealthScreen(onBack = { nav.popBackStack() }) }   // 2.99.59
+            page("lab/censor") { com.redteam.snitunnel.ui.screens.lab.CensorScreen(onBack = { nav.popBackStack() }) }   // 2.99.36
+            page("lab/camo") { com.redteam.snitunnel.ui.screens.CamoAppsScreen(onBack = { nav.popBackStack() }) }   // 2.99.34
+            page(com.redteam.snitunnel.ui.screens.lab.PRUNE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.PruneScreen(onBack = { nav.popBackStack() }) }   // 2.99.48
+            page("lab/gtun") { com.redteam.snitunnel.ui.screens.lab.GoogleTunnelScreen(onBack = { nav.popBackStack() }) }   // 2.99.49
+            page("lab/awg") { com.redteam.snitunnel.ui.screens.lab.AwgLabScreen(onBack = { nav.popBackStack() }) }
+            page(com.redteam.snitunnel.ui.screens.lab.SHARE_ROUTE) { com.redteam.snitunnel.ui.screens.lab.ShareScreen(onBack = { nav.popBackStack() }) }   // 2.99.62
+            page(com.redteam.snitunnel.ui.screens.lab.NUMBER_ROUTE) { com.redteam.snitunnel.ui.screens.lab.NumberScreen(onBack = { nav.popBackStack() }) }   // 2.99.62
+            page("lab/reality") { com.redteam.snitunnel.ui.screens.lab.RealityLabScreen(onBack = { nav.popBackStack() }) }   // 2.99.21
+            page("lab/cflanes") { com.redteam.snitunnel.ui.screens.lab.CfLanesScreen(onBack = { nav.popBackStack() }) }   // 2.99.14
+            page("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
+            page("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }) }
+            page("lab/rde") { com.redteam.snitunnel.ui.screens.lab.RdeStatusScreen(onBack = { nav.popBackStack() }) }   // RDE scaffold status
+            page("lab/scope") { com.redteam.snitunnel.ui.screens.lab.ScopeScreen(onBack = { nav.popBackStack() }) }   // مسح الوصول — reachability scan via snscan tls
+            page("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
+            page("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
+            page("settings") {
                 SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") }, onOpenCamo = { nav.navigate("lab/camo") }, onOpenRde = { nav.navigate("lab/rde") },
                     onOpenHealth = { nav.navigate(com.redteam.snitunnel.ui.screens.lab.HEALTH_ROUTE) })
             }
-            composable("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
-            composable("credentials") { CredentialsScreen(onBack = { nav.popBackStack() }) }
+            page("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }
+            page("credentials") { CredentialsScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }
+
+/** 2.99.93 (#173): كل صفحة بلونها («الحرباية حيّة») — اللون بيوصل لكل حاجة جوّاها */
+private fun androidx.navigation.NavGraphBuilder.page(route: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
+        content: @androidx.compose.runtime.Composable (androidx.navigation.NavBackStackEntry) -> Unit) =
+    composable(route, arguments = arguments) { b -> com.redteam.snitunnel.ui.components.ProvideTint(com.redteam.snitunnel.ui.screens.lab.PageTint.ofRoute(route)) { content(b) } }

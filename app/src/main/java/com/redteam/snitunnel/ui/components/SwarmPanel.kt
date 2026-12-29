@@ -119,7 +119,7 @@ fun SwarmBoard(t: TeamView, s: SwarmView, moving: Boolean, usual: Double) {
     val live = maxOf(t.lanes.maxOfOrNull { it.mbps } ?: 0.0, 1.0)
     // الأسرع في الراس
     val birds = t.lanes.sortedByDescending { it.rated }.map { Bird((it.rated / top).toFloat().coerceIn(0.15f, 1f), if (moving) (it.mbps / live).toFloat().coerceIn(0f, 1f) else 0f, WayFamily.of(it.way).look().glow, it.ok) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Night).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {
             Column {
                 Text(if (moving) "السرب يعمل الآن" else "السرب متصل · آخر سرعة مقيسة", fontSize = 14.sp, lineHeight = 20.sp, color = SigLimeDim)
@@ -147,7 +147,7 @@ fun SwarmSay(s: SwarmView) {
 @Composable
 fun SwarmSteps(steps: List<SwarmBrain.Step>) {
     if (steps.isEmpty()) return
-    val shape = RoundedCornerShape(18.dp); val still = reducedMotion()
+    val shape = RoundedCornerShape(20.dp); val still = reducedMotion()
     val top = steps.maxOf { it.mbps }.coerceAtLeast(0.1) * 1.05
     Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -157,8 +157,8 @@ fun SwarmSteps(steps: List<SwarmBrain.Step>) {
         steps.forEach { x -> key(x.n) {
             var shown by remember { mutableStateOf(still) }; LaunchedEffect(Unit) { shown = true }
             val w by animateFloatAsState(if (shown) (x.mbps / top).toFloat().coerceIn(0.03f, 1f) else 0f, if (still) snap() else tween(700, easing = FastOutSlowInEasing), label = "step")
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(SwarmBrain.word(x.n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.widthIn(min = 78.dp))
                     Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(SigSurface2)) {
                         Box(Modifier.fillMaxWidth(w).fillMaxHeight().clip(RoundedCornerShape(7.dp)).then(if (x.ok) Modifier.background(SigLime) else Modifier.border(2.dp, CamoRust, RoundedCornerShape(7.dp))))
@@ -176,10 +176,10 @@ fun SwarmSteps(steps: List<SwarmBrain.Step>) {
 fun SwarmLanes(t: TeamView, moving: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     if (open) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(20.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 10.dp)) {
             t.lanes.sortedByDescending { if (moving) it.mbps else it.rated }.forEach { r -> key(r.way.id) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KindChip(r.way.family, WayFamily.of(r.way))
                     SiteText(wayName(r.way), 13, SigText, Modifier.weight(1f))
                     Text(f1(if (moving) r.mbps else r.rated), style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (r.ok) SigText else CamoRust)

@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,21 +61,21 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        SectionCard("كيف يعمل", Icons.Filled.Biotech) {
+        SectionCard("كيف يعمل", Icons.Outlined.Biotech) {
             Hint2("يجرّب مجموعة حمولات على خادمك، ويمزج أنجحها ويجري عليها تعديلات صغيرة " +
                 "(ترويسة إضافية، ترتيب، مسار، تقسيم وانتظار…) جيلاً بعد جيل. يُعاد اختبار الأفضل في كل جيل، " +
                 "فالدرجة تقيس الثبات لا الحظ. وفي النهاية تُحفظ أفضل النتائج لهذه الشبكة.")
             Text("الشبكة: $netLabel · ${if (tls) "TLS" else "HTTP"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SectionCard("نقطة البداية", Icons.Filled.Grass, subtitle = "${seeds().size} حمولة") {
+        SectionCard("نقطة البداية", Icons.Outlined.Grass, subtitle = "${seeds().size} حمولة") {
             SwitchRow("المحفوظ لهذه الشبكة", useMemory, if (remembered.isEmpty()) "لا يوجد محفوظ بعد" else "${remembered.size} نجحوا من قبل هنا") { useMemory = it }
             SwitchRow("الحمولة الحالي", useCurrent) { useCurrent = it }
             SwitchRow("المكتبة", useLibrary, "${library.size} محفوظ") { useLibrary = it }
             SwitchRow("القوالب الجاهزة", useTemplates) { useTemplates = it }
         }
 
-        SectionCard("الحجم", Icons.Filled.Tune) {
+        SectionCard("الحجم", Icons.Outlined.Tune) {
             Text("في كل جيل: $population حمولة", fontSize = 13.sp)
             Slider(population.toFloat(), { population = it.toInt() }, valueRange = 6f..16f, steps = 9, enabled = !running)
             Text("عدد الأجيال: $generations", fontSize = 13.sp)
@@ -96,20 +96,20 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
                 memory.save(netKey, tls, res)
             }
         }, enabled = seeds().isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(6.dp)); Text("ابدأ التطوير")
+            Icon(Icons.Outlined.AutoAwesome, null); Spacer(Modifier.width(6.dp)); Text("ابدأ التطوير")
         }
         else OutlinedButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف (جرّب $tried)")
+            Icon(Icons.Outlined.Stop, null); Spacer(Modifier.width(6.dp)); Text("وقّف (جرّب $tried)")
         }
         if (running) LinearProgressIndicator(progress = { (gens.size.toFloat() / (generations + 1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
 
-        if (gens.isNotEmpty()) SectionCard("الأجيال", Icons.Filled.Timeline) {
+        if (gens.isNotEmpty()) SectionCard("الأجيال", Icons.Outlined.Timeline) {
             gens.forEach { g ->
                 val b = g.best.firstOrNull()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (g.index == 0) "البداية" else "جيل ${g.index}", fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.width(72.dp))
                     if (b == null) Text("—", fontSize = 13.sp)
-                    else Text("أفضل: نجاح ${(b.okRate * 100).toInt()}% · ${b.avgMs}ms · ${b.trials.size} تجربة", fontSize = 13.sp,
+                    else Text("أفضل: نجاح ${(b.okRate * 100).toInt()}% · \u2066${b.avgMs} ms\u2069 · ${b.trials.size} تجربة", fontSize = 13.sp,
                         color = if (b.okRate > 0) GOOD else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -117,14 +117,14 @@ internal fun EvolveTab(p: ServerProfile, basePayload: String, library: Map<Strin
 
         if (final.isNotEmpty()) {
             val good = final.filter { it.okRate > 0 }
-            SectionCard("النتيجة", Icons.Filled.EmojiEvents,
+            SectionCard("النتيجة", Icons.Outlined.EmojiEvents,
                 subtitle = if (good.isEmpty()) "ولا حمولة وصل SSH" else "${good.size} نجح · اضغط لكي تفتحه في «إعادة إرسال»") {
                 if (good.isEmpty()) Hint2(noSuccessHint(final))
                 (good.ifEmpty { final }).take(10).forEachIndexed { i, sc ->
-                    Column(Modifier.fillMaxWidth().clickable { onUse(sc.payload) }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { onUse(sc.payload) }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("#${i + 1}", fontWeight = FontWeight.Bold, color = if (sc.okRate > 0) GOOD else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(32.dp))
-                            Text("نجاح ${(sc.okRate * 100).toInt()}% من ${sc.trials.size}" + if (sc.okRate > 0) " · ${sc.avgMs}ms" else "", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text("نجاح ${(sc.okRate * 100).toInt()}% من ${sc.trials.size}" + if (sc.okRate > 0) " · \u2066${sc.avgMs} ms\u2069" else "", fontSize = 13.sp, modifier = Modifier.weight(1f))
                         }
                         Text(sc.payload, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }

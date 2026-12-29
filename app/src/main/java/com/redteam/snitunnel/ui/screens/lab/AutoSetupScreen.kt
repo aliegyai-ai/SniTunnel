@@ -8,7 +8,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,7 +37,7 @@ private val STAGES = listOf(
     Stage.PORTS to "Quick test (all)",
     Stage.TEST to "Real tunnel test (best 10)",
     Stage.SPEED to "Speed (best 4)",
-    Stage.SAVE to "Save best 3"
+    Stage.SAVE to "احفظ أفضل 3"
 )
 
 @Composable
@@ -58,7 +58,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
     LabScaffold("الإعداد التلقائي", onBack, info = "يفحص الشبكة، ويبحث عن أسرع عناوين Cloudflare، ويجرّب المنافذ وكل أنواع خوادمك المحفوظة، ثم يحفظ أفضل 3 إعدادات كخوادم جاهزة لهذه الشبكة ويجعل الأول نشطاً. يستغرق 3–5 دقائق.\n\n• شغّله مرة على بيانات الجوال ومرة على الواي فاي.\n\nبطاقة الخادم: بها يبني المولّد كل البروتوكولات من الصفر (العنوان والمنفذ والحمولة) حتى لو لم يكن لديك أي خادم محفوظ. شغّل على الخادم في Termux: bash make-card.sh وانسخ الرابط الذي سيظهر، ثم اضغط «تحديث البطاقة». إن غيّرت شيئاً على الخادم فأعد تشغيله والصق الرابط الجديد.") {
         Text("الشبكة الحالية: $netLabel", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // ── بطاقة السيرفر ──
-        SectionCard("بطاقة الخادم", Icons.Filled.Badge,
+        SectionCard("بطاقة الخادم", Icons.Outlined.Badge,
             subtitle = cardInfo?.let { (_, c) -> "${c.domain} · ${c.features().joinToString(" · ")}" } ?: "غير موجودة بعد") {
             OutlinedButton(onClick = {
                 val text = clipboard.getText()?.text.orEmpty()
@@ -75,7 +75,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
                     Toast.makeText(ctx, "حُفظت البطاقة: ${card.features().joinToString(" · ")}", Toast.LENGTH_LONG).show()
                 }
             }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text(if (cardInfo == null) "لصق بطاقة الخادم" else "تحديث البطاقة")
+                Icon(Icons.Outlined.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text(if (cardInfo == null) "لصق بطاقة الخادم" else "تحديث البطاقة")
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(full, { full = it }); Spacer(Modifier.width(8.dp))
@@ -92,7 +92,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
             }
         }) {
             if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ العمل…") }
-            else { Icon(Icons.Filled.AutoFixHigh, null); Spacer(Modifier.width(6.dp)); Text(if (outcome == null) "بدء الإعداد التلقائي" else "تشغيل مجدداً") }
+            else { Icon(Icons.Outlined.AutoFixHigh, null); Spacer(Modifier.width(6.dp)); Text(if (outcome == null) "بدء الإعداد التلقائي" else "تشغيل مجدداً") }
         }
 
         progress?.let { pr ->
@@ -100,14 +100,14 @@ fun AutoSetupScreen(onBack: () -> Unit) {
                 LinearProgressIndicator(progress = { pr.fraction }, Modifier.fillMaxWidth())
                 Text(pr.text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
-            SectionCard("الخطوات", Icons.Filled.Checklist) {
+            SectionCard("الخطوات", Icons.Outlined.Checklist) {
                 val cur = STAGES.indexOfFirst { it.first == pr.stage }.let { if (pr.stage == Stage.DONE) STAGES.size else it }
                 STAGES.forEachIndexed { i, (_, name) ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
                         when {
-                            i < cur -> Icon(Icons.Filled.CheckCircle, null, tint = BrandSuccess, modifier = Modifier.size(18.dp))
+                            i < cur -> Icon(Icons.Outlined.CheckCircle, null, tint = BrandSuccess, modifier = Modifier.size(18.dp))
                             i == cur && running -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            else -> Icon(Icons.Filled.RadioButtonUnchecked, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+                            else -> Icon(Icons.Outlined.RadioButtonUnchecked, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(10.dp)); Text(name, fontSize = 13.sp)
                     }
@@ -117,17 +117,17 @@ fun AutoSetupScreen(onBack: () -> Unit) {
         error?.let { Hint("تعذّر إكمال الإعداد: $it", error = true) }
 
         outcome?.let { o ->
-            if (o.verdicts.isNotEmpty()) SectionCard("الشبكة", Icons.Filled.MedicalServices) {
+            if (o.verdicts.isNotEmpty()) SectionCard("الشبكة", Icons.Outlined.MedicalServices) {
                 o.verdicts.forEach { Text("• $it", fontSize = 13.sp) }
             }
-            if (o.generated > 0 || o.notes.isNotEmpty()) SectionCard("المولّد", Icons.Filled.AutoAwesome,
+            if (o.generated > 0 || o.notes.isNotEmpty()) SectionCard("المولّد", Icons.Outlined.AutoAwesome,
                 subtitle = "جرّب ${o.generated} تركيبة · نجح ${o.ranked.count { it.result?.ok == true }}") {
                 o.notes.forEach { Text("• $it", fontSize = 13.sp) }
             }
             if (o.saved.isEmpty()) {
                 Hint("لم ينجح أي إعداد على هذه الشبكة. افتح Network Doctor لمعرفة السبب، أو جرّب لاحقاً.", error = true)
             } else {
-                SectionCard("محفوظ لهذه الشبكة", Icons.Filled.EmojiEvents,
+                SectionCard("محفوظ لهذه الشبكة", Icons.Outlined.EmojiEvents,
                     subtitle = "أُضيفت إلى الخوادم، والأول أصبح نشطاً") {
                     o.saved.forEachIndexed { i, p ->
                         val c = o.ranked.firstOrNull { it.desc == AutoSetup.describe(p) }
@@ -150,7 +150,7 @@ fun AutoSetupScreen(onBack: () -> Unit) {
                 }
             }
             val failed = o.ranked.filter { it.result?.ok != true }
-            if (failed.isNotEmpty()) SectionCard("لم تنجح هنا", Icons.Filled.Block, collapsible = true, initiallyExpanded = false) {
+            if (failed.isNotEmpty()) SectionCard("لم تنجح هنا", Icons.Outlined.Block, collapsible = true, initiallyExpanded = false) {
                 failed.forEach { c ->
                     Text(c.desc, fontSize = 13.sp)
                     Text(c.result?.steps?.lastOrNull { !it.ok }?.text ?: "فشل", fontSize = 13.sp, color = BrandError, maxLines = 2)
