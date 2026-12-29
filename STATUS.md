@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-29 08:49** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-29 08:54** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `route-diagnostics-engine` — نسخة **2.99.93** (versionCode 226)، آخر تعديل 2026-12-29 08:48.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/route-diagnostics-engine/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.92-quick** — 2026-12-29 01:16.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.93-quick** — 2026-12-29 08:54.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-28 15:51.
   - `route-diagnostics-engine` قدّام main بـ 385 commit ووراه بـ 3 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **174** (أعلى رقم مستخدم في كل الفروع: 173).
@@ -53,7 +53,6 @@
 - رقم المشكلة **133** مستخدم لأكتر من مشكلة: «مستكشف المسارات مابيلجأش تلقائياً لـ DNS لو كل طر…» في `route-diagnostics-engine`, `check-2.99.93`, `check-2.99.91` / «الصيّاد مابيلجأش تلقائياً لـ DNS لو كل طريق تاني …» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
 - رقم المشكلة **147** مستخدم لأكتر من مشكلة: «خطة إعادة هيكلة مستكشف المسارات — محرك تشخيص المس…» في `route-diagnostics-engine`, `check-2.99.93`, `check-2.99.91` / «خطة إعادة هيكلة الصيّاد — محرك تشخيص المسارات (20…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
 - رقم المشكلة **148** مستخدم لأكتر من مشكلة: «Meter v2 (2026-12-27) — اتشال في #169» في `route-diagnostics-engine`, `check-2.99.93`, `check-2.99.91` / «Gate 0.0 INCONCLUSIVE + Meter v2 redesign كأداة م…» في `ui/chameleon-phase5`, `ui/chameleon-harmony`
-- `check-2.99.93`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52463799546).
 - `ui/chameleon-phase5`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619).
 - `ui/chameleon-harmony`: آخر بناء فشل — [التفاصيل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52169663160).
 
@@ -61,8 +60,8 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `route-diagnostics-engine` | 2.99.93 (226) | 2026-12-29 08:48 | 2.99.93: شكل «الحرباية حيّة» على كل الصفحات (#173) [quick] | +385 / −3 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52467405514) | ✅ آخر تعديل فيه توثيق |
-| `check-2.99.93` | 2.99.93 (226) | 2026-12-29 08:22 | 2.99.93: شكل «الحرباية حيّة» على كل الصفحات (#173) | +385 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52463799546) | ✅ آخر تعديل فيه توثيق |
+| `route-diagnostics-engine` | 2.99.93 (226) | 2026-12-29 08:48 | 2.99.93: شكل «الحرباية حيّة» على كل الصفحات (#173) [quick] | +385 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52467405514) | ✅ آخر تعديل فيه توثيق |
+| `check-2.99.93` | 2.99.93 (226) | 2026-12-29 08:22 | 2.99.93: شكل «الحرباية حيّة» على كل الصفحات (#173) | +385 / −3 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52463799546) | ✅ آخر تعديل فيه توثيق |
 | `check-2.99.91` | 2.99.91 (224) | 2026-12-28 22:41 | 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخ… | +382 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52381386500) | ✅ آخر تعديل فيه توثيق |
 | `main` | 2.52.0 (77) | 2026-12-28 15:51 | CLAUDE.md: نطاق المشروع ومصطلحاته (#169، نفس نسخة route-diagnostics-e… | — | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/49489203015) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-27 23:46 | test: read imported user override once before checking author and rea… | +354 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) | ✅ آخر تعديل فيه توثيق |
@@ -88,6 +87,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.93-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.93-quick) | تجريبي (Pre-release) | 2026-12-29 08:54 |
 | [v2.99.92-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.92-quick) | تجريبي (Pre-release) | 2026-12-29 01:16 |
 | [v2.99.91-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.91-quick) | تجريبي (Pre-release) | 2026-12-29 00:13 |
 | [v2.99.90-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.90-quick) | تجريبي (Pre-release) | 2026-12-28 19:38 |
@@ -95,7 +95,6 @@
 | [v2.99.88-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.88-quick) | تجريبي (Pre-release) | 2026-12-28 13:05 |
 | [v2.99.87-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.87-quick) | تجريبي (Pre-release) | 2026-12-28 12:17 |
 | [v2.99.86-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.86-quick) | تجريبي (Pre-release) | 2026-12-28 10:36 |
-| [v2.99.85-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.85-quick) | تجريبي (Pre-release) | 2026-12-28 09:54 |
 
 ## آخر التعديلات على `route-diagnostics-engine`
 
