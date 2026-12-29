@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-29 23:22** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-29 23:51** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-dual-session` — نسخة **2.99.94** (versionCode 227)، آخر تعديل 2026-12-29 23:21.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-dual-session/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.93-quick** — 2026-12-29 08:54.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.94-quick** — 2026-12-29 23:50.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-28 15:51.
   - `phase-dual-session` قدّام main بـ 386 commit ووراه بـ 3 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **175** (أعلى رقم مستخدم في كل الفروع: 174).
@@ -60,7 +60,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-dual-session` | 2.99.94 (227) | 2026-12-29 23:21 | 2.99.94: «جلستان معاً» — جنباً إلى جنب أو واحدة داخل الأخرى (#174) [q… | +386 / −3 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52616433346) | ✅ آخر تعديل فيه توثيق |
+| `phase-dual-session` | 2.99.94 (227) | 2026-12-29 23:21 | 2.99.94: «جلستان معاً» — جنباً إلى جنب أو واحدة داخل الأخرى (#174) [q… | +386 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52616433346) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-29 11:51 | fix(ui): announce show and hide actions for secret fields [skip ci] | +355 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `check-2.99.93` | 2.99.93 (226) | 2026-12-29 08:22 | 2.99.93: شكل «الحرباية حيّة» على كل الصفحات (#173) | +385 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52463799546) | ✅ آخر تعديل فيه توثيق |
 | `check-2.99.91` | 2.99.91 (224) | 2026-12-28 22:41 | 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخ… | +382 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52381386500) | ✅ آخر تعديل فيه توثيق |
@@ -88,6 +88,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.94-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.94-quick) | تجريبي (Pre-release) | 2026-12-29 23:50 |
 | [v2.99.93-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.93-quick) | تجريبي (Pre-release) | 2026-12-29 08:54 |
 | [v2.99.92-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.92-quick) | تجريبي (Pre-release) | 2026-12-29 01:16 |
 | [v2.99.91-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.91-quick) | تجريبي (Pre-release) | 2026-12-29 00:13 |
@@ -95,7 +96,6 @@
 | [v2.99.89-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.89-quick) | تجريبي (Pre-release) | 2026-12-28 13:55 |
 | [v2.99.88-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.88-quick) | تجريبي (Pre-release) | 2026-12-28 13:05 |
 | [v2.99.87-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.87-quick) | تجريبي (Pre-release) | 2026-12-28 12:17 |
-| [v2.99.86-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.86-quick) | تجريبي (Pre-release) | 2026-12-28 10:36 |
 
 ## آخر التعديلات على `phase-dual-session`
 
