@@ -65,14 +65,14 @@ fun SpeedBookPanel(serverKey: String?, netKey: String, here: Boolean, connecting
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column {
             Text("الأسرع على هذه الشبكة", style = big(32))
             Text("يملؤه مستكشف المسارات تلقائياً أثناء البحث، ولكل شبكة ترتيبها. السرعة بوحدة ${ltr("Mbps")}.", fontSize = 14.sp, lineHeight = 22.sp, color = SigMuted)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((k, name) in listOf(SpeedBook.Kind.FAST to "ناجح", SpeedBook.Kind.SLOW to "بطيء", SpeedBook.Kind.NEW to "لم يُقَس")) {
-                val on = k == kind; val shape = RoundedCornerShape(22.dp)
+                val on = k == kind; val shape = RoundedCornerShape(20.dp)
                 Box(Modifier.heightIn(min = 44.dp).clip(shape).background(if (on) SigLime else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, SigLime, shape)
                     .selectable(selected = on, role = Role.Tab) { picked = k; open = null }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                     Text("$name · ${all.count { it.kind == k }}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) SigOnLime else SigLime, maxLines = 1)
@@ -90,8 +90,8 @@ fun SpeedBookPanel(serverKey: String?, netKey: String, here: Boolean, connecting
             list.take(shown).forEach { s ->
                 SiteRow(s, top, open == s.name, { open = if (open == s.name) null else s.name }) {
                     Button(onClick = { if (serverKey != null && WifiHunter.connectSite(ctx, serverKey, netKey, s)) connecting() else toast(ctx, ASK_VPN) }, enabled = serverKey != null && !live.running,
-                        shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 46.dp)) { Text("اتصل به", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = { measure(s) }, enabled = serverKey != null && testing == null && !live.running, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 6.dp),
+                        shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).heightIn(min = 46.dp)) { Text("اتصل به", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { measure(s) }, enabled = serverKey != null && testing == null && !live.running, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 46.dp)) { Text(if (testing == s.name) "يقيس…" else "قِس الآن (2 ميغابايت)", fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center) }
                 }
             }
@@ -105,7 +105,7 @@ fun SpeedBookPanel(serverKey: String?, netKey: String, here: Boolean, connecting
 private fun SiteRow(s: SpeedBook.Site, top: Double, open: Boolean, onClick: () -> Unit, actions: @Composable RowScope.() -> Unit) {
     val e = s.best; val fast = s.kind == SpeedBook.Kind.FAST; val known = s.kind != SpeedBook.Kind.NEW
     Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = if (open) "إغلاق" else "تفاصيل", onClick = onClick).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = if (open) "إغلاق" else "تفاصيل", onClick = onClick).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SiteText(s.name, 14, SigText, Modifier.weight(1f))
                 if (known && e!!.mbps <= 0) Text("لا يفتح", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CamoRust)
@@ -115,7 +115,7 @@ private fun SiteRow(s: SpeedBook.Site, top: Double, open: Boolean, onClick: () -
                 if (known) Box(Modifier.fillMaxWidth((e!!.mbps / top).toFloat().coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (fast) SigLime else CamoRust))
             }
         }
-        if (open) Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (open) Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(info(s), fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
         }

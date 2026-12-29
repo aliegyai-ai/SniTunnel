@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,15 +72,15 @@ internal fun LibraryTab(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        SectionCard("المكتبة", Icons.Filled.LibraryBooks, subtitle = "${library.size} حمولة محفوظ") {
+        SectionCard("المكتبة", Icons.Outlined.LibraryBooks, subtitle = "${library.size} حمولة محفوظ") {
             if (library.isEmpty()) Hint2("فارغة. احفظ من «إعادة إرسال»، أو استورد من الأسفل.")
             library.forEach { (name, body) ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(name, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = { onUse(body) }) { Icon(Icons.Filled.Send, "استخدم") }
-                        IconButton(onClick = { clip.setText(AnnotatedString(body)); toast("نُسخ") }) { Icon(Icons.Filled.ContentCopy, "نسخ") }
-                        IconButton(onClick = { confirmDelete = name }) { Icon(Icons.Filled.Delete, "حذف") }
+                        IconButton(onClick = { onUse(body) }) { Icon(Icons.Outlined.Send, "استخدم") }
+                        IconButton(onClick = { clip.setText(AnnotatedString(body)); toast("نُسخ") }) { Icon(Icons.Outlined.ContentCopy, "نسخ") }
+                        IconButton(onClick = { confirmDelete = name }) { Icon(Icons.Outlined.Delete, "حذف") }
                     }
                     Text(body, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -88,15 +88,15 @@ internal fun LibraryTab(
             }
         }
 
-        SectionCard("استيراد", Icons.Filled.Download) {
+        SectionCard("استيراد", Icons.Outlined.Download) {
             Hint2("الصق حمولة (أو عدّة حمولات، كل واحدة في سطر)، أو ملف JSON من هذا التطبيق. رموز التطبيقات الأخرى مثل " +
                 "[netData] و[real_raw] و[delay_split] تعمل مباشرة. وإن لصقت طلب HTTP بسطور عادية فيتحوّل إلى [crlf] تلقائياً.")
             OutlinedTextField(importText, { importText = it; preview = null }, label = { Text("النص") }, minLines = 3, maxLines = 8,
                 textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionTile("لصق", Icons.Filled.ContentPaste, Modifier.weight(1f)) { clip.getText()?.text?.let { importText = it; preview = PayloadIO.import(it) } }
-                ActionTile("من ملف", Icons.Filled.FileOpen, Modifier.weight(1f)) { openFile.launch(arrayOf("application/json", "text/*")) }
-                ActionTile("قراءة", Icons.Filled.Visibility, Modifier.weight(1f), enabled = importText.isNotBlank()) { preview = PayloadIO.import(importText) }
+                ActionTile("لصق", Icons.Outlined.ContentPaste, Modifier.weight(1f)) { clip.getText()?.text?.let { importText = it; preview = PayloadIO.import(it) } }
+                ActionTile("من ملف", Icons.Outlined.FileOpen, Modifier.weight(1f)) { openFile.launch(arrayOf("application/json", "text/*")) }
+                ActionTile("قراءة", Icons.Outlined.Visibility, Modifier.weight(1f), enabled = importText.isNotBlank()) { preview = PayloadIO.import(importText) }
             }
             preview?.let { pr ->
                 if (pr.items.isEmpty()) Text("لم أجد حمولة في النص.", color = BAD, fontSize = 13.sp)
@@ -112,14 +112,14 @@ internal fun LibraryTab(
             }
         }
 
-        SectionCard("تصدير", Icons.Filled.Upload) {
+        SectionCard("تصدير", Icons.Outlined.Upload) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val items = library.map { PayloadIO.Item(it.key, it.value) }
                     clip.setText(AnnotatedString(PayloadIO.exportJson(items))); toast("نُسخت المكتبة (JSON)")
                 }, enabled = library.isNotEmpty()) { Text("نسخ المكتبة") }
                 OutlinedButton(onClick = { saveFile.launch("snitunnel-payloads.json") }, enabled = library.isNotEmpty()) {
-                    Icon(Icons.Filled.Save, null); Spacer(Modifier.width(4.dp)); Text("حفظ كملف")
+                    Icon(Icons.Outlined.Save, null); Spacer(Modifier.width(4.dp)); Text("حفظ كملف")
                 }
             }
             HorizontalDivider()
@@ -129,13 +129,13 @@ internal fun LibraryTab(
                 OutlinedButton(onClick = {
                     val (out, notes) = PayloadIO.exportTokens(current, sni)
                     clip.setText(AnnotatedString(out)); exportNotes = notes; toast("نُسخ")
-                }, enabled = current.isNotBlank()) { Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(4.dp)); Text("نسخ") }
+                }, enabled = current.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(4.dp)); Text("نسخ") }
                 OutlinedButton(onClick = {
                     val (out, notes) = PayloadIO.exportTokens(current, sni); exportNotes = notes
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, out)
                     }, "مشاركة الحمولة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }, enabled = current.isNotBlank()) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(4.dp)); Text("مشاركة") }
+                }, enabled = current.isNotBlank()) { Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(4.dp)); Text("مشاركة") }
             }
             exportNotes.forEach { Text("• $it", fontSize = 13.sp, color = WARN) }
         }

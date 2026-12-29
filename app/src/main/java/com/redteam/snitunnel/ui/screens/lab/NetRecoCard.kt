@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,9 +57,9 @@ fun NetRecoCard(net: NetState) {
     val isNew = addrs.isEmpty() && best == null
 
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.AutoAwesome, null, tint = BrandSuccess); Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.AutoAwesome, null, tint = BrandSuccess); Spacer(Modifier.width(8.dp))
                 Column {
                     Text("الأنسب لشبكتك الآن", style = MaterialTheme.typography.titleMedium)
                     Text(net.label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -72,7 +72,7 @@ fun NetRecoCard(net: NetState) {
                 if (addrs.isNotEmpty()) {
                     Text("العناوين:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     addrs.forEach { e ->
-                        Text("• ${e.host}  ${e.on(key)?.ms?.takeIf { it > 0 }?.let { "${it}ms" } ?: ""}",
+                        Text("• ${e.host}  ${e.on(key)?.ms?.takeIf { it > 0 }?.let { "\u2066${it} ms\u2069" } ?: ""}",
                             fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                     }
                 } else Text("لا يوجد عنوان مأكّد على هذه الشبكة — جرّب \"افحص الكل\" في الدفتر.", fontSize = 13.sp)
@@ -138,7 +138,7 @@ fun NetCard(
     com.redteam.snitunnel.ui.components.NetLine(net.label, grade, dotColor, suggest, modifier) { open = true }
 
     if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = com.redteam.snitunnel.ui.theme.SigSurface2) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(net.label, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
             com.redteam.snitunnel.ui.components.SigCard(Modifier.fillMaxWidth()) {
                 Column {

@@ -49,7 +49,7 @@ fun HuntDetails(hunt: ConnectionHunter.State, now: Long, modifier: Modifier = Mo
         if (hunt.checked > 0 || hunt.found.isNotEmpty()) {
             val line = buildString {
                 if (hunt.checkedRoutes > 0) append("القديمة: ${hunt.liveRoutes} من ${hunt.checkedRoutes} طرق تعمل (${hunt.liveCount} نسخ)")
-                if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة ✨: ${hunt.found.size}") }
+                if (hunt.found.isNotEmpty()) { if (isNotEmpty()) append(" · "); append("جديدة: ${hunt.found.size}") }
                 if (hunt.cfBlocked) { if (isNotEmpty()) append("\n"); append("Cloudflare مغلق على هذه الشبكة") }
             }
             Text(line, fontSize = 13.sp, color = if (hunt.found.isNotEmpty()) SigLime else SigMuted)
@@ -80,8 +80,8 @@ private fun HunterToolsPanel(running: Boolean) {
     var open by remember { mutableStateOf(running) }
     val cur = rows.values.filter { it.st == com.redteam.snitunnel.net.ToolBox.St.RUNNING }.maxByOrNull { it.at }
     if (running) Text(
-        if (cur != null) "🔧 الأداة العاملة: ${cur.name}" + (if (cur.note.isNotBlank()) " — ${cur.note}" else "")
-        else "🔧 الأداة العاملة: — (يجرّب الطرق نفسها)",
+        if (cur != null) "الأداة العاملة: ${cur.name}" + (if (cur.note.isNotBlank()) " — ${cur.note}" else "")
+        else "الأداة العاملة: — (يجرّب الطرق نفسها)",
         fontSize = 13.sp, color = SigLime, maxLines = 2)
     val ok = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.OK }
     val bad = rows.values.count { it.st == com.redteam.snitunnel.net.ToolBox.St.FAIL }

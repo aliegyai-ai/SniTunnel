@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,10 +73,10 @@ fun ComboField(
                 trailingIcon = {
                     Row {
                         if (secret) IconButton(onClick = { reveal = !reveal }) {
-                            Icon(if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "إظهار")
+                            Icon(if (reveal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, "إظهار")
                         }
                         if (options.isNotEmpty()) IconButton(onClick = { expanded = true }) {
-                            Icon(Icons.Filled.ArrowDropDown, "اقتراحات")
+                            Icon(Icons.Outlined.ArrowDropDown, "اقتراحات")
                         }
                     }
                 },
@@ -91,7 +91,7 @@ fun ComboField(
                 label = { Text(label) },
                 supportingText = hint?.let { { Text(it, fontSize = 13.sp) } },
                 singleLine = true,
-                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, "الخيارات") },
+                trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, "الخيارات") },
                 modifier = Modifier.fillMaxWidth()
             )
             Box(Modifier.matchParentSize().padding(bottom = if (hint != null) 20.dp else 0.dp)
@@ -108,7 +108,7 @@ fun ComboField(
                             sub?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     },
-                    trailingIcon = if (o === match) ({ Icon(Icons.Filled.Check, null) }) else null,
+                    trailingIcon = if (o === match) ({ Icon(Icons.Outlined.Check, null) }) else null,
                     onClick = { onChange(o.value); expanded = false }
                 )
             }
@@ -120,7 +120,8 @@ fun ComboField(
 @Composable
 fun SectionCard(
     title: String,
-    @Suppress("UNUSED_PARAMETER") icon: ImageVector? = null,
+    /** 2.99.93: أيقونة القسم بلون الصفحة جنب العنوان */
+    icon: ImageVector? = null,
     subtitle: String? = null,
     collapsible: Boolean = false,
     initiallyExpanded: Boolean = true,
@@ -130,9 +131,9 @@ fun SectionCard(
 ) {
     var open by rememberSaveable(title) { mutableStateOf(initiallyExpanded || !collapsible) }
     Column(Modifier.fillMaxWidth()) {
-        if (collapsible) FoldRow(title, subtitle, open) { open = !open } else GroupTitle(title, info, subtitle)
+        if (collapsible) FoldRow(title, subtitle, open) { open = !open } else GroupTitle(title, info, subtitle, icon)
         AnimatedVisibility(open) {
-            Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(CardShape).background(com.redteam.snitunnel.ui.theme.SigSurface).padding(16.dp),
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp).cardLift().clip(CardShape).background(com.redteam.snitunnel.ui.theme.SigSurface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
         }
     }
@@ -148,7 +149,7 @@ fun SecretField(label: String, value: String, onChange: (String) -> Unit, hint: 
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { show = !show }) {
-                Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, null)
+                Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, null)
             }
         },
         modifier = Modifier.fillMaxWidth()

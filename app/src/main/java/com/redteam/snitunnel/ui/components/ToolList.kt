@@ -35,7 +35,7 @@ fun ToolGroup(title: String, rows: List<ToolRow>, open: (String) -> Unit) {
                     verticalAlignment = if (r.extra == null) Alignment.CenterVertically else Alignment.Top, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                     r.icon?.let { ic -> Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(r.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(23.dp), tint = r.tint) } }
                     Column(Modifier.weight(1f)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(r.title, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             if (r.new) Text("جديد", fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF553703),
                                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFFF0D48A)).padding(horizontal = 8.dp, vertical = 1.dp))
@@ -61,7 +61,7 @@ internal fun HourStrip(hours: List<Double>) {
     CompositionLocalProvider(
         androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 hours.forEachIndexed { h, r ->
                     val c = when {
                         r < 0 -> Color.Transparent

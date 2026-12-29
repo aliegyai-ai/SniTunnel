@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.redteam.snitunnel.ui.theme.SigBg
 import androidx.compose.ui.unit.sp
 import com.redteam.snitunnel.ui.theme.SigLime
 import com.redteam.snitunnel.ui.theme.SigMuted
@@ -51,7 +52,7 @@ fun InfoSheet(title: String, text: String, onDismiss: () -> Unit) {
 fun InfoButton(title: String, text: String, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }, modifier = modifier) {
-        Icon(Icons.Outlined.Info, "شرح: $title", tint = SigMuted, modifier = Modifier.size(20.dp))
+        Icon(Icons.Outlined.Info, "شرح: $title", tint = if (LocalInBand.current) SigBg else SigMuted, modifier = Modifier.size(20.dp))
     }
     if (open) InfoSheet(title, text) { open = false }
 }

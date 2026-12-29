@@ -8,7 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -56,13 +56,13 @@ fun CensorScreen(onBack: () -> Unit) {
         "النتيجة تُحفظ لكل شبكة ويستخدمها مستكشف المسارات ليبدأ بالتقنية المناسبة. يستغرق حوالي 20 ثانية ويستهلك أقل من 100 كيلوبايت، ولا يحفظ أي عنوان IP.") {
         Button(onClick = { start() }, enabled = !running, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ التحديد…") }
-            else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (result == null) "حدِّد جهاز الحجب" else "تحديد مجدداً") }
+            else { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (result == null) "حدِّد جهاز الحجب" else "تحديد مجدداً") }
         }
         if (running && step.isNotBlank()) Text(step, fontSize = 13.sp, color = SigMuted)
         result?.let { r ->
             if (r.serverHop != null || r.censorHop != null) HopPath(r.censorHop, r.serverHop)
             Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("النتيجة", fontWeight = FontWeight.SemiBold)
                     Text(CensorLocator.text(r), fontSize = 13.sp, lineHeight = 20.sp)
                     Text("آخر فحص: " + com.redteam.snitunnel.ui.screens.lab.ToolPulse.ago(r.at), fontSize = 13.sp, color = SigMuted)

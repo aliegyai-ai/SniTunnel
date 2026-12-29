@@ -5,7 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,12 +56,12 @@ fun WelcomeCard(onPair: () -> Unit, onAddLink: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("مرحباً بك", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("لا توجد طرق اتصال بعد. اختر طريقة للبدء:", fontSize = 13.sp, color = SigMuted)
-        Choice(0, Icons.Filled.Dns, "ربط خادمي", "أدخل عنوان خادمك وكلمة المرور مرة واحدة، وتُجلب الطرق كلها تلقائياً.", primary = true, onClick = onPair)
-        Choice(1, Icons.Filled.Restore, "استعادة نسخة احتياطية", "ملف النسخة الاحتياطية يعيد الخوادم والربط والإعدادات.") { open.launch(arrayOf("*/*")) }
-        Choice(2, Icons.Filled.QrCodeScanner, "لديّ رابط أو رمز QR", "من الحافظة أو من ملف أو بمسح رمز QR.", onClick = onAddLink)
+        Choice(0, Icons.Outlined.Dns, "ربط خادمي", "أدخل عنوان خادمك وكلمة المرور مرة واحدة، وتُجلب الطرق كلها تلقائياً.", primary = true, onClick = onPair)
+        Choice(1, Icons.Outlined.Restore, "استعادة نسخة احتياطية", "ملف النسخة الاحتياطية يعيد الخوادم والربط والإعدادات.") { open.launch(arrayOf("*/*")) }
+        Choice(2, Icons.Outlined.QrCodeScanner, "لديّ رابط أو رمز QR", "من الحافظة أو من ملف أو بمسح رمز QR.", onClick = onAddLink)
     }
 
     askPw?.let { (text, err) ->
@@ -87,7 +87,7 @@ private fun Choice(i: Int, icon: ImageVector, title: String, desc: String, prima
         Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = SigLime, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(desc, fontSize = 13.sp, color = SigMuted, lineHeight = 19.sp)
             }

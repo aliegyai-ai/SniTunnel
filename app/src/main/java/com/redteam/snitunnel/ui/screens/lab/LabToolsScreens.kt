@@ -5,7 +5,7 @@ import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -51,15 +51,15 @@ fun LabPayloadScreen(onBack: () -> Unit) {
     var open by remember { mutableStateOf(false) }
 
     LabScaffold("ورشة الحمولات", onBack, info = "اختبار الحمولات (Payload) على خادم SSH + Payload: «إعادة إرسال» و«تجربة متعددة» وتطوير جيني.\n\nزر Apply داخل الورشة يحفظ الحمولة والمنفذ في الخادم المختار فوراً.") {
-        SectionCard("الخادم", Icons.Filled.Dns) {
+        SectionCard("الخادم", Icons.Outlined.Dns) {
             ServerPicker("الخادم", usable, selId) { selId = it }
             Button(onClick = { open = true }, enabled = selId != null, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("افتح الورشة")
+                Icon(Icons.Outlined.Science, null); Spacer(Modifier.width(6.dp)); Text("افتح الورشة")
             }
             OutlinedButton(onClick = {
                 val p = ServerProfile(name = "اختبار الحمولة", protocol = ProtocolType.SSH_TLS_PAYLOAD, plPort = 443)
                 store.upsert(p); selId = p.id; open = true
-            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("خادم اختبار جديد") }
+            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("خادم اختبار جديد") }
         }
     }
     val p = selId?.let { store.get(it) }
@@ -84,17 +84,17 @@ fun LabScannerScreen(onBack: () -> Unit) {
     val p = all.firstOrNull { it.id == selId }
 
     LabScaffold("فحص النطاقات", onBack) {
-        SectionCard("الخادم", Icons.Filled.Dns, subtitle = "النتيجة التي تختارها تُحفظ في الخادم مباشرة") {
+        SectionCard("الخادم", Icons.Outlined.Dns, subtitle = "النتيجة التي تختارها تُحفظ في الخادم مباشرة") {
             ServerPicker("الخادم", usable, selId) { selId = it }
         }
         if (p != null) {
-            SectionCard("العناوين", Icons.Filled.Radar, subtitle = "أي عناوين Cloudflare تصل إلى خادمك على هذه الشبكة") {
+            SectionCard("العناوين", Icons.Outlined.Radar, subtitle = "أي عناوين Cloudflare تصل إلى خادمك على هذه الشبكة") {
                 AddressScan(p, onPick = { store.upsert(it); Toast.makeText(ctx, "تم الحفظ", Toast.LENGTH_SHORT).show() }) { ok, real ->
                     settings.addWorking(ok, real)
                 }
             }
             if (p.protocol.isXray && p.protocol != ProtocolType.SMART) {
-                SectionCard("المنافذ", Icons.Filled.SettingsEthernet, subtitle = "أي منافذ Cloudflare تعمل مع العنوان الحالي (${p.vServer})") {
+                SectionCard("المنافذ", Icons.Outlined.SettingsEthernet, subtitle = "أي منافذ Cloudflare تعمل مع العنوان الحالي (${p.vServer})") {
                     PortScan(p) { port -> store.upsert(p.copy(vPort = port)); Toast.makeText(ctx, "حُفظ المنفذ $port", Toast.LENGTH_SHORT).show() }
                 }
             } else {

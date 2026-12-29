@@ -11,8 +11,8 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -54,7 +54,7 @@ fun CfDiagScreen(onBack: () -> Unit) {
             IconButton(onClick = {
                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Cloudflare", t))
                 Toast.makeText(ctx, "تم النسخ", Toast.LENGTH_SHORT).show()
-            }) { Icon(Icons.Filled.ContentCopy, "نسخ") }
+            }) { Icon(Icons.Outlined.ContentCopy, "نسخ") }
         }
     }) {
         if (!hasMethod) {
@@ -63,13 +63,13 @@ fun CfDiagScreen(onBack: () -> Unit) {
         }
         Button(onClick = { start() }, enabled = !running && hasMethod, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             if (running) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ التشخيص…") }
-            else { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (result == null) "تشغيل التشخيص" else "تشغيل مجدداً") }
+            else { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (result == null) "تشغيل التشخيص" else "تشغيل مجدداً") }
         }
         if (running && step.isNotBlank()) Text(step, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (hasMethod && result == null && !running) com.redteam.snitunnel.ui.components.IdleNote("لم يُشغّل التشخيص بعد", "يمشي مع طريق Cloudflare مرحلة مرحلة ليعرف أين ينقطع. يستغرق حوالي دقيقة ويستهلك أقل من 1 ميغابايت.")
         result?.let { t ->
             Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("النتيجة", fontWeight = FontWeight.SemiBold)
                     Text(t, fontSize = 13.sp)
                 }

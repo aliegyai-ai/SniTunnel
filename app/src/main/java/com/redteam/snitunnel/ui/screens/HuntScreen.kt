@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,22 +62,21 @@ fun HuntScreen(onRings: () -> Unit, onBook: () -> Unit, onPair: () -> Unit, onWa
     var tab by remember(wifiNow) { mutableIntStateOf(if (wifiNow) 1 else 0) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("مستكشف المسارات", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+        com.redteam.snitunnel.ui.components.CamoBand("مستكشف المسارات", null, Modifier.padding(top = 8.dp), subtitle = "يبحث عن طرق جديدة إلى خادمك") {
             InfoButton("مستكشف المسارات", "يبحث عن طرق جديدة إلى خادمك، ويحفظ كل طريق يعمل في «طرقي».\n\n" +
                 "«فودافون»: يبحث عن طريق يتجاوز الحجب على بيانات الجوال. العناوين مقسومة إلى مجموعات، يمر عليها واحدة بعد الأخرى، ويكمل كل مرة من حيث وقف. المجموعة المنتهية تُترك يوماً كاملاً.\n\n" +
                 "«الواي فاي»: يبحث عن عناوين رقمية كثيرة تصل إلى خادمك حول عنوان سريع تعرفه، ويتجه إلى المجموعات الأسرع، ويحفظ كل عنوان سرعته ${ltr("1 Mbps")} أو أكثر. أسرع أربعة تعمل معاً، والباقي احتياطي. كل بحث يضيف إلى المحفوظ، ولا يعيد عنواناً قيس خلال 3 أيام.\n\n" +
                 "اضغط أي مجموعة لترى عناوينها ونتيجة كل عنوان.")
         }
-        if (key == null && turn > 0) SectionCard("يحتاج مستكشف المسارات خادماً", Icons.Filled.Dns, subtitle = "اربط خادمك مرة واحدة، ثم ابحث من هنا.") {
+        if (key == null && turn > 0) SectionCard("يحتاج مستكشف المسارات خادماً", Icons.Outlined.Dns, subtitle = "اربط خادمك مرة واحدة، ثم ابحث من هنا.") {
             Button(onClick = onPair, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("اربط خادمي") }
         }
         SegmentedTabs(listOf("فودافون", "الواي فاي"), tab) { tab = it }
         if (tab == 0) CellHunt(key, wifiNow, onRings, onWays, onHome) else WifiHunt(key, net.key, onRings)
         // 2.99.62: كل العناوين مكانها هنا (كانت متفرقة في الأدوات)
         com.redteam.snitunnel.ui.components.ToolGroup("العناوين", listOf(
-            com.redteam.snitunnel.ui.components.ToolRow("rings", "عناويني", "عناوين تضيفها أنت، ويبدأ البحث بها", icon = Icons.Filled.BookmarkBorder, tint = Tone.Amber),
-            com.redteam.snitunnel.ui.components.ToolRow("book", "دفتر العناوين", "ما نجح وما فشل على كل شبكة، وسرعته", icon = Icons.Filled.MenuBook, tint = Tone.Teal))) { if (it == "rings") onRings() else onBook() }
+            com.redteam.snitunnel.ui.components.ToolRow("rings", "عناويني", "عناوين تضيفها أنت، ويبدأ البحث بها", icon = Icons.Outlined.BookmarkBorder, tint = Tone.Amber),
+            com.redteam.snitunnel.ui.components.ToolRow("book", "دفتر العناوين", "ما نجح وما فشل على كل شبكة، وسرعته", icon = Icons.Outlined.MenuBook, tint = Tone.Teal))) { if (it == "rings") onRings() else onBook() }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -246,7 +245,7 @@ private fun BookCard(key: String?, netKey: String, here: Boolean) {
                     Text("دفتر السرعة", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text("كل المواقع على هذه الشبكة من الأسرع إلى الأبطأ", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
                 }
-                Icon(if (book) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (book) "أغلق الدفتر" else "افتح الدفتر", tint = SigMuted)
+                Icon(if (book) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (book) "أغلق الدفتر" else "افتح الدفتر", tint = SigMuted)
             }
             if (book) { SpeedBookPanel(key, netKey, here) { }; Spacer(Modifier.height(16.dp)) }
         }

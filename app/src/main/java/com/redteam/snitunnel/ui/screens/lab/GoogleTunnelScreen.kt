@@ -4,8 +4,8 @@ import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -62,7 +62,7 @@ fun GoogleTunnelScreen(onBack: () -> Unit) {
                 val r = ServerTester.lightTest(v.profile(b))
                 results = results + (v to r)
                 AppLog.i("GTun", "$net · ${v.label}: " + if (r.ok)
-                    "✓ ${r.latencyMs}ms · ${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)} Mbps" else "✗ ${r.note}")
+                    "✓ \u2066${r.latencyMs} ms\u2069 · ${String.format(Locale.US, "%.1f", r.mbps ?: 0.0)} Mbps" else "✗ ${r.note}")
             }
             running = false
         }
@@ -87,10 +87,10 @@ fun GoogleTunnelScreen(onBack: () -> Unit) {
             }
             if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        if (results.isNotEmpty()) SectionCard("النتيجة", Icons.Filled.CheckCircle) {
+        if (results.isNotEmpty()) SectionCard("النتيجة", Icons.Outlined.CheckCircle) {
             results.forEach { (v, r) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (r.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null,
+                    Icon(if (r.ok) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null,
                         tint = if (r.ok) BrandSuccess else BrandError, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {

@@ -2,8 +2,8 @@ package com.redteam.snitunnel.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,16 +15,7 @@ import com.redteam.snitunnel.LogPanel
 fun LogsScreen(onBack: (() -> Unit)? = null, onOpenDiagnostics: () -> Unit = {}) {
     Scaffold(
         topBar = {
-            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                title = { Text("السجلات") },
-                navigationIcon = { onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } } },
-                actions = {
-                    TextButton(onClick = onOpenDiagnostics) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.Analytics, null)
-                        Spacer(Modifier.width(6.dp)); Text("التشخيص")
-                    }
-                }
-            )
+            com.redteam.snitunnel.ui.components.CamoBand("السجلات", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = false, compact = true, actions = { IconButton(onClick = onOpenDiagnostics) { Icon(androidx.compose.material.icons.Icons.Outlined.Analytics, "التشخيص") } })
         }
     ) { pad ->
         Box(Modifier.padding(pad).padding(12.dp).fillMaxSize()) { LogPanel(startExpanded = true, showTitle = false) }

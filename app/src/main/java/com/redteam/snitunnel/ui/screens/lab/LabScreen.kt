@@ -6,11 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,8 +93,8 @@ fun LabScreen(onOpen: (String) -> Unit) {
     val share by com.redteam.snitunnel.net.TunnelShare.state.collectAsState()
     val opened = remember { NEW_TOOLS.filter { com.redteam.snitunnel.UsageMeter.toolOpens(ctx, it) > 0 }.toSet() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("الأدوات", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 14.dp))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        com.redteam.snitunnel.ui.components.CamoBand("الأدوات", null, Modifier.padding(top = 8.dp), subtitle = "لماذا لا يعمل؟ ولماذا هو بطيء؟")
         GROUPS.forEach { (q, routes) ->
             com.redteam.snitunnel.ui.components.ToolGroup(q, routes.mapNotNull { r -> all[r]?.let { row(it, pulse, loud, share, r in NEW_TOOLS && r !in opened) } }, onOpen)
         }
@@ -179,21 +178,22 @@ private fun ToolTabsRow(t: ToolTabs) = com.redteam.snitunnel.ui.screens.Segmente
 fun LabScaffold(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
                 info: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val tabs = LocalToolTabs.current
-    Scaffold(topBar = {
-        TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(tabs?.title ?: title) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
-            actions = {
+    // 2.99.93 (#173): الشريط بلون الأداة والحرباية، وبيتسحب مع الصفحة
+    val head = tabs?.title ?: title
+    com.redteam.snitunnel.ui.components.ProvideTint(com.redteam.snitunnel.ui.screens.lab.PageTint.of(head)) {
+    Scaffold { pad ->
+        Column(
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            com.redteam.snitunnel.ui.components.CamoBand(head, onBack, actions = {
                 actions()
                 // 2.87: شرح الأداة ووقت استخدامها ورا ⓘ بدل فقرة في أول الصفحة
                 info?.let { com.redteam.snitunnel.ui.components.InfoButton(title, it) }
             })
-    }) { pad ->
-        Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
             if (tabs != null) ToolTabsRow(tabs)
             content()
         }
+    }
     }
 }

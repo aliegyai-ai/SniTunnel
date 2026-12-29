@@ -9,8 +9,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,7 +69,7 @@ fun HuntRingsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}) {
         "• الصق عنواناً في كل سطر (أو بينها فاصلة)، أو استورد ملف نص. الروابط الكاملة تُقبل (يُؤخذ الاسم منها).\n\n" +
         "• اضغط مطوّلاً على عنوان لحذفه.") {
 
-        SectionCard("عناويني", Icons.Filled.Bookmarks, subtitle = if (mine.isEmpty()) "لا توجد عناوين بعد" else "${mine.size} عنواناً — يبدأ مستكشف المسارات بها") {
+        SectionCard("عناويني", Icons.Outlined.Bookmarks, subtitle = if (mine.isEmpty()) "لا توجد عناوين بعد" else "${mine.size} عنواناً — يبدأ مستكشف المسارات بها") {
             OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp),
                 label = { Text("أسماء مواقع أو عناوين IP") },
                 placeholder = { Text("www.example.com.eg\n104.16.1.1") })
@@ -100,7 +100,7 @@ fun HuntRingsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}) {
                 if (hunt.running) ConnectionHunter.searchNow() else ConnectionHunter.start(ctx, key, fresh = true)
                 toast("مستكشف المسارات يبدأ بعناوينك")
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                Icon(Icons.Filled.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                 Text(if (hunt.running) "ابحث في عناويني الآن" else "ابدأ مستكشف المسارات بعناويني")
             }
         }

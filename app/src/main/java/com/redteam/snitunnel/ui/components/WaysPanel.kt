@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,7 +79,7 @@ fun FamilyFilter(counts: Map<WayFamily, Int>, on: WayFamily?, pick: (WayFamily?)
     val d = LocalDensity.current; val tag = (12f / maxOf(1f, d.fontScale / 1.05f)).sp
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         WayFamily.entries.forEach { f ->
-            val me = f == on; val l = f.look(); val shape = RoundedCornerShape(16.dp); val fg = if (me) SigBg else SigText
+            val me = f == on; val l = f.look(); val shape = RoundedCornerShape(14.dp); val fg = if (me) SigBg else SigText
             Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp).clip(shape).background(if (me) SigText else SigSurface).border(2.dp, if (me) SigText else l.bar, shape)
                 .selectable(selected = me, role = Role.Tab) { pick(if (me) null else f) }.padding(horizontal = 2.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
@@ -94,8 +94,8 @@ fun FamilyFilter(counts: Map<WayFamily, Int>, on: WayFamily?, pick: (WayFamily?)
 /** عنوان الرف: اسمه، وعدد طرقه، وإخفاء/إظهار. [sub] = اسم الشبكة */
 @Composable
 fun ShelfHeader(name: String, sub: String, n: Int, open: Boolean, toggle: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (open) "إخفاء" else "إظهار", onClick = toggle).heightIn(min = 48.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = if (open) "إخفاء" else "إظهار", onClick = toggle).heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(name, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
         Text("$n", fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = SigBg, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(SigText).padding(horizontal = 9.dp))
         Text(sub, fontSize = 13.sp, color = SigMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -123,7 +123,7 @@ fun WayRow(w: MyWay, modifier: Modifier = Modifier, selected: Boolean = false, s
         .semantics { stateDescription = if (on) "متصل بها الآن" else small }.padding(start = 12.dp, end = if (share != null) 2.dp else 12.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
         ChameleonIcon(l.skin, Modifier.padding(end = 12.dp).size(58.dp, 39.dp).alpha(if (w.state == WayState.OFF) 0.35f else 1f))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(w.name, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (!wide) KindChip(w.kind, w.family)
@@ -135,7 +135,7 @@ fun WayRow(w: MyWay, modifier: Modifier = Modifier, selected: Boolean = false, s
             if (big.isNotEmpty()) Text(big, style = big(24), color = ink, maxLines = 1)
             Text(small, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
         }
-        if (share != null) IconButton(onClick = share, modifier = Modifier.size(42.dp, 48.dp)) { Icon(Icons.Filled.Share, "مشاركة ${w.title}", Modifier.size(22.dp), tint = SigLime) }
+        if (share != null) IconButton(onClick = share, modifier = Modifier.size(42.dp, 48.dp)) { Icon(Icons.Outlined.Share, "مشاركة ${w.title}", Modifier.size(22.dp), tint = SigLime) }
     }
 }
 
@@ -154,7 +154,7 @@ fun WayDetails(w: MyWay, facts: List<Pair<String, String>>, pinned: Boolean, bus
                 }
             }
         }
-        OutlinedTextField(name, { name = it.take(40) }, label = { Text("الاسم") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        OutlinedTextField(name, { name = it.take(40) }, label = { Text("الاسم") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }),
             trailingIcon = if (name.trim() != w.name) ({ TextButton(onClick = ::save) { Text("حفظ") } }) else null)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,7 +199,7 @@ private fun SpeedBar(label: String, mbps: Double, top: Double, color: Color) {
 fun GainCard(gain: TeamGain?, progress: Float?, team: Boolean, busy: Boolean, ago: String, run: () -> Unit, connect: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("هل الأربعة أسرع من طريق واحد؟", fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
             Text("يقيس الاثنين بالتناوب في نحو \u206615\u2069 ثانية، ويستهلك حتى ${ltr("100\u00A0MB")}.", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
         }
@@ -227,9 +227,9 @@ data class LaneShow(val name: String, val kind: String, val family: WayFamily, v
 fun LaneList(lanes: List<LaneShow>, bars: Boolean) {
     val top = maxOf(lanes.maxOfOrNull { it.now } ?: 0.0, 12.0)
     val still = reducedMotion()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         lanes.forEach { l -> key(l.addr + l.kind) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(l.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

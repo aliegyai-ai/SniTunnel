@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -126,16 +126,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
 
     Scaffold(
         topBar = {
-            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                title = { Text(if (profileId == null) "خادم جديد" else "تعديل الخادم") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-                actions = {
-                    TextButton(onClick = {
-                        val name = p.name.trim().ifBlank { autoName(p) }
-                        store.upsert(p.copy(name = name)); onBack()
-                    }) { Text("حفظ") }
-                }
-            )
+            com.redteam.snitunnel.ui.components.CamoBand(if (profileId == null) "خادم جديد" else "تعديل الخادم", onBack, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = false, compact = true, actions = { TextButton(onClick = { val name = p.name.trim().ifBlank { autoName(p) }; store.upsert(p.copy(name = name)); onBack() }) { Text("حفظ", fontSize = 16.sp) } })
         }
     ) { pad ->
         Column(
@@ -146,7 +137,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             if (profileId == null) QuickSetup(p) { p = it }
 
             // ───────── General ─────────
-            SectionCard("عام", Icons.Filled.Tune) {
+            SectionCard("عام", Icons.Outlined.Tune) {
                 ProtocolPicker(family) { f -> p = p.copy(protocol = f.toType(p.protocol)).fixPaths() }
                 if (family == Family.SSH) {
                     val m = p.protocol.sshMode!!
@@ -173,7 +164,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
                 run {
                     ComboField(
                         "ملف الخادم", p.credId,
-                        listOf(Opt("", "None", "إدخال البيانات يدوياً في قسم Advanced")) +
+                        listOf(Opt("", "None", "إدخال البيانات يدوياً في قسم «متقدّم»")) +
                             creds.map { Opt(it.id, it.name, it.domain) } +
                             Opt(MANAGE, "إدارة ملفات الخوادم…", "إضافة أو تعديل بيانات الخوادم"),
                         { id ->
@@ -207,7 +198,7 @@ fun ServerEditScreen(profileId: String?, onBack: () -> Unit, onManageProfiles: (
             }
 
             // ───────── Diagnostics ─────────
-            SectionCard("التشخيص", Icons.Filled.NetworkCheck,
+            SectionCard("التشخيص", Icons.Outlined.NetworkCheck,
                 subtitle = "فحص العناوين واختبار الاتصال قبل الحفظ") {
                 // Reality بيتصل بـ IP السيرفر مباشرة، فمفيش عناوين Cloudflare نفحصها
                 val reality = p.vSecurity.equals("reality", true)
@@ -255,7 +246,7 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
         OutlinedTextField(
             value = selected.title, onValueChange = {}, readOnly = true, label = { Text("البروتوكول") },
             supportingText = { Text(selected.note, fontSize = 13.sp) },
-            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
+            trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null) },
             modifier = Modifier.fillMaxWidth()
         )
         Box(Modifier.matchParentSize().padding(bottom = 20.dp).clickable { expanded = true })
@@ -271,7 +262,7 @@ private fun ProtocolPicker(selected: Family, onSelect: (Family) -> Unit) {
                                 Text(f.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
-                        trailingIcon = if (f == selected) ({ Icon(Icons.Filled.Check, null) }) else null,
+                        trailingIcon = if (f == selected) ({ Icon(Icons.Outlined.Check, null) }) else null,
                         onClick = { onSelect(f); expanded = false }
                     )
                 }
@@ -295,9 +286,9 @@ private fun addressOpts(working: List<String>, current: String): List<Opt> {
         val e = all.firstOrNull { it.host == h }
         Opt(h, h, e?.let { book.summary(it, netKey) } ?: "")
     }
-    return (listOf(Opt(book.AUTO, "✨ تلقائي", "أفضل عنوان للشبكة الحالية وقت الاتصال، وينقل لو انقطع")) + top +
+    return (listOf(Opt(book.AUTO, "تلقائي", "أفضل عنوان للشبكة الحالية وقت الاتصال، وينقل لو انقطع")) + top +
         listOf(Opt("www.payfort.com", "www.payfort.com", "Cloudflare"), Opt("www.speedtest.net", "www.speedtest.net", "Cloudflare")) +
-        listOf(Opt(com.redteam.snitunnel.ui.screens.lab.AddressBookUi.MANAGE, "📒 إدارة العناوين…", "حذف وإضافة وتثبيت وفحص")))
+        listOf(Opt(com.redteam.snitunnel.ui.screens.lab.AddressBookUi.MANAGE, "إدارة العناوين…", "حذف وإضافة وتثبيت وفحص")))
         .distinctBy { it.value }
 }
 
@@ -329,7 +320,7 @@ private fun SshSections(
     p: ServerProfile, domains: List<String>, working: List<String>, lib: Map<String, String>,
     onChange: (ServerProfile) -> Unit, onLibChanged: () -> Unit, onOpenLab: () -> Unit = {}
 ) {
-    SectionCard("الاتصال", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Outlined.Lan) {
         ComboField("SSH Host", p.plHost, domainOpts(domains), { onChange(p.copy(plHost = it.trim())) },
             hint = "النطاق الخاص بالخادم")
         NumberComboField("SSH Port", p.plPort, portOpts() + Opt("22", "22", "SSH"), { onChange(p.copy(plPort = it)) })
@@ -344,7 +335,7 @@ private fun SshSections(
         if (p.protocol.usesPayload) {
             PayloadCombo("الحمولة", p.plPayload, lib, false, { onChange(p.copy(plPayload = it)) }, onLibChanged)
             OutlinedButton(onClick = onOpenLab, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("مختبر الحمولات")
+                Icon(Icons.Outlined.Science, null); Spacer(Modifier.width(6.dp)); Text("مختبر الحمولات")
             }
         }
         if (p.protocol.usesTls) {
@@ -356,7 +347,7 @@ private fun SshSections(
                 else "مع Cloudflare يجب أن يكون SNI هو نطاقك، وإلا يُرفض الاتصال.")
         }
     }
-    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Outlined.Settings, collapsible = true, initiallyExpanded = false) {
         UdpgwFields(p, onChange)
         if (p.protocol.usesTls) {
             ComboField("TLS Version", p.plTlsVersion,
@@ -391,8 +382,8 @@ private fun UdpgwFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
 @Composable
 private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
     HorizontalDivider()
-    Hint("Credentials — تُملأ تلقائياً من Server Profile، ويمكن تعديلها هنا.")
-    OutlinedTextField(p.username, { onChange(p.copy(username = it.trim())) }, label = { Text("SSH Username") },
+    Hint("بيانات الدخول — تُملأ تلقائياً من «ملف الخادم»، ويمكن تعديلها هنا.")
+    OutlinedTextField(p.username, { onChange(p.copy(username = it.trim())) }, label = { Text("اسم مستخدم SSH") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
     SecretField("SSH Password", p.password, { onChange(p.copy(password = it)) })
     OutlinedTextField(p.hostKeyFingerprint, { onChange(p.copy(hostKeyFingerprint = it.trim())) },
@@ -404,7 +395,7 @@ private fun SshCredentialFields(p: ServerProfile, onChange: (ServerProfile) -> U
 
 @Composable
 private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit) {
-    SectionCard("الاتصال", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Outlined.Lan) {
         OutlinedTextField(p.hyServer, { onChange(p.copy(hyServer = it.trim())) },
             label = { Text("عنوان IP الخادم") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("عنوان IP الخادم (يُملأ من ملف الخادم)") })
@@ -430,7 +421,7 @@ private fun HysteriaSections(p: ServerProfile, onChange: (ServerProfile) -> Unit
             "لكن إن أغلقت الشبكة UDP أيضاً فلن يمرّ، وحينها استخدم طريقة عبر Cloudflare.")
     }
     HyNamesCard(p)
-    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Outlined.Settings, collapsible = true, initiallyExpanded = false) {
         OutlinedTextField(p.hyObfs, { onChange(p.copy(hyObfs = it.trim())) },
             label = { Text("التعمية (salamander)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = { Text("اختياري — يجب أن يطابق الخادم. عند تفعيله لا يظهر SNI") })
@@ -450,7 +441,7 @@ private fun HyNamesCard(p: ServerProfile) {
         }
         netLabel = r.first; rows = r.second
     }
-    SectionCard("الأسماء الاحتياطية", Icons.Filled.SwapHoriz, collapsible = true, initiallyExpanded = false) {
+    SectionCard("الأسماء الاحتياطية", Icons.Outlined.SwapHoriz, collapsible = true, initiallyExpanded = false) {
         Hint("إن توقّف الاسم الحالي، يجرّب الاتصال آخر اسمين نجحا على الشبكة نفسها — الخادم والمنفذ كما هما، فالطريقة المثبّتة لا تتغيّر. " +
             "الاسم الذي يفشل ${com.redteam.snitunnel.net.HyNames.FAILS} مرات متتالية يتوقف يوماً على هذه الشبكة.")
         val l = rows
@@ -458,7 +449,7 @@ private fun HyNamesCard(p: ServerProfile) {
         else if (l.isEmpty()) Text("لا أسماء مسجّلة على $netLabel بعد — تُضاف وحدها بعد أول اتصال.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
             Text(netLabel, style = MaterialTheme.typography.titleSmall)
-            l.forEach { (n, st) -> Text("$n · $st", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            l.forEach { (n, st) -> StateLine(n, st, when { st.startsWith("يعمل") -> com.redteam.snitunnel.ui.components.Dot.OK; st.startsWith("متوقف") -> com.redteam.snitunnel.ui.components.Dot.BAD; else -> com.redteam.snitunnel.ui.components.Dot.WARN }) }
         }
     }
 }
@@ -478,9 +469,9 @@ private fun XraySections(
     val flexible = p.protocol == ProtocolType.VLESS || p.protocol == ProtocolType.TROJAN || p.protocol == ProtocolType.VMESS
     val net = if (flexible) p.vNetwork.ifBlank { "ws" } else "ws"
     val usesPath = net == "ws" || net == "httpupgrade" || net == "xhttp"
-    SectionCard("الاتصال", Icons.Filled.Lan) {
+    SectionCard("الاتصال", Icons.Outlined.Lan) {
         ComboField("العنوان", p.vServer, addressOpts(working, p.vServer), { v -> pickAddress(v.trim()) { a -> onChange(p.copy(vServer = a)) } },
-            hint = "عنوان الخادم أو عنوان Cloudflare. استخدم Scan Addresses لمعرفة العناوين التي تعمل على شبكتك.")
+            hint = "عنوان الخادم أو عنوان Cloudflare. استخدم «افحص العناوين» لمعرفة العناوين التي تعمل على شبكتك.")
         if (flexible) {
             ComboField("الشبكة", net, listOf(
                 Opt("ws", "WebSocket"), Opt("tcp", "TCP"), Opt("grpc", "gRPC"),
@@ -525,7 +516,7 @@ private fun XraySections(
             ComboField("SpiderX", p.vSpx, emptyList(), { onChange(p.copy(vSpx = it.trim())) })
         }
     }
-    SectionCard("متقدّم", Icons.Filled.Settings, collapsible = true, initiallyExpanded = false) {
+    SectionCard("متقدّم", Icons.Outlined.Settings, collapsible = true, initiallyExpanded = false) {
         val paths = listOf(Opt("/vless", "/vless"), Opt("/trojan", "/trojan"), Opt("/ss", "/ss"), Opt("/", "/"))
         if (flexible) {
             if (usesPath) ComboField("المسار", p.vPath, paths, { onChange(p.copy(vPath = it.trim())) })
@@ -569,7 +560,7 @@ private fun XraySections(
         }
         FallbackField(p, working, onChange)
         HorizontalDivider()
-        Hint("Credentials — تُملأ تلقائياً من Server Profile، ويمكن تعديلها هنا.")
+        Hint("بيانات الدخول — تُملأ تلقائياً من «ملف الخادم»، ويمكن تعديلها هنا.")
         if (p.protocol == ProtocolType.VLESS || auto)
             SecretField("UUID (VLESS)", p.vUuid, { onChange(p.copy(vUuid = it.trim())) })
         if (p.protocol == ProtocolType.VMESS)
@@ -581,8 +572,8 @@ private fun XraySections(
                 hint = "على الخادم: cat /etc/ss-ws-key.txt")
     }
     if (p.protocol == ProtocolType.SMART) {
-        SectionCard("بديل", Icons.Filled.SwapHoriz, subtitle = "عند فشل كل بروتوكولات Xray") {
-            ComboField("SSH Fallback", p.smartSshId,
+        SectionCard("بديل", Icons.Outlined.SwapHoriz, subtitle = "عند فشل كل بروتوكولات Xray") {
+            ComboField("البديل عبر SSH", p.smartSshId,
                 listOf(Opt("", "None", "بدون بديل")) + sshServers.map { Opt(it.id, it.name, it.protocol.label) },
                 { onChange(p.copy(smartSshId = it)) }, allowCustom = false,
                 hint = "يُستخدم خادم SSH المختار تلقائياً إذا تعذّر الاتصال عبر Xray.")
@@ -606,7 +597,7 @@ private fun PayloadCombo(
         var dialog by remember { mutableStateOf(false) }
         var name by remember { mutableStateOf("") }
         TextButton(onClick = { dialog = true }) {
-            Icon(Icons.Filled.BookmarkAdd, null); Spacer(Modifier.width(6.dp)); Text("حفظ في المكتبة")
+            Icon(Icons.Outlined.BookmarkAdd, null); Spacer(Modifier.width(6.dp)); Text("حفظ في المكتبة")
         }
         if (dialog) {
             AlertDialog(
@@ -689,7 +680,8 @@ private fun FallbackField(p: ServerProfile, @Suppress("UNUSED_PARAMETER") workin
     if (note.isNotEmpty()) Text(note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (list.isNotEmpty()) {
         if (netLabel.isNotEmpty()) Text("الحالة على $netLabel", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        list.forEach { e -> Text("$e · ${states[e] ?: "…"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        list.forEach { e -> val st = states[e] ?: "…"
+            StateLine(e, st, when { st.startsWith("يعمل") -> com.redteam.snitunnel.ui.components.Dot.OK; st.startsWith("مستبعد") -> com.redteam.snitunnel.ui.components.Dot.BAD; st.startsWith("نجح") -> com.redteam.snitunnel.ui.components.Dot.WARN; else -> com.redteam.snitunnel.ui.components.Dot.OFF }) }
     }
 }
 
@@ -707,9 +699,9 @@ internal fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
     }) {
         if (running) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp)); Text("Scanning ${ports.size} ports…")
+            Spacer(Modifier.width(8.dp)); Text("جارٍ فحص ${ports.size} منافذ…")
         } else {
-            Icon(Icons.Filled.SettingsEthernet, null); Spacer(Modifier.width(8.dp)); Text("Scan Ports (${ports.size})")
+            Icon(Icons.Outlined.SettingsEthernet, null); Spacer(Modifier.width(8.dp)); Text("افحص المنافذ (${ports.size})")
         }
     }
     results?.let { list ->
@@ -721,7 +713,7 @@ internal fun PortScan(p: ServerProfile, onPick: (Int) -> Unit) {
                 Modifier.fillMaxWidth().clickable(enabled = r.ok) { onPick(port) }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(if (p.vPort == port) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null,
+                Icon(if (p.vPort == port) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null,
                     tint = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.width(10.dp))
                 Text("$port", Modifier.weight(1f), color = if (r.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
@@ -748,13 +740,13 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
     val scan = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { res ->
         res.contents?.let { fromText(it) }
     }
-    SectionCard("إعداد سريع", Icons.Filled.AutoAwesome, subtitle = "ابدأ من رابط أو اختر نوع الاتصال") {
+    SectionCard("إعداد سريع", Icons.Outlined.AutoAwesome, subtitle = "ابدأ من رابط أو اختر نوع الاتصال") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionTile("لصق رابط", Icons.Filled.ContentPaste, Modifier.weight(1f)) {
+            ActionTile("لصق رابط", Icons.Outlined.ContentPaste, Modifier.weight(1f)) {
                 val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 fromText(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty())
             }
-            ActionTile("مسح رمز QR", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) {
+            ActionTile("مسح رمز QR", Icons.Outlined.QrCodeScanner, Modifier.weight(1f)) {
                 scan.launch(com.journeyapps.barcodescanner.ScanOptions().setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
                     .setBeepEnabled(false).setOrientationLocked(false))
             }
@@ -779,9 +771,9 @@ private fun QuickSetup(p: ServerProfile, onSet: (ServerProfile) -> Unit) {
             }
         )
         presets.forEach { (title, desc, make) ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onSet(make()); msg = "اخترت $title — راجع الحقول بالأسفل." }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onSet(make()); msg = "اخترت $title — راجع الحقول بالأسفل." }
                 .padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, fontWeight = FontWeight.Medium)
@@ -818,9 +810,9 @@ internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWo
     }) {
         if (running) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp)); Text("Scanning $total addresses…")
+            Spacer(Modifier.width(8.dp)); Text("جارٍ فحص $total عنوان…")
         } else {
-            Icon(Icons.Filled.Radar, null); Spacer(Modifier.width(8.dp)); Text("Scan Addresses ($total)")
+            Icon(Icons.Outlined.Radar, null); Spacer(Modifier.width(8.dp)); Text("افحص العناوين ($total)")
         }
     }
     results?.let { list ->
@@ -835,7 +827,7 @@ internal fun AddressScan(p: ServerProfile, onPick: (ServerProfile) -> Unit, onWo
                 }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(if (selected) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null,
+                Icon(if (selected) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null,
                     tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(host, Modifier.weight(1f))
@@ -863,18 +855,18 @@ private fun TestButton(p: ServerProfile) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             Spacer(Modifier.width(8.dp)); Text("جارٍ الاختبار…")
         } else {
-            Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("اختبار الخادم")
+            Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("اختبار الخادم")
         }
     }
     result?.let { r ->
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (r.ok) "Online · ${r.totalMs} ms" else "فشل",
                     style = MaterialTheme.typography.titleSmall,
                     color = if (r.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
                 r.steps.forEach { st ->
                     Row(verticalAlignment = Alignment.Top) {
-                        Icon(if (st.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, Modifier.size(16.dp),
+                        Icon(if (st.ok) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null, Modifier.size(16.dp),
                             tint = if (st.ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp))
                         Text(st.text, fontSize = 13.sp)
@@ -884,3 +876,14 @@ private fun TestButton(p: ServerProfile) {
         }
     }
 }
+
+/** 2.99.93 (#173): اسم أو عنوان، وتحته حالته على الشبكة الحالية، وجنبه نقطة الحالة */
+@Composable
+private fun StateLine(name: String, state: String, dot: com.redteam.snitunnel.ui.components.Dot) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        com.redteam.snitunnel.ui.components.StatusDot(dot)
+        Column(Modifier.weight(1f)) {
+            Text("\u2066$name\u2069", style = com.redteam.snitunnel.ui.theme.MonoStyle, fontSize = 15.sp)
+            Text(state, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }

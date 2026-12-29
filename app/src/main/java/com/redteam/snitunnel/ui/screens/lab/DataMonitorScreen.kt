@@ -17,7 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -112,7 +112,7 @@ fun DataMonitorScreen(onBack: () -> Unit) {
 
     LabScaffold("مراقب البيانات", onBack) {
         if (!granted) {
-            SectionCard("صلاحية مطلوبة", Icons.Filled.Lock) {
+            SectionCard("صلاحية مطلوبة", Icons.Outlined.Lock) {
                 Text("لمعرفة استهلاك كل تطبيق يحتاج SNI Tunnel إذن «الوصول إلى بيانات الاستخدام». " +
                     "افتح الإعدادات وفعّل SNI Tunnel ثم ارجع.", fontSize = 13.sp)
                 Button(onClick = {
@@ -147,12 +147,12 @@ fun DataMonitorScreen(onBack: () -> Unit) {
                     val bmp = remember(a.pkg) { a.icon?.let { d -> runCatching {
                         val b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
                         val c = android.graphics.Canvas(b); d.setBounds(0, 0, 64, 64); d.draw(c); b.asImageBitmap() }.getOrNull() } }
-                    if (bmp != null) Image(bmp, null, Modifier.size(32.dp)) else Icon(Icons.Filled.Android, null, Modifier.size(32.dp))
+                    if (bmp != null) Image(bmp, null, Modifier.size(32.dp)) else Icon(Icons.Outlined.Android, null, Modifier.size(32.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(a.label, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                            if (a.inTunnel && mobile) { Spacer(Modifier.width(6.dp)); Icon(Icons.Filled.Lock, "via tunnel", Modifier.size(12.dp), tint = BrandPrimary) }
+                            if (a.inTunnel && mobile) { Spacer(Modifier.width(6.dp)); Icon(Icons.Outlined.Lock, "via tunnel", Modifier.size(12.dp), tint = BrandPrimary) }
                         }
                         LinearProgressIndicator(progress = { if (total > 0) (a.bytes.toFloat() / total) else 0f }, Modifier.fillMaxWidth().padding(top = 4.dp))
                     }

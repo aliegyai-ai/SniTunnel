@@ -13,8 +13,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,17 +55,17 @@ fun SigButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boole
 
 @Composable
 fun SigOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = ButtonShape,
-                      colors: ButtonColors = ButtonDefaults.outlinedButtonColors(), border: BorderStroke? = BorderStroke(2.dp, if (enabled) SigLime else SigLimeDim),
+                      colors: ButtonColors = ButtonDefaults.outlinedButtonColors(), border: BorderStroke? = BorderStroke(2.dp, if (enabled) MaterialTheme.colorScheme.primary else SigLimeDim),
                       contentPadding: PaddingValues = PadH, content: @Composable RowScope.() -> Unit) =
     OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled, shape, colors, null, border, contentPadding, content = content)
 
 /** اختيار من كذا اختيار: المختار زيتوني */
 @Composable
 fun SigChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = ButtonShape
     val ink = when { selected -> SigOnLime; enabled -> SigText; else -> SigMuted }
     Box(modifier.widthIn(min = 50.dp).heightIn(min = 42.dp).clip(shape)
-        .background(if (selected) SigLime.copy(alpha = if (enabled) 1f else 0.6f) else Color.Transparent)
+        .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.6f) else Color.Transparent)
         .border(1.dp, if (selected) Color.Transparent else SigLine, shape)
         .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 13.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(LocalContentColor provides ink) { ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, color = ink)) { label() } }
@@ -73,14 +75,15 @@ fun SigChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Uni
 @Composable
 fun SigPlainCard(modifier: Modifier = Modifier, shape: Shape = CardShape, colors: CardColors = CardDefaults.cardColors(containerColor = SigSurface, contentColor = SigText),
                  border: BorderStroke? = null, content: @Composable ColumnScope.() -> Unit) =
-    Card(modifier = modifier, shape = shape, colors = colors, border = border, content = content)
+    Card(modifier = modifier.cardLift(shape), shape = shape, colors = colors, border = border, content = content)
 
 // ---------- قسم وسطوره ----------
 
 /** عنوان قسم فوق كارته، و[info] ورا ⓘ */
 @Composable
-fun GroupTitle(title: String, info: String? = null, subtitle: String? = null) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+fun GroupTitle(title: String, info: String? = null, subtitle: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        icon?.let { SectionBadge(it) }
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = SigText)
             subtitle?.let { Text(it, fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted) }
@@ -90,10 +93,10 @@ fun GroupTitle(title: String, info: String? = null, subtitle: String? = null) =
 
 /** مجموعة سطور: كل سطر بيرسم خط فوقه، والأول بيتقص مع حافة الكارت */
 @Composable
-fun SetGroup(title: String, info: String? = null, content: @Composable ColumnScope.() -> Unit) =
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (title.isNotBlank()) GroupTitle(title, info)
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(SigSurface)) { Column(Modifier.offset(y = (-1).dp), content = content) }
+fun SetGroup(title: String, info: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, content: @Composable ColumnScope.() -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (title.isNotBlank()) GroupTitle(title, info, icon = icon)
+        Column(Modifier.fillMaxWidth().cardLift().clip(CardShape).background(SigSurface)) { Column(Modifier.offset(y = (-1).dp), content = content) }
     }
 
 private fun Modifier.topLine() = drawBehind { drawLine(SigLimeDim, Offset(0f, 0.5.dp.toPx()), Offset(size.width, 0.5.dp.toPx()), 1.dp.toPx()) }
@@ -121,7 +124,7 @@ fun SetSwitch(title: String, checked: Boolean, sub: String? = null, onChange: (B
 @Composable
 fun SetLink(title: String, sub: String? = null, bad: Boolean = false, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().topLine().clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { SetText(title, sub, if (bad) BrandError else SigMuted); Text("›", fontSize = 22.sp, color = SigMuted) }
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { SetText(title, sub, if (bad) BrandError else SigMuted); Icon(Icons.Outlined.ChevronLeft, null, tint = if (bad) BrandError else SigMuted) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -140,7 +143,7 @@ fun SetPick(title: String, value: String, options: List<Opt>, custom: Boolean = 
     Row(Modifier.fillMaxWidth().topLine().clickable(role = Role.Button) { open = true }.semantics { stateDescription = shown }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SetText(title, ltrIfPlain(shown), SigLime)
-        Icon(Icons.Filled.ExpandMore, null, tint = SigMuted)
+        Icon(Icons.Outlined.ExpandMore, null, tint = SigMuted)
     }
     if (open) PickOne(title, value, options, custom, keyboard, valid, { open = false }) { open = false; onChange(it) }
 }
@@ -167,15 +170,15 @@ private fun PickOne(title: String, value: String, options: List<Opt>, custom: Bo
 /** سطر اختيار جوه ورقة */
 @Composable
 fun PickLine(title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(if (selected) SigLimeDim else SigSurface).border(if (selected) 2.dp else 1.dp, if (selected) SigLime else SigLine, shape)
+    val shape = ButtonShape
+    Row(Modifier.fillMaxWidth().clip(shape).background(if (selected) MaterialTheme.colorScheme.primaryContainer else SigSurface).border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else SigLine, shape)
         .selectable(selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(ltrIfPlain(title), fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
             if (!sub.isNullOrBlank()) Text(ltrIfPlain(sub), fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted)
         }
-        if (selected) Text("✓", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = SigLime)
+        if (selected) Icon(Icons.Outlined.CheckCircle, "مختار", tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -186,7 +189,7 @@ fun FoldRow(title: String, sub: String?, open: Boolean, modifier: Modifier = Mod
         .semantics { stateDescription = if (open) "مفتوح" else "مغلق" }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SetText(title, sub, SigMuted)
-        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = SigMuted)
+        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = SigMuted)
     }
 
 /** صفحة أداة لسه مالهاش نتيجة: حرباية وجملة بدل فراغ */

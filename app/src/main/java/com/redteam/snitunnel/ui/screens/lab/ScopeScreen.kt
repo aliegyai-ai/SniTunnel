@@ -118,10 +118,10 @@ fun ScopeScreen(onBack: () -> Unit) {
             for (r in rows) {
                 val (label, color, _) = interpret(r.code)
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.domain, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    r.ms?.let { Text("\u2066$it ms\u2069", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(r.domain, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    r.ms?.let { Text("\u2066$it ms\u2069", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 10.dp)) }
-                    Text(label + if (r.retried) " ↻" else "", color = color, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                    Text(label + if (r.retried) " ↻" else "", color = color, fontWeight = FontWeight.Medium, fontSize = 13.sp)
                 }
                 HorizontalDivider(thickness = 0.5.dp)
             }

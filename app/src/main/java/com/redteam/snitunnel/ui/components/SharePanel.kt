@@ -41,7 +41,7 @@ fun SharePanel(on: Boolean, wifiToo: Boolean, connected: Boolean, s: TunnelShare
         }
         if (on) {
             val addrs = (s.hotspot + if (wifiToo) s.wifi else emptyList()).filter { it in s.addrs }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Night).padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
                     s.error.isNotBlank() -> Lead("المشاركة متوقفة", s.error)
                     !connected -> Lead("اتصل أولاً", "المشاركة تبدأ وحدها عندما يتصل النفق.")
@@ -80,7 +80,7 @@ private fun Lead(title: String, about: String) = Column {
 
 @Composable
 private fun GoldButton(text: String, go: () -> Unit) =
-    Button(onClick = go, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = SigText)) {
+    Button(onClick = go, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = SigText)) {
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 
@@ -88,7 +88,7 @@ private fun GoldButton(text: String, go: () -> Unit) =
 @Composable
 private fun Pair2(name: String, value: String, copy: () -> Unit) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NightTrack).clickable(role = Role.Button, onClickLabel = "انسخ", onClick = copy).heightIn(min = 56.dp).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(name, fontSize = 14.sp, color = SigLimeDim, modifier = Modifier.weight(1f))
         Text(value, style = MonoStyle.copy(textDirection = TextDirection.Ltr), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = NightText, maxLines = 1)
     }
@@ -96,7 +96,7 @@ private fun Pair2(name: String, value: String, copy: () -> Unit) =
 @Composable
 private fun HowTo(addr: String) {
     var open by remember { mutableIntStateOf(-1) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("كيف أكتبه في الجهاز الآخر؟", fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HOW.forEachIndexed { i, (n, _) ->
@@ -122,7 +122,7 @@ fun NumberPanel(nums: List<CellNumber.Num>, now: String?, ago: (Long) -> String)
     val v = remember(nums) { CellNumber.verdict(nums) }
     val cur = nums.firstOrNull { it.head == now }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Night).padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (now != null) "رقمك الآن يبدأ بـ" else "رقمك الآن", fontSize = 14.sp, color = SigLimeDim)
             Text(now ?: "لست على بيانات الجوال", style = if (now != null) MonoStyle.copy(textDirection = TextDirection.Ltr) else big(26), fontSize = if (now != null) 34.sp else 26.sp, fontWeight = FontWeight.Bold, color = NightText)
             Text(when {
@@ -133,7 +133,7 @@ fun NumberPanel(nums: List<CellNumber.Num>, now: String?, ago: (Long) -> String)
                 else -> "رقم جديد، لم يُجرَّب بعد."
             }, fontSize = 15.sp, lineHeight = 23.sp, color = Gold)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(when (v.say) { CellNumber.Say.MORE -> "لا يكفي بعد للحكم"; CellNumber.Say.SAME -> "الرقم لا يفرق"; CellNumber.Say.MATTERS -> "الرقم يفرق" }, style = big(26))
             Text(when (v.say) {
                 CellNumber.Say.MORE -> "يُسجَّل رقمك وحده مع كل اتصال ينجح أو يفشل على بيانات الجوال. يلزم رقمان على الأقل، وكل منهما ${CellNumber.ENOUGH} محاولات. الجاهز الآن: ${v.ready}."
@@ -143,8 +143,8 @@ fun NumberPanel(nums: List<CellNumber.Num>, now: String?, ago: (Long) -> String)
         }
         if (nums.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             nums.forEach { n ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(n.head, style = MonoStyle.copy(textDirection = TextDirection.Ltr), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         if (n.head == now) Text("الآن", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SigOnLime, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(SigLime).padding(horizontal = 8.dp))
                         Spacer(Modifier.weight(1f))

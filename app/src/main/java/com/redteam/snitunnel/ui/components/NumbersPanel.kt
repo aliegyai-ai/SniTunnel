@@ -52,8 +52,8 @@ private fun grouped(n: Int) = "%,d".format(java.util.Locale.US, n)
 internal fun GroupsCard(circles: List<NumberHunt.Circle>, rows: List<NumberHunt.Row>, center: String = "") {
     if (rows.isEmpty()) return
     var all by rememberSaveable { mutableStateOf(false) }
-    val shape = RoundedCornerShape(18.dp); val few = 6
-    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val shape = RoundedCornerShape(20.dp); val few = 6
+    Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("أين يبحث؟", fontSize = 17.sp, fontWeight = FontWeight.Bold)
         if (center.isNotBlank()) Text("حول ${ltr(center)}", fontSize = 13.sp, color = SigMuted)
         circles.forEach { c ->
@@ -89,10 +89,10 @@ fun PacerCard() {
     val ctx = LocalContext.current
     val u by UploadPacer.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { UploadPacer.load(ctx) }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(SigSurface).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(u.on, role = Role.Switch) { UploadPacer.setEnabled(ctx, it) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("منظّم الرفع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("يمرّر رفع التطبيقات بانتظام على الواي فاي حتى لا يبطئ التنزيل. لا يوقف أي تطبيق.", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted)
             }

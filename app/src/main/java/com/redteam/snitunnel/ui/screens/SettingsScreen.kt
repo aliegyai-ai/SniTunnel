@@ -6,7 +6,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,12 +38,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
     val ctx = LocalContext.current
     var advanced by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(topBar = {
-        TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text("الإعدادات") }, navigationIcon = {
-            onBack?.let { b -> IconButton(onClick = b) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } }
-        })
-    }) { pad ->
+    com.redteam.snitunnel.ui.components.ProvideTint(com.redteam.snitunnel.ui.screens.lab.PageTint.of("الإعدادات")) {
+    Scaffold { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            com.redteam.snitunnel.ui.components.CamoBand("الإعدادات", onBack, subtitle = "SNI Tunnel v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}")
             ConnectGroup()
             SpeedGroup()
             AppsGroup(onOpenApps, onOpenCamo)
@@ -50,10 +49,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
             FoldRow("متقدم", "الشبكة، والتجارب، وتقنيات TLS", advanced) { advanced = !advanced }
             if (advanced) { NetGroup(); LabGroup(); TlsGroup(); ResetMemory() }
             // 2.87: رقم النسخة هنا (اتشال من الرئيسية)
-            Text("SNI Tunnel  v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}", style = MonoStyle, fontSize = 13.sp, color = SigMuted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             // 2.99.90 (#170): حالة تطوير المكوّنات اتنقلت من المختبر لهنا (صفحة معلومات، مش أداة)
             TextButton(onClick = onOpenRde, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("حالة تطوير المكوّنات", fontSize = 13.sp) }
         }
+    }
     }
 }
 
@@ -64,7 +63,7 @@ private fun ConnectGroup() {
     var fb by remember { mutableStateOf(s.autoFallback) }
     var hunt by remember { mutableStateOf(s.autoHunt) }
     var boot by remember { mutableStateOf(s.connectOnBoot) }
-    SetGroup("الاتصال", "التبديل التلقائي: إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية. ولا يعمل هذا الإعداد عندما تثبّت طريقاً واحداً من زر «تغيير» في شاشة الاتصال.\n\n" +
+    SetGroup("الاتصال", icon = Icons.Outlined.Lan, info = "التبديل التلقائي: إذا فشل الخادم المختار، يجرّب التطبيق أنجح خادمين على الشبكة الحالية. ولا يعمل هذا الإعداد عندما تثبّت طريقاً واحداً من زر «تغيير» في شاشة الاتصال.\n\n" +
         "الاستكشاف التلقائي: إذا فشل الاتصال أو انقطع ولم يرجع، يبحث مستكشف المسارات تلقائياً عن عنوان ومنفذ وطريقة تعمل على الشبكة الحالية (حد ${com.redteam.snitunnel.net.HuntRings.DAY_BUDGET / (1024 * 1024)} ميغابايت في اليوم لكل شبكة). على الواي فاي يبحث عن أسرع طريق.\n\n" +
         "الاتصال عند تشغيل الهاتف: يتصل تلقائياً بالخادم النشط. يمكنك أيضاً إضافة زر SNI Tunnel إلى الإعدادات السريعة، أو الضغط مطولاً على أيقونة التطبيق للاتصال بلمسة واحدة.") {
         SetSwitch("التبديل التلقائي", fb, "ينتقل إلى طريق آخر إذا فشل الحالي") { fb = it; s.autoFallback = it }
@@ -82,7 +81,7 @@ private fun SpeedGroup() {
     var cellOnly by remember { mutableStateOf(SpeedLimit.cellOnly(ctx)) }
     var saver by remember { mutableStateOf(CfSaver.enabled(ctx)) }
     val netKey = remember { com.redteam.snitunnel.NetworkMemory.current(ctx).first }
-    SetGroup("السرعة والباقة", "حد السرعة: يحدّ سرعة الإنترنت التي يمر بها التطبيق إلى باقي تطبيقات الهاتف، للتطبيقات كلها معاً. الفيديو (يوتيوب وفيسبوك) يخفض جودته تلقائياً حين تقل السرعة، فيستهلك باقة أقل، ويبقى الاستهلاك هادئاً. أما تنزيل ملف فحجمه لا يتغير، لكنه يأخذ وقتاً أطول.\n\n" +
+    SetGroup("السرعة والباقة", icon = Icons.Outlined.Speed, info = "حد السرعة: يحدّ سرعة الإنترنت التي يمر بها التطبيق إلى باقي تطبيقات الهاتف، للتطبيقات كلها معاً. الفيديو (يوتيوب وفيسبوك) يخفض جودته تلقائياً حين تقل السرعة، فيستهلك باقة أقل، ويبقى الاستهلاك هادئاً. أما تنزيل ملف فحجمه لا يتغير، لكنه يأخذ وقتاً أطول.\n\n" +
         "يعمل فوراً ومن دون قطع الاتصال مع طرق VLESS وTrojan وVMess وShadowsocks 2022 وReality وSSH. Hysteria2: من الاتصال التالي (وأقل حد له 0.53 ميغابت/ث). AmneziaWG: لا يمكن تحديد سرعته. مستكشف المسارات وأدوات القياس لا يتأثرون بالحد.\n\n" +
         "توفير Cloudflare: على بيانات الجوال فقط، ولطرق Cloudflare عبر TCP. يتعلّم حدّ كل عنوان ومدة إغلاقه مما يحدث فعلاً، ويوزّع الاستهلاك بين العناوين وينتقل قبل أن تنفد الحصة، ويحدّد السرعة تلقائياً " +
         "(↓ ${SpeedLimit.chip(CfPolicy.FLOOR_KBPS)}–${SpeedLimit.chip(CfPolicy.CEIL_KBPS)} · ↑ ${SpeedLimit.chip(CfPolicy.UP_KBPS)} ميغابت/ث، أو حدّك إن كان أقل) بحيث لا ينفد الاحتياطي، ويقدّم الرسائل والتصفح على الفيديو والتحميل. التفاصيل في «المختبر ← مسارات Cloudflare».\n\n" +
@@ -109,7 +108,7 @@ private fun AppsGroup(onOpenApps: () -> Unit, onOpenCamo: () -> Unit) {
     var ads by remember { mutableStateOf(AdBlock.mode().key) }
     var mode by remember { mutableStateOf(s.perAppMode) }
     val out = remember { val t = CamoApps.type(ctx); s.bypassApps(t).size }
-    SetGroup("التطبيقات والإعلانات", "حاجب الإعلانات: يغلق طلبات شبكات الإعلانات المعروفة داخل النفق قبل أن تخرج، فيوفّر البيانات ولا يعتمد على DNS. " +
+    SetGroup("التطبيقات والإعلانات", icon = Icons.Outlined.Apps, info = "حاجب الإعلانات: يغلق طلبات شبكات الإعلانات المعروفة داخل النفق قبل أن تخرج، فيوفّر البيانات ولا يعتمد على DNS. " +
         "يعمل مع VLESS وTrojan وShadowsocks وHysteria2 (محرّك Xray). لا يزيل إعلانات فيديو يوتيوب لأنها تأتي من خوادم الفيديو نفسها.\n\n" +
         "التطبيقات التي تمر من النفق: كلها، أو المحددة فقط، أو كلها ما عدا المحددة. تُطبَّق التغييرات عند الاتصال التالي.\n\n" +
         "خارج التمويه: تطبيقات تخرج من النفق بعنوانك الحقيقي، ولكل شبكة قائمتها.") {
@@ -131,7 +130,7 @@ private fun CareGroup(onOpenHealth: () -> Unit, onOpenProfiles: () -> Unit) {
     val s = remember { AppSettings(ctx) }
     val batteryOk = remember { ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
     var confirm by remember { mutableStateOf(s.confirmDelete) }
-    SetGroup("النسخ والصحة", "النسخ الاحتياطي: ملف واحد فيه كل الخوادم وطرق الاتصال والإعدادات وذاكرة الشبكات. احتفظ به خارج الهاتف. الاستيراد يدمج ولا يحذف: الموجود يتحدّث والجديد يُضاف.\n\n" +
+    SetGroup("النسخ والصحة", icon = Icons.Outlined.Backup, info = "النسخ الاحتياطي: ملف واحد فيه كل الخوادم وطرق الاتصال والإعدادات وذاكرة الشبكات. احتفظ به خارج الهاتف. الاستيراد يدمج ولا يحذف: الموجود يتحدّث والجديد يُضاف.\n\n" +
         "صحة التطبيق: تفحص إعدادات الهاتف التي توقف الاتصال والشاشة مغلقة (البطارية، وVPN الدائم، والخلفية)، وتفتح لك مكان كل إعداد.") {
         BackupBlock()
         // 2.99.59 (problems.md #120): زر البطارية بقى جوه «صحة التطبيق» مع باقي الإعدادات اللي بتقفل الاتصال
@@ -152,7 +151,7 @@ private fun NetGroup() {
     var lite by remember { mutableStateOf(s.liteMode) }
     var v6 by remember { mutableStateOf(s.blockIpv6) }
     var lan by remember { mutableStateOf(s.bypassLan) }
-    SetGroup("الشبكة", "MTU: القيمة 1400 مناسبة لمعظم الشبكات. إذا توقفت بعض الصفحات عن التحميل فجرّب 1300.\n\n" +
+    SetGroup("الشبكة", icon = Icons.Outlined.Router, info = "MTU: القيمة 1400 مناسبة لمعظم الشبكات. إذا توقفت بعض الصفحات عن التحميل فجرّب 1300.\n\n" +
         "خادم DNS داخل النفق: «تلقائي» يختاره حسب البروتوكول. AdGuard يحجب الإعلانات.\n\n" +
         "الوضع الخفيف: يمنع QUIC ويستخدم DNS يحجب الإعلانات لتوفير سعة الأنفاق الضيقة.\n\n" +
         "حظر IPv6: يمنع تسرّب الاتصالات خارج النفق عبر IPv6.\n\n" +
@@ -179,7 +178,7 @@ private fun LabGroup() {
     var long by remember { mutableStateOf(HyQuic.longIdle) }
     var keeper by remember { mutableStateOf(s.keeperOn) }
     var awake by remember { mutableStateOf(s.keepAwake) }
-    SetGroup("التجارب", "عقل مستكشف المسارات: يرتّب مستكشف المسارات التركيبات باحتمال نجاح كل مرحلة (الوصول، ثم الاسم، ثم النفق، ثم الثبات) مقسوماً على تكلفتها، ويتعلّم من كل محاولة على كل شبكة، ويوقف الجولة مبكراً إن لم يبقَ فيها ما يستحق استهلاك البيانات. عند إيقافه يعود الترتيب القديم ويستمر العقل في التعلّم دون أن يتحكم.\n\n" +
+    SetGroup("التجارب", icon = Icons.Outlined.Science, info = "عقل مستكشف المسارات: يرتّب مستكشف المسارات التركيبات باحتمال نجاح كل مرحلة (الوصول، ثم الاسم، ثم النفق، ثم الثبات) مقسوماً على تكلفتها، ويتعلّم من كل محاولة على كل شبكة، ويوقف الجولة مبكراً إن لم يبقَ فيها ما يستحق استهلاك البيانات. عند إيقافه يعود الترتيب القديم ويستمر العقل في التعلّم دون أن يتحكم.\n\n" +
         "متعدد العناوين: يوزّع اتصالات VLESS وTrojan وVMess على 3 عناوين Cloudflare بدل عنوان واحد، ويستبعد العنوان المتعطّل تلقائياً. جرّبه وقارن السرعة.\n\n" +
         "Hysteria2 بشكل Chrome: يجعل اتصال Hysteria2 يشبه اتصال متصفح Chrome، وهو الوضع الافتراضي. أوقفه للتجربة إذا كان الاتصال ينقطع كل بضع دقائق. إذا كنت متصلاً بـ Hysteria2 يُعاد الاتصال تلقائياً لتطبيق التغيير.\n\n" +
         "مهلة أطول لـ Hysteria2: يبقي اتصال Hysteria2 حياً حتى دقيقتين أثناء نوم الهاتف بدلاً من 30 ثانية، فلا تنقطع الاتصالات المفتوحة ولا تتأخر الإشعارات. يتطلب ضبط الخادم على 120 ثانية. أوقفه إذا توقف Hysteria2 عن الاتصال على شبكتك.\n\n" +
@@ -207,7 +206,7 @@ private fun TlsGroup() {
     var mixedAll by remember { mutableStateOf(T.mixedSniAll) }
     val lenOk = T.validRange(length); val intOk = T.validRange(interval)
     fun save() { if (T.validRange(length) && T.validRange(interval)) T.save(ctx, packets, length.trim(), interval.trim(), mixedAll) }
-    SetGroup("تقنيات TLS", "إعدادات Fragment تنطبق على أي طريقة TLS مفعّل فيها Fragment. يجرّب مستكشف المسارات Fragment والحروف المختلطة وبصمة TLS مختلفة تلقائياً إن انقطعت المصافحة.\n\n" +
+    SetGroup("تقنيات TLS", icon = Icons.Outlined.Lock, info = "إعدادات Fragment تنطبق على أي طريقة TLS مفعّل فيها Fragment. يجرّب مستكشف المسارات Fragment والحروف المختلطة وبصمة TLS مختلفة تلقائياً إن انقطعت المصافحة.\n\n" +
         "طول التجزئة وفاصلها: رقم أو مدى، مثل 10-30 أو 100-200 (بايت)، و2-8 أو 10-20 (ms).\n\n" +
         "SNI بحروف مختلطة للجميع: كل طرق Xray التي تستخدم TLS تكتب اسم الموقع بحروف مختلطة.\n\n" +
         "Xray لا يدعم Padding لأول حزمة TLS؛ البديل: تغيير بصمة TLS (Fingerprint) من إعداد الطريقة — ومستكشف المسارات يجرّبها.") {

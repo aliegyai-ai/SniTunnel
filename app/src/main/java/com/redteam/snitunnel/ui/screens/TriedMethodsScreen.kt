@@ -4,7 +4,7 @@ import com.redteam.snitunnel.ui.components.SigButton as Button
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,7 +57,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}, onOpenWays: 
 
     LabScaffold("خادمي", onBack, info = "يدخل التطبيق إلى خادمك ويقرأ الطرق المثبّتة عليه، ثم يضيفها أو يحدّثها هنا. يعمل مباشرة، وإن كان الدخول المباشر محجوباً يمرّ عبر طرق SSH المحفوظة.") {
         // ── خادمي ──
-        SectionCard("خادمي", Icons.Filled.Dns,
+        SectionCard("خادمي", Icons.Outlined.Dns,
             subtitle = if (my.paired) "مربوط · ${maskIp(my.ip)}" else "اربط خادمك مرة واحدة لتُجلب الطرق منه تلقائياً") {
             if (!my.paired) PairForm(busy, keyMode = authRefused) { ip, user, pass -> runTask { cb -> MyServer.pair(ctx, ip, user, pass, cb) } }
             else {
@@ -67,7 +67,7 @@ fun TriedMethodsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}, onOpenWays: 
                 if (my.note.isNotBlank()) Hint(my.note)
                 Button(onClick = { runTask { cb -> MyServer.fetch(ctx, cb) } }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                     Text("اجلب الطرق من الخادم")
                 }
                 TextButton(onClick = { askUnpair = true }, enabled = !busy) { Text("إلغاء الربط", color = BrandError) }
@@ -102,11 +102,11 @@ fun TriedMethodsScreen(onBack: () -> Unit, onHunt: () -> Unit = {}, onOpenWays: 
 private fun Go(title: String, about: String, open: () -> Unit) =
     SigCard(Modifier.fillMaxWidth(), onClick = open) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(about, fontSize = 13.sp, color = SigMuted)
             }
-            Icon(Icons.Filled.ChevronLeft, null, tint = SigLime)
+            Icon(Icons.Outlined.ChevronLeft, null, tint = SigLime)
         }
     }
 
@@ -125,7 +125,7 @@ private fun PairForm(busy: Boolean, keyMode: Boolean, onPair: (String, String, S
     if (!keyMode) Hint("تُستخدم كلمة المرور مرة واحدة فقط: يثبّت التطبيق مفتاحاً خاصاً به على الخادم ثم يدخل به دون كلمة مرور. يُفضَّل الربط على شبكة Wi-Fi، لأن بعض شبكات الهاتف تحجب الدخول المباشر للخادم.")
     Button(onClick = { onPair(ip, user, pass) }, enabled = !busy && okIp && user.isNotBlank() && (keyMode || pass.isNotBlank()),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Icon(if (keyMode) Icons.Filled.Refresh else Icons.Filled.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+        Icon(if (keyMode) Icons.Outlined.Refresh else Icons.Outlined.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
         Text(if (keyMode) "حاول مرة أخرى" else "اربط خادمي")
     }
 }
@@ -147,7 +147,7 @@ private fun KeyCommandBox() {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(cmd))
                 Toast.makeText(ctx, "نُسخ أمر الربط.", Toast.LENGTH_SHORT).show()
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                 Text("انسخ أمر الربط")
             }
             Hint("الأمر يضيف مفتاح التطبيق العام فقط، ولا يغيّر كلمة المرور ولا إعدادات الخادم. يبقى الخادم مغلقاً أمام الدخول بكلمات المرور.")

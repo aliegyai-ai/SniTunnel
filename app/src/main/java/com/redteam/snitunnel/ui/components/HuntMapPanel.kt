@@ -50,7 +50,7 @@ private val StopRed = Color(0xFFF0A48C)
 /** [links] = أفعال تانية تحت الزرار الأساسي، بخط تحتها */
 @Composable
 fun HuntBoard(top: String, name: String, host: String, count: String, button: String, stop: Boolean, enabled: Boolean, go: () -> Unit, links: List<Pair<String, () -> Unit>> = emptyList()) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Night).padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Night).padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column {
             Text(top, fontSize = 14.sp, lineHeight = 21.sp, color = SigLimeDim)
             Text(name, style = big(28), color = NightText, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -59,7 +59,7 @@ fun HuntBoard(top: String, name: String, host: String, count: String, button: St
                 if (count.isNotBlank()) Text(ltr(count), style = MonoStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Gold, maxLines = 1)
             }
         }
-        Button(onClick = go, enabled = enabled, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        Button(onClick = go, enabled = enabled, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             colors = ButtonDefaults.buttonColors(containerColor = if (stop) StopRed else Gold, contentColor = SigText, disabledContainerColor = NightTrack, disabledContentColor = SigLimeDim)) {
             Text(button, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
@@ -68,14 +68,14 @@ fun HuntBoard(top: String, name: String, host: String, count: String, button: St
 
 @Composable
 private fun NightLink(text: String, go: () -> Unit) =
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = go), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = go), contentAlignment = Alignment.Center) {
         Text(text, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline, textAlign = TextAlign.Center, color = NightText)
     }
 
 /** «وُجد …»: اتحفظ بأنهي اسم وعلى أنهي رف في «طرقي» */
 @Composable
 fun FoundNote(name: String, shelf: String, open: () -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(FoundCard).clickable(role = Role.Button, onClick = open).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(FoundCard).clickable(role = Role.Button, onClick = open).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("وُجد \u2068$name\u2069", fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = SigText)
         Text("حُفظ في «طرقي»، على رف $shelf. اضغط لرؤيته.", fontSize = 14.sp, lineHeight = 22.sp, color = SigText)
     }
@@ -108,7 +108,7 @@ private fun StopRow(s: HuntMap.Stop, n: Int, first: Boolean, last: Boolean, open
             if (s.st == HuntMap.St.HERE) ChameleonIcon(HereSkin, Modifier.size(70.dp, 47.dp).semantics { contentDescription = "البحث هنا" })
         }
         AnimatedVisibility(open) {
-            Column(Modifier.fillMaxWidth().padding(start = 66.dp, bottom = 12.dp).clip(RoundedCornerShape(16.dp)).background(SigSurface).padding(horizontal = 14.dp, vertical = 12.dp),
+            Column(Modifier.fillMaxWidth().padding(start = 66.dp, bottom = 12.dp).clip(RoundedCornerShape(14.dp)).background(SigSurface).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) { Hosts(s); extra() }
         }
     }
@@ -137,7 +137,7 @@ private const val MORE = 40
 private fun Hosts(s: HuntMap.Stop) {
     var shown by remember(s.id) { mutableIntStateOf(FIRST) }
     s.hosts.take(shown).forEach { h ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SiteText(h.name, 13, SigText, Modifier.weight(1f))
             val ok = h.res == HuntLog.Res.OK
             Text(when {
@@ -156,7 +156,7 @@ private fun Hosts(s: HuntMap.Stop) {
 /** زرار جوه المحطة المفتوحة */
 @Composable
 fun StopButton(text: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).border(2.dp, SigLime, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(text, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = SigLime, textAlign = TextAlign.Center)
     }

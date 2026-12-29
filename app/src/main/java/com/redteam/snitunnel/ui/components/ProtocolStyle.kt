@@ -1,7 +1,7 @@
 package com.redteam.snitunnel.ui.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.redteam.snitunnel.net.TestResult
@@ -15,19 +15,19 @@ data class ProtoStyle(val group: String, val short: String, val icon: ImageVecto
 val GROUP_ORDER = listOf("Xray", "SSH", "DNS", "Other", "Legacy")
 
 fun ProtocolType.style(): ProtoStyle = when {
-    this == ProtocolType.VLESS -> ProtoStyle("Xray", "VLESS", Icons.Filled.Bolt, com.redteam.snitunnel.ui.theme.Tone.Blue)
-    this == ProtocolType.VMESS -> ProtoStyle("Xray", "VMess", Icons.Filled.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal)
-    this == ProtocolType.VMESS -> ProtoStyle("Xray", "VMess", Icons.Filled.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal)
-    this == ProtocolType.TROJAN -> ProtoStyle("Xray", "Trojan", Icons.Filled.Shield, com.redteam.snitunnel.ui.theme.Tone.Rose)
-    this == ProtocolType.SMART -> ProtoStyle("Xray", "Auto", Icons.Filled.AutoAwesome, com.redteam.snitunnel.ui.theme.Tone.Plum)
-    sshMode != null -> ProtoStyle("SSH", "SSH", Icons.Filled.Terminal, com.redteam.snitunnel.ui.theme.Tone.Green)
-    this == ProtocolType.SSH_DNSTT -> ProtoStyle("DNS", "DNSTT", Icons.Filled.Public, com.redteam.snitunnel.ui.theme.Tone.Amber)
-    this == ProtocolType.HYSTERIA2 -> ProtoStyle("Other", "Hysteria2", Icons.Filled.Speed, com.redteam.snitunnel.ui.theme.Tone.Rust)
-    this == ProtocolType.AMNEZIAWG -> ProtoStyle("Other", "AmneziaWG", Icons.Filled.VpnLock, com.redteam.snitunnel.ui.theme.Tone.Magenta)
-    this == ProtocolType.TOR -> ProtoStyle("Other", "Tor", Icons.Filled.Public, com.redteam.snitunnel.ui.theme.Tone.Plum)
-    this == ProtocolType.GOOSE -> ProtoStyle("Other", "GooseRelay", Icons.Filled.Cloud, com.redteam.snitunnel.ui.theme.Tone.Sky)
-    this == ProtocolType.SHADOWSOCKS -> ProtoStyle("Xray", "Shadowsocks", Icons.Filled.Lock, com.redteam.snitunnel.ui.theme.Tone.Sea)
-    else -> ProtoStyle("Legacy", label.substringBefore(' '), Icons.Filled.History, com.redteam.snitunnel.ui.theme.Tone.Slate)
+    this == ProtocolType.VLESS -> ProtoStyle("Xray", "VLESS", Icons.Outlined.Bolt, com.redteam.snitunnel.ui.theme.Tone.Blue)
+    this == ProtocolType.VMESS -> ProtoStyle("Xray", "VMess", Icons.Outlined.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal)
+    this == ProtocolType.VMESS -> ProtoStyle("Xray", "VMess", Icons.Outlined.Hub, com.redteam.snitunnel.ui.theme.Tone.Teal)
+    this == ProtocolType.TROJAN -> ProtoStyle("Xray", "Trojan", Icons.Outlined.Shield, com.redteam.snitunnel.ui.theme.Tone.Rose)
+    this == ProtocolType.SMART -> ProtoStyle("Xray", "Auto", Icons.Outlined.AutoAwesome, com.redteam.snitunnel.ui.theme.Tone.Plum)
+    sshMode != null -> ProtoStyle("SSH", "SSH", Icons.Outlined.Terminal, com.redteam.snitunnel.ui.theme.Tone.Green)
+    this == ProtocolType.SSH_DNSTT -> ProtoStyle("DNS", "DNSTT", Icons.Outlined.Public, com.redteam.snitunnel.ui.theme.Tone.Amber)
+    this == ProtocolType.HYSTERIA2 -> ProtoStyle("Other", "Hysteria2", Icons.Outlined.Speed, com.redteam.snitunnel.ui.theme.Tone.Rust)
+    this == ProtocolType.AMNEZIAWG -> ProtoStyle("Other", "AmneziaWG", Icons.Outlined.VpnLock, com.redteam.snitunnel.ui.theme.Tone.Magenta)
+    this == ProtocolType.TOR -> ProtoStyle("Other", "Tor", Icons.Outlined.Public, com.redteam.snitunnel.ui.theme.Tone.Plum)
+    this == ProtocolType.GOOSE -> ProtoStyle("Other", "GooseRelay", Icons.Outlined.Cloud, com.redteam.snitunnel.ui.theme.Tone.Sky)
+    this == ProtocolType.SHADOWSOCKS -> ProtoStyle("Xray", "Shadowsocks", Icons.Outlined.Lock, com.redteam.snitunnel.ui.theme.Tone.Sea)
+    else -> ProtoStyle("Legacy", label.substringBefore(' '), Icons.Outlined.History, com.redteam.snitunnel.ui.theme.Tone.Slate)
 }
 
 /** العنوان الذي يظهر تحت اسم السيرفر */

@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -129,10 +129,10 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     }
 
     LabScaffold("لوحة الخادم", onBack, actions = {
-        if (shell != null) IconButton(onClick = { scope.launch { shell?.let { refreshServices(it) } } }) { Icon(Icons.Filled.Refresh, "تحديث") }
+        if (shell != null) IconButton(onClick = { scope.launch { shell?.let { refreshServices(it) } } }) { Icon(Icons.Outlined.Refresh, "تحديث") }
     }) {
         if (shell == null) {
-            SectionCard("اتصال", Icons.Filled.Dns, info = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare). إن فشل وكان التطبيق متصلاً، يدخل من داخل النفق تلقائياً، فيعمل حتى لو كان عنوان الخادم محجوباً.\n\n" +
+            SectionCard("اتصال", Icons.Outlined.Dns, info = "الاتصال يمر بنفس طريق خادم SSH المختار (عبر Cloudflare). إن فشل وكان التطبيق متصلاً، يدخل من داخل النفق تلقائياً، فيعمل حتى لو كان عنوان الخادم محجوباً.\n\n" +
                 "لإدارة الخدمات تحتاج المستخدم root، أو مستخدماً لديه sudo بدون كلمة مرور.\n\n" +
                 "الدخول بالمفتاح (موصى به): يمنع الخادم دخول root بكلمة المرور. أنشئ مفتاحاً للوحة مرة واحدة وأضِفه إلى الخادم بأمر جاهز.") {
                 if (ssh.isEmpty()) Hint("أضف خادماً من نوع SSH (مثل SSH-TLS-Payload) أولاً.", error = true)
@@ -147,22 +147,22 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                         Hint("يمنع الخادم دخول root بكلمة المرور. أنشئ مفتاحاً للوحة مرة واحدة وأضِفه إلى الخادم بأمر جاهز.")
                         OutlinedButton(onClick = { panelKey = com.redteam.snitunnel.net.PanelKey.getOrCreate(ctx) },
                             modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.VpnKey, null); Spacer(Modifier.width(6.dp)); Text("إنشاء مفتاح اللوحة")
+                            Icon(Icons.Outlined.VpnKey, null); Spacer(Modifier.width(6.dp)); Text("إنشاء مفتاح اللوحة")
                         }
                     } else {
-                        Hint("١) انسخ الأمر  ٢) الصقه في Termux على الخادم (كـ root) مرة واحدة  ٣) اضغط Connect.")
+                        Hint("١) انسخ الأمر  ٢) الصقه في Termux على الخادم (كـ root) مرة واحدة  ٣) اضغط «اتصال».")
                         OutlinedButton(onClick = {
                             clipboard.setText(androidx.compose.ui.text.AnnotatedString(
                                 com.redteam.snitunnel.net.PanelKey.setupCommand(panelKey!!)))
                             Toast.makeText(ctx, "نُسخ — الصقه في Termux على الخادم", Toast.LENGTH_LONG).show()
                         }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("نسخ أمر التجهيز")
+                            Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("نسخ أمر التجهيز")
                         }
                         Hint("يعمل المفتاح من داخل النفق فقط (عبر Cloudflare)، فلا يُستخدم إن حاول أحد استعماله من الخارج.")
                     }
                     Button(onClick = { connect() }, enabled = !connecting && p != null, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                         if (connecting) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ الاتصال…") }
-                        else { Icon(Icons.Filled.Login, null); Spacer(Modifier.width(6.dp)); Text("اتصال") }
+                        else { Icon(Icons.Outlined.Login, null); Spacer(Modifier.width(6.dp)); Text("اتصال") }
                     }
                 }
                 error?.let { Hint(it, error = true) }
@@ -172,11 +172,11 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             Text("متصل كـ ${sh.whoami}${if (sh.isRoot) " ✓" else ""} · ${if (sh.viaKey) "بالمفتاح" else "بكلمة المرور"}" +
                 (if (sh.viaTunnel) " · من داخل النفق" else ""),
                 fontSize = 13.sp, color = if (sh.isRoot) BrandSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
-            if (sh.restricted) Hint("هذا الحساب (${sh.whoami}) مقبول للنفق فقط ولا يملك صلاحية تنفيذ الأوامر. اقطع الاتصال (Disconnect) وادخل بـ root بالمفتاح.", error = true)
+            if (sh.restricted) Hint("هذا الحساب (${sh.whoami}) مقبول للنفق فقط ولا يملك صلاحية تنفيذ الأوامر. اضغط «قطع الاتصال» وادخل بـ root بالمفتاح.", error = true)
             else if (!sh.isRoot) Hint("أنت متصل بمستخدم غير root — إعادة تشغيل الخدمات تحتاج sudo بدون كلمة مرور.", error = true)
             error?.let { Hint(it, error = true) }
             MetricsCard(metrics, prevMetrics)
-            SectionCard("الخدمات", Icons.Filled.Memory, subtitle = "${services.count { it.active }}/${services.size} running") {
+            SectionCard("الخدمات", Icons.Outlined.Memory, subtitle = "${services.count { it.active }}/${services.size} running") {
                 if (services.isEmpty()) Hint("لم يُعثر على خدمات معروفة.")
                 services.forEach { s ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -189,8 +189,8 @@ fun ServerPanelScreen(onBack: () -> Unit) {
                         }
                         if (busyUnit == s.name) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else {
-                            IconButton(onClick = { logsFor = s.name }) { Icon(Icons.Filled.Article, "السجلات") }
-                            IconButton(onClick = { confirmRestart = s.name }) { Icon(Icons.Filled.RestartAlt, "إعادة التشغيل") }
+                            IconButton(onClick = { logsFor = s.name }) { Icon(Icons.Outlined.Article, "السجلات") }
+                            IconButton(onClick = { confirmRestart = s.name }) { Icon(Icons.Outlined.RestartAlt, "إعادة التشغيل") }
                         }
                     }
                     HorizontalDivider()
@@ -200,7 +200,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
             if (!sh.restricted) CaptureCard(sh)
             if (!sh.restricted) ServerSecurityEntry(sh)
             OutlinedButton(onClick = { shell?.close(); shell = null; metrics = null; prevMetrics = null }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(6.dp)); Text("قطع الاتصال")
+                Icon(Icons.Outlined.Logout, null); Spacer(Modifier.width(6.dp)); Text("قطع الاتصال")
             }
             Text("بصمة الخادم: ${sh.fingerprint ?: "-"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -210,7 +210,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
     confirmRestart?.let { unit ->
         AlertDialog(
             onDismissRequest = { confirmRestart = null },
-            title = { Text("Restart $unit?") },
+            title = { Text("إعادة تشغيل $unit؟") },
             text = {
                 Text(if (ServerPanel.disruptive(unit))
                     "هذه الخدمة تحمل اتصالك الحالي — سيُقطع النفق ولوحة التحكم لبضع ثوانٍ ثم يعود الاتصال تلقائياً."
@@ -251,7 +251,7 @@ fun ServerPanelScreen(onBack: () -> Unit) {
 
 @Composable
 private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
-    SectionCard("الحالة", Icons.Filled.Speed) {
+    SectionCard("الحالة", Icons.Outlined.Speed) {
         if (m == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return@SectionCard }
         val cpu = prev?.let { ServerPanel.cpuPercent(it, m) }
         val dt = prev?.let { (m.at - it.at) / 1000.0 }?.takeIf { it > 0 }
@@ -267,9 +267,9 @@ private fun MetricsCard(m: ServerPanel.Metrics?, prev: ServerPanel.Metrics?) {
             Stat("↓ In", rxRate?.let { com.redteam.snitunnel.formatRate(it) } ?: "…")
             Stat("↑ Out", txRate?.let { com.redteam.snitunnel.formatRate(it) } ?: "…")
         }
-        Text("Load ${m.load} · ${m.cpus} CPU · RAM ${m.memUsed}/${m.memTotal} MB · Disk ${m.disk}", fontSize = 13.sp,
+        Text("الحِمل ${m.load} · المعالجات ${m.cpus} · الذاكرة \u2066${m.memUsed}/${m.memTotal} MB\u2069 · القرص ${m.disk}", fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Uptime ${m.uptime}" + (if (m.month.isNotBlank()) " · This month ${m.month}" else ""), fontSize = 13.sp,
+        Text("يعمل منذ ${arUptime(m.uptime)}" + (if (m.month.isNotBlank()) " · هذا الشهر \u2066${m.month}\u2069" else ""), fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -296,15 +296,13 @@ private fun LogsDialog(unit: String, shell: ServerShell?, onDismiss: () -> Unit)
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(topBar = {
-            TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), title = { Text(unit) },
-                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, null) } },
-                actions = {
-                    FilterChip(selected = errorsOnly, onClick = { errorsOnly = !errorsOnly }, label = { Text("الأخطاء فقط") })
-                    Spacer(Modifier.width(8.dp))
-                })
+            com.redteam.snitunnel.ui.components.CamoBand("سجل $unit", onDismiss, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = true, compact = true)
         }) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(10.dp)) {
-                Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                FilterChip(selected = errorsOnly, onClick = { errorsOnly = !errorsOnly }, label = { Text("الأخطاء فقط") }, modifier = Modifier.padding(horizontal = 16.dp))
+                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(16.dp)) {
+                    Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                }
             }
         }
     }
@@ -318,8 +316,8 @@ private fun ServerCardFetchCard(sh: ServerShell) {
     val scope = com.redteam.snitunnel.ui.components.rememberBgScope()
     var busy by com.redteam.snitunnel.ui.components.rememberKept("ServerCardFetch.busy") { false }
     var result by com.redteam.snitunnel.ui.components.rememberKept<com.redteam.snitunnel.net.ServerCardFetch.Result?>("ServerCardFetch.result") { null }
-    SectionCard("بطاقة الخادم", Icons.Filled.QrCode2, subtitle = "make-card.sh") {
-        Hint("يشغّل make-card.sh على الخادم ويحفظ بطاقته في التطبيق مباشرةً، ثم أنشئ الخوادم من المختبر ← Auto Setup.")
+    SectionCard("بطاقة الخادم", Icons.Outlined.QrCode2, subtitle = "make-card.sh") {
+        Hint("يشغّل make-card.sh على الخادم ويحفظ بطاقته في التطبيق مباشرةً، ثم أنشئ الطرق من الأدوات ← الإعداد التلقائي.")
         Spacer(Modifier.height(8.dp))
         Button(
             enabled = !busy,
@@ -337,11 +335,18 @@ private fun ServerCardFetchCard(sh: ServerShell) {
             modifier = Modifier.fillMaxWidth()
         ) {
             if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ الجلب…") }
-            else { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("جلب بطاقة الخادم") }
+            else { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(6.dp)); Text("جلب بطاقة الخادم") }
         }
         result?.let { r ->
             Spacer(Modifier.height(8.dp))
             if (r.ok) Text(r.message, fontSize = 13.sp, color = BrandSuccess) else Hint(r.message, error = true)
         }
     }
+}
+
+/** 2.99.93: «12 days, 3 hours» من الخادم بالعربي */
+internal fun arUptime(s: String): String {
+    val names = mapOf("year" to "سنة", "month" to "شهر", "week" to "أسبوع", "day" to "يوم", "hour" to "ساعة", "minute" to "دقيقة")
+    val parts = Regex("(\\d+)\\s+(year|month|week|day|hour|minute)s?").findAll(s).map { "${it.groupValues[1]} ${names[it.groupValues[2]]}" }.toList()
+    return if (parts.isEmpty()) s else parts.joinToString("، ")
 }

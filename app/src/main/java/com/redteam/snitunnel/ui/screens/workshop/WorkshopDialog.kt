@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,11 +91,7 @@ fun WorkshopDialog(
         Scaffold(
             topBar = {
                 Column {
-                    TopAppBar(colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        title = { Text("ورشة الحمولة") },
-                        navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "إغلاق") } },
-                        actions = { TextButton(onClick = { onApply(p.copy(plPayload = editor.text)); onDismiss() }) { Text("تطبيق") } }
-                    )
+                    com.redteam.snitunnel.ui.components.CamoBand("ورشة الحمولة", onDismiss, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), close = true, compact = true, actions = { TextButton(onClick = { onApply(p.copy(plPayload = editor.text)); onDismiss() }) { Text("تطبيق", fontSize = 16.sp) } })
                     ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
                         tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
                     }
@@ -150,7 +146,7 @@ private fun RepeaterTab(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
-        SectionCard("الهدف", Icons.Filled.Lan, subtitle = cfg.targetText(), collapsible = true, initiallyExpanded = false) {
+        SectionCard("الهدف", Icons.Outlined.Lan, subtitle = cfg.targetText(), collapsible = true, initiallyExpanded = false) {
             ComboField("SSH Host", p.plHost, emptyList(), { setP(p.copy(plHost = it.trim())) }, hint = "قيمة [host]")
             if (cfg.useProxy) ComboField("HTTP Proxy", p.plProxy, working.map { Opt("$it:80", "$it:80") }, { setP(p.copy(plProxy = it.trim())) })
             else NumberComboField("المنفذ", p.plPort,
@@ -158,8 +154,8 @@ private fun RepeaterTab(
             if (cfg.useTls) ComboField("SNI", p.plSni, emptyList(), { setP(p.copy(plSni = it.trim())) })
         }
 
-        SectionCard("الحمولة", Icons.Filled.Code) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionCard("الحمولة", Icons.Outlined.Code) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 chips.forEach { (name, body) ->
                     FilterChip(selected = body == editor.text, onClick = { setEditor(TextFieldValue(body, TextRange(body.length))) },
                         label = { Text(name) })
@@ -172,7 +168,7 @@ private fun RepeaterTab(
             Row {
                 TextButton(onClick = { showPreview = !showPreview }) { Text(if (showPreview) "إخفاء المعاينة" else "معاينة ما سيُرسَل") }
                 TextButton(onClick = { saveDialog = true }, enabled = editor.text.isNotBlank()) {
-                    Icon(Icons.Filled.BookmarkAdd, null); Spacer(Modifier.width(4.dp)); Text("حفظ")
+                    Icon(Icons.Outlined.BookmarkAdd, null); Spacer(Modifier.width(4.dp)); Text("حفظ")
                 }
             }
             if (showPreview) {
@@ -196,20 +192,20 @@ private fun RepeaterTab(
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             if (running) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else { Icon(Icons.Filled.Send, null); Spacer(Modifier.width(6.dp)); Text("إرسال") }
+            else { Icon(Icons.Outlined.Send, null); Spacer(Modifier.width(6.dp)); Text("إرسال") }
         }
 
         result?.let { r ->
-            SectionCard("النتيجة", Icons.Filled.Insights) {
+            SectionCard("النتيجة", Icons.Outlined.Insights) {
                 ResultView(r, onPin = if (pinned?.second !== r) onPin else null)
             }
         }
         pinned?.let { pin ->
             val cur = result
-            SectionCard("مقارنة", Icons.Filled.CompareArrows,
+            SectionCard("مقارنة", Icons.Outlined.CompareArrows,
                 subtitle = if (cur == null || cur === pin.second) "عدّل وأعد الإرسال لكي تقارن بالمثبّتة" else null) {
                 if (cur != null && cur !== pin.second) CompareView(pin, resultPayload to cur)
-                else { Hint2("المثبّتة: ${pin.second.verdict} · ${pin.second.totalMs}ms") }
+                else { Hint2("المثبّتة: ${pin.second.verdict} · \u2066${pin.second.totalMs} ms\u2069") }
                 TextButton(onClick = onUnpin) { Text("ألغِ التثبيت") }
             }
         }
@@ -247,7 +243,7 @@ private fun HistoryTab(history: List<WorkshopHistory.Entry>, onUse: (WorkshopHis
                         Spacer(Modifier.width(6.dp))
                         Text(e.verdict, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = e.outcome.color(),
                             modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${e.ms}ms", fontSize = 13.sp)
+                        Text("\u2066${e.ms} ms\u2069", fontSize = 13.sp)
                     }
                     Text("${e.target} · ${ago(e.at)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(e.payload, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

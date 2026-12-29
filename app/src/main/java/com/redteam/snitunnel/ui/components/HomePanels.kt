@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,7 +43,7 @@ fun appsCount(n: Int): String = when { n == 1 -> "تطبيق واحد"; n == 2 -
 /** الشريط اللي تحت الحرباية: الحالة كلها في جملة واحدة. [sub] سطر صغير، أو العدّاد لو [clock] */
 @Composable
 fun ConnectStrip(title: String, sub: String, color: Color, on: Boolean, modifier: Modifier = Modifier, clock: Boolean = false) =
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SigBg).border(2.dp, SigText, RoundedCornerShape(16.dp))
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SigBg).border(2.dp, SigText, RoundedCornerShape(14.dp))
         .heightIn(min = 60.dp).padding(start = 16.dp, end = 7.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -51,7 +51,7 @@ fun ConnectStrip(title: String, sub: String, color: Color, on: Boolean, modifier
         }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) SigLime else SigText), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, tint = SigBg, modifier = Modifier.size(24.dp))
+            Icon(Icons.Outlined.PowerSettingsNew, contentDescription = null, tint = SigBg, modifier = Modifier.size(24.dp))
         }
     }
 
@@ -59,10 +59,10 @@ fun ConnectStrip(title: String, sub: String, color: Color, on: Boolean, modifier
 @Composable
 fun NetLine(label: String, grade: NetGrade, dot: Color, suggest: Boolean, modifier: Modifier = Modifier, open: () -> Unit) =
     SigCard(modifier.fillMaxWidth(), onClick = open) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
             Text(label, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (suggest && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.15f) Icon(Icons.Filled.AutoAwesome, "يوجد طريق أنسب هنا", Modifier.size(18.dp), tint = SigLime)
+            if (suggest && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.15f) Icon(Icons.Outlined.AutoAwesome, "يوجد طريق أنسب هنا", Modifier.size(18.dp), tint = SigLime)
             Text(grade.word, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = grade.ink, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(grade.tint).padding(horizontal = 10.dp, vertical = 2.dp))
             Text("›", fontSize = 22.sp, color = SigMuted)
         }
@@ -74,7 +74,7 @@ fun NowCard(pinned: Boolean, modifier: Modifier = Modifier, change: () -> Unit, 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         way()
         HorizontalDivider(color = SigLimeDim)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (pinned) "ثابت على هذا الطريق وحده" else "تلقائي: ينتقل إلى غيره إن لم يعمل", fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = change) { Text("تغيير") }
         }
@@ -85,7 +85,7 @@ fun NowCard(pinned: Boolean, modifier: Modifier = Modifier, change: () -> Unit, 
 @Composable
 fun NowWay(l: LaneShow) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     ChameleonIcon(l.family.look().skin, Modifier.size(58.dp, 39.dp))
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(l.name, fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             KindChip(l.kind, l.family)

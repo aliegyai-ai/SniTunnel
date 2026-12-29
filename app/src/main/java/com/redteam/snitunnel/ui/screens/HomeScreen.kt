@@ -20,15 +20,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -250,7 +250,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     "التالية بعد " + "%d:%02d".format(java.util.Locale.US, left / 60, left % 60)
                 } else "جولة ${hunt.round} · ${hunt.tried} تجربة"
                 Text(right, fontSize = 13.sp, color = SigMuted, maxLines = 1)
-                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     if (open) "إخفاء التفاصيل" else "التفاصيل", tint = SigMuted, modifier = Modifier.padding(start = 4.dp).size(20.dp))
             }
             androidx.compose.animation.AnimatedVisibility(open) { com.redteam.snitunnel.ui.components.HuntDetails(hunt, now, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), onOpenWays = onOpenServers) }
@@ -264,7 +264,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         // ---- الرأس (2.87: رقم النسخة راح للإعدادات، وتنبيه النسخة الاحتياطية بقى نقطة على الترس) ----
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SNI Tunnel", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "إضافة طريق") }
+            IconButton(onClick = onAdd) { Icon(Icons.Outlined.Add, "إضافة طريق") }
             Box {
                 IconButton(onClick = onOpenSettings) {
                     com.redteam.snitunnel.ui.components.SettingsGlyph(if (backupDue) "الإعدادات — لم تُحفظ نسخة احتياطية حديثة" else "الإعدادات")
@@ -357,7 +357,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     }, fontSize = 14.sp, lineHeight = 20.sp)
                     if (!noNet && pinTry.why.isNotBlank()) Text("السبب: ${pinTry.why}", fontSize = 13.sp, lineHeight = 19.sp, color = SigMuted, maxLines = 4)
                     OutlinedButton(onClick = { store.pin(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                         Text("العودة إلى التلقائي")
                     }
                 }
@@ -365,11 +365,11 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         }
         // 2.95: دوسة عادية وهو بيتصل ← رسالة بدل الإلغاء
         androidx.compose.animation.AnimatedVisibility(hintAt > 0 && connecting) {
-            Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SigSurface2)
-                .border(1.dp, SigLine, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SigSurface2)
+                .border(1.dp, SigLine, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Info, null, tint = SigConnect, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.Info, null, tint = SigConnect, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("ما زال الاتصال جارياً — اضغط مطوّلاً لإلغائه", fontSize = 14.sp, color = SigText)
             }
@@ -378,7 +378,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
         Spacer(Modifier.height(14.dp))
         if (status == VpnStatus.ERROR && !hunting && !wifiHunt.running) {
             SigCard(Modifier.fillMaxWidth(), border = BrandError) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("الاتصال فشل", fontSize = 16.sp, lineHeight = 23.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = BrandError)
                     if (message.isNotBlank()) Text(message, fontSize = 14.sp, lineHeight = 21.sp, color = SigMuted, maxLines = 4)
                     if (active != null && pinned == null) {
@@ -511,7 +511,7 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
             Spacer(Modifier.height(12.dp))
             val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.US)
             val barColor = if (dp.warn) BrandWarn else SigLime
-            SigCard(Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SigCard(Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("الباقة", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
@@ -573,7 +573,7 @@ private fun WhyFailed(udpMethod: Boolean) {
             else -> BrandError
         }
         SigCard(Modifier.fillMaxWidth(), border = col) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(verdict.title, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = col)
                 Text(verdict.advice, fontSize = 13.sp, lineHeight = 19.sp)
                 Spacer(Modifier.height(2.dp))
