@@ -86,6 +86,8 @@ data class TunnelConfig(
     val awgEndpoint: String = "",
     /** 2.99.57 «أسرع 4 مع بعض»: كل الطرق السريعة للخادم (الأربعة الأوائل بيشتغلوا، والباقي احتياطي). فاضية = طريق واحد عادي */
     val team: List<com.redteam.snitunnel.net.TeamLane> = emptyList(),
+    /** 2.99.94 «جلستان معاً» (problems.md #174): null = اتصال عادي */
+    val dual: com.redteam.snitunnel.net.DualPlan? = null,
     val plSni: String = "",
     val plTlsVersion: String = "DEFAULT",
     val plPayload: String = "",

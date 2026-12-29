@@ -156,7 +156,7 @@ class SshVpnService : VpnService() {
         // وإلا بيتجاوب محلياً من hev (mapdns) وأسماء المواقع بتتحل على السيرفر
         val customDns = st.vpnDns.split(",", " ").map { it.trim() }.filter { it.isNotBlank() }
             .ifEmpty { if (cfg.lite) listOf(LITE_DNS) else emptyList() }
-        if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria || manager.usesAwg || manager.usesTeam)) {
+        if (customDns.isNotEmpty() && (manager.dnsViaUdpgw || manager.usesXray || manager.usesHysteria || manager.usesAwg || manager.usesMany)) {
             // DNS مخصص — بيعدّي جوه النفق (UDP عبر udpgw أو xray)
             customDns.forEach { d -> try { builder.addDnsServer(d) } catch (_: Exception) {} }
         } else if (manager.dnsViaUdpgw) builder.addDnsServer(UDPGW_DNS_ADDR) else builder.addDnsServer(MAPDNS_ADDR)
@@ -396,7 +396,46 @@ class SshVpnService : VpnService() {
 
     /** يتصل بالسيرفر المطلوب، ولو فشل ومفعّل «البديل التلقائي» يجرّب أنجح سيرفرين على الشبكة دي */
     /** 2.99.54 «ثبّت» (problems.md #110): الطريقة اللي المستخدم ثبّتها — null = تلقائي. بتتقري كل مرة (ممكن يغيّرها وهو بيتصل) */
-    private fun pinned() = com.redteam.snitunnel.profile.ProfileStore.get(this).pinned
+    // 2.99.94 (#174): «جلستان معاً» زي المثبّتة: مفيش بدايل ولا تبديل ولا مستكشف مسارات
+    private fun pinned() = com.redteam.snitunnel.profile.ProfileStore.get(this).let { if (dualOn()) it.get(com.redteam.snitunnel.AppSettings(this).dualTwo) ?: it.active else it.pinned }
+
+    private fun dualOn() = com.redteam.snitunnel.AppSettings(this).dualMode != com.redteam.snitunnel.net.DualMode.OFF
+
+    /** إعداد الجلستين زي ما المستخدم حفظهم. ناقص أو غلط ← خطأ واضح، مش رجوع ساكت لطريقة تانية */
+    private fun dualCfg(net: String): TunnelConfig {
+        val st = com.redteam.snitunnel.AppSettings(this); val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        val mode = st.dualMode; val a = store.get(st.dualOne); val b = store.get(st.dualTwo)
+        com.redteam.snitunnel.net.DualRules.problem(mode, a, b)?.let { throw IllegalArgumentException("جلستان معاً: $it") }
+        fun cfg(p: ServerProfile) = buildCfg(com.redteam.snitunnel.net.RealitySni.pick(this, p, net)).copy(sshFallback = null)   // الجلسة هي اللي اتختارت بس
+        val two = cfg(b!!)
+        return two.copy(dual = com.redteam.snitunnel.net.DualPlan(mode, cfg(a!!), two, a.name, b.name))
+    }
+
+    /** يحاول على الجلستين بس لحد ما يتصل. null = المستخدم قفل «جلستان معاً» */
+    private fun connectDual(): Pair<TunnelManager, TunnelConfig>? {
+        var attempt = 0; var wait = 2_000L
+        while (dualOn()) {
+            if (!awaitNet()) throw InterruptedException()
+            netChanged = false; netBack = false
+            val net = com.redteam.snitunnel.NetworkMemory.current(this).first
+            memNet = net; memProfileId = ""; curCombo = null; fallbackName = null; wifiFast = false
+            com.redteam.snitunnel.net.SpeedLimit.apply(this, net)
+            val cfg = dualCfg(net)
+            attempt++
+            setState(VpnStatus.CONNECTING, "جلستان معاً — المحاولة $attempt…"); updateNotification()
+            val mgr = newManager()
+            try { mgr.connect(cfg); return mgr to cfg } catch (e: Exception) {
+                try { mgr.disconnect() } catch (_: Exception) {}
+                if (e is InterruptedException || !shouldRun) throw InterruptedException()
+                AppLog.w(TAG, "جلستان معاً: المحاولة $attempt فشلت", e)
+                recordFailure(e)
+                setState(VpnStatus.CONNECTING, "المحاولة $attempt فشلت — التالية بعد ${wait / 1000} ث (${e.hint() ?: "لا ردّ"})"); updateNotification()
+                if (!pause(wait)) throw InterruptedException()
+                wait = if (netChanged || netBack) 2_000L else (wait * 2).coerceAtMost(30_000L)
+            }
+        }
+        return null
+    }
 
     /**
      * يحاول على المثبّتة بس لحد ما تتصل ([com.redteam.snitunnel.net.PinLoop]). null = المستخدم رجّعها «تلقائي».
@@ -519,6 +558,7 @@ class SshVpnService : VpnService() {
     private fun connectWithFallback(cfg0: TunnelConfig, profile: ServerProfile): Pair<TunnelManager, TunnelConfig> {
         val st = com.redteam.snitunnel.AppSettings(this)
         val store = com.redteam.snitunnel.profile.ProfileStore.get(this)
+        connectDual()?.let { return it }
         if (pinned() != null) {
             connectPinned()?.let { return it }
             AppLog.i(TAG, "أُلغي التثبيت — أكمل الاتصال تلقائياً")
@@ -684,6 +724,7 @@ class SshVpnService : VpnService() {
         teamReturn.reset(); teamReady = false
         curCombo = null; comboSince = 0; standbyNextAt = 0; standbySkip.clear(); com.redteam.snitunnel.net.ComboLife.resetLive()
         VpnStateHolder.stats.value = TunnelStats()   // إحصائيات جلسة جديدة
+        com.redteam.snitunnel.net.DualBridge.resetCounters()
         registerNetworkLogger()
         napUntil = 0L
         com.redteam.snitunnel.net.ComboLife.resetLearnedOnce(this)
@@ -854,7 +895,7 @@ class SshVpnService : VpnService() {
             if (hyReconfigure > 0) {
                 val scope = hyReconfigure
                 hyReconfigure = 0
-                if (scope == 2 || tunnelManager?.usesHysteria == true || tunnelManager?.usesTeam == true) {
+                if (scope == 2 || tunnelManager?.usesHysteria == true || tunnelManager?.usesMany == true) {
                     AppLog.i(TAG, if (scope == 2) "حد السرعة تغيّر — إعادة اتصال لتطبيقه بالكامل (منع QUIC والمخازن)"
                         else "إعداد Hysteria2 تغيّر (شكل الاتصال) — إعادة اتصال لتطبيقه")
                     activeCfg = back(activeCfg)
@@ -1034,7 +1075,7 @@ class SshVpnService : VpnService() {
     private fun keeperRoute(mgr: TunnelManager, cfg: TunnelConfig) {
         if (!useKeeper) return
         // 2.99.57: keeper بيعدّي كل حاجة في اتصال واحد = طريق واحد من الأربعة. والفريق أصلاً مابيقعش كله مع بعض
-        if (mgr.usesTeam) { if (keeperActive) keeperFallback("أسرع الطرق معاً تعمل مباشرة"); return }
+        if (mgr.usesMany) { if (keeperActive) keeperFallback("الجلسات المتعددة تعمل مباشرة"); return }
         try {
             com.redteam.snitunnel.net.KeeperBridge.writeRoute(cacheDir.absolutePath, mgr.socksPort,
                 if (mgr.usesAwg) cfg.awgConf else null)
@@ -1044,7 +1085,7 @@ class SshVpnService : VpnService() {
     /** يشغّل keeper ويستنى أول حامل. لو keeper الخادم مش بيرد ← المحرّك مباشرة (زي من غير الجلسة الدائمة) */
     private fun startKeeperOrDirect(mgr: TunnelManager): Int {
         if (!useKeeper) return mgr.socksPort
-        if (mgr.usesTeam) { keeperFailAt = System.currentTimeMillis(); return mgr.socksPort }
+        if (mgr.usesMany) { keeperFailAt = System.currentTimeMillis(); return mgr.socksPort }
         val k = com.redteam.snitunnel.net.KeeperBridge(applicationInfo.nativeLibraryDir, cacheDir.absolutePath, HEV_PORT)
         synchronized(this) { if (!shouldRun) throw InterruptedException(); keeper = k }   // 2.99.66: القطع يعرف يقفله وهو بيبدأ
         try {
@@ -1083,7 +1124,7 @@ class SshVpnService : VpnService() {
         val now = System.currentTimeMillis()
         if (keeperFailAt == 0L || now - keeperFailAt < 5 * 60_000L) return
         if (VpnStateHolder.status.value != VpnStatus.CONNECTED) return
-        val tm = tunnelManager?.takeIf { !it.usesTeam } ?: return
+        val tm = tunnelManager?.takeIf { !it.usesMany } ?: return
         keeperRetrying = true
         thread(name = "keeper-retry") {
             val k = com.redteam.snitunnel.net.KeeperBridge(applicationInfo.nativeLibraryDir, cacheDir.absolutePath, HEV_PORT)
@@ -1197,7 +1238,7 @@ class SshVpnService : VpnService() {
         if (Thread.currentThread() is Worker && !shouldRun) return
         val st = VpnStateHolder.stats.value
         val fixed = pinned() != null
-        val name = (if (fixed) "📌 " else "") + (com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.name ?: "SNI Tunnel")
+        val name = (if (fixed) "📌 " else "") + (com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.name ?: if (dualOn()) "جلستان معاً" else "SNI Tunnel")
         val text = when (VpnStateHolder.status.value) {
             VpnStatus.CONNECTED -> "↓ ${com.redteam.snitunnel.formatRate(st.rxRate)}  ↑ ${com.redteam.snitunnel.formatRate(st.txRate)}"
             VpnStatus.CONNECTING -> if (fixed) VpnStateHolder.message.value else "Connecting… | جارٍ الاتصال"
@@ -1290,6 +1331,22 @@ class SshVpnService : VpnService() {
      */
     private fun reconnect(cfg0: TunnelConfig): TunnelConfig {
         var cfg = cfg0
+        // 2.99.94 (#174): الجلستين بس. والمستخدم قفلها وهو متصل ← الطريقة المختارة
+        if (dualOn()) {
+            try { tunnelManager?.disconnect() } catch (_: Exception) {}
+            tunnelManager = null
+            connectDual()?.let { r ->
+                if (!adopt(r.first)) return cfg
+                keeperRoute(r.first, r.second)
+                VpnStateHolder.updateStats { it.copy(connectedSinceMs = System.currentTimeMillis(), lastConnectMs = r.first.lastConnectMs) }
+                setState(VpnStatus.CONNECTED, "متصل عبر ${connLabel(r.first, r.second)}")
+                comboStarted()
+                return r.second
+            }
+        }
+        if (cfg.dual != null) com.redteam.snitunnel.profile.ProfileStore.get(this).active?.let { p ->
+            cfg = buildCfg(com.redteam.snitunnel.net.RealitySni.pick(this, p, memNet)); memProfileId = p.id; pickedId = p.id; curCombo = p
+        }
         // 2.99.54 «ثبّت» (#110): المثبّتة بس، من غير حد للمحاولات. رجّعها «تلقائي» وهو بيحاول ← نكمّل عادي تحت
         if (pinned() != null) {
             try { tunnelManager?.disconnect() } catch (_: Exception) {}
@@ -1441,7 +1498,7 @@ class SshVpnService : VpnService() {
         learnLine()
         if (Build.VERSION.SDK_INT >= 29) runCatching { com.redteam.snitunnel.AppHealth.saveAlwaysOn(this, isAlwaysOn, isLockdownEnabled) }
         // 2.99.57: الفريق كذا طريق — نجاحه وعمره مش بتوع تركيبة واحدة
-        if (tunnelManager?.usesTeam == true) { comboSince = 0; com.redteam.snitunnel.net.ComboLife.resetLive(); return }
+        if (tunnelManager?.usesMany == true) { comboSince = 0; com.redteam.snitunnel.net.ComboLife.resetLive(); return }
         val p = curCombo ?: com.redteam.snitunnel.profile.ProfileStore.get(this).get(memProfileId)?.also { curCombo = it } ?: return
         comboSince = System.currentTimeMillis(); showWay()
         // 2.89: الـ VPN اتصل عبر Cloudflare ← حكم مستكشف المسارات «Cloudflare مغلق» على الشبكة دي بيتشال فوراً
@@ -1680,7 +1737,7 @@ class SshVpnService : VpnService() {
 
     /** السطر تحت زرار الاتصال: «Reality · s.ytimg.com» لـ Reality، وإلا زي قبل كده */
     private fun connLabel(mgr: TunnelManager, cfg: TunnelConfig): String =
-        if (mgr.usesTeam) mgr.activeSni.orEmpty() else curCombo?.takeIf { com.redteam.snitunnel.net.RealitySni.isReality(it) }?.let { "Reality · ${it.vSni}" }
+        if (mgr.usesMany) mgr.activeSni.orEmpty() else curCombo?.takeIf { com.redteam.snitunnel.net.RealitySni.isReality(it) }?.let { "Reality · ${it.vSni}" }
             ?: mgr.activeSni ?: cfg.sniList.firstOrNull() ?: ""
 
     private fun nextFallback(tried: MutableSet<String>): Pair<ServerProfile, TunnelConfig>? {
@@ -1866,7 +1923,7 @@ class SshVpnService : VpnService() {
 
     /** «أسرع 4 مع بعض» متاحة للشبكة دي وإحنا على طريق واحد؟ (اللي المستخدم داس عليه بعينه أو مستكشف المسارات بيجرّبه مابيتنقلش) */
     private fun teamHere(): List<com.redteam.snitunnel.net.TeamLane> {
-        if (com.redteam.snitunnel.net.SpeedLimit.isActive()) return emptyList()
+        if (dualOn() || com.redteam.snitunnel.net.SpeedLimit.isActive()) return emptyList()
         val fixed = pinned()
         if (if (fixed != null) com.redteam.snitunnel.net.WifiHunter.variants(this, memNet, fixed).isEmpty() else startedBy == BY_USER || startedBy == BY_HUNTER) return emptyList()
         return com.redteam.snitunnel.net.WifiHunter.team(this, memNet)

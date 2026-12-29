@@ -99,6 +99,21 @@ class AppSettings(context: Context) {
         get() = sp.getBoolean("swarm_on", false)
         set(v) = sp.edit().putBoolean("swarm_on", v).apply()
 
+    /** 2.99.94 «جلستان معاً» (problems.md #174): جنب بعض أو واحدة جوه التانية. مقفولة افتراضياً */
+    var dualMode: com.redteam.snitunnel.net.DualMode
+        get() = com.redteam.snitunnel.net.DualMode.of(sp.getString("dual_mode", null))
+        set(v) = sp.edit().putString("dual_mode", v.name).apply()
+    var dualOne: String
+        get() = sp.getString("dual_one", "").orEmpty()
+        set(v) = sp.edit().putString("dual_one", v).apply()
+    var dualTwo: String
+        get() = sp.getString("dual_two", "").orEmpty()
+        set(v) = sp.edit().putString("dual_two", v).apply()
+    /** «منع الرجوع إلى الجلسة 1» — جنب بعض بس */
+    var dualStrict: Boolean
+        get() = sp.getBoolean("dual_strict", false)
+        set(v) = sp.edit().putBoolean("dual_strict", v).apply()
+
     /** 2.99.58: «بيانات الجوال تساعد الواي فاي». مقفولة افتراضياً، وبحد يومي [cellHelpMb] */
     var cellHelpOn: Boolean
         get() = sp.getBoolean("cell_help_on", false)

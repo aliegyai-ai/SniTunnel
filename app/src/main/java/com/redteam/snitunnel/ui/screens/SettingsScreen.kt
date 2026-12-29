@@ -43,6 +43,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenApps: () -> Unit, onOpenP
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             com.redteam.snitunnel.ui.components.CamoBand("الإعدادات", onBack, subtitle = "SNI Tunnel v${com.redteam.snitunnel.BuildConfig.VERSION_NAME}")
             ConnectGroup()
+            com.redteam.snitunnel.ui.components.DualSettings(remember { com.redteam.snitunnel.profile.ProfileStore.get(ctx).profiles.value })
             SpeedGroup()
             AppsGroup(onOpenApps, onOpenCamo)
             CareGroup(onOpenHealth, onOpenProfiles)

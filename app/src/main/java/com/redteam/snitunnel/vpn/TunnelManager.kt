@@ -100,6 +100,10 @@ class TunnelManager(
     /** 2.99.57 «أسرع 4 مع بعض»: كذا طريق في محرّك Xray واحد */
     @Volatile private var team: com.redteam.snitunnel.net.TeamBridge? = null
     val usesTeam: Boolean get() = team != null
+    /** 2.99.94 «جلستان معاً» (problems.md #174) */
+    @Volatile private var dual: com.redteam.snitunnel.net.DualBridge? = null
+    /** كذا جلسة ورا منفذ واحد */
+    val usesMany: Boolean get() = team != null || dual != null
 
     /** آخر SNI أو نقطة اتصال نجحت — للعرض في الواجهة */
     @Volatile
@@ -133,6 +137,7 @@ class TunnelManager(
 
     private fun route(cfg: TunnelConfig) {
         com.redteam.snitunnel.net.NativeReaper.killOrphans(nativeLibDir)
+        if (cfg.dual != null) return connectDual(cfg.dual)
         if (cfg.team.isNotEmpty()) return connectTeam(cfg)
         when (cfg.transport) {
             TransportMode.DIRECT_SNI, TransportMode.WEBSOCKET_CDN, TransportMode.HTTP_PAYLOAD ->
@@ -185,6 +190,34 @@ class TunnelManager(
         } catch (e: Exception) {
             failLog("فشل Hysteria2 — ${bridge.diag()}", e)
             try { bridge.stop() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    private fun connectDual(plan: com.redteam.snitunnel.net.DualPlan) {
+        val t0 = System.nanoTime()
+        val ctx = com.redteam.snitunnel.net.ServerTester.appContext
+        val b = com.redteam.snitunnel.net.DualBridge(nativeLibDir, workDir, socksPort, plan,
+            strictAsk = { ctx != null && com.redteam.snitunnel.AppSettings(ctx).dualStrict },
+            engine = { c, port -> object : com.redteam.snitunnel.net.DualBridge.Engine {
+                val m = TunnelManager(protector, nativeLibDir, workDir, port, speedLimited, trial = true)
+                override fun open() = m.connect(c)
+                override fun close() = m.disconnect()
+                override val alive get() = m.isConnected()
+            } })
+        udpOverUdpgw = true
+        dnsViaUdpgw = false
+        try {
+            open { b.stop() }
+            b.start()
+            dual = b
+            activeSni = b.label
+            lastAddresses = emptyList()
+            lastConnectMs = (System.nanoTime() - t0) / 1_000_000
+            AppLog.i(TAG, "نجح ${b.label} خلال ${lastConnectMs}ms")
+        } catch (e: Exception) {
+            failLog("فشل الاتصال بجلستين — ${b.diag()}", e)
+            try { b.stop() } catch (_: Exception) {}
             throw e
         }
     }
@@ -545,6 +578,7 @@ class TunnelManager(
     fun relayStuckMs(): Long = xray?.relayStuckMs() ?: 0L
 
     fun isConnected(): Boolean {
+        dual?.let { return it.isAlive() }
         team?.let { return it.isAlive() }
         hysteriaX?.let { return it.isAlive() }
         awg?.let { return it.isAlive() }
@@ -559,10 +593,11 @@ class TunnelManager(
     val riding: Boolean get() = team?.riding == true
     fun rideEnd() { team?.rideEnd() }
     /** 2.99.59 (#120): الهاتف صحي أو الشبكة رجعت ← الطرق تتجرّب حالاً بدل ما تستنى دورها */
-    fun wake() { team?.wake() }
+    fun wake() { team?.wake(); dual?.wake() }
 
     /** وصف حالة الاتصال للتشخيص (بيتسجّل لما النفق يقع) */
     fun diag(): String {
+        dual?.let { return "dual ${it.diag()}" }
         team?.let { return "team ${it.diag()}" }
         hysteriaX?.let { return "hysteria ${it.diag()}" }
         awg?.let { return "amneziawg ${it.diag()}" }
@@ -594,6 +629,8 @@ class TunnelManager(
         hysteriaX = null
         try { awg?.stop() } catch (_: Exception) {}
         awg = null
+        try { dual?.stop() } catch (_: Exception) {}
+        dual = null
         try { team?.stop() } catch (_: Exception) {}
         team = null
         socks = null

@@ -155,6 +155,9 @@ object FullReport {
             com.redteam.snitunnel.net.TeamGain.load(ctx, netKey)?.let { g ->
                 appendLine("طريق واحد أم ${g.ways} معاً (${fmt.format(Date(g.at))}): ${"%.1f".format(Locale.US, g.one)} مقابل ${"%.1f".format(Locale.US, g.all)} Mbps${if (g.parallel) " مع التنزيل المتوازي" else ""}")
             }
+            // 2.99.94 (problems.md #174): «جلستان معاً»
+            AppSettings(ctx).let { s -> if (s.dualMode != com.redteam.snitunnel.net.DualMode.OFF) appendLine("جلستان معاً: ${s.dualMode} · منع الرجوع=${s.dualStrict}" + (com.redteam.snitunnel.net.DualBridge.view.value?.let { v ->
+                " · النشطة=${v.active} · 1: ${v.one.st} ${com.redteam.snitunnel.formatBytes(v.one.bytes)} · 2: ${v.two.st} ${com.redteam.snitunnel.formatBytes(v.two.bytes)} · ${v.note}" } ?: " · غير متصل")) }
             // 2.99.68 (problems.md #132): السرب وصل لكام، وليه وقف
             if (AppSettings(ctx).swarmOn) appendLine("السرب" + (com.redteam.snitunnel.net.TeamBridge.view.value?.swarm?.let { " (الآن): ${it.report()}" }
                 ?: com.redteam.snitunnel.net.TeamBridge.lastSwarm?.let { (at, v) -> " (${fmt.format(Date(at))}): ${v.report()}" } ?: ": مفعّل، ولم يعمل بعد منذ فتح التطبيق"))

@@ -420,7 +420,12 @@ fun HomeScreen(onOpenServers: () -> Unit, onOpenLogs: () -> Unit, onOpenSettings
                     w?.addr ?: com.redteam.snitunnel.ui.components.wayName(r.way), if (moving) r.mbps else r.rated, r.ok)
             } else (ways?.ways?.firstOrNull { connected && it.key == runKey }?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(it.name, it.kind, it.family, it.addr, 0.0)) }
                 ?: active?.let { listOf(com.redteam.snitunnel.ui.components.LaneShow(named(it), com.redteam.snitunnel.net.MyWays.kind(it), com.redteam.snitunnel.net.WayFamily.of(it), com.redteam.snitunnel.net.MyWays.addr(it), 0.0)) }).orEmpty()
-            com.redteam.snitunnel.ui.components.NowCard(pinned != null, Modifier.riseIn(1), change = { showPin = true }) {
+            // 2.99.94 «جلستان معاً» (#174): بدل كارت الطريق الواحد
+            val dual by com.redteam.snitunnel.net.DualBridge.view.collectAsStateWithLifecycle()
+            val dualSet = remember(status, dual?.mode) { com.redteam.snitunnel.AppSettings(ctx) }
+            val dualMode = dual?.mode ?: dualSet.dualMode
+            if (dualMode != com.redteam.snitunnel.net.DualMode.OFF) com.redteam.snitunnel.ui.components.DualCard(dual, dualMode, store.get(dualSet.dualOne)?.name ?: "—", store.get(dualSet.dualTwo)?.name ?: "—", dualSet.dualStrict, Modifier.riseIn(1))
+            else com.redteam.snitunnel.ui.components.NowCard(pinned != null, Modifier.riseIn(1), change = { showPin = true }) {
                 val flock = t?.swarm
                 if (t != null && flock != null) {   // 2.99.68: 24 سطر مالهمش مكان هنا
                     com.redteam.snitunnel.ui.components.SwarmBoard(t, flock, moving, flock.held.takeIf { it > 0 } ?: t.lanes.maxOfOrNull { it.rated } ?: 0.0)
