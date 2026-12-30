@@ -232,11 +232,12 @@ fun AppNav() {
             page("lab/panel") { com.redteam.snitunnel.ui.screens.lab.ServerPanelScreen(onBack = { nav.popBackStack() }) }
             page("lab/rings") { com.redteam.snitunnel.ui.screens.HuntRingsScreen(onBack = { nav.popBackStack() }, onHunt = { go("hunt") }) }
             page("lab/rde") { com.redteam.snitunnel.ui.screens.lab.RdeStatusScreen(onBack = { nav.popBackStack() }) }   // RDE scaffold status
+            page("lab/move") { com.redteam.snitunnel.ui.screens.lab.MoveScreen(onBack = { nav.popBackStack() }) }   // 2.99.95 (#175)
             page("lab/scope") { com.redteam.snitunnel.ui.screens.lab.ScopeScreen(onBack = { nav.popBackStack() }) }   // مسح الوصول — reachability scan via snscan tls
             page("logs") { LogsScreen(onBack = { nav.popBackStack() }, onOpenDiagnostics = { nav.navigate("diagnostics") }) }
             page("diagnostics") { com.redteam.snitunnel.ui.screens.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
             page("settings") {
-                SettingsScreen(onBack = { nav.popBackStack() }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") }, onOpenCamo = { nav.navigate("lab/camo") }, onOpenRde = { nav.navigate("lab/rde") },
+                SettingsScreen(onBack = { nav.popBackStack() }, onEditWay = { id -> nav.navigate("edit/$id") }, onOpenApps = { nav.navigate("apps") }, onOpenProfiles = { nav.navigate("credentials") }, onOpenCamo = { nav.navigate("lab/camo") }, onOpenRde = { nav.navigate("lab/rde") },
                     onOpenHealth = { nav.navigate(com.redteam.snitunnel.ui.screens.lab.HEALTH_ROUTE) })
             }
             page("apps") { AppPickerScreen(onBack = { nav.popBackStack() }) }

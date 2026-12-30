@@ -21,6 +21,7 @@ import (
 	"sync"
 	"syscall"
 
+	"snitunnel/keeper/quicmove"
 	"snitunnel/witness"
 )
 
@@ -34,6 +35,8 @@ func main() {
 	switch os.Args[1] {
 	case "witness": // «المحقّق» — بيتشغّل من مستكشف المسارات (net/Investigator.kt)
 		witness.Main(os.Args[2:])
+	case "move", "move-server": // تجربة «نقل الجلسة» (problems.md #175)
+		quicmove.Main(os.Args[1] == "move-server", os.Args[2:])
 	case "client":
 		cfg := defaultClientConfig()
 		fs := flag.NewFlagSet("client", flag.ExitOnError)

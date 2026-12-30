@@ -24,9 +24,13 @@ import com.redteam.snitunnel.ui.theme.*
 
 /** 2.99.94 «جلستان معاً» (problems.md #174) — الإعدادات. النوع مابيتفعّلش غير والاختيارين سليمين */
 @Composable
-fun DualSettings(profiles: List<ServerProfile>) {
+fun DualSettings(profiles0: List<ServerProfile>, onEdit: (String) -> Unit) {
     val ctx = LocalContext.current
     val s = remember { AppSettings(ctx) }
+    var profiles by remember { mutableStateOf(profiles0) }
+    // رجعنا من شاشة التعديل: الإعدادات اتغيّرت؟ [before] بيعيش لحد ما نرجع
+    var before by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var ask by remember { mutableStateOf(0) }
     var mode by remember { mutableStateOf(s.dualMode) }
     var one by remember { mutableStateOf(s.dualOne) }
     var two by remember { mutableStateOf(s.dualTwo) }
@@ -41,19 +45,46 @@ fun DualSettings(profiles: List<ServerProfile>) {
         s.dualOne = a; s.dualTwo = b; s.dualMode = use
         if (changed) com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = false)
     }
+    LaunchedEffect(Unit) {
+        val was = before; before = ""
+        if (was.isBlank()) return@LaunchedEffect
+        val inUse = mode != DualMode.OFF
+        save(mode, one, two)   // ممكن البروتوكول اتغيّر لحاجة ماتنفعش هنا
+        if (inUse && mode != DualMode.OFF && was != stamp(profiles, one, two)) com.redteam.snitunnel.vpn.SshVpnService.reconfigureTunnel(ctx, onlyHysteria = false)
+    }
+    fun edit(id: String) { before = stamp(profiles, one, two); onEdit(id) }
+    if (ask != 0) profiles.firstOrNull { it.id == if (ask == 1) one else two }?.let { p ->
+        AlertDialog(onDismissRequest = { ask = 0 }, title = { Text("إعدادات خادم الجلسة $ask") },
+            text = { Text("هل تريد نسخة من «${p.name}» خاصة بهذه الجلسة؟ تعديل النسخة لا يغيّر الطريق الأصلي في «طرقي».") },
+            confirmButton = { TextButton(onClick = {
+                val n = ask; ask = 0
+                val copy = p.copy(id = java.util.UUID.randomUUID().toString(), name = "الجلسة $n: ${p.name}")
+                val store = com.redteam.snitunnel.profile.ProfileStore.get(ctx)
+                store.upsert(copy); s.dualOwn = s.dualOwn + copy.id; profiles = store.profiles.value
+                if (n == 1) save(mode, copy.id, two) else save(mode, one, copy.id)
+                edit(copy.id)
+            }) { Text("نسخة للجلسة") } },
+            dismissButton = { TextButton(onClick = { ask = 0; edit(p.id) }) { Text("تعديل الأصلي") } })
+    }
     SetGroup("جلستان معاً", icon = Icons.Outlined.CallSplit, info = "يفتح التطبيق جلستين مع خادمك داخل VPN واحد. اختر الجلستين أولاً ثم النوع.\n\n" +
         "جنباً إلى جنب: يبدأ بالجلسة 1، ثم يفتح الجلسة 2 ويختبرها وينقل إليها الاتصالات الجديدة. تُكمل الاتصالات القديمة على الجلسة 1 دقيقة ثم تُغلق. وإذا توقفت الجلسة 2 يعود إلى الجلسة 1.\n\n" +
         "منع الرجوع إلى الجلسة 1: يعمل الاتصال على الجلسة 2 وحدها. وإذا توقفت يتوقف الإنترنت حتى تعود. لا يشمل هذا التطبيقات التي أخرجتها من النفق.\n\n" +
         "واحدة داخل الأخرى: تمر الجلسة 2 عبر الجلسة 1، فتمر كل البيانات في الجلسة 1 وتتوقف الجلسة 2 إذا توقفت الأولى. هذا الوضع أبطأ ويزيد البيانات قليلاً.\n\n" +
+        "إعدادات خادم الجلسة: لكل جلسة إعدادات خادم مستقلة. يمكنك تعديل الطريق نفسه أو إنشاء نسخة خاصة بالجلسة. إذا كنت متصلاً يُعاد الاتصال بعد التعديل.\n\n" +
         "ما دام هذا الخيار مفعّلاً يستخدم زر الاتصال هاتين الجلستين فقط، ولا ينتقل إلى طريق آخر، حتى لو اخترت طريقاً من صفحة أخرى. أعده إلى «متوقف» للعودة إلى الاتصال العادي.") {
         SetPick("الجلسة 1", one, listOf(Opt("", "لم تُختر")) + ways) { save(mode, it, two) }
+        if (profiles.any { it.id == one }) SetLink("إعدادات خادم الجلسة 1", "العنوان والمنفذ والاسم وكل خيارات الاتصال") { if (one in s.dualOwn) edit(one) else ask = 1 }
         SetPick("الجلسة 2", two, listOf(Opt("", "لم تُختر")) + ways) { save(mode, one, it) }
+        if (profiles.any { it.id == two }) SetLink("إعدادات خادم الجلسة 2", "العنوان والمنفذ والاسم وكل خيارات الاتصال") { if (two in s.dualOwn) edit(two) else ask = 2 }
         SetPick("النوع", mode.name, listOf(Opt(DualMode.OFF.name, "متوقف"), Opt(DualMode.SIDE.name, "جنباً إلى جنب", "تنتقل الاتصالات من الجلسة 1 إلى الجلسة 2"),
             Opt(DualMode.NESTED.name, "واحدة داخل الأخرى", "الجلسة 2 داخل الجلسة 1"))) { save(DualMode.of(it), one, two) }
         if (mode == DualMode.SIDE) SetSwitch("منع الرجوع إلى الجلسة 1", strict, "يتوقف الإنترنت إذا توقفت الجلسة 2") { strict = it; s.dualStrict = it }
         error?.let { SetBlock { Text(it, fontSize = 14.sp, lineHeight = 21.sp, color = BrandError) } }
     }
 }
+
+/** بصمة إعدادات الجلستين: اتغيّرت بعد التعديل؟ */
+private fun stamp(l: List<ServerProfile>, a: String, b: String) = listOf(a, b).joinToString("|") { id -> l.firstOrNull { it.id == id }?.toJson()?.toString()?.hashCode().toString() }
 
 /** الرئيسية: الجلستين وحالتهم وعدّاد كل واحدة. [v] = null وهو مش متصل */
 @Composable

@@ -77,7 +77,7 @@ object WayPrune {
         val app = ctx.applicationContext; val store = ProfileStore.get(app); val s = sp(app)
         val seen = runCatching { JSONObject(s.getString("seen", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val profiles = store.profiles.value
-        val keep = setOfNotNull(store.activeId.value, store.pinnedId.value)
+        val keep = setOfNotNull(store.activeId.value, store.pinnedId.value) + com.redteam.snitunnel.AppSettings(ctx).let { setOf(it.dualOne, it.dualTwo) } // 2.99.95: وطريقين «جلستان معاً»
         val cands = profiles.map { p ->
             if (!seen.has(p.id)) seen.put(p.id, now)
             val t = NetworkMemory.totals(app, p.id)

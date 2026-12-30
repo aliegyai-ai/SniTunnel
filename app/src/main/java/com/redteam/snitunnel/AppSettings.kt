@@ -109,6 +109,10 @@ class AppSettings(context: Context) {
     var dualTwo: String
         get() = sp.getString("dual_two", "").orEmpty()
         set(v) = sp.edit().putString("dual_two", v).apply()
+    /** 2.99.95: نسخ الطرق المعمولة لجلسة بعينها — تعديلها مابيلمسش الأصل */
+    var dualOwn: Set<String>
+        get() = sp.getStringSet("dual_own", emptySet()).orEmpty().toSet()
+        set(v) = sp.edit().putStringSet("dual_own", v).apply()
     /** «منع الرجوع إلى الجلسة 1» — جنب بعض بس */
     var dualStrict: Boolean
         get() = sp.getBoolean("dual_strict", false)
