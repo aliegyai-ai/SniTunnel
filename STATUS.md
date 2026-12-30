@@ -2,14 +2,14 @@
 
 > الملف ده بيتكتب **أوتوماتيك** (workflow «Status») بعد كل push وبعد كل بناء ومرة كل يوم. **ماتعدّلوش بإيدك** — عدّل `docs/HANDOFF.md` في فرع الشغل.
 
-آخر تغيير في البيانات: **2026-12-30 07:39** (توقيت القاهرة)
+آخر تغيير في البيانات: **2026-12-30 07:49** (توقيت القاهرة)
 
 ## الخلاصة
 
 - **أحدث شغل:** فرع `phase-dual-session` — نسخة **2.99.95** (versionCode 228)، آخر تعديل 2026-12-30 07:39.
   - اقرا `docs/HANDOFF.md` من الفرع ده: https://github.com/aliegyai-ai/SniTunnel/blob/phase-dual-session/docs/HANDOFF.md
 - **الإصدار الرسمي** (اللي Obtainium بيشوفه افتراضياً): **v2.52.0** — اتنشر 2026-12-14 10:08.
-- **أحدث نسخة تجريبية** (Pre-release): **v2.99.94-quick** — 2026-12-29 23:50.
+- **أحدث نسخة تجريبية** (Pre-release): **v2.99.95-quick** — 2026-12-30 07:48.
 - **main:** نسخة 2.52.0، آخر تعديل 2026-12-28 15:51.
   - `phase-dual-session` قدّام main بـ 388 commit ووراه بـ 3 ← **فيه تعديلات على main لازم تدخل الفرع قبل الدمج.**
 - **رقم المشكلة الجاي في `docs/problems.md`:** **176** (أعلى رقم مستخدم في كل الفروع: 175).
@@ -60,7 +60,7 @@
 
 | الفرع | النسخة | آخر تعديل (القاهرة) | آخر commit | قدّام/ورا main | البناء | التوثيق |
 |---|---|---|---|---|---|---|
-| `phase-dual-session` | 2.99.95 (228) | 2026-12-30 07:39 | 2.99.95: تجربة «نقل الجلسة» + إعدادات خادم لكل جلسة (#175) [quick] | +388 / −3 | [⏳ شغّال](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52688379389) | ✅ آخر تعديل فيه توثيق |
+| `phase-dual-session` | 2.99.95 (228) | 2026-12-30 07:39 | 2.99.95: تجربة «نقل الجلسة» + إعدادات خادم لكل جلسة (#175) [quick] | +388 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52688379389) | ✅ آخر تعديل فيه توثيق |
 | `ui/chameleon-phase5` | 2.99.81 (214) | 2026-12-29 11:51 | fix(ui): announce show and hide actions for secret fields [skip ci] | +355 / −3 | [❌ فشل](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52176315619) (لآخر commit اتبنى، مش الأخير) | ✅ آخر تعديل فيه توثيق |
 | `check-2.99.93` | 2.99.93 (226) | 2026-12-29 08:22 | 2.99.93: شكل «الحرباية حيّة» على كل الصفحات (#173) | +385 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52463799546) | ✅ آخر تعديل فيه توثيق |
 | `check-2.99.91` | 2.99.91 (224) | 2026-12-28 22:41 | 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخ… | +382 / −3 | [✅](https://github.com/aliegyai-ai/SniTunnel/actions/runs/52381386500) | ✅ آخر تعديل فيه توثيق |
@@ -88,6 +88,7 @@
 
 | الإصدار | النوع | اتنشر (القاهرة) |
 |---|---|---|
+| [v2.99.95-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.95-quick) | تجريبي (Pre-release) | 2026-12-30 07:48 |
 | [v2.99.94-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.94-quick) | تجريبي (Pre-release) | 2026-12-29 23:50 |
 | [v2.99.93-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.93-quick) | تجريبي (Pre-release) | 2026-12-29 08:54 |
 | [v2.99.92-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.92-quick) | تجريبي (Pre-release) | 2026-12-29 01:16 |
@@ -95,11 +96,21 @@
 | [v2.99.90-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.90-quick) | تجريبي (Pre-release) | 2026-12-28 19:38 |
 | [v2.99.89-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.89-quick) | تجريبي (Pre-release) | 2026-12-28 13:55 |
 | [v2.99.88-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.88-quick) | تجريبي (Pre-release) | 2026-12-28 13:05 |
-| [v2.99.87-quick](https://github.com/aliegyai-ai/SniTunnel/releases/tag/v2.99.87-quick) | تجريبي (Pre-release) | 2026-12-28 12:17 |
 
 ## آخر التعديلات على `phase-dual-session`
 
 - 2026-12-30 07:39 · `4adef3c` · 2.99.95: تجربة «نقل الجلسة» + إعدادات خادم لكل جلسة (#175) [quick]
+- 2026-12-29 23:52 · `ae3abe0` · #174: نشر v2.99.94-quick + صورة كارت «جلستان معاً» في المعمل [skip ci]
+- 2026-12-29 23:21 · `00cac98` · 2.99.94: «جلستان معاً» — جنباً إلى جنب أو واحدة داخل الأخرى (#174) [quick]
+- 2026-12-29 08:48 · `f748596` · 2.99.93: شكل «الحرباية حيّة» على كل الصفحات (#173) [quick]
+- 2026-12-29 01:08 · `c628871` · 2.99.92: التجديد كل 35 ثانية + عناوين احتياطية على مراحل + أسماء Hysteria2 الاحتياطية (#172) [quick]
+- 2026-12-29 00:13 · `19a80c2` · #171: نشر v2.99.91-quick بعد موافقة علي + الحجم الحقيقي [skip ci]
+- 2026-12-29 00:04 · `78cb403` · 2.99.91: تنضيف «طرقي» لوحده + البناء الكامل يرجع + إعداد Xray على الخادم مايتمسحش + شيل MASQUE وتمويه UDP (#171) [quick]
+- 2026-12-28 19:38 · `9125776` · #170: الحجم الحقيقي لـ v2.99.90-quick (24.4 ميجا) [skip ci]
+- 2026-12-28 19:28 · `2a120c8` · 2.99.90: نشر سريع بعد موافقة علي (#170) [quick]
+- 2026-12-28 17:47 · `906e7cd` · #170: build_eg_hosts.py يرجع زي ما كان (مفتاح كاش قاعدة العناوين) + نتيجة بناء CI [skip ci]
+- 2026-12-28 16:18 · `b660af6` · 2.99.90: شيل DNSTT وTor (التطبيق أخف) + مراجعة أدوات المختبر (#170) [skip ci]
+- 2026-12-28 15:50 · `1a2e4fb` · #169: نطاق المشروع ومصطلحاته في CLAUDE.md + شيل Meter وأدوات nmap/Nuclei/RealiTLScanner + «مستكشف المسارات» و«مكان الحجب» [skip ci]
 
 ## مستنية تجربة على موبايل علي (من `problems.md` في `phase-dual-session`)
 
