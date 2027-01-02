@@ -62,6 +62,7 @@ type session struct {
 	ctrl    []frame
 	carrier net.Conn
 	gen     int
+	upSince time.Time // لحظة الحامل الحالي. التبديل المبكر بيتحسب منها، مش من آخر رد
 	budget  int
 	lim     sessionLimits
 	lastRx  time.Time
@@ -98,6 +99,7 @@ func (s *session) attach(c net.Conn, br *bufio.Reader) int {
 	}
 	s.gen++
 	s.carrier = c
+	s.upSince = time.Now()
 	s.ctrl = nil
 	s.lastRx = time.Now()
 	for _, st := range s.streams {

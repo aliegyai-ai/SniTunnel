@@ -14,15 +14,16 @@ import (
 )
 
 type clientConfig struct {
-	listen   string
-	server   string   // عنوان keeper الخادم زي ما المحرّك بيشوفه (مثلاً 127.0.0.1:7443 على الخادم)
-	vias     []string // SOCKS المحرّكات بالترتيب. "direct" = من غير محرّك (للاختبار بس)
-	lim      sessionLimits
-	pingEach time.Duration // PING كل قد إيه
-	deadIn   time.Duration // مفيش أي حاجة من الخادم المدة دي ← الحامل ميت
-	wakeWait time.Duration // بعد النوم: مستنيين رد قد إيه قبل ما نعتبر الحامل ميت (احتياطي لو التبديل ماقدرش يفتح حامل)
-	wakeRace time.Duration // بعد النوم: حامل جديد بيتجهّز فوراً، ولو القديم مارَدّش في المدة دي نبدّل عليه
-	logf     func(string, ...any)
+	listen     string
+	server     string   // عنوان keeper الخادم زي ما المحرّك بيشوفه (مثلاً 127.0.0.1:7443 على الخادم)
+	vias       []string // SOCKS المحرّكات بالترتيب. "direct" = من غير محرّك (للاختبار بس)
+	lim        sessionLimits
+	pingEach   time.Duration // PING كل قد إيه
+	deadIn     time.Duration // مفيش أي حاجة من الخادم المدة دي ← الحامل ميت
+	wakeWait   time.Duration // بعد النوم: مستنيين رد قد إيه قبل ما نعتبر الحامل ميت (احتياطي لو التبديل ماقدرش يفتح حامل)
+	wakeRace   time.Duration // بعد النوم: حامل جديد بيتجهّز فوراً، ولو القديم مارَدّش في المدة دي نبدّل عليه
+	sliceEvery time.Duration // لو مش صفر: افتح حامل جديد قبل ما الحالي يكمّل المدة دي، وبعدين اقفل القديم. صفر = مقفول
+	logf       func(string, ...any)
 
 	// المرحلة ج (التطبيق)
 	routeFile string        // كل سطر: "SOCKS المحرّك  عنوان keeper الخادم" — بيتقرا قبل كل حامل (المحرّك بيتغيّر)
@@ -85,6 +86,7 @@ type client struct {
 	nextID   uint32
 	hsMu     sync.Mutex // مصافحة واحدة في المرة (manage والتبديل بعد النوم)
 	racing   atomic.Bool
+	slicing  atomic.Bool
 	fakeWake chan struct{} // للاختبار: كأن الهاتف صحي من نوم
 	kick     chan struct{}
 	stop     chan struct{}
@@ -96,6 +98,7 @@ type client struct {
 	resumes  int // كام مرة الجلسة كمّلت على حامل جديد
 	rejects  int // كام مرة الخادم قال الجلسة مش موجودة
 	swaps    int // كام مرة بدّلنا لحامل جديد بعد النوم
+	slices   int // كام مرة بدّلنا الحامل قبل ما يطول، وهو لسه سليم
 	wakeOK   int // كام مرة الحامل القديم رد بعد النوم فكمّلنا عليه
 }
 
@@ -408,7 +411,11 @@ func (c *client) watch() {
 				wakeCheck = time.Time{}
 			}
 		}
+		sliceDue := why == "" && c.cfg.sliceEvery > 0 && !s.upSince.IsZero() && now.Sub(s.upSince) >= c.cfg.sliceEvery
 		s.mu.Unlock()
+		if sliceDue && c.slicing.CompareAndSwap(false, true) {
+			go c.sliceSwap(s, gen)
+		}
 		if why != "" {
 			s.dropCarrier(gen, why)
 		}
@@ -478,6 +485,47 @@ func (c *client) wakeSwap(s *session, gen int, wake time.Time) {
 	if c.handshake(conn, r) {
 		c.statMu.Lock()
 		c.swaps++
+		c.statMu.Unlock()
+	}
+}
+
+// sliceSwap: الحامل لسه سليم، بس عاش قد ميزانيته. نفتح واحد جديد ونسلّم الجلسة، وبعدين القديم يتقفل.
+// التطبيقات ماتشوفش القطع. لو المصافحة فشلت، القديم يفضل زي ما هو.
+func (c *client) sliceSwap(s *session, gen int) {
+	defer c.slicing.Store(false)
+	var conn net.Conn
+	var r route
+	for _, rt := range c.routes() {
+		if cn, err := c.dialRoute(rt); err == nil {
+			conn, r = cn, rt
+			break
+		}
+	}
+	if conn == nil {
+		return
+	}
+	alive := func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return !s.dead && s.gen == gen && s.carrier != nil
+	}
+	if !alive() {
+		conn.Close()
+		return
+	}
+	if !c.hsMu.TryLock() {
+		conn.Close()
+		return
+	}
+	defer c.hsMu.Unlock()
+	if !alive() {
+		conn.Close()
+		return
+	}
+	c.cfg.logf("الحامل عاش %d ms — فتح حامل جديد قبل إغلاق القديم", c.cfg.sliceEvery.Milliseconds())
+	if c.handshake(conn, r) {
+		c.statMu.Lock()
+		c.slices++
 		c.statMu.Unlock()
 	}
 }

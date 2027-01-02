@@ -714,6 +714,41 @@ func TestWakeKeepsHealthyCarrier(t *testing.T) {
 	t.Logf("✓ 3 صحيانات والحامل فضل هو هو")
 }
 
+// الحامل يتبدّل لوحده وهو لسه سليم، قبل ما الشبكة تقطعه. التحميل يكمل والملف يطلع نفس الـ sha256.
+func TestSliceRotatesLiveCarrier(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, 15*time.Minute, func(c *clientConfig) {
+		c.sliceEvery = 250 * time.Millisecond
+		c.deadIn = 30 * time.Second
+	})
+	r.eng.rate.Store(200 << 10) // بطيء بما يكفي عشان التبديل يحصل في نص التحميل
+	files := fileServer(t)
+	const size = 1 << 20
+	c := r.dial(t, files)
+	defer c.Close()
+	fmt.Fprintf(c, "%d\n", size)
+	h := sha256.New()
+	c.SetReadDeadline(time.Now().Add(30 * time.Second))
+	n, err := io.Copy(h, c)
+	if err != nil || n != size {
+		t.Fatalf("التحميل اتقطع أثناء تبديل الحامل: %v (وصل %d)", err, n)
+	}
+	want := sha256.Sum256(payload(size, size))
+	if !bytes.Equal(h.Sum(nil), want[:]) {
+		t.Fatal("الملف وصل غلط")
+	}
+	r.cl.statMu.Lock()
+	slices, resumes := r.cl.slices, r.cl.resumes
+	r.cl.statMu.Unlock()
+	if slices < 1 || resumes < 1 {
+		t.Fatalf("الحامل ماتبدّلش لوحده: slices=%d resumes=%d carriers=%d", slices, resumes, r.eng.n.Load())
+	}
+	if r.eng.n.Load() < 2 {
+		t.Fatalf("المحرّك ماشافش حامل تاني: %d", r.eng.n.Load())
+	}
+	t.Logf("✓ الحامل اتبدّل %d مرة والملف كمّل صح", slices)
+}
+
 // 2.99.42 (problems.md #92): عنوان AmneziaWG الداخلي مش موجود وقت التشغيل (الخادم عمل إعادة تشغيل وawg0 لسه ماقامش):
 // keeper لازم يشتغل على 127.0.0.1 ويلحق العنوان التاني لما يبقى متاح — بدل ما يقع كله.
 func TestLateSecondAddress(t *testing.T) {
